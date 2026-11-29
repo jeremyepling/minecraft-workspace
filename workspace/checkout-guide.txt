@@ -1,0 +1,3 @@
+Read the adjacent AGENTS.md when present for this branch's development instructions. On this PC, C:\code\minecraft\AGENTS.md governs worktree assignments and local testing. Run independent work in parallel. Its resource-specific rules supersede historical worker caps, numbered-slot requirements and blanket client serialization.
+
+Follow the shared GitHub publishing rules. The publishing owner commits and pushes completed changes to the verified Jeremy-owned remote before reporting completion.

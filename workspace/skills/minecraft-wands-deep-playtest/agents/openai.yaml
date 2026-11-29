@@ -1,0 +1,6 @@
+interface:
+  display_name: "Deep Wands playtest"
+  short_description: "Check Wands gameplay across Minecraft versions and loaders"
+  default_prompt: "Run the deep Wands playtest for the selected revision."
+policy:
+  allow_implicit_invocation: false

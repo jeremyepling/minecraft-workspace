@@ -1,0 +1,236 @@
+#Requires -Version 7.0
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][ValidateSet('Prepare', 'SaveSettings', 'CheckVersions', 'Launch')][string]$Action,
+    [string]$GameDir,
+    [ValidateSet('Vulkan', 'OpenGL')][string]$Renderer = 'OpenGL',
+    [string]$Save,
+    [string]$FrenchiesDir,
+    [switch]$RestoreSettings
+)
+
+$ErrorActionPreference = 'Stop'
+$workspace = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../..')).Path
+$root = Split-Path $workspace -Parent
+$manifest = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '../addons.json') | ConvertFrom-Json
+$minecraft = $manifest.minecraft
+$loader = $manifest.loader
+$profile = Join-Path $workspace ".tmp/playtest-profiles/$minecraft-$loader"
+$snapshot = Join-Path $profile 'settings'
+$cache = Join-Path $profile 'downloads'
+if (!$GameDir) {
+    $GameDir = Join-Path $root 'florafauna/main/versions/26.3-neoforge/run/client-main-frenchies-hammer'
+}
+$GameDir = [IO.Path]::GetFullPath($GameDir)
+$addons = $manifest.modrinth
+$wandName = $manifest.local.filename
+$wandPath = Join-Path $workspace $manifest.local.path
+$wandSha = $manifest.local.sha256
+$headers = @{ 'User-Agent' = 'Frenchies-Minecraft-Playtest-Profile/1.0' }
+$configPatterns = @(
+    'config/iris.properties', 'config/sodium-options.json', 'config/lithium.properties', 'config/lambdynlights.toml',
+    'config/MouseTweaks.cfg', 'config/inventoryessentials-local.toml', 'config/naturescompass-client.toml',
+    'config/naturescompass-local.toml', 'config/sound_physics_remastered/*.properties',
+    'config/xaerominimap*.txt', 'config/xaeroworldmap*.txt',
+    'config/xaero/*/client.cfg', 'config/xaero/*/profiles/*.cfg',
+    'config/jei/client/default/*.ini', 'config/mezz_config/client/default/settings.ini',
+    'config/serilum/villagernames.json', 'config/serilum/villagernames/customnames.txt',
+    'config/wands*.json*', 'config/frenchies.properties', 'config/neoforge-client.toml'
+)
+
+if ($Action -eq 'Launch') {
+    if ($PSBoundParameters.ContainsKey('GameDir')) {
+        throw 'Launch uses the standard 26.3 NeoForge game directory. Use Prepare for other game directories.'
+    }
+    if ($Save) {
+        if ([IO.Path]::GetFileName($Save) -ne $Save -or $Save -in '.', '..' -or
+            !(Test-Path -LiteralPath (Join-Path $GameDir "saves/$Save/level.dat") -PathType Leaf)) {
+            throw "No existing world folder named '$Save' in the development client."
+        }
+    } else {
+        $Save = 'menu-only-' + [guid]::NewGuid().ToString('N')
+    }
+    if (!$FrenchiesDir) { $FrenchiesDir = Join-Path $root 'frenchies/main' }
+    $FrenchiesDir = (Resolve-Path -LiteralPath $FrenchiesDir).Path
+    $coreDir = Join-Path $root 'florafauna/main'
+    $hammerDir = Join-Path $root 'hammer/main'
+    $launcher = Join-Path $workspace 'Invoke-MinecraftCheck.ps1'
+    $profileScript = $PSCommandPath
+    & $launcher -Kind Client -Checkout $coreDir,$hammerDir,$FrenchiesDir -Run {
+        & $profileScript -Action Prepare -Renderer $Renderer -GameDir $GameDir -RestoreSettings:$RestoreSettings
+        & .\gradlew.bat '-PdevMods=all' "-PhammerDir=$hammerDir" "-PfrenchiesDir=$FrenchiesDir" "-PdevSave=$Save" ":$minecraft-${loader}:runClient"
+    }
+    exit $LASTEXITCODE
+}
+
+function Get-SettingsFiles([string]$Directory) {
+    Get-Item -LiteralPath (Join-Path $Directory 'options.txt') -ErrorAction SilentlyContinue
+    foreach ($pattern in $configPatterns + 'shaderpacks/ComplementaryReimagined*.zip.txt') {
+        Get-ChildItem -Path (Join-Path $Directory $pattern) -File -ErrorAction SilentlyContinue
+    }
+}
+
+function Copy-Settings([string]$From, [string]$To, [bool]$Replace) {
+    foreach ($file in Get-SettingsFiles $From | Sort-Object FullName -Unique) {
+        $relative = [IO.Path]::GetRelativePath($From, $file.FullName)
+        $target = Join-Path $To $relative
+        if ($Replace -or !(Test-Path -LiteralPath $target)) {
+            [IO.Directory]::CreateDirectory((Split-Path $target -Parent)) | Out-Null
+            Copy-Item -LiteralPath $file.FullName -Destination $target -Force
+            Write-Host "Saved $relative"
+        }
+    }
+}
+
+if ($Action -eq 'SaveSettings') {
+    if (!(Test-Path -LiteralPath (Join-Path $GameDir 'options.txt') -PathType Leaf)) {
+        throw "No saved Minecraft client options at $GameDir."
+    }
+    Copy-Settings $GameDir $snapshot $true
+    Write-Host "Settings snapshot: $snapshot"
+    return
+}
+
+if ($Action -eq 'CheckVersions') {
+    $gameQuery = [uri]::EscapeDataString('["' + $minecraft + '"]')
+    foreach ($addon in $addons) {
+        $project = Invoke-RestMethod -Uri "https://api.modrinth.com/v2/project/$($addon.Project)" -Headers $headers -TimeoutSec 30
+        $releases = Invoke-RestMethod -Uri "https://api.modrinth.com/v2/project/$($addon.Project)/version?game_versions=$gameQuery" -Headers $headers -TimeoutSec 30
+        $compatible = $releases | Where-Object { $addon.Folder -eq 'shaderpacks' -or $_.loaders -contains $loader }
+        $candidate = $compatible | Where-Object version_type -eq 'release' | Select-Object -First 1
+        if (!$candidate) { $candidate = $compatible | Select-Object -First 1 }
+        [pscustomobject]@{
+            Project = $addon.Project
+            Capability = $project.description
+            PinnedVersion = $addon.version
+            PinnedVersionId = $addon.versionId
+            LatestRelease = $candidate.version_number
+            LatestVersionId = $candidate.id
+            ReleaseChannel = $candidate.version_type
+            RequiredDependencies = ($candidate.dependencies | Where-Object dependency_type -eq 'required' | ForEach-Object { $_.version_id ?? $_.project_id }) -join ', '
+        }
+    }
+    [pscustomobject]@{
+        Project = 'Building Wands'
+        Capability = 'Extend and shape block placements with building wands.'
+        PinnedVersion = '3.2.1'
+        PinnedVersionId = $wandName
+        LatestRelease = 'Local test artifact'
+        LatestVersionId = ''
+        ReleaseChannel = 'local'
+        RequiredDependencies = 'Cloth Config'
+    }
+    return
+}
+
+$resources = @()
+$iris = $addons | Where-Object project -eq 'iris'
+$irisReady = $Renderer -eq 'OpenGL' -and !$iris.disabledReason -and @($iris.requires | Where-Object { $_ -notin $addons.versionId }).Count -eq 0
+if ($Renderer -eq 'OpenGL' -and !$irisReady) {
+    Write-Warning 'OpenGL will run without Iris because the profile has no compatible Iris dependency pin.'
+}
+foreach ($addon in $addons) {
+    foreach ($dependency in $addon.requires) {
+        if ($dependency -notin $addons.versionId -and $addon.Project -ne 'iris') {
+            throw "Unpinned required dependency $dependency for $($addon.Project)."
+        }
+    }
+    $file = $addon
+    if ([IO.Path]::GetFileName($file.filename) -ne $file.filename -or $file.folder -notin 'mods','shaderpacks' -or
+        $file.sha512 -notmatch '^[a-f0-9]{128}$' -or ([uri]$file.url).Host -ne 'cdn.modrinth.com') {
+        throw "Unexpected file metadata for $($addon.Project)."
+    }
+    $local = Join-Path $cache $file.filename
+    if (!(Test-Path -LiteralPath $local -PathType Leaf)) {
+        [IO.Directory]::CreateDirectory($cache) | Out-Null
+        $temporary = Join-Path $cache ([guid]::NewGuid().ToString('N') + '.download')
+        try {
+            Invoke-WebRequest -Uri $file.url -Headers $headers -OutFile $temporary -TimeoutSec 90
+            if ((Get-FileHash -LiteralPath $temporary -Algorithm SHA512).Hash -ne $file.sha512) {
+                throw "Hash mismatch for $($file.filename)."
+            }
+            Move-Item -LiteralPath $temporary -Destination $local
+        } finally {
+            if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary }
+        }
+    }
+    if ((Get-FileHash -LiteralPath $local -Algorithm SHA512).Hash -ne $file.sha512) {
+        throw "Hash mismatch for cached $($file.filename)."
+    }
+    $folder = if ($addon.Project -eq 'iris' -and !$irisReady) { '.playtest-disabled-mods' } else { $addon.Folder }
+    $resources += @{ From = $local; To = Join-Path $GameDir (Join-Path $folder $file.filename) }
+    if ($addon.Project -eq 'iris') {
+        $otherFolder = if ($irisReady) { '.playtest-disabled-mods' } else { 'mods' }
+        $irisOther = Join-Path $GameDir (Join-Path $otherFolder $file.filename)
+        $irisHash = $file.sha512
+    }
+}
+if ($manifest.local.requires -notin $addons.versionId) {
+    throw 'Cloth Config must be pinned for Building Wands.'
+}
+if ((Get-FileHash -LiteralPath $wandPath -Algorithm SHA256).Hash -ne $wandSha) {
+    throw "Hash mismatch for Building Wands at $wandPath."
+}
+$resources += @{ From = $wandPath; To = Join-Path $GameDir "mods/$wandName" }
+
+foreach ($file in $resources) {
+    if ((Test-Path -LiteralPath $file.To) -and
+        ((Get-FileHash -LiteralPath $file.From).Hash -ne (Get-FileHash -LiteralPath $file.To).Hash)) {
+        throw "Different file already present at $($file.To)."
+    }
+}
+if (Test-Path -LiteralPath $irisOther -PathType Leaf) {
+    if ((Get-FileHash -LiteralPath $irisOther -Algorithm SHA512).Hash -ne $irisHash) {
+        throw "Different Iris file already present at $irisOther."
+    }
+}
+$retiredMods = foreach ($retired in $manifest.parkedMods) {
+    if ([IO.Path]::GetFileName($retired.filename) -ne $retired.filename -or $retired.sha512 -notmatch '^[a-f0-9]{128}$') {
+        throw 'Unexpected parked mod metadata.'
+    }
+    $active = Join-Path $GameDir "mods/$($retired.filename)"
+    $parked = Join-Path $GameDir ".playtest-disabled-mods/$($retired.filename)"
+    foreach ($path in $active, $parked) {
+        if ((Test-Path -LiteralPath $path -PathType Leaf) -and
+            (Get-FileHash -LiteralPath $path -Algorithm SHA512).Hash -ne $retired.sha512) {
+            throw "Different mod already present at $path."
+        }
+    }
+    if (Test-Path -LiteralPath $active -PathType Leaf) {
+        @{ Active = $active; Parked = $parked }
+    }
+}
+foreach ($file in $resources) {
+    [IO.Directory]::CreateDirectory((Split-Path $file.To -Parent)) | Out-Null
+    if (!(Test-Path -LiteralPath $file.To)) { Copy-Item -LiteralPath $file.From -Destination $file.To }
+    Write-Host "Ready: $($file.To)"
+}
+if (Test-Path -LiteralPath $irisOther -PathType Leaf) {
+    Remove-Item -LiteralPath $irisOther
+}
+foreach ($mod in $retiredMods) {
+    [IO.Directory]::CreateDirectory((Split-Path $mod.Parked -Parent)) | Out-Null
+    if (Test-Path -LiteralPath $mod.Parked -PathType Leaf) {
+        Remove-Item -LiteralPath $mod.Active
+    } else {
+        Move-Item -LiteralPath $mod.Active -Destination $mod.Parked
+    }
+}
+if (Test-Path -LiteralPath $snapshot -PathType Container) { Copy-Settings $snapshot $GameDir $RestoreSettings.IsPresent }
+$optionsFile = Join-Path $GameDir 'options.txt'
+$wantedBackend = 'preferredGraphicsBackend:"' + $Renderer.ToLowerInvariant() + '"'
+$optionsText = if (Test-Path -LiteralPath $optionsFile -PathType Leaf) { [IO.File]::ReadAllText($optionsFile) } else { '' }
+$backendLine = '(?m)^preferredGraphicsBackend:[^\r\n]*'
+if ($optionsText -match $backendLine) {
+    $updatedOptions = $optionsText -replace $backendLine, $wantedBackend
+} else {
+    $updatedOptions = $optionsText.TrimEnd("`r", "`n") + [Environment]::NewLine + $wantedBackend + [Environment]::NewLine
+}
+if ($updatedOptions -ne $optionsText) { [IO.File]::WriteAllText($optionsFile, $updatedOptions) }
+Write-Host "Graphics backend: $Renderer"
+$irisSettings = Join-Path $GameDir 'config/iris.properties'
+if (!(Test-Path -LiteralPath $irisSettings)) {
+    $shaderPack = $resources.To | Where-Object { $_ -like '*.zip' } | Split-Path -Leaf
+    [IO.Directory]::CreateDirectory((Split-Path $irisSettings -Parent)) | Out-Null
+    Set-Content -LiteralPath $irisSettings -Value "enableShaders=true", "shaderPack=$shaderPack" -Encoding ascii
+}

@@ -1,0 +1,16 @@
+---
+name: minecraft-mod-compatibility
+description: Reproduce and verify gameplay interactions between Minecraft mods on specific game, loader, and provider releases. Use for optional integrations, cross-mod bug reports, or a requested compatibility matrix.
+---
+
+Start with the reported combination and the smallest observable interaction. Identify the Minecraft and loader versions, both mod builds, and any configuration, player permissions, or world state the case depends on. Confirm the server or client actually loaded those builds. A compile-only API, a mock receiver, or an installed jar that failed to load does not exercise the integration.
+
+Use the real entry point that could fail. For a claim integration, a non-op owner editing inside and a guest editing outside establish positive controls for the denied guest action inside. For an item or energy cable, measure what reaches the destination through the actual cable. For equipment slots, equip and remove the item through the provider's slot. Pick controls relevant to the reported behavior.
+
+For a regression, run the same fixture on the stock and patched builds when available. Keep the other mod, configuration and starting world state fixed. Record what each side sent, accepted or displayed as applicable, then trace the first incorrect result to the responsible mod before choosing the patch repository. If stock cannot be reproduced or a stand-in was used, name the missing observation. Use `minecraft-item-custody` for changes to stack ownership or components.
+
+Expand to additional releases or loaders when the request or affected code warrants it. Record one result per tested combination with build identifiers, action, expected and observed outcome, and evidence. Distinguish a passing assertion, a gameplay failure, a startup failure, an unavailable compatible artifact and an untested combination. Use a headless server test when it can establish the result. When the claim requires client input, rendering or a client dependency, follow the client selection guidance in `minecraft-mod-playtest` and use a game window or Windows input only when the check requires it.
+
+For the existing Wands claim matrix, start with `C:/code/minecraft/workspace/claim-gameplay/verification.html` and the matching fixture under that directory. Use the assigned checkout's wrapper and runner for other mods. Give the verifying playtester the case and compare results in player-facing units, such as “stock delivered 0 of 2 items” and “patched delivered 2 of 2.”
+
+For completed compatibility fixes or fixture changes, follow the GitHub publishing in `C:/code/minecraft/AGENTS.md`. Hand verification-only results to the publishing owner.

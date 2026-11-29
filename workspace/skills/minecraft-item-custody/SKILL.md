@@ -1,0 +1,12 @@
+---
+name: minecraft-item-custody
+description: Trace ownership, counts and stack components across Minecraft transfers, recovery, crafting or undo when implementing, reviewing or playtesting those behaviors.
+---
+
+Pick a representative stack with a recognizable component such as a custom name, where the operation permits it. Identify every holder that can retain it during the action: for example an inventory slot, courier, saved pending transfer, machine buffer or dropped entity. Write down the expected counts at each holder before and after the action. For crafting, consumption and Creative actions, derive the expected changes from the applicable recipe or game-mode rule.
+
+Trace the server-side point where the source relinquishes ownership and where the receiver accepts it. Follow remainders through partial insertion or batch crafting. Choose the failure boundary the change can actually hit, such as a full destination, vetoed action, repeated acceptance or reload with a transfer in flight. Inspect counts and components on both sides. Include serialized state when reopening it could recreate or lose the stack.
+
+For review, identify the concrete sequence and the first incorrect holder or count. For testing, assert both sides of the transfer and explain which loss, duplication or component change the assertion would detect. Use the repo's existing reviewer or verification workflow for the surrounding task.
+
+For completed code or fixture changes, follow the GitHub publishing in `C:/code/minecraft/AGENTS.md`. Hand read-only findings to the publishing owner.

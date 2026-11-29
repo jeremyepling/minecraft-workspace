@@ -1,0 +1,87 @@
+# Minecraft development on this PC
+
+## Coordinator and model selection
+
+Use Jeremy's current chat as the coordinator for Minecraft work. Own the plan, delegation, verification and final report here. For recurring release checks, use scripts and metadata comparisons first. When delegating, explicitly select GPT-6 Luna with low reasoning for monitoring, inventory, running established tests and reporting results. Use GPT-6.2 Sol with low or medium reasoning for routine compatibility edits. Reserve GPT-6.2 Astra with medium or high reasoning for substantial initial ports, major API changes or difficult regressions. Move up only when the task warrants it. Report the agent's assignment, model and reasoning level briefly. Existing task-specific model assignments still apply where explicitly prescribed.
+
+Keep the Codex project at `C:\code\minecraft` for work across Minecraft repositories. The `workspace` folder provides shared tools and instructions for cross-mod checks.
+
+Edit shared guides and tools in [the workspace configuration checkout](workspace-config/README.md) and install them in their runtime locations with its setup script.
+
+## Choosing a repository and Minecraft version
+
+Before editing, building or reviewing, locate the owning repository and exact checkout or worktree. Read the checkout's `AGENTS.override.md` when present, otherwise its `AGENTS.md`, and follow applicable guides for the affected subdirectory. Read [the workspace guide](workspace/AGENTS.md) when using shared tools. Give delegated agents the checkout path and the guides they need. Run repository commands from the owning checkout.
+
+Frenchie gameplay, models, equipment and couriers belong in `frenchies`. Hammer tools and mining belong in `hammer`. FloraFauna core keeps its own gameplay and optional integration with these companions. Start by checking the owning repository's current README and Gradle targets. Frenchies, Hammer and FloraFauna core build 26.1 and 26.3 from `main` with Stonecutter. Keep gameplay and UI shared across both targets. Use target-specific code and resources for Minecraft, loader or provider compatibility.
+
+Older FloraFauna branches, including `1.21.11`, predate the split. Use them as historical references. If a request combines a current standalone feature with a pre-split repository or version, flag the discrepancy and establish the intended destination before editing. An explicitly confirmed historical backport can use its historical branch.
+
+## Clarifying player-facing choices
+
+Use the current request, Jeremy's latest applicable answer, and the existing behavior to resolve routine details. If two plausible interpretations would give the player materially different experiences, the coordinator asks one short question about what the player would see or do. Give concrete alternatives and a recommendation when evidence favors one. Workers send the decision to the coordinator once. Share the answer with affected workers as an acceptance check and keep independent work moving.
+
+- **Controls.** For a new or redesigned gesture, clarify the event that commits an action if it is ambiguous. In the Hammer wheel discussion, identifying a radial menu still left open whether clicking each wedge commits immediately or releasing the key commits the hovered wedge. For an edit to the existing wheels, use Hammer's documented gesture unless the request changes it.
+- **Progression.** When redesigning a player's first encounter, clarify any consequential prerequisite left open by the request. For example, should finding the plant and using its drop advance the player immediately, or should a later milestone unlock that step? When Jeremy asks how often something already appears, measure the current behavior first. Ask about the desired frequency only when choosing a tuning target.
+
+## GitHub publishing
+
+Jeremy authorizes pushes to his Minecraft repositories under `github.com/jeremyepling`, including his forks, without asking again. Always ask Jeremy before pushing to a repository owned by someone else or opening a pull request (including a draft) against someone else's repository, even when the source branch is in Jeremy's fork. Check the push destination or the pull request's base repository to determine ownership.
+
+For completed repository updates, commit the scoped changes after the applicable checks and push the feature branch to the verified Jeremy-owned remote before reporting completion. Verify that the remote branch contains the completed commit. If Jeremy asked for a merge, follow the project workflow and push the merge to the authorized destination. A local-only request takes precedence. Report a failed push and the local commit so the work remains recoverable.
+
+The coordinator assigns one publishing owner per branch. Read-only reviews and playtests hand their findings and evidence to that owner. When multiple agents share a branch, the publishing owner pushes the combined work after the contributors finish.
+
+Use public visibility for Minecraft repositories synced to Jeremy's account. Follow each project's existing workflow for merging into its default branch.
+
+## Parallel features
+
+- Start independent features, reviews and checks in parallel as soon as their inputs are ready. The workspace sets no worker or job quota. Give each editable feature its own named worktree, branch, target version and acceptance check. Read-only reviewers can share a checkout. Coordinate edits to the same files and Git operations that update the same checkout or ref.
+- From the workspace folder, run `.\Feature.ps1 Start hammer dash-charges` to create `hammer\worktrees\dash-charges` on `feature/dash-charges`. Start Hammer and Frenchies features from `main` and check both Stonecutter targets in the same worktree. The default base is the branch in the mod's main checkout. Powah uses 26.1 as its default branch.
+- To work on an existing branch, use its registered checkout from `git worktree list`. Use the feature helper for new work. It creates a fresh branch from the selected local base. Update the stable checkout first when the task requires current upstream.
+- To see which work is in a checkout, local commits or a pull request, run `.\Get-MinecraftStatus.ps1` from the workspace. Use `Get-Help .\Get-MinecraftStatus.ps1 -Detailed` for filters and offline use.
+- After publishing a merge and finishing the worker's assignment, run `.\Feature.ps1 Retire hammer dash-charges` from the workspace. Use `-Base` for an alternate merge target and `-Branch` for a nonstandard source name when its checkout is already gone. Retirement preserves ignored outputs and saves, verifies the merge, and removes the local and published work branches from Jeremy's repositories. It verifies squash and rebase merges against the merged GitHub PR and its exact source tip. For a manual squash, compare the landed diff before deleting the source. Apply the same cleanup to direct merges, and preserve active work, release branches and historical version refs.
+
+## Checks on one PC
+
+- Keep the game window closed by default. Use the smallest check that can verify the requested result, such as a build, JUnit test, saved evidence or a headless dedicated-server GameTest. Open Minecraft only for a result that requires a game window or when Jeremy requests a visible session. Use the Windows mouse or keyboard only for steps that require real desktop input.
+- Run independent Gradle builds, JUnit, headless GameTests and scripted clients concurrently. Standard Gradle launches write checkout-local build files and launch arguments. Use `workspace\Invoke-MinecraftCheck.ps1` and list each checkout the launch can write, including source-built companions. Use separate worktrees for simultaneous builds with overlapping outputs. Read-only review and work on unrelated outputs can proceed.
+- When client behavior is required, prefer a headless or offscreen runner where supported. If rendering needs a window, prefer in-game scripted input and framebuffer capture. Check what the runner opens and whether it takes focus or captures the mouse. Use `-Kind ScriptedClient` for runs that handle input and capture inside Minecraft. Give each run its own game directory, save, logs and server ports. With immutable inputs and private outputs, a prebuilt or otherwise fully isolated run can share a checkout with another run by passing `-IsolatedRun`. A unique save alone does not isolate a Gradle launch that regenerates shared files.
+- Reserve `-Kind Client` only for the part that needs the Windows mouse, keyboard, foreground focus or desktop capture. The desktop lock also applies with `-IsolatedRun`. In-game clicks and framebuffer screenshots do not use it. Stagger a focus-stealing window launch around a foreground input step.
+- Keep steps ordered when one consumes another's output, such as datagen followed by its consumer, or reopening a world after saving. Leave unrelated work running. If resource exhaustion actually occurs, reduce the affected workload or reschedule it. Leave Gradle's shared dependency-cache locks enabled; an isolated cache can unblock a conflicting toolchain.
+- During iteration use JUnit for logic and a filtered headless GameTest for world behavior. Use a client scenario when the required result depends on client controls, rendering or client save/rejoin. Give each scenario its own disposable save and dedicated servers distinct ports. Run the full applicable suite once on the combined revision for a substantial final pass or release.
+
+```powershell
+cd C:\code\minecraft\workspace
+.\Invoke-MinecraftCheck.ps1 -Kind Build -Checkout ..\hammer\main -Run {
+    .\gradlew.bat :26.1-neoforge:test --tests '*HammerConfigTest'
+}
+.\Invoke-ModSet.ps1 -Target 26.3 -Task assembleDevMods
+```
+
+Invoke-ModSet uses FloraFauna, Hammer and Frenchies for the chosen version. Override CoreDir, HammerDir or FrenchiesDir to exercise feature checkouts. Wands and Powah run with their own supported game versions and loaders. For direct Gradle or IDE launches, coordinate access to any shared outputs or foreground input they use.
+
+## Contributions to upstream mods
+
+When implementing or reviewing Wands, Powah or a related fix in a companion mod for upstream, use the personal `minecraft-upstream-contribution` skill. Read the contribution and build guides in the assigned worktree. Give the reviewer the owning repository, actual upstream base and requested behavior.
+
+
+## Reviews and playtests
+
+For a requested code review of a workspace mod or an upstream companion fix, delegate to `minecraft_mod_reviewer` with `minecraft-mod-review` and the upstream skill when applicable. Supply the checkout, intended base or whole-mod scope, target version and requested feature order. Let the reviewer finish before presenting findings. Make changes after review when the user requests implementation.
+
+For requested playtesting or implementation work that needs gameplay verification, delegate to `minecraft_playtester` with `minecraft-mod-playtest`. Give it the feature checkout(s), expected result and available fixture. Specify headless by default and identify any acceptance check that genuinely requires a game window or desktop input. For a third-party integration or compatibility matrix, include `minecraft-mod-compatibility` and the reported builds. Use the evidence helper in the playtest skill before sharing a capture from a temporary worktree. A worker can run its own focused unit test during iteration. Use one owner for each check and reuse its evidence.
+
+## Version ports, scenarios, item transfers and content registration
+
+- For a requested cross-version port, backport or feature parity comparison, delegate to `minecraft_version_porter` with `minecraft-version-parity`. Supply the source revision or change, destination checkout and target, acceptance case and whether the task is comparison or implementation.
+- When a gameplay check needs a new or repaired repeatable scenario, delegate fixture, assertion and runner edits to `minecraft_scenario_author` with `minecraft-scenario-authoring`. Supply the feature checkout, regression and closest existing case. Coordinate test-file ownership with the feature or port owner. Hand the author's case to `minecraft_playtester` for gameplay verification. Existing scenarios can go directly to the playtester.
+- For implementation, review or playtesting involving item ownership across a transfer, recovery, craft or undo, use `minecraft-item-custody`. Include the skill in the assigned review or test brief when loss, duplication, remainders or component preservation are at issue.
+- For FloraFauna content registration and resource wiring, use `minecraft-content-registration`. Supply the content ID or intended block, item or entity and the affected targets.
+
+For Frenchie outfit or carrier fit, Blockbench hand edits, and Hammer model or texture changes, use `minecraft-model-iteration`.
+
+## Image-to-Minecraft projects
+
+Read the [Image Reconstruction agent guide](minecraft-image-reconstruction/AGENTS.md) for the visible-only product scope and experiment, benchmark and reporting workflow. This applies to the main checkout, sibling experiment worktrees and work in other Minecraft projects that uses reconstruction. Use `git -C minecraft-image-reconstruction worktree list` to locate a registered checkout and read its guide for branch-specific details.
+
+The shared Minecraft skills are under `workspace/skills`. If a role is unavailable in the current chat, use the matching skill directly and identify who performed the work. For Wands and Powah contributions, apply the upstream-contribution instructions above alongside the relevant specialty.

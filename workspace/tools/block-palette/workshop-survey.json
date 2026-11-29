@@ -1,0 +1,26 @@
+{
+  "base": "workshop-regions.json",
+  "include": ["smooth_stone_slab_side"],
+  "targets": ["smooth_stone","cobblestone","stone","diorite","stone_bricks","cobbled_deepslate","smooth_stone_slab_side","tuff","andesite","mossy_cobblestone"],
+  "additional_surfaces": [
+    {"name":"upper tower crown","quad":[[373,94],[498,131],[498,155],[373,124]],"grid":[7,1.7]},
+    {"name":"tower corner column","quad":[[369,123],[389,129],[375,449],[355,445]],"grid":[1.3,18]},
+    {"name":"tower east column","quad":[[484,152],[502,157],[496,399],[475,394]],"grid":[1.3,14]},
+    {"name":"tower upper spandrel","quad":[[388,175],[482,198],[481,220],[387,199]],"grid":[5.6,1.3]},
+    {"name":"tower middle spandrel","quad":[[382,257],[478,276],[477,301],[380,282]],"grid":[5.8,1.5]},
+    {"name":"tower lower spandrel","quad":[[377,344],[478,361],[477,387],[376,370]],"grid":[6,1.6]},
+    {"name":"tower window base","quad":[[373,427],[493,447],[492,476],[371,456]],"grid":[7,1.7]},
+    {"name":"broad upper wall","quad":[[538,232],[640,254],[636,399],[536,382]],"grid":[7,9]},
+    {"name":"upper east wall","quad":[[642,253],[688,263],[691,337],[642,329]],"grid":[3.4,5]},
+    {"name":"upper roof fascia","quad":[[505,207],[682,247],[683,260],[505,223]],"grid":[12,1.15]},
+    {"name":"upper side pier","quad":[[306,197],[324,184],[315,453],[299,461]],"grid":[2.4,16]},
+    {"name":"side wall corner","quad":[[345,181],[360,170],[352,526],[334,532]],"grid":[2.3,20]},
+    {"name":"garage lintel","quad":[[462,580],[731,605],[729,634],[460,611]],"grid":[17,1.8]},
+    {"name":"wide garage header","quad":[[461,613],[620,622],[619,665],[460,650]],"grid":[9.5,2.4]},
+    {"name":"wide shutter bottom","quad":[[459,741],[608,748],[608,812],[455,812]],"grid":[9,4]},
+    {"name":"narrow shutter","quad":[[638,647],[696,649],[696,813],[636,813]],"grid":[4,10]},
+    {"name":"overhang outer parapet","quad":[[756,538],[945,573],[945,597],[754,563]],"grid":[14,1.7]},
+    {"name":"first balcony fascia","quad":[[149,225],[214,176],[242,178],[153,244]],"grid":[9,1.15]},
+    {"name":"beam above garage","quad":[[353,538],[708,573],[708,594],[351,561]],"grid":[21,1.3]}
+  ]
+}

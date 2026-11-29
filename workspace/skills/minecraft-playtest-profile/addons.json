@@ -1,0 +1,189 @@
+{
+  "minecraft": "26.3",
+  "loader": "neoforge",
+  "loaderVersion": "26.3.0.101",
+  "modrinth": [
+    {
+      "project": "lithium",
+      "versionId": "KDYrDhS5",
+      "version": "mc26.3-0.26.4-neoforge",
+      "folder": "mods",
+      "filename": "lithium-neoforge-0.26.4+mc26.3.jar",
+      "url": "https://cdn.modrinth.com/data/gvQqBUqZ/versions/KDYrDhS5/lithium-neoforge-0.26.4%2Bmc26.3.jar",
+      "sha512": "e79dc1c2ab30b968aaad323a92c93151759c5dcb4c78da57c1abf967245980a5885e8d3b8500e8403ad066a560892571044525a0d701b4b71f8586b3df9a9d6f",
+      "requires": []
+    },
+    {
+      "project": "iris",
+      "versionId": "Ag5S66CF",
+      "version": "1.11.7+26.3-neoforge",
+      "folder": "mods",
+      "filename": "iris-neoforge-1.11.7+mc26.3.jar",
+      "url": "https://cdn.modrinth.com/data/YL57xq9U/versions/Ag5S66CF/iris-neoforge-1.11.7%2Bmc26.3.jar",
+      "sha512": "302659f09e50d02a6cd96075be93aade2a2f9d709afe21d56465228fb7d7f4717566e3702a7872479df2fff9b7a5ff5b1b6047cc95e09ee6120fad5ea5857eec",
+      "requires": [
+        "SS023RVV"
+      ]
+    },
+    {
+      "project": "sodium",
+      "versionId": "SS023RVV",
+      "version": "mc26.3-0.9.3-beta.1-neoforge",
+      "folder": "mods",
+      "filename": "sodium-neoforge-0.9.3-beta.1+mc26.3.jar",
+      "url": "https://cdn.modrinth.com/data/AANobbMI/versions/SS023RVV/sodium-neoforge-0.9.3-beta.1%2Bmc26.3.jar",
+      "sha512": "92cdb344cb8049993685e3d81498411d4e6965a8f054c912a297bfe550937ed4792b7c1cb4efea5b5ac9c0e6c32aea777389207e481f008ce6f176b5ae6aab93",
+      "requires": []
+    },
+    {
+      "project": "complementary-reimagined",
+      "versionId": "RKfUB9VC",
+      "version": "r5.10",
+      "folder": "shaderpacks",
+      "filename": "ComplementaryReimagined_r5.10.zip",
+      "url": "https://cdn.modrinth.com/data/HVnmMxH1/versions/RKfUB9VC/ComplementaryReimagined_r5.10.zip",
+      "sha512": "edced01fb330af215ac73b8d9d31011565089f971f87145b87f413f40ee2128b48970aed26f8e5e879899647ec847b3eefca64bfc013aabbcf25275a207f663d",
+      "requires": []
+    },
+    {
+      "project": "xaeros-minimap",
+      "versionId": "fibBhMQW",
+      "version": "neoforge-26.3-26.6.2",
+      "folder": "mods",
+      "filename": "xaerominimap-neoforge-26.3-26.6.2.jar",
+      "url": "https://cdn.modrinth.com/data/1bokaNcj/versions/fibBhMQW/xaerominimap-neoforge-26.3-26.6.2.jar",
+      "sha512": "6fbe6d09e48d14ed347072d226dc1b7c2a72fe45fe2cd62f56b01606f8ccd28b39efe7fe0c1592f26ba1d4957379c81e8cba57147c13c26fcf84c3551fabf4a9",
+      "requires": []
+    },
+    {
+      "project": "xaeros-world-map",
+      "versionId": "KeQTErHb",
+      "version": "neoforge-26.3-1.47.2",
+      "folder": "mods",
+      "filename": "xaeroworldmap-neoforge-26.3-1.47.2.jar",
+      "url": "https://cdn.modrinth.com/data/NcUtCpym/versions/KeQTErHb/xaeroworldmap-neoforge-26.3-1.47.2.jar",
+      "sha512": "00c77fc7f9bbf198be8489c8e3f2acd2ee81bf5af6987df99982050a4689376aa98fdb228f60dd580b95522e40f7163db7289a87459cab07f4b63b6b17a17030",
+      "requires": []
+    },
+    {
+      "project": "cloth-config",
+      "versionId": "GchRXPnb",
+      "version": "26.3.159+neoforge",
+      "folder": "mods",
+      "filename": "cloth-config-neoforge-26.3.159.jar",
+      "url": "https://cdn.modrinth.com/data/9s6osm5g/versions/GchRXPnb/cloth-config-neoforge-26.3.159.jar",
+      "sha512": "941dd8aab50d658cfa6da071dacd05802c7097643ad569935d0073b39231a2137f2ade2403b791f70cf5ebf1649d7b6337862568a8b340c88e5d364569f94431",
+      "requires": []
+    },
+    {
+      "project": "jei",
+      "versionId": "kLsKOFxv",
+      "version": "31.14.0.72",
+      "folder": "mods",
+      "filename": "jei-26.3-neoforge-31.14.0.72.jar",
+      "url": "https://cdn.modrinth.com/data/u6dRKJwZ/versions/kLsKOFxv/jei-26.3-neoforge-31.14.0.72.jar",
+      "sha512": "7c79297551a373602d12f9a16f659cad76eac096e10e70ac0c5d1c1a2c036d2df8fa49c458291e15a3f3f03246c30da9d95000b38059a3af019f0cd5acd41221",
+      "requires": []
+    },
+    {
+      "project": "mouse-tweaks",
+      "versionId": "f4tPRGDq",
+      "version": "26.3-2.31-neoforge",
+      "folder": "mods",
+      "filename": "MouseTweaks-neoforge-mc26.3-2.31.jar",
+      "url": "https://cdn.modrinth.com/data/aC3cM3Vq/versions/f4tPRGDq/MouseTweaks-neoforge-mc26.3-2.31.jar",
+      "sha512": "93e7ac34bbc15de635073722054b11fed3981e0f39954286e8a57214ce5ce007e5562882cb81cd230c8ea49970970c84548cfc598332c539777986090b090798",
+      "requires": []
+    },
+    {
+      "project": "inventory-essentials",
+      "versionId": "cg4gtBXU",
+      "version": "26.3.0.5+neoforge-26.3",
+      "folder": "mods",
+      "filename": "inventoryessentials-neoforge-26.3-26.3.0.5.jar",
+      "url": "https://cdn.modrinth.com/data/Boon8xwi/versions/cg4gtBXU/inventoryessentials-neoforge-26.3-26.3.0.5.jar",
+      "sha512": "c58849105130ad1059dbde6588b914c1ee9f8bb1906287a564bbbebb23b128af22ae81c0e6f0c144813d73f0fe58515c81f2cf65984f179647f4f1858002c15a",
+      "requires": [
+        "QcBcRJZb"
+      ]
+    },
+    {
+      "project": "balm",
+      "versionId": "QcBcRJZb",
+      "version": "26.3.0.3+neoforge-26.3",
+      "folder": "mods",
+      "filename": "balm-neoforge-26.3-26.3.0.3.jar",
+      "url": "https://cdn.modrinth.com/data/MBAkmtvl/versions/QcBcRJZb/balm-neoforge-26.3-26.3.0.3.jar",
+      "sha512": "7e741916eb3893f5732902cbda274284ef32aad9bcf0686fe0321fc43323061c8ae7fedaed574e613623fced59150f6237ddbfa6e6dd3339fef06798b91f3f6e",
+      "requires": []
+    },
+    {
+      "project": "natures-compass",
+      "versionId": "PijZPpB6",
+      "version": "26.3-3.3.1-neoforge",
+      "folder": "mods",
+      "filename": "NaturesCompass-26.3-3.3.1-neoforge.jar",
+      "url": "https://cdn.modrinth.com/data/fPetb5Kh/versions/PijZPpB6/NaturesCompass-26.3-3.3.1-neoforge.jar",
+      "sha512": "07c93a33bea0692a643c01fa4750497068ec848c341d2b506bc8b4d5de1c5e6f0cd85f98ec863f6758d70232b27be01ab1d5d2fd4824cbcbe2c10a5bf11f0558",
+      "requires": []
+    },
+    {
+      "project": "lambdynamiclights",
+      "versionId": "rylKnJ4M",
+      "version": "4.13.0+26.3",
+      "folder": "mods",
+      "filename": "lambdynamiclights-4.13.0+26.3.jar",
+      "url": "https://cdn.modrinth.com/data/yBW8D80W/versions/rylKnJ4M/lambdynamiclights-4.13.0%2B26.3.jar",
+      "sha512": "67c37ca7d619bd7f2b0dc02217070c20e34fb3bb3363d4e23f5ef9ca90b1b58adb223fab73639a3499d366497316f1eb297d2759f3ffb976467b4759f784619d",
+      "requires": []
+    },
+    {
+      "project": "villager-names-serilum",
+      "versionId": "CbGDDrh8",
+      "version": "26.3.0-9.0-fabric+forge+neo",
+      "folder": "mods",
+      "filename": "villagernames-26.3.0-9.0.jar",
+      "url": "https://cdn.modrinth.com/data/gqRXDo8B/versions/CbGDDrh8/villagernames-26.3.0-9.0.jar",
+      "sha512": "4beec2e887b27144441c7ae17d3972571e1bdc40783573f99662426def19a4f670b9b22835fd439f6e4153b6fe8913796bc794973300458b32cc5dc4185203a7",
+      "requires": [
+        "8HffVXqM"
+      ]
+    },
+    {
+      "project": "collective",
+      "versionId": "8HffVXqM",
+      "version": "26.3.0-8.88-fabric+forge+neo",
+      "folder": "mods",
+      "filename": "collective-26.3.0-8.88.jar",
+      "url": "https://cdn.modrinth.com/data/e0M1UDsY/versions/8HffVXqM/collective-26.3.0-8.88.jar",
+      "sha512": "4427b9faecd50b4e0b7ff08a20bdab49263e915a828addf6bd5d30f918a6fcc9a07f75084034db56febeb5554f9b8c133da0b06f28510fe0980ec36f697644ad",
+      "requires": []
+    },
+    {
+      "project": "sound-physics-remastered",
+      "versionId": "LRqF5jrg",
+      "version": "neoforge-1.5.4+26.3",
+      "folder": "mods",
+      "filename": "sound-physics-remastered-neoforge-1.5.4+26.3.jar",
+      "url": "https://cdn.modrinth.com/data/qyVF9oeo/versions/LRqF5jrg/sound-physics-remastered-neoforge-1.5.4%2B26.3.jar",
+      "sha512": "ff38ba8acfa1fe0a4a3aee2e856ef6a0fcd1d808d6ddbc15ebe88e5e2933d025becd1a2985a323d415517f502d8e9dd046a822c851577c387d0099bb587f928f",
+      "requires": []
+    }
+  ],
+  "local": {
+    "filename": "BuildingWands_3.2.1_release_neoforge_26.3.jar",
+    "path": "claim-gameplay/modern-runs/instances/26.3-neoforge-opac/release/mods/BuildingWands_3.2.1_release_neoforge_26.3.jar",
+    "sha256": "578b738cd8d027114cbdecc1f21c0d852df67c780a76a983cb6f8b58c6a3d283",
+    "requires": "GchRXPnb"
+  },
+  "parkedMods": [
+    {
+      "filename": "sodium-neoforge-0.9.3+mc26.3.jar",
+      "sha512": "2b3914e632c921ff3c99285de7c7c54e50bda8d86d195205a5de2e7732849df598f7233378a5cc61c2ef9ba39d3c004bf1c547fe85a51bbf496a104fb16ce03f"
+    },
+    {
+      "filename": "sodium-neoforge-0.9.2+mc26.3.jar",
+      "sha512": "f5b62730bbee7d116a83c765b8e7cdb660da97ab7f122f180293eda3e56b5ca4d701b0bf18c36f087e9a7349f8ec113f1f8c0d462a8893c551a2f3e163bd0cb8"
+    }
+  ]
+}
