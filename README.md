@@ -2,6 +2,8 @@
 
 This repository versions the shared guides, PowerShell commands, agent definitions, skills, and palette tooling used across Jeremy's Minecraft checkouts. Keep the Codex project open at the parent Minecraft folder so a single chat can coordinate changes across repositories.
 
+`workspace-config` is the Git checkout. The installer puts the live top-level guide in the parent Minecraft folder and the scripts and shared guides in the sibling `workspace` folder. The runtime workspace can also hold disposable builds and checkouts. Open the parent folder in Codex, then read the guide in the exact feature checkout for its branch-specific rules.
+
 ## Set up or restore the workspace
 
 From the Minecraft folder, clone the configuration repository next to `workspace` and the mod directories. Run the installer after cloning, pulling a configuration update, or editing the tracked configuration.
@@ -36,3 +38,29 @@ Codex home defaults to `CODEX_HOME` when set and otherwise to `~/.codex`. Pass `
 - `-Check -InstallCodex` reports missing or different managed files and exits with an error when it finds drift.
 
 The installer manages tracked paths and leaves other local files alone. Global personal Codex preferences, credentials, generated builds, caches, saves, and evidence stay outside this repository.
+
+## Choose a shared Minecraft skill
+
+| Skill | Use it for |
+| --- | --- |
+| [Algorithm benchmark](workspace/skills/minecraft-algorithm-benchmark/SKILL.md) | Run or reproduce a measured reconstruction accuracy or runtime comparison. |
+| [Content registration](workspace/skills/minecraft-content-registration/SKILL.md) | Trace FloraFauna block, item, or entity registration and resources across targets. |
+| [Item custody](workspace/skills/minecraft-item-custody/SKILL.md) | Check item counts, ownership, components, and remainders through transfer, crafting, recovery, or undo. |
+| [Mod compatibility](workspace/skills/minecraft-mod-compatibility/SKILL.md) | Verify an interaction on specified Minecraft, loader, and provider releases. |
+| [Mod playtest](workspace/skills/minecraft-mod-playtest/SKILL.md) | Verify gameplay using the smallest headless or scripted check that can establish the result. |
+| [Mod review](workspace/skills/minecraft-mod-review/SKILL.md) | Review gameplay, progression, or integration changes for regressions. |
+| [Model iteration](workspace/skills/minecraft-model-iteration/SKILL.md) | Iterate on Frenchie outfits and carriers or Hammer item models and textures. |
+| [Playtest profile](workspace/skills/minecraft-playtest-profile/SKILL.md) | Prepare the saved 26.3 NeoForge client settings and add-ons for a visible playtest. |
+| [Release maintenance](workspace/skills/minecraft-release-maintenance/SKILL.md) | Verify version coverage and releases for FloraFauna, Hammer, and Frenchies. |
+| [Scenario authoring](workspace/skills/minecraft-scenario-authoring/SKILL.md) | Build or repair a repeatable GameTest, multiplayer, or scripted client fixture. |
+| [Upstream contribution](workspace/skills/minecraft-upstream-contribution/SKILL.md) | Prepare or review a focused upstream contribution in the actual target branch. |
+| [Version parity](workspace/skills/minecraft-version-parity/SKILL.md) | Port or compare feature behavior and regression coverage across versions or loaders. |
+| [Wands deep playtest](workspace/skills/minecraft-wands-deep-playtest/SKILL.md) | Run a comprehensive Wands gameplay and compatibility matrix when explicitly requested. |
+
+The shared roles are [mod reviewer](workspace/agents/minecraft_mod_reviewer.toml) for read-only review, [playtester](workspace/agents/minecraft_playtester.toml) for gameplay verification, [scenario author](workspace/agents/minecraft_scenario_author.toml) for repeatable fixtures, and [version porter](workspace/agents/minecraft_version_porter.toml) for ports and parity comparisons.
+
+## Project-specific workflows
+
+The project READMEs explain which skills apply to their code and where to find their own definitions.
+
+[FloraFauna](https://github.com/jeremyepling/florafauna/blob/main/README.md) · [Hammer](https://github.com/jeremyepling/hammer/blob/main/README.md) · [Frenchies](https://github.com/jeremyepling/frenchies/blob/main/README.md) · [Building Wands](https://github.com/jeremyepling/wands/blob/main/README.md) · [Powah](https://github.com/jeremyepling/Powah/blob/26.1/README.md) · [Image Reconstruction](https://github.com/jeremyepling/minecraft-image-reconstruction/blob/main/README.md) · [Reconstruction Review](https://github.com/jeremyepling/minecraft-reconstruction-review/blob/main/README.md) · [World Studio](https://github.com/jeremyepling/minecraft-world-studio/blob/main/README.md)
