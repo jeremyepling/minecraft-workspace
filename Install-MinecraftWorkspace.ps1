@@ -1,28 +1,63 @@
 #Requires -Version 7
-[CmdletBinding(SupportsShouldProcess)]
+[CmdletBinding(DefaultParameterSetName = 'Install', SupportsShouldProcess)]
 param(
     [string]$MinecraftRoot = (Split-Path -Parent $PSScriptRoot),
-    [switch]$Check
+    [switch]$InstallCodex,
+    [string]$CodexHome,
+    [Parameter(ParameterSetName = 'Check')]
+    [switch]$Check,
+    [Parameter(ParameterSetName = 'List')]
+    [switch]$List
 )
 
 $ErrorActionPreference = 'Stop'
+if ($InstallCodex -and !$CodexHome) {
+    $CodexHome = if ($env:CODEX_HOME) {
+        $env:CODEX_HOME
+    } else {
+        Join-Path ([Environment]::GetFolderPath('UserProfile')) '.codex'
+    }
+}
+
 $trackedFiles = git -C $PSScriptRoot ls-files -- root-AGENTS.md workspace/
 if ($LASTEXITCODE -or !$trackedFiles) {
     throw 'Could not list the tracked workspace files. Run this script from the workspace configuration checkout.'
 }
 
-$different = @(
+$mappings = @(
     foreach ($relativePath in $trackedFiles) {
         $source = Join-Path $PSScriptRoot $relativePath
         $destinationPath = if ($relativePath -eq 'root-AGENTS.md') { 'AGENTS.md' } else { $relativePath }
-        $destination = Join-Path $MinecraftRoot $destinationPath
+        [pscustomobject]@{ Source = $source; Destination = (Join-Path $MinecraftRoot $destinationPath) }
+    }
+    if ($CodexHome) {
+        foreach ($relativePath in $trackedFiles | Where-Object { $_ -match '^workspace/(agents|skills)/' }) {
+            $codexPath = $relativePath.Substring('workspace/'.Length)
+            [pscustomobject]@{
+                Source = Join-Path $PSScriptRoot $relativePath
+                Destination = Join-Path $CodexHome $codexPath
+            }
+        }
+    }
+)
+
+if ($List) {
+    $mappings
+    return
+}
+
+# Install workspace files first so existing Codex junctions see the same bytes.
+$different = @(
+    foreach ($mapping in $mappings) {
+        $source = $mapping.Source
+        $destination = $mapping.Destination
         if ((Test-Path -LiteralPath $destination -PathType Leaf) -and
             (Get-FileHash -LiteralPath $source).Hash -eq (Get-FileHash -LiteralPath $destination).Hash) {
             continue
         }
 
         if ($Check) {
-            $destinationPath
+            $destination
         } elseif ($PSCmdlet.ShouldProcess($destination, 'Install tracked workspace file')) {
             [IO.Directory]::CreateDirectory((Split-Path -Parent $destination)) | Out-Null
             Copy-Item -LiteralPath $source -Destination $destination

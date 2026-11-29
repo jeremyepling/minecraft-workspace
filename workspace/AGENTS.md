@@ -1,6 +1,6 @@
 Read C:\code\minecraft\AGENTS.md for the shared project layout, parallel feature work, checks, and the requirement to push completed feature branches.
 
-Edit the source of this guide and shared tools in [the workspace configuration checkout](../workspace-config/README.md), then install the updated files here.
+Edit this guide, shared skills, agent definitions, worktree templates and tools in [the workspace configuration checkout](../workspace-config/README.md). Run its installer with `-InstallCodex` to update the runtime files and Codex copies. Use `-Check -InstallCodex` to verify the installation, then commit and publish the source changes.
 
 The assigned publishing owner verifies the remote branch before reporting completion.
 

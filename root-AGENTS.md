@@ -6,7 +6,11 @@ Use Jeremy's current chat as the coordinator for Minecraft work. Own the plan, d
 
 Keep the Codex project at `C:\code\minecraft` for work across Minecraft repositories. The `workspace` folder provides shared tools and instructions for cross-mod checks.
 
-Edit shared guides and tools in [the workspace configuration checkout](workspace-config/README.md) and install them in their runtime locations with its setup script.
+## Updating shared agent configuration
+
+For changes to shared Minecraft instructions, agent definitions, skills, worktree templates or tools, edit the tracked source in `C:\code\minecraft\workspace-config`. The live `AGENTS.md`, runtime `workspace` files and installed Codex copies come from that repository. Stage new source files so Git lists them for installation. From `C:\code\minecraft`, run `./workspace-config/Install-MinecraftWorkspace.ps1 -InstallCodex`, then run it with `-Check -InstallCodex`. Commit and publish the source change in the workspace configuration repository. See [the setup and copy map](workspace-config/README.md).
+
+For agent rules, skills or roles scoped to one project, edit and publish them in that project's owning checkout. For example, Reconstruction owns its `AGENTS.md`, `.agents/skills` and `.codex/agents`.
 
 ## Choosing a repository and Minecraft version
 
