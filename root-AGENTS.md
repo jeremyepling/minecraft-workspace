@@ -12,6 +12,8 @@ For changes to shared Minecraft instructions, agent definitions, skills, worktre
 
 For agent rules, skills or roles scoped to one project, edit and publish them in that project's owning checkout. For example, Reconstruction owns its `AGENTS.md`, `.agents/skills` and `.codex/agents`.
 
+Keep Jeremy's local agent instructions and skill guidance for upstream forks such as Building Wands and Powah in [the workspace configuration README](workspace-config/README.md#working-on-upstream-forks). This applies to agent guidance in fork READMEs as well. Follow the existing contribution workflow for code changes.
+
 ## Choosing a repository and Minecraft version
 
 Before editing, building or reviewing, locate the owning repository and exact checkout or worktree. Read the checkout's `AGENTS.override.md` when present, otherwise its `AGENTS.md`, and follow applicable guides for the affected subdirectory. Read [the workspace guide](workspace/AGENTS.md) when using shared tools. Give delegated agents the checkout path and the guides they need. Run repository commands from the owning checkout.

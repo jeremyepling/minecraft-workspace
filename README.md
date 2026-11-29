@@ -61,6 +61,13 @@ The shared roles are [mod reviewer](workspace/agents/minecraft_mod_reviewer.toml
 
 ## Project-specific workflows
 
-The project READMEs explain which skills apply to their code and where to find their own definitions.
+Jeremy's own project READMEs explain which skills apply and where to find their definitions.
 
-[FloraFauna](https://github.com/jeremyepling/florafauna/blob/main/README.md) · [Hammer](https://github.com/jeremyepling/hammer/blob/main/README.md) · [Frenchies](https://github.com/jeremyepling/frenchies/blob/main/README.md) · [Building Wands](https://github.com/jeremyepling/wands/blob/main/README.md) · [Powah](https://github.com/jeremyepling/Powah/blob/26.1/README.md) · [Image Reconstruction](https://github.com/jeremyepling/minecraft-image-reconstruction/blob/main/README.md) · [Reconstruction Review](https://github.com/jeremyepling/minecraft-reconstruction-review/blob/main/README.md) · [World Studio](https://github.com/jeremyepling/minecraft-world-studio/blob/main/README.md)
+[FloraFauna](https://github.com/jeremyepling/florafauna/blob/main/README.md) · [Hammer](https://github.com/jeremyepling/hammer/blob/main/README.md) · [Frenchies](https://github.com/jeremyepling/frenchies/blob/main/README.md) · [Image Reconstruction](https://github.com/jeremyepling/minecraft-image-reconstruction/blob/main/README.md) · [Reconstruction Review](https://github.com/jeremyepling/minecraft-reconstruction-review/blob/main/README.md) · [World Studio](https://github.com/jeremyepling/minecraft-world-studio/blob/main/README.md)
+
+### Working on upstream forks
+
+Keep Jeremy's agent instructions and skill guidance for upstream forks in this workspace repository. For code contributions, start with the actual target branch's build and contribution guides and use the [upstream contribution skill](workspace/skills/minecraft-upstream-contribution/SKILL.md).
+
+- **Building Wands.** Use [item custody](workspace/skills/minecraft-item-custody/SKILL.md) for material accounting, copy and paste, recovery, or undo. Use [mod compatibility](workspace/skills/minecraft-mod-compatibility/SKILL.md) for claim-provider and cross-mod checks. Use [Wands deep playtest](workspace/skills/minecraft-wands-deep-playtest/SKILL.md) when Jeremy requests a full gameplay and compatibility matrix.
+- **Powah.** Use [item custody](workspace/skills/minecraft-item-custody/SKILL.md) for Energizing Orb recipes and interrupted batches. Use [mod compatibility](workspace/skills/minecraft-mod-compatibility/SKILL.md) for cables, energy transfer, and interactions with particular machines or providers.
