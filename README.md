@@ -33,9 +33,11 @@ For shared changes, edit this checkout and stage any new files before installing
 
 Codex home defaults to `CODEX_HOME` when set and otherwise to `~/.codex`. Pass `-CodexHome <path>` to install into a different Codex home. If installing from a feature worktree, pass `-MinecraftRoot <path>` explicitly.
 
-- `-List -InstallCodex` lists every managed source and destination.
-- `-WhatIf -InstallCodex` previews which copies would change.
+- `-List -InstallCodex` lists source and destination paths for each managed file copy.
+- `-WhatIf -InstallCodex` previews file copies and hook registration.
 - `-Check -InstallCodex` reports missing or different managed files and exits with an error when it finds drift.
+
+On Windows, `-InstallCodex` also registers the Reconstruction `UserPromptSubmit` hook in the Codex home `hooks.json`. Review and trust **Loading Minecraft Reconstruction routing** in Codex once. The hook reads the main checkout's current routing on each turn in the Minecraft coordinator and linked Reconstruction worktrees. Reopen an existing chat if it was already running when the hook was installed. The chat's worktree remains the source for code, fixtures, and evidence.
 
 The installer manages tracked paths and leaves other local files alone. Global personal Codex preferences, credentials, generated builds, caches, saves, and evidence stay outside this repository.
 

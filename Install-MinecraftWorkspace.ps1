@@ -65,6 +65,42 @@ $different = @(
     }
 )
 
+if ($CodexHome -and $IsWindows) {
+    $hooksPath = Join-Path $CodexHome 'hooks.json'
+    $hookScript = Join-Path ([IO.Path]::GetFullPath($MinecraftRoot)) 'workspace/Send-ReconstructionRouting.ps1'
+    $handler = [ordered]@{
+        type = 'command'
+        command = 'pwsh.exe -NoLogo -NoProfile -NonInteractive -File "' + $hookScript + '"'
+        statusMessage = 'Loading Minecraft Reconstruction routing'
+        timeout = 10
+    }
+
+    $configuration = if (Test-Path -LiteralPath $hooksPath -PathType Leaf) {
+        Get-Content -LiteralPath $hooksPath -Raw | ConvertFrom-Json -AsHashtable
+    } else {
+        [ordered]@{}
+    }
+    $configuration.hooks ??= [ordered]@{}
+    $promptHooks = @($configuration.hooks.UserPromptSubmit | Where-Object { $null -ne $_ })
+    $managedGroup = $promptHooks | Where-Object {
+        $_.hooks.Count -eq 1 -and $_.hooks[0].statusMessage -eq $handler.statusMessage
+    } | Select-Object -First 1
+
+    if (!$managedGroup -or ($managedGroup.hooks[0] | ConvertTo-Json -Compress) -ne ($handler | ConvertTo-Json -Compress)) {
+        if ($Check) {
+            $different += "$hooksPath (Reconstruction routing hook)"
+        } elseif ($PSCmdlet.ShouldProcess($hooksPath, 'Register the Reconstruction routing hook')) {
+            if ($managedGroup) {
+                $managedGroup.hooks = @($handler)
+            } else {
+                $configuration.hooks.UserPromptSubmit = $promptHooks + @(@{ hooks = @($handler) })
+            }
+            [IO.Directory]::CreateDirectory((Split-Path -Parent $hooksPath)) | Out-Null
+            $configuration | ConvertTo-Json -Depth 100 | Set-Content -LiteralPath $hooksPath -Encoding utf8NoBOM
+        }
+    }
+}
+
 if ($different.Count) {
     throw ("Installed workspace files differ from this checkout: " + ($different -join ', '))
 }

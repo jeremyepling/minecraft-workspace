@@ -6,6 +6,10 @@ Use Jeremy's current chat as the coordinator for Minecraft work. Own the plan, d
 
 Keep the Codex project at `C:\code\minecraft` for work across Minecraft repositories. The `workspace` folder provides shared tools and instructions for cross-mod checks.
 
+## Image-to-Minecraft projects
+
+Before choosing a workflow for any new or resumed Reconstruction task, read `C:\code\minecraft\minecraft-image-reconstruction\AGENTS.md`. Its current product scope, workflow, and delegation rules apply across all Reconstruction worktrees, including pinned and historical ones. Read the selected checkout's guide for its branch-specific build, fixture, and reproduction details. Keep the requested checkout and revision for code and evidence. Use `git -C C:\code\minecraft\minecraft-image-reconstruction worktree list` to locate registered checkouts.
+
 ## Updating shared agent configuration
 
 For changes to shared Minecraft instructions, agent definitions, skills, worktree templates or tools, edit the tracked source in `C:\code\minecraft\workspace-config`. The live `AGENTS.md`, runtime `workspace` files and installed Codex copies come from that repository. Stage new source files so Git lists them for installation. From `C:\code\minecraft`, run `./workspace-config/Install-MinecraftWorkspace.ps1 -InstallCodex`, then run it with `-Check -InstallCodex`. Commit and publish the source change in the workspace configuration repository. See [the setup and copy map](workspace-config/README.md).
@@ -85,9 +89,5 @@ For requested playtesting or implementation work that needs gameplay verificatio
 - For FloraFauna content registration and resource wiring, use `minecraft-content-registration`. Supply the content ID or intended block, item or entity and the affected targets.
 
 For Frenchie outfit or carrier fit, Blockbench hand edits, and Hammer model or texture changes, use `minecraft-model-iteration`.
-
-## Image-to-Minecraft projects
-
-Read the [Image Reconstruction agent guide](minecraft-image-reconstruction/AGENTS.md) for the visible-only product scope and experiment, benchmark and reporting workflow. This applies to the main checkout, sibling experiment worktrees and work in other Minecraft projects that uses reconstruction. Use `git -C minecraft-image-reconstruction worktree list` to locate a registered checkout and read its guide for branch-specific details.
 
 The shared Minecraft skills are under `workspace/skills`. If a role is unavailable in the current chat, use the matching skill directly and identify who performed the work. For Wands and Powah contributions, apply the upstream-contribution instructions above alongside the relevant specialty.
