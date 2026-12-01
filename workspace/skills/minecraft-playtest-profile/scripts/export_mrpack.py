@@ -4,6 +4,8 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import shutil
+import tempfile
 from zipfile import ZIP_DEFLATED, ZipFile
 
 
@@ -14,23 +16,20 @@ def built_jar(checkout: Path, mod_id: str, target: str) -> Path:
         if "=" in line and not line.lstrip().startswith("#")
     )
     version = properties["mod_version"].strip()
-    jar = checkout / "versions" / target / "build/libs" / f"{mod_id}-{target}-{version}.jar"
+    basename = f"{mod_id}-{target}-{version}.jar"
+    directory = checkout / "versions" / target / "build/libs"
+    jar = directory / basename
+    if mod_id == "frenchies":
+        # The NeoForge project currently omits the loader from the archive basename.
+        legacy = directory / basename.replace("-neoforge-", "-")
+        if legacy.is_file():
+            jar = legacy
     if not jar.is_file():
         raise FileNotFoundError(f"Build the {target} jar for {mod_id} first: {jar}")
     return jar
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("output", type=Path)
-    parser.add_argument("--renderer", choices=("vulkan", "opengl"), default="opengl")
-    parser.add_argument("--pack-version", default="1.0.0")
-    parser.add_argument("--core-dir", type=Path)
-    parser.add_argument("--hammer-dir", type=Path)
-    parser.add_argument("--frenchies-dir", type=Path)
-    parser.add_argument("--frenchies-jar", type=Path)
-    args = parser.parse_args()
-
+def export(args: argparse.Namespace, output: Path, renderer: str) -> None:
     script = Path(__file__).resolve()
     workspace = script.parents[3]
     root = workspace.parent
@@ -46,7 +45,7 @@ def main() -> None:
         if sha512.lower() != addon["sha512"].lower():
             raise ValueError(f"Checksum mismatch for {filename}")
         folder = addon["folder"]
-        if addon.get("disabledReason") or (addon["project"] == "iris" and args.renderer == "vulkan"):
+        if addon.get("disabledReason") or (addon["project"] == "iris" and renderer == "vulkan"):
             folder = ".playtest-disabled-mods"
         files.append({
             "path": f"{folder}/{filename}",
@@ -70,8 +69,8 @@ def main() -> None:
     settings = cache / "settings"
     options = (settings / "options.txt").read_text(encoding="utf-8-sig").splitlines()
     options = [line for line in options if not line.startswith("preferredGraphicsBackend:")]
-    options.append(f"preferredGraphicsBackend:{json.dumps(args.renderer)}")
-    title = f"Frenchies Playtest 26.3 ({'Vulkan' if args.renderer == 'vulkan' else 'OpenGL'})"
+    options.append(f"preferredGraphicsBackend:{json.dumps(renderer)}")
+    title = f"Frenchies Playtest 26.3 ({'Vulkan' if renderer == 'vulkan' else 'OpenGL'})"
     index = {
         "formatVersion": 1,
         "game": "minecraft",
@@ -81,8 +80,8 @@ def main() -> None:
         "files": files,
         "dependencies": {"minecraft": manifest["minecraft"], manifest["loader"]: manifest["loaderVersion"]},
     }
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    with ZipFile(args.output, "w", ZIP_DEFLATED) as pack:
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with ZipFile(output, "w", ZIP_DEFLATED) as pack:
         pack.writestr("modrinth.index.json", json.dumps(index, indent=2) + "\n")
         for jar in local_jars:
             pack.write(jar, f"overrides/mods/{jar.name}")
@@ -96,11 +95,134 @@ def main() -> None:
             pack.writestr("client-overrides/config/iris.properties",
                           f"enableShaders=true\nshaderPack={shader}\n")
 
-    with ZipFile(args.output) as pack:
+    with ZipFile(output) as pack:
         bad_entry = pack.testzip()
         if bad_entry:
             raise ValueError(f"Invalid archive entry {bad_entry}")
-    print(f"{args.output.resolve()} ({len(files)} pinned downloads, {len(local_jars)} local mods)")
+    print(f"{output.resolve()} ({len(files)} pinned downloads, {len(local_jars)} local mods)")
+
+
+def mod_files(pack_path: Path, cache: Path, include_contents: bool) -> dict:
+    """Read the OpenGL pack's active mod filenames and expected SHA-512 hashes."""
+    files = {}
+    with ZipFile(pack_path) as pack:
+        index = json.loads(pack.read("modrinth.index.json"))
+        if index["dependencies"].get("minecraft") != "26.3" or "neoforge" not in index["dependencies"]:
+            raise ValueError(f"Expected a 26.3 NeoForge pack: {pack_path}")
+        for entry in index["files"]:
+            if not entry["path"].startswith("mods/"):
+                continue
+            name = Path(entry["path"]).name
+            data = (cache / name).read_bytes() if include_contents else None
+            digest = entry["hashes"]["sha512"]
+            if data is not None and hashlib.sha512(data).hexdigest() != digest:
+                raise ValueError(f"Checksum mismatch for {name}")
+            files[name] = (digest, data)
+        for entry in pack.namelist():
+            if entry.startswith("overrides/mods/") and entry.endswith(".jar"):
+                name = Path(entry).name
+                data = pack.read(entry)
+                # The installed playtest profile uses the loader-qualified name.
+                if name.startswith("frenchies-26.3-") and not name.startswith("frenchies-26.3-neoforge-"):
+                    name = name.replace("frenchies-26.3-", "frenchies-26.3-neoforge-", 1)
+                if name in files:
+                    raise ValueError(f"Duplicate managed mod {name} in {pack_path}")
+                files[name] = (hashlib.sha512(data).hexdigest(), data if include_contents else None)
+    return files
+
+
+def refresh(args: argparse.Namespace) -> None:
+    output = args.output.resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    open_gl = output / "Frenchies Playtest 26.3 (OpenGL).mrpack"
+    vulkan = output / "Frenchies Playtest 26.3 (Vulkan).mrpack"
+    workspace = Path(__file__).resolve().parents[3]
+    cache = workspace / ".tmp/playtest-profiles/26.3-neoforge/downloads"
+    backup_root = workspace / ".tmp/playtest-profiles/.backup"
+    backup_root.mkdir(parents=True, exist_ok=True)
+    backup = Path(tempfile.mkdtemp(prefix="before-refresh-", dir=backup_root))
+    # Stage next to each destination for atomic replacements, including a profile on another drive.
+    with tempfile.TemporaryDirectory(prefix=".refresh-", dir=output) as staged:
+        staged = Path(staged)
+        gl_new, vk_new = staged / open_gl.name, staged / vulkan.name
+        export(args, gl_new, "opengl")
+        export(args, vk_new, "vulkan")
+        changes = {open_gl: gl_new.read_bytes(), vulkan: vk_new.read_bytes()}
+        if args.installed_profile:
+            mods = args.installed_profile.resolve() / "mods"
+            if not open_gl.is_file() or not mods.is_dir():
+                raise ValueError("Updating a profile requires its existing mods folder and previous OpenGL export")
+            previous = mod_files(open_gl, cache, include_contents=False)
+            desired = mod_files(gl_new, cache, include_contents=True)
+            for name in previous.keys() | desired.keys():
+                jar = mods / name
+                if jar.with_suffix(".jar.disabled").is_file():
+                    raise ValueError(f"Review the deliberately disabled managed mod before refreshing: {jar}")
+                old_hash, _ = previous.get(name, (None, None))
+                new_hash, data = desired.get(name, (None, None))
+                if jar.is_file():
+                    current = hashlib.sha512(jar.read_bytes()).hexdigest()
+                    if current == new_hash:
+                        continue
+                    if current != old_hash:
+                        raise ValueError(f"Installed jar differs from both pack versions: {jar}")
+                if data is not None or jar.is_file():
+                    changes[jar] = data
+        for destination in changes:
+            if destination.is_file():
+                shutil.copy2(destination, backup / destination.name)
+
+        applied = []
+        try:
+            for destination, data in changes.items():
+                if data is None:
+                    destination.unlink()
+                else:
+                    replace_file(destination, data)
+                applied.append(destination)
+        except OSError:
+            for destination in reversed(applied):
+                saved = backup / destination.name
+                if saved.is_file():
+                    replace_file(destination, saved.read_bytes())
+                else:
+                    destination.unlink(missing_ok=True)
+            raise
+    print(f"Updated both exports in {output}")
+    if args.installed_profile:
+        print(f"Updated managed jars in {args.installed_profile}")
+    print(f"Backup: {backup}")
+
+
+def replace_file(destination: Path, data: bytes) -> None:
+    with tempfile.NamedTemporaryFile(dir=destination.parent, delete=False) as stream:
+        temporary = Path(stream.name)
+        try:
+            stream.write(data)
+            stream.close()
+            temporary.replace(destination)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--renderer", choices=("vulkan", "opengl"), default="opengl")
+    parser.add_argument("--pack-version", default="1.0.0")
+    parser.add_argument("--core-dir", type=Path)
+    parser.add_argument("--hammer-dir", type=Path)
+    parser.add_argument("--frenchies-dir", type=Path)
+    parser.add_argument("--frenchies-jar", type=Path)
+    parser.add_argument("--refresh", action="store_true")
+    parser.add_argument("--installed-profile", type=Path)
+    args = parser.parse_args()
+    if args.installed_profile and not args.refresh:
+        parser.error("--installed-profile requires --refresh")
+    if args.refresh:
+        refresh(args)
+    else:
+        export(args, args.output, args.renderer)
 
 
 if __name__ == "__main__":

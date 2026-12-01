@@ -1,12 +1,19 @@
 #Requires -Version 7.0
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('Prepare', 'SaveSettings', 'CheckVersions', 'Launch')][string]$Action,
+    [Parameter(Mandatory)][ValidateSet('Prepare', 'SaveSettings', 'CheckVersions', 'Launch', 'Refresh')][string]$Action,
     [string]$GameDir,
     [ValidateSet('Vulkan', 'OpenGL')][string]$Renderer = 'OpenGL',
     [string]$Save,
     [string]$FrenchiesDir,
-    [switch]$RestoreSettings
+    [switch]$RestoreSettings,
+    [string]$CoreDir,
+    [string]$HammerDir,
+    [string]$PackVersion,
+    [string]$OutputDir,
+    [string]$InstalledProfile,
+    [switch]$SkipBuild,
+    [switch]$ChangesOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -37,6 +44,53 @@ $configPatterns = @(
     'config/serilum/villagernames.json', 'config/serilum/villagernames/customnames.txt',
     'config/wands*.json*', 'config/frenchies.properties', 'config/neoforge-client.toml'
 )
+
+if ($Action -eq 'Refresh') {
+    if (!$PackVersion) { throw 'Specify -PackVersion for the refreshed exports.' }
+    if (!$CoreDir) { $CoreDir = Join-Path $root 'florafauna/main' }
+    if (!$HammerDir) { $HammerDir = Join-Path $root 'hammer/main' }
+    if (!$FrenchiesDir) { $FrenchiesDir = Join-Path $root 'frenchies/main' }
+    if (!$OutputDir) { $OutputDir = Join-Path $workspace 'builds/playtest-profiles' }
+    $checkouts = @($CoreDir, $HammerDir, $FrenchiesDir | ForEach-Object { (Resolve-Path -LiteralPath $_).Path })
+    $PSNativeCommandUseErrorActionPreference = $true
+    if ($InstalledProfile) {
+        $InstalledProfile = (Resolve-Path -LiteralPath $InstalledProfile).Path
+        $active = Get-CimInstance Win32_Process -Filter "Name='java.exe' OR Name='javaw.exe'" |
+            Where-Object { $_.CommandLine -and $_.CommandLine.Contains($InstalledProfile, [StringComparison]::OrdinalIgnoreCase) }
+        if ($active) { throw "Close the running playtest instance before refreshing $InstalledProfile." }
+    }
+    foreach ($checkout in ($checkouts | Sort-Object -Unique)) {
+        $revision = git -C $checkout rev-parse --short HEAD
+        if (!$SkipBuild -and (git -C $checkout status --porcelain)) {
+            throw "Local source edits in $checkout. Use a clean checkout or pass -SkipBuild for prebuilt jars."
+        }
+        Write-Host "Source $revision $checkout"
+        if (!$SkipBuild) {
+            & (Join-Path $workspace 'Invoke-MinecraftCheck.ps1') -Kind Build -Checkout $checkout -Run {
+                & .\gradlew.bat --console=plain --quiet ":$minecraft-${loader}:jar"
+            }
+            Write-Host "Built $minecraft $loader jar for $checkout"
+        }
+    }
+    # Stage and verify pinned downloads without editing the developer or installed game directories.
+    $staging = Join-Path $profile ('refresh-' + [guid]::NewGuid().ToString('N'))
+    try {
+        & $PSCommandPath -Action Prepare -GameDir $staging 6>$null
+        $arguments = @('-B', (Join-Path $PSScriptRoot 'export_mrpack.py'), $OutputDir, '--refresh',
+            '--pack-version', $PackVersion, '--core-dir', $checkouts[0], '--hammer-dir', $checkouts[1],
+            '--frenchies-dir', $checkouts[2])
+        if ($InstalledProfile) { $arguments += '--installed-profile', $InstalledProfile }
+        python @arguments
+    } finally {
+        if (Test-Path -LiteralPath $staging) {
+            $resolved = (Resolve-Path -LiteralPath $staging).Path
+            if ([IO.Path]::GetDirectoryName($resolved) -eq $profile) {
+                Remove-Item -LiteralPath $resolved -Recurse -Force
+            }
+        }
+    }
+    return
+}
 
 if ($Action -eq 'Launch') {
     if ($PSBoundParameters.ContainsKey('GameDir')) {
@@ -99,6 +153,7 @@ if ($Action -eq 'CheckVersions') {
         $compatible = $releases | Where-Object { $addon.Folder -eq 'shaderpacks' -or $_.loaders -contains $loader }
         $candidate = $compatible | Where-Object version_type -eq 'release' | Select-Object -First 1
         if (!$candidate) { $candidate = $compatible | Select-Object -First 1 }
+        if ($ChangesOnly -and ($candidate.id -eq $addon.versionId -or $candidate.id -in $addon.reviewedCandidates)) { continue }
         [pscustomobject]@{
             Project = $addon.Project
             Capability = $project.description
@@ -110,6 +165,7 @@ if ($Action -eq 'CheckVersions') {
             RequiredDependencies = ($candidate.dependencies | Where-Object dependency_type -eq 'required' | ForEach-Object { $_.version_id ?? $_.project_id }) -join ', '
         }
     }
+    if ($ChangesOnly) { return }
     [pscustomobject]@{
         Project = 'Building Wands'
         Capability = 'Extend and shape block placements with building wands.'
