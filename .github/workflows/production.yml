@@ -1,0 +1,99 @@
+name: Public mod release
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      config-path:
+        default: .github/mod-publishing.json
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: mod-publishing
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the release request
+        env:
+          VERSION: ${{ inputs.version }}
+          EVENT: ${{ github.event_name }}
+          PROTECTED: ${{ github.ref_protected }}
+          REF: ${{ github.ref }}
+          ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          if [[ "$EVENT" != workflow_dispatch || "$PROTECTED" != true || "$ATTEMPT" != 1 ||
+                ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || "$REF" != "refs/tags/v$VERSION" ]]; then
+            echo 'Dispatch a fresh run against the protected v<version> tag for this release.'
+            exit 1
+          fi
+
+  build:
+    needs: validate
+    uses: ./.github/workflows/ci.yml
+    with:
+      version: ${{ inputs.version }}
+
+  plan:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: shared
+          persist-credentials: false
+      - uses: ./shared/publishing
+      - name: Show release plan
+        env:
+          CHANNEL: production
+          MOD_VERSION: ${{ inputs.version }}
+          CONFIG_PATH: ${{ inputs.config-path }}
+          PUBLISH: 'false'
+        run: python3 -I shared/publishing/publish.py
+
+  publish:
+    needs: plan
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Verify the recorded environment approval
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_RUN_ATTEMPT" != 1 ]]; then
+            echo "Dispatch a fresh run for a new approval."
+            exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" |
+            jq -e 'any(.[]; .state == "approved" and any(.environments[]; .name == "production"))' >/dev/null
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: shared
+          persist-credentials: false
+      - uses: ./shared/publishing
+      - name: Publish the approved artifacts
+        env:
+          CHANNEL: production
+          MOD_VERSION: ${{ inputs.version }}
+          CONFIG_PATH: ${{ inputs.config-path }}
+          PUBLISH: 'true'
+          GH_TOKEN: ${{ github.token }}
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+        run: python3 -I shared/publishing/publish.py
