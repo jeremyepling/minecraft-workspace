@@ -2,6 +2,18 @@
 
 FloraFauna, Frenchies and Hammer build from their Gradle wrappers. Each default-branch Stonecutter configuration defines Minecraft 26.1 and 26.3 on both Fabric and NeoForge, with Java 25. Frenchies also exercises its 26.1 JARs on 26.1.1 and 26.1.2 dedicated servers. World Studio packages its locally built menu inside a creative studio installer. Reconstruction and dataset repositories use Minecraft for capture or analysis. The three standalone gameplay mods are the distribution units for this pipeline.
 
+## Existing builds
+
+The original GitHub workflows built the same four targets separately in each repository. Their push filters covered main, numbered branches and tags. Draft pull requests ran Gradle checks, and ready builds uploaded jars. The shared workflow expands packaging to every branch push and pull request, retaining these repository-specific steps.
+
+| Repository | Build and verification details |
+| --- | --- |
+| FloraFauna | Generate target data before packaging. Preserve the dedicated-server GameTest results as XML. |
+| Frenchies | Use the repository's loader-specific archive names. Exercise the packaged 26.1 build on the additional patch servers. |
+| Hammer | Preserve unit and GameTest diagnostics. Verify the split-mod version boundary when installing with FloraFauna. |
+
+The descriptors follow each mod's `main` checkout. A separately maintained preview or historical branch needs its own descriptor based on that branch's Gradle targets.
+
 ## Start a mod or adopt the shared build
 
 1. Start with a working mod checkout. Commit the Gradle wrapper, source, loader metadata and tests. Make the build read the mod version from a Gradle property and expand it into the JAR's loader metadata.
