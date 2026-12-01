@@ -1,4 +1,4 @@
-"""Export a local Modrinth pack from the pinned 26.3 playtest profile."""
+"""Export a local Modrinth pack from a pinned playtest profile."""
 
 import argparse
 import hashlib
@@ -9,17 +9,28 @@ import tempfile
 from zipfile import ZIP_DEFLATED, ZipFile
 
 
-def built_jar(checkout: Path, mod_id: str, target: str) -> Path:
-    properties = dict(
+def gradle_properties(checkout: Path) -> dict[str, str]:
+    return dict(
         line.split("=", 1)
         for line in (checkout / "gradle.properties").read_text(encoding="utf-8").splitlines()
         if "=" in line and not line.lstrip().startswith("#")
     )
-    version = properties["mod_version"].strip()
-    basename = f"{mod_id}-{target}-{version}.jar"
+
+
+def built_jar(checkout: Path, mod_id: str, target: str) -> Path:
     directory = checkout / "versions" / target / "build/libs"
+    version = gradle_properties(checkout).get("mod_version")
+    if version is None and mod_id == "hammer" and target == "26.1.2-neoforge":
+        # Hammer's 26.1 branch defines its version and archive name in gradle/shared.gradle.
+        matches = sorted(directory.glob("hammer-neoforge-*+26.1.2.jar"))
+        if len(matches) != 1:
+            raise ValueError(f"Expected one 26.1.2 Hammer jar in {directory}, found {len(matches)}")
+        return matches[0]
+    if version is None:
+        raise ValueError(f"Missing mod_version in {checkout / 'gradle.properties'}")
+    basename = f"{mod_id}-{target}-{version.strip()}.jar"
     jar = directory / basename
-    if mod_id == "frenchies":
+    if not jar.is_file() and mod_id == "frenchies":
         # The NeoForge project currently omits the loader from the archive basename.
         legacy = directory / basename.replace("-neoforge-", "-")
         if legacy.is_file():
@@ -29,13 +40,31 @@ def built_jar(checkout: Path, mod_id: str, target: str) -> Path:
     return jar
 
 
-def export(args: argparse.Namespace, output: Path, renderer: str) -> None:
+def legacy_jar(checkout: Path | None, minecraft: str) -> Path:
+    if checkout is None:
+        raise ValueError("Pass the historical FloraFauna checkout with --core-dir")
+    properties = gradle_properties(checkout)
+    if properties.get("minecraft_version") != minecraft or properties.get("mod_id") != "florafauna":
+        raise ValueError(f"Expected a FloraFauna checkout targeting Minecraft {minecraft}: {checkout}")
+    jar = checkout / "build/libs" / f"florafauna-{properties['mod_version'].strip()}.jar"
+    if not jar.is_file():
+        raise FileNotFoundError(f"Build the historical FloraFauna jar first: {jar}")
+    return jar
+
+
+def pack_name(minecraft: str, renderer: str) -> str:
+    return f"Frenchies Playtest {minecraft} ({'Vulkan' if renderer == 'vulkan' else 'OpenGL'})"
+
+
+def export(args: argparse.Namespace, manifest: dict, output: Path, renderer: str) -> None:
     script = Path(__file__).resolve()
     workspace = script.parents[3]
     root = workspace.parent
-    manifest = json.loads((script.parents[1] / "addons.json").read_text(encoding="utf-8-sig"))
-    target = f"{manifest['minecraft']}-{manifest['loader']}"
-    cache = workspace / ".tmp/playtest-profiles" / target
+    minecraft = manifest["minecraft"]
+    loader = manifest["loader"]
+    target = f"{minecraft}-{loader}"
+    cache = workspace / ".tmp/playtest-profiles" / f"{minecraft}-{loader}"
+    version_ids = {addon["versionId"] for addon in manifest["modrinth"]}
 
     files = []
     for addon in manifest["modrinth"]:
@@ -45,7 +74,8 @@ def export(args: argparse.Namespace, output: Path, renderer: str) -> None:
         if sha512.lower() != addon["sha512"].lower():
             raise ValueError(f"Checksum mismatch for {filename}")
         folder = addon["folder"]
-        if addon.get("disabledReason") or (addon["project"] == "iris" and renderer == "vulkan"):
+        if addon["project"] == "iris" and (renderer == "vulkan" or addon.get("disabledReason")
+                                           or not version_ids.issuperset(addon["requires"])):
             folder = ".playtest-disabled-mods"
         files.append({
             "path": f"{folder}/{filename}",
@@ -59,24 +89,25 @@ def export(args: argparse.Namespace, output: Path, renderer: str) -> None:
     wands = workspace / local["path"]
     if hashlib.sha256(wands.read_bytes()).hexdigest().lower() != local["sha256"].lower():
         raise ValueError("The Building Wands jar does not match the pinned checksum")
-    local_jars = [
-        built_jar(args.core_dir or root / "florafauna/main", "florafauna", target),
-        built_jar(args.hammer_dir or root / "hammer/main", "hammer", target),
-        args.frenchies_jar or built_jar(args.frenchies_dir or root / "frenchies/main", "frenchies", target),
-        wands,
-    ]
+    if minecraft == "1.21.11":
+        local_jars = [legacy_jar(args.core_dir, minecraft), wands]
+    else:
+        checkout = "worktrees/26.1" if minecraft == "26.1.2" else "main"
+        frenchies_target = "26.1-neoforge" if minecraft == "26.1.2" else target
+        local_jars = [
+            built_jar(args.core_dir or root / "florafauna" / checkout, "florafauna", target),
+            built_jar(args.hammer_dir or root / "hammer" / checkout, "hammer", target),
+            args.frenchies_jar or built_jar(args.frenchies_dir or root / "frenchies/main", "frenchies", frenchies_target),
+            wands,
+        ]
 
-    settings = cache / "settings"
-    options = (settings / "options.txt").read_text(encoding="utf-8-sig").splitlines()
-    options = [line for line in options if not line.startswith("preferredGraphicsBackend:")]
-    options.append(f"preferredGraphicsBackend:{json.dumps(renderer)}")
-    title = f"Frenchies Playtest 26.3 ({'Vulkan' if renderer == 'vulkan' else 'OpenGL'})"
     index = {
         "formatVersion": 1,
         "game": "minecraft",
         "versionId": args.pack_version,
-        "name": title,
-        "summary": "Frenchies and Hammer Creative playtest with pinned client mods and saved settings",
+        "name": pack_name(minecraft, renderer),
+        "summary": ("Frenchies and Hammer Creative playtest with pinned client mods and saved settings"
+                    if minecraft == "26.3" else "Frenchies and Hammer playtest with pinned client mods"),
         "files": files,
         "dependencies": {"minecraft": manifest["minecraft"], manifest["loader"]: manifest["loaderVersion"]},
     }
@@ -85,15 +116,20 @@ def export(args: argparse.Namespace, output: Path, renderer: str) -> None:
         pack.writestr("modrinth.index.json", json.dumps(index, indent=2) + "\n")
         for jar in local_jars:
             pack.write(jar, f"overrides/mods/{jar.name}")
-        for config in sorted(settings.rglob("*")):
-            if config.is_file() and config.name != "options.txt":
-                pack.write(config, f"client-overrides/{config.relative_to(settings).as_posix()}")
-        pack.writestr("client-overrides/options.txt", "\n".join(options) + "\n")
-        if not (settings / "config/iris.properties").is_file():
-            shader = next(addon["filename"] for addon in manifest["modrinth"]
-                          if addon["project"] == "complementary-reimagined")
-            pack.writestr("client-overrides/config/iris.properties",
-                          f"enableShaders=true\nshaderPack={shader}\n")
+        if minecraft == "26.3":
+            settings = cache / "settings"
+            options = (settings / "options.txt").read_text(encoding="utf-8-sig").splitlines()
+            options = [line for line in options if not line.startswith("preferredGraphicsBackend:")]
+            options.append(f"preferredGraphicsBackend:{json.dumps(renderer)}")
+            for config in sorted(settings.rglob("*")):
+                if config.is_file() and config.name != "options.txt":
+                    pack.write(config, f"client-overrides/{config.relative_to(settings).as_posix()}")
+            pack.writestr("client-overrides/options.txt", "\n".join(options) + "\n")
+            if not (settings / "config/iris.properties").is_file():
+                shader = next(addon["filename"] for addon in manifest["modrinth"]
+                              if addon["project"] == "complementary-reimagined")
+                pack.writestr("client-overrides/config/iris.properties",
+                              f"enableShaders=true\nshaderPack={shader}\n")
 
     with ZipFile(output) as pack:
         bad_entry = pack.testzip()
@@ -131,11 +167,12 @@ def mod_files(pack_path: Path, cache: Path, include_contents: bool) -> dict:
     return files
 
 
-def refresh(args: argparse.Namespace) -> None:
+def refresh(args: argparse.Namespace, manifest: dict) -> None:
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
-    open_gl = output / "Frenchies Playtest 26.3 (OpenGL).mrpack"
-    vulkan = output / "Frenchies Playtest 26.3 (Vulkan).mrpack"
+    minecraft = manifest["minecraft"]
+    renderers = ("opengl", "vulkan") if minecraft == "26.3" else ("opengl",)
+    open_gl = output / f"{pack_name(minecraft, 'opengl')}.mrpack"
     workspace = Path(__file__).resolve().parents[3]
     cache = workspace / ".tmp/playtest-profiles/26.3-neoforge/downloads"
     backup_root = workspace / ".tmp/playtest-profiles/.backup"
@@ -144,16 +181,18 @@ def refresh(args: argparse.Namespace) -> None:
     # Stage next to each destination for atomic replacements, including a profile on another drive.
     with tempfile.TemporaryDirectory(prefix=".refresh-", dir=output) as staged:
         staged = Path(staged)
-        gl_new, vk_new = staged / open_gl.name, staged / vulkan.name
-        export(args, gl_new, "opengl")
-        export(args, vk_new, "vulkan")
-        changes = {open_gl: gl_new.read_bytes(), vulkan: vk_new.read_bytes()}
+        changes = {}
+        for renderer in renderers:
+            filename = f"{pack_name(minecraft, renderer)}.mrpack"
+            candidate = staged / filename
+            export(args, manifest, candidate, renderer)
+            changes[output / filename] = candidate.read_bytes()
         if args.installed_profile:
             mods = args.installed_profile.resolve() / "mods"
             if not open_gl.is_file() or not mods.is_dir():
                 raise ValueError("Updating a profile requires its existing mods folder and previous OpenGL export")
             previous = mod_files(open_gl, cache, include_contents=False)
-            desired = mod_files(gl_new, cache, include_contents=True)
+            desired = mod_files(staged / open_gl.name, cache, include_contents=True)
             for name in previous.keys() | desired.keys():
                 jar = mods / name
                 if jar.with_suffix(".jar.disabled").is_file():
@@ -188,7 +227,8 @@ def refresh(args: argparse.Namespace) -> None:
                 else:
                     destination.unlink(missing_ok=True)
             raise
-    print(f"Updated both exports in {output}")
+    for renderer in renderers:
+        print(f"Updated {output / (pack_name(minecraft, renderer) + '.mrpack')}")
     if args.installed_profile:
         print(f"Updated managed jars in {args.installed_profile}")
     print(f"Backup: {backup}")
@@ -216,13 +256,17 @@ def main() -> None:
     parser.add_argument("--frenchies-jar", type=Path)
     parser.add_argument("--refresh", action="store_true")
     parser.add_argument("--installed-profile", type=Path)
+    parser.add_argument("--manifest", type=Path, default=Path(__file__).resolve().parents[1] / "addons.json")
     args = parser.parse_args()
     if args.installed_profile and not args.refresh:
         parser.error("--installed-profile requires --refresh")
+    manifest = json.loads(args.manifest.read_text(encoding="utf-8-sig"))
+    if manifest["minecraft"] != "26.3" and (args.renderer == "vulkan" or args.installed_profile):
+        parser.error("Vulkan and installed-profile refresh are available for the 26.3 profile")
     if args.refresh:
-        refresh(args)
+        refresh(args, manifest)
     else:
-        export(args, args.output, args.renderer)
+        export(args, manifest, args.output, args.renderer)
 
 
 if __name__ == "__main__":

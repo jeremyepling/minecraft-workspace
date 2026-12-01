@@ -50,7 +50,7 @@ The installer manages tracked paths and leaves other local files alone. Global p
 | [Mod playtest](workspace/skills/minecraft-mod-playtest/SKILL.md) | Verify gameplay using the smallest headless or scripted check that can establish the result. |
 | [Mod review](workspace/skills/minecraft-mod-review/SKILL.md) | Review gameplay, progression, or integration changes for regressions. |
 | [Model iteration](workspace/skills/minecraft-model-iteration/SKILL.md) | Iterate on Frenchie outfits and carriers or Hammer item models and textures. |
-| [Playtest profile](workspace/skills/minecraft-playtest-profile/SKILL.md) | Prepare the saved 26.3 NeoForge client settings and add-ons for a visible playtest. |
+| [Playtest profile](workspace/skills/minecraft-playtest-profile/SKILL.md) | Check add-on versions and refresh the 1.21.11, 26.1.2, or 26.3 NeoForge pack. Prepare or launch the saved 26.3 profile. |
 | [Release maintenance](workspace/skills/minecraft-release-maintenance/SKILL.md) | Verify version coverage and releases for FloraFauna, Hammer, and Frenchies. |
 | [Scenario authoring](workspace/skills/minecraft-scenario-authoring/SKILL.md) | Build or repair a repeatable GameTest, multiplayer, or scripted client fixture. |
 | [Upstream contribution](workspace/skills/minecraft-upstream-contribution/SKILL.md) | Prepare or review a focused upstream contribution in the actual target branch. |

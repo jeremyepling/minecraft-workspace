@@ -6,6 +6,8 @@ The assigned publishing owner verifies the remote branch before reporting comple
 
 Keep playtests headless by default. For a check that requires the visible Minecraft 26.3 NeoForge client, use the [playtest profile workflow](skills/minecraft-playtest-profile/SKILL.md) when the saved settings and add-ons are relevant. Apply the profile before launching and save updated preferences after the player's instance writes them to disk.
 
+For routine modpack version checks and local exports, use the same [playtest profile workflow](skills/minecraft-playtest-profile/SKILL.md) for Minecraft 1.21.11, 26.1.2, and 26.3 NeoForge.
+
 For image-to-Minecraft work, follow the [Image Reconstruction agent guide](../minecraft-image-reconstruction/AGENTS.md). It links to the offline runners and fixture restoration instructions.
 
 For building palettes from reference images, start with `tools/block-palette/Run-Palette.ps1` and its README. Use the cached versioned atlas and ranked samples, then make one build pass and compare one same-camera screenshot unless the user asks for further iteration.

@@ -2,6 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidateSet('Prepare', 'SaveSettings', 'CheckVersions', 'Launch', 'Refresh')][string]$Action,
+    [ValidateSet('1.21.11', '26.1.2', '26.3')][string]$MinecraftVersion = '26.3',
     [string]$GameDir,
     [ValidateSet('Vulkan', 'OpenGL')][string]$Renderer = 'OpenGL',
     [string]$Save,
@@ -19,9 +20,19 @@ param(
 $ErrorActionPreference = 'Stop'
 $workspace = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../..')).Path
 $root = Split-Path $workspace -Parent
-$manifest = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '../addons.json') | ConvertFrom-Json
+$usesSavedSettings = $MinecraftVersion -eq '26.3'
+$manifestFile = if ($usesSavedSettings) { 'addons.json' } else { "addons-$MinecraftVersion.json" }
+$manifestPath = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "../$manifestFile")).Path
+$manifest = Get-Content -Raw -LiteralPath $manifestPath | ConvertFrom-Json
 $minecraft = $manifest.minecraft
 $loader = $manifest.loader
+if ($minecraft -ne $MinecraftVersion) { throw "Manifest $manifestPath has the wrong Minecraft version." }
+if (!$usesSavedSettings) {
+    if ($Action -in 'Launch', 'SaveSettings' -or $Renderer -ne 'OpenGL' -or $RestoreSettings -or $InstalledProfile) {
+        throw 'Launch, settings snapshots, Vulkan, and installed-profile refresh are available for the 26.3 profile.'
+    }
+    if ($Action -eq 'Prepare' -and !$GameDir) { throw 'Specify -GameDir when preparing this Minecraft version.' }
+}
 $profile = Join-Path $workspace ".tmp/playtest-profiles/$minecraft-$loader"
 $snapshot = Join-Path $profile 'settings'
 $cache = Join-Path $profile 'downloads'
@@ -47,11 +58,27 @@ $configPatterns = @(
 
 if ($Action -eq 'Refresh') {
     if (!$PackVersion) { throw 'Specify -PackVersion for the refreshed exports.' }
-    if (!$CoreDir) { $CoreDir = Join-Path $root 'florafauna/main' }
-    if (!$HammerDir) { $HammerDir = Join-Path $root 'hammer/main' }
-    if (!$FrenchiesDir) { $FrenchiesDir = Join-Path $root 'frenchies/main' }
+    $historical = $minecraft -eq '1.21.11'
+    if ($historical) {
+        if ($HammerDir -or $FrenchiesDir) { throw 'The 1.21.11 FloraFauna checkout includes Hammer and Frenchies.' }
+        if (!$CoreDir) { $CoreDir = Join-Path $workspace 'builds/playtest-profiles/florafauna-1.21.11' }
+        if (!(Test-Path -LiteralPath $CoreDir -PathType Container)) {
+            throw 'Create the historical FloraFauna checkout described in the skill, or pass its path with -CoreDir.'
+        }
+    }
+    $standaloneCheckout = if ($minecraft -eq '26.1.2') { 'worktrees/26.1' } else { 'main' }
+    if (!$CoreDir) { $CoreDir = Join-Path $root "florafauna/$standaloneCheckout" }
+    $sourceDirs = @($CoreDir)
+    if (!$historical) {
+        if (!$HammerDir) { $HammerDir = Join-Path $root "hammer/$standaloneCheckout" }
+        if (!$FrenchiesDir) { $FrenchiesDir = Join-Path $root 'frenchies/main' }
+        $sourceDirs += $HammerDir, $FrenchiesDir
+    }
+    $checkouts = @($sourceDirs | ForEach-Object { (Resolve-Path -LiteralPath $_).Path })
     if (!$OutputDir) { $OutputDir = Join-Path $workspace 'builds/playtest-profiles' }
-    $checkouts = @($CoreDir, $HammerDir, $FrenchiesDir | ForEach-Object { (Resolve-Path -LiteralPath $_).Path })
+    $buildTasks = @($checkouts | ForEach-Object { ":$minecraft-${loader}:jar" })
+    if ($historical) { $buildTasks[0] = ':jar' }
+    if ($minecraft -eq '26.1.2') { $buildTasks[2] = ':26.1-neoforge:jar' }
     $PSNativeCommandUseErrorActionPreference = $true
     if ($InstalledProfile) {
         $InstalledProfile = (Resolve-Path -LiteralPath $InstalledProfile).Path
@@ -59,26 +86,32 @@ if ($Action -eq 'Refresh') {
             Where-Object { $_.CommandLine -and $_.CommandLine.Contains($InstalledProfile, [StringComparison]::OrdinalIgnoreCase) }
         if ($active) { throw "Close the running playtest instance before refreshing $InstalledProfile." }
     }
-    foreach ($checkout in ($checkouts | Sort-Object -Unique)) {
+    for ($i = 0; $i -lt $checkouts.Count; $i++) {
+        $checkout = $checkouts[$i]
+        $buildTask = $buildTasks[$i]
         $revision = git -C $checkout rev-parse --short HEAD
-        if (!$SkipBuild -and (git -C $checkout status --porcelain)) {
-            throw "Local source edits in $checkout. Use a clean checkout or pass -SkipBuild for prebuilt jars."
+        if (!$SkipBuild) {
+            $statusPaths = if ($historical) { '.', ':(exclude).gradle-build-cache' } else { '.' }
+            if (git -C $checkout status --porcelain -- @statusPaths) {
+                throw "Local source edits in $checkout. Use a clean checkout or pass -SkipBuild for prebuilt jars."
+            }
         }
         Write-Host "Source $revision $checkout"
         if (!$SkipBuild) {
             & (Join-Path $workspace 'Invoke-MinecraftCheck.ps1') -Kind Build -Checkout $checkout -Run {
-                & .\gradlew.bat --console=plain --quiet ":$minecraft-${loader}:jar"
+                if ($historical) { & .\gradlew.bat --console=plain --quiet runData }
+                & .\gradlew.bat --console=plain --quiet $buildTask
             }
-            Write-Host "Built $minecraft $loader jar for $checkout"
+            Write-Host "Built $buildTask for $checkout"
         }
     }
     # Stage and verify pinned downloads without editing the developer or installed game directories.
     $staging = Join-Path $profile ('refresh-' + [guid]::NewGuid().ToString('N'))
     try {
-        & $PSCommandPath -Action Prepare -GameDir $staging 6>$null
+        & $PSCommandPath -Action Prepare -MinecraftVersion $minecraft -GameDir $staging 6>$null
         $arguments = @('-B', (Join-Path $PSScriptRoot 'export_mrpack.py'), $OutputDir, '--refresh',
-            '--pack-version', $PackVersion, '--core-dir', $checkouts[0], '--hammer-dir', $checkouts[1],
-            '--frenchies-dir', $checkouts[2])
+            '--manifest', $manifestPath, '--pack-version', $PackVersion, '--core-dir', $checkouts[0])
+        if (!$historical) { $arguments += '--hammer-dir', $checkouts[1], '--frenchies-dir', $checkouts[2] }
         if ($InstalledProfile) { $arguments += '--installed-profile', $InstalledProfile }
         python @arguments
     } finally {
@@ -181,7 +214,7 @@ if ($Action -eq 'CheckVersions') {
 
 $resources = @()
 $iris = $addons | Where-Object project -eq 'iris'
-$irisReady = $Renderer -eq 'OpenGL' -and !$iris.disabledReason -and @($iris.requires | Where-Object { $_ -notin $addons.versionId }).Count -eq 0
+$irisReady = $iris -and $Renderer -eq 'OpenGL' -and !$iris.disabledReason -and @($iris.requires | Where-Object { $_ -notin $addons.versionId }).Count -eq 0
 if ($Renderer -eq 'OpenGL' -and !$irisReady) {
     Write-Warning 'OpenGL will run without Iris because the profile has no compatible Iris dependency pin.'
 }
@@ -248,7 +281,7 @@ foreach ($file in $resources) {
         throw "Different file already present at $($file.To)."
     }
 }
-if (Test-Path -LiteralPath $irisOther -PathType Leaf) {
+if ($irisOther -and (Test-Path -LiteralPath $irisOther -PathType Leaf)) {
     if ((Get-FileHash -LiteralPath $irisOther -Algorithm SHA512).Hash -ne $irisHash) {
         throw "Different Iris file already present at $irisOther."
     }
@@ -274,7 +307,7 @@ foreach ($file in $resources) {
     if (!(Test-Path -LiteralPath $file.To)) { Copy-Item -LiteralPath $file.From -Destination $file.To }
     Write-Host "Ready: $($file.To)"
 }
-if (Test-Path -LiteralPath $irisOther -PathType Leaf) {
+if ($irisOther -and (Test-Path -LiteralPath $irisOther -PathType Leaf)) {
     Remove-Item -LiteralPath $irisOther
 }
 foreach ($mod in $retiredMods) {
@@ -285,6 +318,7 @@ foreach ($mod in $retiredMods) {
         Move-Item -LiteralPath $mod.Active -Destination $mod.Parked
     }
 }
+if (!$usesSavedSettings) { return }
 if (Test-Path -LiteralPath $snapshot -PathType Container) { Copy-Settings $snapshot $GameDir $RestoreSettings.IsPresent }
 $optionsFile = Join-Path $GameDir 'options.txt'
 $wantedBackend = 'preferredGraphicsBackend:"' + $Renderer.ToLowerInvariant() + '"'
