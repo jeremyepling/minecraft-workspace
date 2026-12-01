@@ -22,17 +22,17 @@
       "url": "https://cdn.modrinth.com/data/YL57xq9U/versions/Ag5S66CF/iris-neoforge-1.11.7%2Bmc26.3.jar",
       "sha512": "302659f09e50d02a6cd96075be93aade2a2f9d709afe21d56465228fb7d7f4717566e3702a7872479df2fff9b7a5ff5b1b6047cc95e09ee6120fad5ea5857eec",
       "requires": [
-        "SS023RVV"
+        "Sx1xfT5Y"
       ]
     },
     {
       "project": "sodium",
-      "versionId": "SS023RVV",
-      "version": "mc26.3-0.9.3-beta.1-neoforge",
+      "versionId": "Sx1xfT5Y",
+      "version": "mc26.3-0.9.3-beta.3-neoforge",
       "folder": "mods",
-      "filename": "sodium-neoforge-0.9.3-beta.1+mc26.3.jar",
-      "url": "https://cdn.modrinth.com/data/AANobbMI/versions/SS023RVV/sodium-neoforge-0.9.3-beta.1%2Bmc26.3.jar",
-      "sha512": "92cdb344cb8049993685e3d81498411d4e6965a8f054c912a297bfe550937ed4792b7c1cb4efea5b5ac9c0e6c32aea777389207e481f008ce6f176b5ae6aab93",
+      "filename": "sodium-neoforge-0.9.3-beta.3+mc26.3.jar",
+      "url": "https://cdn.modrinth.com/data/AANobbMI/versions/Sx1xfT5Y/sodium-neoforge-0.9.3-beta.3%2Bmc26.3.jar",
+      "sha512": "ff31a4fd45e25bb05e098fe56db87ebba3efd3731f1f6934d3f9a1b19e3bab9baeab9486a9eee7e85a5be0b2b088b1b81deb6233c4b2242b12cf3079929e475c",
       "requires": []
     },
     {
@@ -67,12 +67,12 @@
     },
     {
       "project": "cloth-config",
-      "versionId": "GchRXPnb",
-      "version": "26.3.159+neoforge",
+      "versionId": "KWfYVFYi",
+      "version": "26.3.161+neoforge",
       "folder": "mods",
-      "filename": "cloth-config-neoforge-26.3.159.jar",
-      "url": "https://cdn.modrinth.com/data/9s6osm5g/versions/GchRXPnb/cloth-config-neoforge-26.3.159.jar",
-      "sha512": "941dd8aab50d658cfa6da071dacd05802c7097643ad569935d0073b39231a2137f2ade2403b791f70cf5ebf1649d7b6337862568a8b340c88e5d364569f94431",
+      "filename": "cloth-config-neoforge-26.3.161.jar",
+      "url": "https://cdn.modrinth.com/data/9s6osm5g/versions/KWfYVFYi/cloth-config-neoforge-26.3.161.jar",
+      "sha512": "4dc4df89d6b31b329bfab58d48a388e4c550ecfd27fe0868c70f6b48d5a1defdfd12b4892ffc2ca13c4e18e296fa5fd807d704095a399f68dd0b861e3f26c0ea",
       "requires": []
     },
     {
@@ -171,12 +171,26 @@
     }
   ],
   "local": {
-    "filename": "BuildingWands_3.2.1_release_neoforge_26.3.jar",
-    "path": "claim-gameplay/modern-runs/instances/26.3-neoforge-opac/release/mods/BuildingWands_3.2.1_release_neoforge_26.3.jar",
-    "sha256": "578b738cd8d027114cbdecc1f21c0d852df67c780a76a983cb6f8b58c6a3d283",
-    "requires": "GchRXPnb"
+    "version": "3.3",
+    "filename": "BuildingWands_3.3_release_neoforge_26.3.jar",
+    "path": ".tmp/playtest-profiles/26.3-neoforge/downloads/BuildingWands_3.3_release_neoforge_26.3.jar",
+    "url": "https://edge.forgecdn.net/files/9888/455/BuildingWands_3.3_release_neoforge_26.3.jar",
+    "sha256": "41ca947148079a9a06def83ce1088a9526a6cfbb5f855a65c034e0e376bc2278",
+    "requires": "KWfYVFYi"
   },
   "parkedMods": [
+    {
+      "filename": "sodium-neoforge-0.9.3-beta.1+mc26.3.jar",
+      "sha512": "92cdb344cb8049993685e3d81498411d4e6965a8f054c912a297bfe550937ed4792b7c1cb4efea5b5ac9c0e6c32aea777389207e481f008ce6f176b5ae6aab93"
+    },
+    {
+      "filename": "cloth-config-neoforge-26.3.159.jar",
+      "sha512": "941dd8aab50d658cfa6da071dacd05802c7097643ad569935d0073b39231a2137f2ade2403b791f70cf5ebf1649d7b6337862568a8b340c88e5d364569f94431"
+    },
+    {
+      "filename": "BuildingWands_3.2.1_release_neoforge_26.3.jar",
+      "sha512": "cf4a31749c0edcc425e577005240151d2be14cabe8c1030440f69e3e6ea88bdb29ab732e9218e4347b0ee0e48e9847bad1c5fde7cb2bdd6250bec051ea8bd2c9"
+    },
     {
       "filename": "sodium-neoforge-0.9.3+mc26.3.jar",
       "sha512": "2b3914e632c921ff3c99285de7c7c54e50bda8d86d195205a5de2e7732849df598f7233378a5cc61c2ef9ba39d3c004bf1c547fe85a51bbf496a104fb16ce03f"

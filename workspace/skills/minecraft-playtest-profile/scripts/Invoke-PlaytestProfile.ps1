@@ -113,11 +113,11 @@ if ($Action -eq 'CheckVersions') {
     [pscustomobject]@{
         Project = 'Building Wands'
         Capability = 'Extend and shape block placements with building wands.'
-        PinnedVersion = '3.2.1'
+        PinnedVersion = $manifest.local.version
         PinnedVersionId = $wandName
-        LatestRelease = 'Local test artifact'
+        LatestRelease = 'Check the CurseForge release listing'
         LatestVersionId = ''
-        ReleaseChannel = 'local'
+        ReleaseChannel = 'release'
         RequiredDependencies = 'Cloth Config'
     }
     return
@@ -167,6 +167,19 @@ foreach ($addon in $addons) {
 }
 if ($manifest.local.requires -notin $addons.versionId) {
     throw 'Cloth Config must be pinned for Building Wands.'
+}
+if (!(Test-Path -LiteralPath $wandPath -PathType Leaf)) {
+    [IO.Directory]::CreateDirectory((Split-Path $wandPath -Parent)) | Out-Null
+    $temporary = "$wandPath.$([guid]::NewGuid().ToString('N')).download"
+    try {
+        Invoke-WebRequest -Uri $manifest.local.url -Headers $headers -OutFile $temporary -TimeoutSec 90
+        if ((Get-FileHash -LiteralPath $temporary -Algorithm SHA256).Hash -ne $wandSha) {
+            throw "Hash mismatch for Building Wands."
+        }
+        Move-Item -LiteralPath $temporary -Destination $wandPath
+    } finally {
+        if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary }
+    }
 }
 if ((Get-FileHash -LiteralPath $wandPath -Algorithm SHA256).Hash -ne $wandSha) {
     throw "Hash mismatch for Building Wands at $wandPath."
