@@ -83,8 +83,20 @@ if ($Action -eq 'Refresh') {
     $PSNativeCommandUseErrorActionPreference = $true
     if ($InstalledProfile) {
         $InstalledProfile = (Resolve-Path -LiteralPath $InstalledProfile).Path
+        $profilePaths = @($InstalledProfile)
+        for ($directory = Get-Item -LiteralPath $InstalledProfile; $directory; $directory = $directory.Parent) {
+            if ($directory.LinkType -in 'Junction', 'SymbolicLink') {
+                $target = $directory.ResolveLinkTarget($true)
+                $relative = [IO.Path]::GetRelativePath($directory.FullName, $InstalledProfile)
+                $profilePaths += [IO.Path]::GetFullPath($relative, $target.FullName)
+                break
+            }
+        }
         $active = Get-CimInstance Win32_Process -Filter "Name='java.exe' OR Name='javaw.exe'" |
-            Where-Object { $_.CommandLine -and $_.CommandLine.Contains($InstalledProfile, [StringComparison]::OrdinalIgnoreCase) }
+            Where-Object {
+                $commandLine = $_.CommandLine
+                $commandLine -and ($profilePaths | Where-Object { $commandLine.Contains($_, [StringComparison]::OrdinalIgnoreCase) })
+            }
         if ($active) { throw "Close the running playtest instance before refreshing $InstalledProfile." }
     }
     for ($i = 0; $i -lt $checkouts.Count; $i++) {
