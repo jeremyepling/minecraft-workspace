@@ -37,6 +37,12 @@ Only the pack's recorded files under `mods` are managed on a refresh. A changed 
 
 ### Local artifact fallback
 
+To build an installable artifact locally, run the helper from the shared pipeline checkout. It uses the mod's wrapper and the same per-target prepare, build, and packaging steps as CI. It prints the exact `--artifact` argument for the installer. The output directory includes a UTC build identifier and the Git revision. Builds from modified source carry a `.dirty` suffix.
+
+```powershell
+python ci/local.py 26.3-neoforge --checkout C:\code\minecraft\hammer\worktrees\shared-mod-ci
+```
+
 Download and extract the Actions artifact once, or use the same output directory from a local CI build. Pass the directory containing the distribution jar and its `metadata.json` to `--artifact`. Use the exact same directories on each multiplayer side. This also works without a GitHub session or a Modrinth project.
 
 ```powershell

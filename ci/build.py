@@ -24,16 +24,20 @@ def config():
     return data
 
 
+def base_components(data):
+    base = data.get("base_version")
+    if base is None:
+        properties = Path("gradle.properties").read_text(encoding="utf-8")
+        base = re.search(r"^mod_version\s*=\s*([^\s]+)\s*$", properties, re.M)[1]
+    return tuple(map(int, base.split(".")))
+
+
 def version_for(data, requested):
     if requested:
         if not re.fullmatch(r"\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?", requested):
             raise ValueError("Expected X.Y.Z or X.Y.Z-{alpha,beta,rc}.N")
         return requested
-    base = data.get("base_version")
-    if base is None:
-        properties = Path("gradle.properties").read_text(encoding="utf-8")
-        base = re.search(r"^mod_version\s*=\s*([^\s]+)\s*$", properties, re.M)[1]
-    major, minor, patch = map(int, base.split("."))
+    major, minor, patch = base_components(data)
     env = os.environ
     return f"{major}.{minor}.{patch+1}-dev.{env['GITHUB_RUN_ID']}.{env['GITHUB_RUN_ATTEMPT']}.g{env['GITHUB_SHA'][:12]}"
 
@@ -58,7 +62,7 @@ def command(target, tasks, version):
             *target.get("gradle_args", []), *tasks]
 
 
-def package(data, target, workdir, version):
+def package(data, target, workdir, version, output=None, commit=None):
     jars = list(workdir.glob(target["jar"].replace("{version}", version)))
     if len(jars) != 1 or jars[0].suffix != ".jar":
         raise ValueError(f"Expected one distribution JAR for {target['id']}, got {jars}")
@@ -74,23 +78,24 @@ def package(data, target, workdir, version):
             raise ValueError(f"Unsupported loader {target['loader']}")
     if (data["mod_id"], version) not in identities:
         raise ValueError(f"Packaged mod identity/version mismatch: {identities}")
-    output = Path("mod-output")
-    output.mkdir()
+    if output is None:
+        output = Path("mod-output")
+    output.mkdir(parents=True)
     shutil.copyfile(jar, output / jar.name)
     with jar.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
     metadata = dict(mod_id=data["mod_id"], target=target["id"], minecraft=target["minecraft"],
                     game_versions=target.get("game_versions", [target["minecraft"]]), loader=target["loader"],
-                    version=version, jar=jar.name, sha256=digest, commit=os.environ["GITHUB_SHA"])
+                    version=version, jar=jar.name, sha256=digest, commit=commit or os.environ["GITHUB_SHA"])
     (output / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
 
 
-def build(data, target, workdir, version):
+def build(data, target, workdir, version, output=None, commit=None):
     # Data generation must finish before Gradle configures its consuming build.
     for tasks in [target.get("prepare_tasks", []), target["tasks"]]:
         if tasks:
             subprocess.run(command(target, tasks, version), cwd=workdir, check=True)
-    package(data, target, workdir, version)
+    package(data, target, workdir, version, output, commit)
 
 
 def server(target, workdir, version):
