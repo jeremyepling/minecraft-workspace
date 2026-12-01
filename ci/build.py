@@ -19,7 +19,7 @@ def config():
     ids = [t["id"] for t in targets]
     if not ids or len(set(ids)) != len(ids):
         raise ValueError("Expected nonempty, unique targets")
-    if not all(re.fullmatch(r"[A-Za-z0-9_-]+", name) for name in ids):
+    if not all(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", name) for name in ids):
         raise ValueError("Invalid target ID")
     return data
 
