@@ -117,6 +117,18 @@ def export(args: argparse.Namespace, manifest: dict, output: Path, renderer: str
             wands,
         ]
 
+    bundled_mods = []
+    for addon in manifest.get("bundledMods", []):
+        jar = cache / "downloads" / addon["filename"]
+        if hashlib.sha512(jar.read_bytes()).hexdigest() != addon["sha512"].lower():
+            raise ValueError(f"Checksum mismatch for {jar.name}")
+        bundled_mods.append(jar)
+    if bundled_mods:
+        with ZipFile(local_jars[2]) as frenchies:
+            if "data/frenchies/recipe/exercise_wheel.json" not in frenchies.namelist():
+                raise ValueError("Build Frenchies from the playtest integration checkout before exporting this profile")
+        local_jars.extend(bundled_mods)
+
     index = {
         "formatVersion": 1,
         "game": "minecraft",
@@ -154,22 +166,24 @@ def export(args: argparse.Namespace, manifest: dict, output: Path, renderer: str
     print(f"{output.resolve()} ({len(files)} pinned downloads, {len(local_jars)} local mods)")
 
 
-def mod_files(pack_path: Path, cache: Path, include_contents: bool) -> dict:
-    """Read the OpenGL pack's active mod filenames and expected SHA-512 hashes."""
+def managed_files(pack_path: Path, cache: Path, minecraft: str, include_contents: bool) -> dict:
+    """Read active mods and Create's external assets, with their expected hashes."""
     files = {}
     with ZipFile(pack_path) as pack:
         index = json.loads(pack.read("modrinth.index.json"))
-        if index["dependencies"].get("minecraft") != "26.3" or "neoforge" not in index["dependencies"]:
-            raise ValueError(f"Expected a 26.3 NeoForge pack: {pack_path}")
+        if index["dependencies"].get("minecraft") != minecraft or "neoforge" not in index["dependencies"]:
+            raise ValueError(f"Expected a {minecraft} NeoForge pack: {pack_path}")
         for entry in index["files"]:
-            if not entry["path"].startswith("mods/"):
+            folder, _, name = entry["path"].partition("/")
+            if folder not in {"mods", "create_original"}:
                 continue
-            name = Path(entry["path"]).name
+            if not name or name != Path(name).name or name in {".", ".."}:
+                raise ValueError(f"Invalid managed path {entry['path']} in {pack_path}")
             data = (cache / name).read_bytes() if include_contents else None
             digest = entry["hashes"]["sha512"]
             if data is not None and hashlib.sha512(data).hexdigest() != digest:
                 raise ValueError(f"Checksum mismatch for {name}")
-            files[name] = (digest, data)
+            files[folder, name] = (digest, data)
         for entry in pack.namelist():
             if entry.startswith("overrides/mods/") and entry.endswith(".jar"):
                 name = Path(entry).name
@@ -177,9 +191,9 @@ def mod_files(pack_path: Path, cache: Path, include_contents: bool) -> dict:
                 # Reconcile both names under the loader-qualified key.
                 if name.startswith("frenchies-26.3-") and not name.startswith("frenchies-26.3-neoforge-"):
                     name = name.replace("frenchies-26.3-", "frenchies-26.3-neoforge-", 1)
-                if name in files:
+                if ("mods", name) in files:
                     raise ValueError(f"Duplicate managed mod {name} in {pack_path}")
-                files[name] = (hashlib.sha512(data).hexdigest(), data if include_contents else None)
+                files["mods", name] = (hashlib.sha512(data).hexdigest(), data if include_contents else None)
     return files
 
 
@@ -190,7 +204,7 @@ def refresh(args: argparse.Namespace, manifest: dict) -> None:
     renderers = ("opengl", "vulkan") if minecraft == "26.3" else ("opengl",)
     open_gl = output / f"{pack_name(minecraft, 'opengl')}.mrpack"
     workspace = Path(__file__).resolve().parents[3]
-    cache = workspace / ".tmp/playtest-profiles/26.3-neoforge/downloads"
+    cache = workspace / ".tmp/playtest-profiles" / f"{minecraft}-neoforge" / "downloads"
     backup_root = workspace / ".tmp/playtest-profiles/.backup"
     backup_root.mkdir(parents=True, exist_ok=True)
     backup = Path(tempfile.mkdtemp(prefix="before-refresh-", dir=backup_root))
@@ -204,16 +218,17 @@ def refresh(args: argparse.Namespace, manifest: dict) -> None:
             export(args, manifest, candidate, renderer)
             changes[output / filename] = candidate.read_bytes()
         if args.installed_profile:
-            mods = args.installed_profile.resolve() / "mods"
-            if not open_gl.is_file() or not mods.is_dir():
+            profile = args.installed_profile.resolve()
+            previous_pack = args.previous_pack or open_gl
+            if not previous_pack.is_file() or not (profile / "mods").is_dir():
                 raise ValueError("Updating a profile requires its existing mods folder and previous OpenGL export")
-            previous = mod_files(open_gl, cache, include_contents=False)
-            desired = mod_files(staged / open_gl.name, cache, include_contents=True)
-            for name in previous.keys() | desired.keys():
-                candidates = [mods / name]
+            previous = managed_files(previous_pack, cache, minecraft, include_contents=False)
+            desired = managed_files(staged / open_gl.name, cache, minecraft, include_contents=True)
+            for folder, name in sorted(previous.keys() | desired.keys()):
+                candidates = [profile / folder / name]
                 if name.startswith("frenchies-26.3-neoforge-"):
                     # Modrinth uses the filename saved in the export on a fresh import.
-                    candidates.append(mods / name.replace("frenchies-26.3-neoforge-", "frenchies-26.3-", 1))
+                    candidates.append(profile / folder / name.replace("frenchies-26.3-neoforge-", "frenchies-26.3-", 1))
                 for path in candidates:
                     if path.with_suffix(".jar.disabled").is_file():
                         raise ValueError(f"Review the deliberately disabled managed mod before refreshing: {path}")
@@ -221,8 +236,8 @@ def refresh(args: argparse.Namespace, manifest: dict) -> None:
                 if len(installed) > 1:
                     raise ValueError(f"Multiple installed filenames for the same managed mod: {name}")
                 jar = installed[0] if installed else candidates[0]
-                old_hash, _ = previous.get(name, (None, None))
-                new_hash, data = desired.get(name, (None, None))
+                old_hash, _ = previous.get((folder, name), (None, None))
+                new_hash, data = desired.get((folder, name), (None, None))
                 if jar.is_file():
                     current = hashlib.sha512(jar.read_bytes()).hexdigest()
                     if current == new_hash:
@@ -259,6 +274,7 @@ def refresh(args: argparse.Namespace, manifest: dict) -> None:
 
 
 def replace_file(destination: Path, data: bytes) -> None:
+    destination.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=destination.parent, delete=False) as stream:
         temporary = Path(stream.name)
         try:
@@ -280,13 +296,18 @@ def main() -> None:
     parser.add_argument("--frenchies-jar", type=Path)
     parser.add_argument("--refresh", action="store_true")
     parser.add_argument("--installed-profile", type=Path)
+    parser.add_argument("--previous-pack", type=Path)
     parser.add_argument("--manifest", type=Path, default=Path(__file__).resolve().parents[1] / "addons.json")
     args = parser.parse_args()
     if args.installed_profile and not args.refresh:
         parser.error("--installed-profile requires --refresh")
+    if args.previous_pack and not args.installed_profile:
+        parser.error("--previous-pack requires --installed-profile")
     manifest = json.loads(args.manifest.read_text(encoding="utf-8-sig"))
-    if manifest["minecraft"] != "26.3" and (args.renderer == "vulkan" or args.installed_profile):
-        parser.error("Vulkan and installed-profile refresh are available for the 26.3 profile")
+    if args.renderer == "vulkan" and manifest["minecraft"] != "26.3":
+        parser.error("Vulkan is available for the 26.3 profile")
+    if args.installed_profile and manifest["minecraft"] == "1.21.11":
+        parser.error("The historical profile supports export only")
     if args.refresh:
         refresh(args, manifest)
     else:

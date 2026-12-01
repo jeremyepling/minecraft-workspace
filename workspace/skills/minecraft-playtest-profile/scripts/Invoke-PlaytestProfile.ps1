@@ -13,6 +13,7 @@ param(
     [string]$PackVersion,
     [string]$OutputDir,
     [string]$InstalledProfile,
+    [string]$PreviousPack,
     [switch]$SkipBuild,
     [switch]$ChangesOnly
 )
@@ -28,8 +29,8 @@ $minecraft = $manifest.minecraft
 $loader = $manifest.loader
 if ($minecraft -ne $MinecraftVersion) { throw "Manifest $manifestPath has the wrong Minecraft version." }
 if (!$usesSavedSettings) {
-    if ($Action -in 'Launch', 'SaveSettings' -or $Renderer -ne 'OpenGL' -or $RestoreSettings -or $InstalledProfile) {
-        throw 'Launch, settings snapshots, Vulkan, and installed-profile refresh are available for the 26.3 profile.'
+    if ($Action -in 'Launch', 'SaveSettings' -or $Renderer -ne 'OpenGL' -or $RestoreSettings -or ($MinecraftVersion -eq '1.21.11' -and $InstalledProfile)) {
+        throw 'The historical profile supports export only. Launch, settings snapshots, and Vulkan require 26.3.'
     }
     if ($Action -eq 'Prepare' -and !$GameDir) { throw 'Specify -GameDir when preparing this Minecraft version.' }
 }
@@ -56,6 +57,16 @@ $configPatterns = @(
     'config/wands*.json*', 'config/frenchies.properties', 'config/neoforge-client.toml'
 )
 
+function Get-DefaultFrenchiesCheckout {
+    $main = Join-Path $root 'frenchies/main'
+    if (!$manifest.bundledMods -or (Test-Path -LiteralPath (Join-Path $main 'docs/optional-integrations.md'))) {
+        return $main
+    }
+    $feature = Join-Path $root 'frenchies/worktrees/playtest-optional-integrations'
+    if (Test-Path -LiteralPath (Join-Path $feature 'docs/optional-integrations.md')) { return $feature }
+    throw 'Use -FrenchiesDir with a checkout that includes the optional integrations.'
+}
+
 if ($Action -eq 'Refresh') {
     if (!$PackVersion) { throw 'Specify -PackVersion for the refreshed exports.' }
     $historical = $minecraft -eq '1.21.11'
@@ -71,7 +82,7 @@ if ($Action -eq 'Refresh') {
     $sourceDirs = @($CoreDir)
     if (!$historical) {
         if (!$HammerDir) { $HammerDir = Join-Path $root "hammer/$standaloneCheckout" }
-        if (!$FrenchiesDir) { $FrenchiesDir = Join-Path $root 'frenchies/main' }
+        if (!$FrenchiesDir) { $FrenchiesDir = Get-DefaultFrenchiesCheckout }
         $sourceDirs += $HammerDir, $FrenchiesDir
     }
     $checkouts = @($sourceDirs | ForEach-Object { (Resolve-Path -LiteralPath $_).Path })
@@ -99,6 +110,7 @@ if ($Action -eq 'Refresh') {
             }
         if ($active) { throw "Close the running playtest instance before refreshing $InstalledProfile." }
     }
+    if ($PreviousPack -and !$InstalledProfile) { throw '-PreviousPack requires -InstalledProfile.' }
     for ($i = 0; $i -lt $checkouts.Count; $i++) {
         $checkout = $checkouts[$i]
         $buildTask = $buildTasks[$i]
@@ -128,6 +140,7 @@ if ($Action -eq 'Refresh') {
             '--manifest', $manifestPath, '--pack-version', $PackVersion, '--core-dir', $checkouts[0])
         if (!$historical) { $arguments += '--hammer-dir', $checkouts[1], '--frenchies-dir', $checkouts[2] }
         if ($InstalledProfile) { $arguments += '--installed-profile', $InstalledProfile }
+        if ($PreviousPack) { $arguments += '--previous-pack', (Resolve-Path -LiteralPath $PreviousPack).Path }
         python @arguments
     } finally {
         if (Test-Path -LiteralPath $staging) {
@@ -152,7 +165,7 @@ if ($Action -eq 'Launch') {
     } else {
         $Save = 'menu-only-' + [guid]::NewGuid().ToString('N')
     }
-    if (!$FrenchiesDir) { $FrenchiesDir = Join-Path $root 'frenchies/main' }
+    if (!$FrenchiesDir) { $FrenchiesDir = Get-DefaultFrenchiesCheckout }
     $FrenchiesDir = (Resolve-Path -LiteralPath $FrenchiesDir).Path
     $coreDir = Join-Path $root 'florafauna/main'
     $hammerDir = Join-Path $root 'hammer/main'
@@ -196,6 +209,7 @@ if ($Action -eq 'SaveSettings') {
 if ($Action -eq 'CheckVersions') {
     $gameQuery = [uri]::EscapeDataString('["' + $minecraft + '"]')
     foreach ($addon in $addons) {
+        if ($addon.role -eq 'external-assets') { continue }
         $project = Invoke-RestMethod -Uri "https://api.modrinth.com/v2/project/$($addon.Project)" -Headers $headers -TimeoutSec 30
         $releases = Invoke-RestMethod -Uri "https://api.modrinth.com/v2/project/$($addon.Project)/version?game_versions=$gameQuery" -Headers $headers -TimeoutSec 30
         $compatible = $releases | Where-Object { $addon.Folder -eq 'shaderpacks' -or $_.loaders -contains $loader }
@@ -233,15 +247,17 @@ $irisReady = $iris -and $Renderer -eq 'OpenGL' -and !$iris.disabledReason -and @
 if ($Renderer -eq 'OpenGL' -and !$irisReady) {
     Write-Warning 'OpenGL will run without Iris because the profile has no compatible Iris dependency pin.'
 }
-foreach ($addon in $addons) {
+foreach ($addon in @($addons) + @($manifest.bundledMods | Where-Object { $_ })) {
     foreach ($dependency in $addon.requires) {
         if ($dependency -notin $addons.versionId -and $addon.Project -ne 'iris') {
             throw "Unpinned required dependency $dependency for $($addon.Project)."
         }
     }
     $file = $addon
-    if ([IO.Path]::GetFileName($file.filename) -ne $file.filename -or $file.folder -notin 'mods','shaderpacks' -or
-        $file.sha512 -notmatch '^[a-f0-9]{128}$' -or ([uri]$file.url).Host -ne 'cdn.modrinth.com') {
+    $folder = $file.folder ?? 'mods'
+    $hostName = if ($file.folder) { 'cdn.modrinth.com' } else { 'mediafilez.forgecdn.net' }
+    if ([IO.Path]::GetFileName($file.filename) -ne $file.filename -or $folder -notin 'mods','shaderpacks','create_original' -or
+        $file.sha512 -notmatch '^[a-f0-9]{128}$' -or ([uri]$file.url).Scheme -ne 'https' -or ([uri]$file.url).Host -ne $hostName) {
         throw "Unexpected file metadata for $($addon.Project)."
     }
     $local = Join-Path $cache $file.filename
@@ -261,7 +277,7 @@ foreach ($addon in $addons) {
     if ((Get-FileHash -LiteralPath $local -Algorithm SHA512).Hash -ne $file.sha512) {
         throw "Hash mismatch for cached $($file.filename)."
     }
-    $folder = if ($addon.Project -eq 'iris' -and !$irisReady) { '.playtest-disabled-mods' } else { $addon.Folder }
+    if ($addon.Project -eq 'iris' -and !$irisReady) { $folder = '.playtest-disabled-mods' }
     $resources += @{ From = $local; To = Join-Path $GameDir (Join-Path $folder $file.filename) }
     if ($addon.Project -eq 'iris') {
         $otherFolder = if ($irisReady) { '.playtest-disabled-mods' } else { 'mods' }
@@ -348,7 +364,7 @@ if ($updatedOptions -ne $optionsText) { [IO.File]::WriteAllText($optionsFile, $u
 Write-Host "Graphics backend: $Renderer"
 $irisSettings = Join-Path $GameDir 'config/iris.properties'
 if (!(Test-Path -LiteralPath $irisSettings)) {
-    $shaderPack = $resources.To | Where-Object { $_ -like '*.zip' } | Split-Path -Leaf
+    $shaderPack = $addons | Where-Object project -eq 'complementary-reimagined' | Select-Object -ExpandProperty filename
     [IO.Directory]::CreateDirectory((Split-Path $irisSettings -Parent)) | Out-Null
     Set-Content -LiteralPath $irisSettings -Value "enableShaders=true", "shaderPack=$shaderPack" -Encoding ascii
 }

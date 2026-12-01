@@ -169,6 +169,78 @@
       "url": "https://cdn.modrinth.com/data/qyVF9oeo/versions/LRqF5jrg/sound-physics-remastered-neoforge-1.5.4%2B26.3.jar",
       "sha512": "ff38ba8acfa1fe0a4a3aee2e856ef6a0fcd1d808d6ddbc15ebe88e5e2933d025becd1a2985a323d415517f502d8e9dd046a822c851577c387d0099bb587f928f",
       "requires": []
+    },
+    {
+      "project": "waystones",
+      "versionId": "CEfraVFf",
+      "version": "26.3.0.3+neoforge-26.3",
+      "folder": "mods",
+      "filename": "waystones-neoforge-26.3-26.3.0.3.jar",
+      "url": "https://cdn.modrinth.com/data/LOpKHB2A/versions/CEfraVFf/waystones-neoforge-26.3-26.3.0.3.jar",
+      "sha512": "e8cfb01cd6bb9c11144206c663a9303f3ad14504b38998dad57a23231378af4f140cf2fddcbe30c7c1193f576a794569184a5f8932e9db6a32cf09e066e3cf59",
+      "requires": [
+        "QcBcRJZb",
+        "wFw6qDQV"
+      ]
+    },
+    {
+      "project": "shogi",
+      "versionId": "wFw6qDQV",
+      "version": "26.3.0.3+neoforge-26.3",
+      "folder": "mods",
+      "filename": "shogi-neoforge-26.3-26.3.0.3.jar",
+      "url": "https://cdn.modrinth.com/data/bi4iCmsw/versions/wFw6qDQV/shogi-neoforge-26.3-26.3.0.3.jar",
+      "sha512": "51e57e3f262ad3e055245486a8ea3376db42eee93024492f38554fafae6e75c966df05442ddf96369bff6c8d11415258e2bac8c7b747bb4de40885dfa8e7c05d",
+      "requires": []
+    },
+    {
+      "project": "sophisticated-backpacks",
+      "versionId": "876hPUgq",
+      "version": "26.3-3.26.23.2266",
+      "folder": "mods",
+      "filename": "sophisticatedbackpacks-26.3-3.26.23.2266.jar",
+      "url": "https://cdn.modrinth.com/data/TyCTlI4b/versions/876hPUgq/sophisticatedbackpacks-26.3-3.26.23.2266.jar",
+      "sha512": "be7ebaf43288ba5c173838008223b35b65d568ff7119a16a749e68ab11261579fcf932d029d94fb7cb15cd12e0e7940e62e9758ddb142a05219bd5ddd0e773eb",
+      "requires": [
+        "NXUUJZHN"
+      ]
+    },
+    {
+      "project": "sophisticated-core",
+      "versionId": "NXUUJZHN",
+      "version": "26.3-1.5.44.2512",
+      "folder": "mods",
+      "filename": "sophisticatedcore-26.3-1.5.44.2512.jar",
+      "url": "https://cdn.modrinth.com/data/nmoqTijg/versions/NXUUJZHN/sophisticatedcore-26.3-1.5.44.2512.jar",
+      "sha512": "7de16dffdbaaaf0f35b944841602d115629c6815211b93d67f15fe0ffae9c7df5a646e376402baf8f85baad37a8d2ac92a434a210084e999413c98386f6d72e7",
+      "requires": []
+    },
+    {
+      "project": "create",
+      "versionId": "UjX6dr61",
+      "version": "6.0.10+mc1.21.1",
+      "folder": "create_original",
+      "filename": "create-1.21.1-6.0.10.jar",
+      "url": "https://cdn.modrinth.com/data/LNytGWDc/versions/UjX6dr61/create-1.21.1-6.0.10.jar",
+      "sha512": "11cc8fc049d2f67f6548c7abfada6b82a3adb5c7ca410a742de04bbca76e03862c518721b88d806f6e6d768a4d68531fdb903a85859b25d1484d550cc7bafd4b",
+      "requires": [],
+      "role": "external-assets"
+    }
+  ],
+  "bundledMods": [
+    {
+      "project": "create-adapted",
+      "version": "6.0.11-adapted-1.31",
+      "filename": "create-adapted-26.3-1.31-public-external-assets.jar",
+      "url": "https://mediafilez.forgecdn.net/files/9075/351/create-adapted-26.3-1.31-public-external-assets.jar",
+      "sha512": "bf3096d0feacb5a476017d67693cdd828ffd89cf07a4c81e0e3ddb5184e6c0506ca3dd262eeb3ad89103232b8f8a7fdeecbc4ecfaf1445985ac5e974bdfc6371"
+    },
+    {
+      "project": "farmers-delight-neoforged",
+      "version": "1.3.4-3",
+      "filename": "FarmersDelight-Neoforged-MC26.3-FD1.3.4-3.jar",
+      "url": "https://mediafilez.forgecdn.net/files/9526/885/FarmersDelight-Neoforged-MC26.3-FD1.3.4-3.jar",
+      "sha512": "f7218ca24461eef95342147e4a515f5066c09ac17120a40e1e550498469a760171f628500621ca9da867c9cd163c6dbbd6e9439c7e65ef96d77aac280d2bae5d"
     }
   ],
   "local": {
