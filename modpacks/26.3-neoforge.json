@@ -1,0 +1,67 @@
+{
+  "target": "26.3-neoforge",
+  "minecraft": "26.3",
+  "loader": "neoforge",
+  "loaderVersion": "26.3.0.101",
+  "artifacts": {
+    "florafauna": "jeremyepling/florafauna",
+    "frenchies": "jeremyepling/frenchies",
+    "hammer": "jeremyepling/hammer"
+  },
+  "pins": {
+    "lambdynamiclights": {
+      "filename": "lambdynamiclights-4.13.0+26.3.jar",
+      "url": "https://cdn.modrinth.com/data/yBW8D80W/versions/rylKnJ4M/lambdynamiclights-4.13.0%2B26.3.jar",
+      "sha256": "b7550288423affed86370acd80d064876d7e256f5489461b7ff7941627552ab2"
+    },
+    "curios": {
+      "filename": "curios-neoforge-17.0.1+26.3.jar",
+      "url": "https://cdn.modrinth.com/data/vvuO3ImH/versions/NBT8yOsH/curios-neoforge-17.0.1%2B26.3.jar",
+      "sha256": "3f176c1aaadd2480adf36b1a47a9084598b3fde8207b9d1fd8c43fcd36977dd7"
+    },
+    "trinkets": {
+      "filename": "trinkets-4.2.1+26.3.jar",
+      "url": "https://cdn.modrinth.com/data/XaT8sLP6/versions/lVR1OKgV/trinkets-4.2.1%2B26.3.jar",
+      "sha256": "ded1231c616a9af0a181238ffe041727101179c8df0c52b3054d4d04403e3033"
+    },
+    "cloth_config": {
+      "filename": "cloth-config-neoforge-26.3.161.jar",
+      "url": "https://cdn.modrinth.com/data/9s6osm5g/versions/KWfYVFYi/cloth-config-neoforge-26.3.161.jar",
+      "sha256": "686949ecc2fb5b7f55d56e26f249195bc5c877b00cf373bb113f0bb503554888"
+    },
+    "wands": {
+      "filename": "BuildingWands_3.3_release_neoforge_26.3.jar",
+      "url": "https://edge.forgecdn.net/files/9888/455/BuildingWands_3.3_release_neoforge_26.3.jar",
+      "sha256": "41ca947148079a9a06def83ce1088a9526a6cfbb5f855a65c034e0e376bc2278"
+    }
+  },
+  "profiles": {
+    "baseline-florafauna": {
+      "client": ["florafauna"]
+    },
+    "baseline-frenchies": {
+      "client": ["frenchies"]
+    },
+    "baseline-hammer": {
+      "client": ["hammer"]
+    },
+    "optional-frenchies-dynamic-lights": {
+      "client": ["frenchies", "lambdynamiclights"]
+    },
+    "optional-frenchies-curios": {
+      "client": ["frenchies", "curios"],
+      "server": ["frenchies", "curios"]
+    },
+    "optional-frenchies-trinkets": {
+      "client": ["frenchies", "trinkets"],
+      "server": ["frenchies", "trinkets"]
+    },
+    "related-mods": {
+      "client": ["florafauna", "frenchies", "hammer", "cloth_config", "wands"]
+    },
+    "multiplayer": {
+      "client": ["florafauna", "frenchies", "hammer"],
+      "server": ["florafauna", "frenchies", "hammer"]
+    }
+  }
+}
