@@ -174,7 +174,7 @@ def mod_files(pack_path: Path, cache: Path, include_contents: bool) -> dict:
             if entry.startswith("overrides/mods/") and entry.endswith(".jar"):
                 name = Path(entry).name
                 data = pack.read(entry)
-                # The installed playtest profile uses the loader-qualified name.
+                # Reconcile both names under the loader-qualified key.
                 if name.startswith("frenchies-26.3-") and not name.startswith("frenchies-26.3-neoforge-"):
                     name = name.replace("frenchies-26.3-", "frenchies-26.3-neoforge-", 1)
                 if name in files:
@@ -210,9 +210,17 @@ def refresh(args: argparse.Namespace, manifest: dict) -> None:
             previous = mod_files(open_gl, cache, include_contents=False)
             desired = mod_files(staged / open_gl.name, cache, include_contents=True)
             for name in previous.keys() | desired.keys():
-                jar = mods / name
-                if jar.with_suffix(".jar.disabled").is_file():
-                    raise ValueError(f"Review the deliberately disabled managed mod before refreshing: {jar}")
+                candidates = [mods / name]
+                if name.startswith("frenchies-26.3-neoforge-"):
+                    # Modrinth uses the filename saved in the export on a fresh import.
+                    candidates.append(mods / name.replace("frenchies-26.3-neoforge-", "frenchies-26.3-", 1))
+                for path in candidates:
+                    if path.with_suffix(".jar.disabled").is_file():
+                        raise ValueError(f"Review the deliberately disabled managed mod before refreshing: {path}")
+                installed = [path for path in candidates if path.is_file()]
+                if len(installed) > 1:
+                    raise ValueError(f"Multiple installed filenames for the same managed mod: {name}")
+                jar = installed[0] if installed else candidates[0]
                 old_hash, _ = previous.get(name, (None, None))
                 new_hash, data = desired.get(name, (None, None))
                 if jar.is_file():
