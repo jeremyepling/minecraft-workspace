@@ -48,6 +48,8 @@ Push and pull-request builds run compilation, unit tests and packaging. Ready pu
 
 Install a successful development run in a disposable test instance using the [modpack guide](../modpacks/README.md). Select an explicit run for a reproducible bug report. Record the game, loader, pack profile, run and JAR hash with the observed result.
 
+On GitHub's virtual display, the 26.3 client tried OpenGL first and could not create its window. The runner installs Mesa's Lavapipe driver so Minecraft can start using its own Vulkan fallback on the CPU. The workflow leaves the game's graphics preference at its default. It reads a startup log marker, takes zero screenshots, and exits before joining a world. Each loader job tests one mod with its required dependencies. Combined-mod and optional-provider checks use the separate pack profiles. [Verified Hammer startup run](https://github.com/jeremyepling/hammer/actions/runs/46575845756)
+
 ## Distribute a test build
 
 Configure a separate Modrinth testing project and the prerelease environment. Dispatch the testing workflow with a version such as `0.1.0-alpha.1`, `0.1.0-beta.2` or `0.1.0-rc.1`. Use the approved direct link or the verified Actions artifact for the pack. The [publishing guide](../publishing/README.md) covers scopes, project approval, visibility checks and setup.
