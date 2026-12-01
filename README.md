@@ -6,6 +6,8 @@ This repository versions the shared guides, PowerShell commands, agent definitio
 
 ## Set up or restore the workspace
 
+For first-party mod development, see the [mod CI and distribution guide](ci/README.md), [integration packs](modpacks/README.md), and [registry publishing setup](publishing/README.md).
+
 From the Minecraft folder, clone the configuration repository next to `workspace` and the mod directories. Run the installer after cloning, pulling a configuration update, or editing the tracked configuration.
 
 ```powershell

@@ -90,18 +90,24 @@ def build(data, target, workdir, version):
     for tasks in [target.get("prepare_tasks", []), target["tasks"]]:
         if tasks:
             subprocess.run(command(target, tasks, version), cwd=workdir, check=True)
+    package(data, target, workdir, version)
+
+
+def server(target, workdir, version):
     tasks = target.get("server_tasks", [])
-    if tasks and os.environ.get("DRAFT") != "true":
+    if tasks:
         subprocess.run(command(target, tasks, version), cwd=workdir, check=True)
         report = target.get("server_report")
         if report:
             from xml.etree import ElementTree
-            cases = ElementTree.parse(workdir / report).findall(".//testcase")
+            matches = list(workdir.glob(report))
+            if len(matches) != 1:
+                raise ValueError(f"Expected one fresh GameTest report matching {report}, found {matches}")
+            cases = ElementTree.parse(matches[0]).findall(".//testcase")
             if not cases or not any(case.find("skipped") is None for case in cases):
                 raise ValueError(f"No executed cases in {report}")
             if any(case.find(tag) is not None for case in cases for tag in ("error", "failure")):
                 raise ValueError(f"Failed cases in {report}")
-    package(data, target, workdir, version)
 
 
 def client(target, workdir, version):
@@ -155,7 +161,9 @@ if __name__ == "__main__":
         version = os.environ["MOD_VERSION"]
         if operation == "client":
             client(target, workdir, version)
+        elif operation == "server":
+            server(target, workdir, version)
         elif operation == "build":
             build(data, target, workdir, version)
         else:
-            sys.exit("Use plan, build, or client")
+            sys.exit("Use plan, build, server, or client")
