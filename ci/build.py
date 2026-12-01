@@ -129,6 +129,7 @@ def client(target, workdir, version):
         deadline = time.monotonic() + 600
         rendered = None
         partial = ""
+        failed_backends = set()
         try:
             while time.monotonic() < deadline:
                 if proc.poll() is not None:
@@ -138,6 +139,11 @@ def client(target, workdir, version):
                     if any(marker in line for marker in ("Backend library:", "Failed to create backend",
                                                          "Using graphics backend", "Using graphics device:")):
                         print(line, flush=True)
+                    for backend in ("Vulkan", "OpenGL"):
+                        if f"Failed to create backend {backend}" in line:
+                            failed_backends.add(backend)
+                if len(failed_backends) == 2:
+                    raise RuntimeError("Minecraft failed to initialize both software graphics backends")
                 if rendered is None and re.search(r"Created: .*textures/atlas/gui\.png", chunk):
                     rendered = time.monotonic()
                 if rendered and time.monotonic() - rendered >= 10:
