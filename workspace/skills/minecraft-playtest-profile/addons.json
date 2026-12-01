@@ -15,6 +15,7 @@
     },
     {
       "project": "iris",
+      "disabledReason": "Create Adapted 1.31 registers a Catnip shader pipeline twice with Iris 1.11.7.",
       "versionId": "Ag5S66CF",
       "version": "1.11.7+26.3-neoforge",
       "folder": "mods",
@@ -48,6 +49,7 @@
     },
     {
       "project": "xaeros-minimap",
+      "disabledReason": "NeoForge 26.3's ASM 9.11 reports Too many operations during Xaero startup.",
       "versionId": "fibBhMQW",
       "version": "neoforge-26.3-26.6.2",
       "folder": "mods",
@@ -58,6 +60,7 @@
     },
     {
       "project": "xaeros-world-map",
+      "disabledReason": "NeoForge 26.3's ASM 9.11 reports Too many operations during Xaero startup.",
       "versionId": "KeQTErHb",
       "version": "neoforge-26.3-1.47.2",
       "folder": "mods",

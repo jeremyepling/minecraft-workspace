@@ -88,8 +88,8 @@ def export(args: argparse.Namespace, manifest: dict, output: Path, renderer: str
         if sha512.lower() != addon["sha512"].lower():
             raise ValueError(f"Checksum mismatch for {filename}")
         folder = addon["folder"]
-        if addon["project"] == "iris" and (renderer == "vulkan" or addon.get("disabledReason")
-                                           or not version_ids.issuperset(addon["requires"])):
+        if addon.get("disabledReason") or (addon["project"] == "iris" and
+                                           (renderer == "vulkan" or not version_ids.issuperset(addon["requires"]))):
             folder = ".playtest-disabled-mods"
         files.append({
             "path": f"{folder}/{filename}",
@@ -167,7 +167,7 @@ def export(args: argparse.Namespace, manifest: dict, output: Path, renderer: str
 
 
 def managed_files(pack_path: Path, cache: Path, minecraft: str, include_contents: bool) -> dict:
-    """Read active mods and Create's external assets, with their expected hashes."""
+    """Read managed mods and Create's external assets, with their expected hashes."""
     files = {}
     with ZipFile(pack_path) as pack:
         index = json.loads(pack.read("modrinth.index.json"))
@@ -175,7 +175,7 @@ def managed_files(pack_path: Path, cache: Path, minecraft: str, include_contents
             raise ValueError(f"Expected a {minecraft} NeoForge pack: {pack_path}")
         for entry in index["files"]:
             folder, _, name = entry["path"].partition("/")
-            if folder not in {"mods", "create_original"}:
+            if folder not in {"mods", ".playtest-disabled-mods", "create_original"}:
                 continue
             if not name or name != Path(name).name or name in {".", ".."}:
                 raise ValueError(f"Invalid managed path {entry['path']} in {pack_path}")

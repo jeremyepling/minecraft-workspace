@@ -245,7 +245,8 @@ $resources = @()
 $iris = $addons | Where-Object project -eq 'iris'
 $irisReady = $iris -and $Renderer -eq 'OpenGL' -and !$iris.disabledReason -and @($iris.requires | Where-Object { $_ -notin $addons.versionId }).Count -eq 0
 if ($Renderer -eq 'OpenGL' -and !$irisReady) {
-    Write-Warning 'OpenGL will run without Iris because the profile has no compatible Iris dependency pin.'
+    $irisNote = $iris.disabledReason ?? 'The profile has no compatible Iris dependency pin.'
+    Write-Warning "OpenGL will run without Iris. $irisNote"
 }
 foreach ($addon in @($addons) + @($manifest.bundledMods | Where-Object { $_ })) {
     foreach ($dependency in $addon.requires) {
@@ -277,7 +278,7 @@ foreach ($addon in @($addons) + @($manifest.bundledMods | Where-Object { $_ })) 
     if ((Get-FileHash -LiteralPath $local -Algorithm SHA512).Hash -ne $file.sha512) {
         throw "Hash mismatch for cached $($file.filename)."
     }
-    if ($addon.Project -eq 'iris' -and !$irisReady) { $folder = '.playtest-disabled-mods' }
+    if ($addon.disabledReason -or ($addon.Project -eq 'iris' -and !$irisReady)) { $folder = '.playtest-disabled-mods' }
     $resources += @{ From = $local; To = Join-Path $GameDir (Join-Path $folder $file.filename) }
     if ($addon.Project -eq 'iris') {
         $otherFolder = if ($irisReady) { '.playtest-disabled-mods' } else { 'mods' }
@@ -317,7 +318,8 @@ if ($irisOther -and (Test-Path -LiteralPath $irisOther -PathType Leaf)) {
         throw "Different Iris file already present at $irisOther."
     }
 }
-$retiredMods = foreach ($retired in $manifest.parkedMods) {
+$disabledMods = @($addons | Where-Object { $_.folder -eq 'mods' -and $_.disabledReason -and $_.project -ne 'iris' })
+$retiredMods = foreach ($retired in @($manifest.parkedMods | Where-Object { $_ }) + $disabledMods) {
     if ([IO.Path]::GetFileName($retired.filename) -ne $retired.filename -or $retired.sha512 -notmatch '^[a-f0-9]{128}$') {
         throw 'Unexpected parked mod metadata.'
     }
