@@ -1,10 +1,19 @@
 # Development test packs
 
-[The 26.3 NeoForge definition](26.3-neoforge.json) targets Minecraft 26.3 and NeoForge 26.3.0.101. Use Java 25 and create a separate launcher instance for each profile you test. In Prism, pass the instance's game directory, usually its `.minecraft` folder. In Modrinth App, use the instance's **Open folder** command. For the server side, pass the directory where you installed the matching NeoForge dedicated server. Close the game or stop the server before updating its mods.
+Use Java 25 and create a separate launcher instance for each profile and target you test. In Prism, pass the instance's game directory, usually its `.minecraft` folder. In Modrinth App, use the instance's **Open folder** command. For the server side, pass the directory where you installed the matching dedicated server and loader. Close the game or stop the server before updating its mods.
+
+| Definition | Minecraft | Loader | Required library |
+| --- | --- | --- | --- |
+| [26.3 NeoForge](26.3-neoforge.json) (default) | 26.3 | NeoForge 26.3.0.101 | |
+| [26.1 NeoForge](26.1-neoforge.json) | 26.1 | NeoForge 26.1.0.19-beta | |
+| [26.1 Fabric](26.1-fabric.json) | 26.1 | Fabric Loader 0.19.5 | [Fabric API 0.145.1+26.1](https://modrinth.com/mod/fabric-api/version/ddqzOW93) |
+| [26.3 Fabric](26.3-fabric.json) | 26.3 | Fabric Loader 0.19.5 | [Fabric API 0.165.2+26.3](https://modrinth.com/mod/fabric-api/version/nJlcvFfj) |
+
+Every target defines the three baseline profiles and the multiplayer profile. The 26.3 NeoForge definition also includes the optional-provider and related-mod profiles.
 
 | Profile | Sides | Case to exercise |
 | --- | --- | --- |
-| `baseline-florafauna` | Client | Create a disposable world and exercise FloraFauna content with only the development build installed. |
+| `baseline-florafauna` | Client | Create a disposable world and exercise FloraFauna content with its development build and any required library. |
 | `baseline-frenchies` | Client | Check the chest-slot carrier and regular Frenchie behavior without an accessory provider. |
 | `baseline-hammer` | Client | Check Hammer breaking and placement in a disposable world. |
 | `optional-frenchies-dynamic-lights` | Client | In a dark cave, check that the hard-hat lamp lights nearby terrain. Compare with the Frenchies baseline. |
@@ -13,7 +22,7 @@
 | `related-mods` | Client | Exercise the three companion mods together with Building Wands and its Cloth Config dependency. Compare any issue with the relevant baseline. |
 | `multiplayer` | Client and server | Join a disposable dedicated server from two test clients. Exercise a shared interaction and confirm that both clients and the server see the expected result after rejoining. |
 
-The optional-provider profiles isolate Curios and Trinkets so the same slot behavior is observable independently. Their pins match the existing Frenchies compatibility fixtures. The existing 26.3 playtest profile supplies the LambDynamicLights, Cloth Config and Building Wands pins. Minecraft 26.1 and Fabric are additional pack definitions to add when their corresponding provider combinations are selected.
+The optional-provider profiles isolate Curios and Trinkets so the same slot behavior is observable independently. Their pins match the existing Frenchies compatibility fixtures. The existing 26.3 playtest profile supplies the LambDynamicLights, Cloth Config and Building Wands pins.
 
 ## Install or refresh
 
@@ -21,9 +30,10 @@ Requirements are Python 3.12+ and, for GitHub downloads, an authorized `gh` sess
 
 ```powershell
 python modpacks/install.py baseline-hammer --branch main --instance 'C:\test-packs\hammer-baseline'
+python modpacks/install.py baseline-hammer --definition modpacks/26.1-fabric.json --branch main --instance 'C:\test-packs\hammer-baseline-26.1-fabric'
 ```
 
-Use `--run MOD_ID=RUN_ID` to freeze a specific successful push or manual dispatch in the owning repository. A successful Actions run must belong to the expected repo and workflow and contain the unexpired `mod-26.3-neoforge` artifact. When a branch is also supplied, it constrains exact run IDs and provides the default source for the other mods. Use `--workflow` with the workflow filename if your designated CI has a different filename. The installer checks each artifact's commit against its Actions run, then verifies target, mod ID, version and SHA-256 before changing the instance. The instance's `.minecraft-test-pack.json` records the resolved build URLs, commits, versions and installed hashes. [GitHub Actions artifact downloads](https://docs.github.com/actions/managing-workflow-runs/downloading-workflow-artifacts)
+Use `--run MOD_ID=RUN_ID` to freeze a specific successful push or manual dispatch in the owning repository. A successful Actions run must belong to the expected repo and workflow and contain the unexpired artifact for the selected target, such as `mod-26.1-fabric`. When a branch is also supplied, it constrains exact run IDs and provides the default source for the other mods. Use `--workflow` with the workflow filename if your designated CI has a different filename. The installer checks each artifact's commit against its Actions run, then verifies target, mod ID, version and SHA-256 before changing the instance. The instance's `.minecraft-test-pack.json` records the resolved build URLs, commits, versions and installed hashes. [GitHub Actions artifact downloads](https://docs.github.com/actions/managing-workflow-runs/downloading-workflow-artifacts)
 
 For multiplayer, freeze the same three runs across both client instances and the server. Replace the sample IDs with the designated Actions runs.
 
@@ -49,7 +59,7 @@ Download and extract the Actions artifact once, or use the same output directory
 python modpacks/install.py baseline-hammer --offline --artifact 'hammer=C:\exports\mod-26.3-neoforge' --instance 'C:\test-packs\hammer-baseline'
 ```
 
-For optional or related-mod packs, add `--cache DIRECTORY` for already downloaded pinned jars, repeating it as needed. When online, the installer fetches missing pins from their versioned URLs. When offline, all first-party artifact directories and the pinned jars must be available locally.
+For Fabric, optional-provider or related-mod packs, add `--cache DIRECTORY` for already downloaded pinned jars, repeating it as needed. When online, the installer fetches missing pins from their versioned URLs. When offline, all first-party artifact directories and the pinned jars must be available locally.
 
 ## Unlisted Modrinth import probe
 

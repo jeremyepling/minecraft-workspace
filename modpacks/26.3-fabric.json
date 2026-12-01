@@ -1,0 +1,33 @@
+{
+  "target": "26.3-fabric",
+  "minecraft": "26.3",
+  "loader": "fabric",
+  "loaderVersion": "0.19.5",
+  "artifacts": {
+    "florafauna": "jeremyepling/florafauna",
+    "frenchies": "jeremyepling/frenchies",
+    "hammer": "jeremyepling/hammer"
+  },
+  "pins": {
+    "fabric_api": {
+      "filename": "fabric-api-0.165.2+26.3.jar",
+      "url": "https://cdn.modrinth.com/data/P7dR8mSH/versions/nJlcvFfj/fabric-api-0.165.2%2B26.3.jar",
+      "sha256": "2612a078a5daa06d9a14cabad40fe66de36b8cb22ee8cdf346d5d9894478c392"
+    }
+  },
+  "profiles": {
+    "baseline-florafauna": {
+      "client": ["florafauna", "fabric_api"]
+    },
+    "baseline-frenchies": {
+      "client": ["frenchies", "fabric_api"]
+    },
+    "baseline-hammer": {
+      "client": ["hammer", "fabric_api"]
+    },
+    "multiplayer": {
+      "client": ["florafauna", "frenchies", "hammer", "fabric_api"],
+      "server": ["florafauna", "frenchies", "hammer", "fabric_api"]
+    }
+  }
+}

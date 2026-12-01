@@ -1,0 +1,27 @@
+{
+  "target": "26.1-neoforge",
+  "minecraft": "26.1",
+  "loader": "neoforge",
+  "loaderVersion": "26.1.0.19-beta",
+  "artifacts": {
+    "florafauna": "jeremyepling/florafauna",
+    "frenchies": "jeremyepling/frenchies",
+    "hammer": "jeremyepling/hammer"
+  },
+  "pins": {},
+  "profiles": {
+    "baseline-florafauna": {
+      "client": ["florafauna"]
+    },
+    "baseline-frenchies": {
+      "client": ["frenchies"]
+    },
+    "baseline-hammer": {
+      "client": ["hammer"]
+    },
+    "multiplayer": {
+      "client": ["florafauna", "frenchies", "hammer"],
+      "server": ["florafauna", "frenchies", "hammer"]
+    }
+  }
+}

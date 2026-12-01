@@ -8,6 +8,33 @@ from zipfile import ZipFile
 import install
 
 
+class PackDefinitionsTest(unittest.TestCase):
+    def test_matrix_profiles_have_matching_client_and_server_dependencies(self):
+        targets = {
+            "26.1-fabric": ("0.19.5", "fabric-api-0.145.1+26.1.jar"),
+            "26.3-fabric": ("0.19.5", "fabric-api-0.165.2+26.3.jar"),
+            "26.1-neoforge": ("26.1.0.19-beta", None),
+            "26.3-neoforge": ("26.3.0.101", None),
+        }
+        mods = ["florafauna", "frenchies", "hammer"]
+        for target, (loader_version, fabric_api) in targets.items():
+            with self.subTest(target=target):
+                definition = install.read_json(install.HERE / f"{target}.json")
+                self.assertEqual(definition["target"], target)
+                self.assertEqual(f"{definition['minecraft']}-{definition['loader']}", target)
+                self.assertEqual(definition["loaderVersion"], loader_version)
+                self.assertEqual(set(definition["artifacts"]), set(mods))
+                required = ["fabric_api"] if fabric_api else []
+                if fabric_api:
+                    pin = definition["pins"]["fabric_api"]
+                    self.assertEqual(pin["filename"], fabric_api)
+                    self.assertRegex(pin["sha256"], r"^[a-f0-9]{64}$")
+                for mod in mods:
+                    self.assertEqual(definition["profiles"][f"baseline-{mod}"]["client"], [mod, *required])
+                for side in ("client", "server"):
+                    self.assertEqual(definition["profiles"]["multiplayer"][side], [*mods, *required])
+
+
 class PackTests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
