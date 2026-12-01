@@ -134,12 +134,16 @@ def client(target, workdir, version):
                 if proc.poll() is not None:
                     raise RuntimeError(f"Client exited before readiness ({proc.returncode})")
                 chunk = partial + reader.read()
+                for line in chunk.splitlines():
+                    if any(marker in line for marker in ("Backend library:", "Failed to create backend",
+                                                         "Using graphics backend", "Using graphics device:")):
+                        print(line, flush=True)
                 if rendered is None and re.search(r"Created: .*textures/atlas/gui\.png", chunk):
                     rendered = time.monotonic()
                 if rendered and time.monotonic() - rendered >= 10:
                     print("Client loaded the GUI texture atlas and stayed running for 10 seconds")
                     return
-                partial = chunk[-150:]
+                partial = chunk.rsplit("\n", 1)[-1][-150:]
                 time.sleep(1)
             raise TimeoutError("Client did not initialize its GUI atlas within 10 minutes")
         except Exception:
