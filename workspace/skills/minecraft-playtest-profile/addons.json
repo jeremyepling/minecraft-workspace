@@ -22,17 +22,17 @@
       "url": "https://cdn.modrinth.com/data/YL57xq9U/versions/Ag5S66CF/iris-neoforge-1.11.7%2Bmc26.3.jar",
       "sha512": "302659f09e50d02a6cd96075be93aade2a2f9d709afe21d56465228fb7d7f4717566e3702a7872479df2fff9b7a5ff5b1b6047cc95e09ee6120fad5ea5857eec",
       "requires": [
-        "Sx1xfT5Y"
+        "SS023RVV"
       ]
     },
     {
       "project": "sodium",
-      "versionId": "Sx1xfT5Y",
-      "version": "mc26.3-0.9.3-beta.3-neoforge",
+      "versionId": "SS023RVV",
+      "version": "mc26.3-0.9.3-beta.1-neoforge",
       "folder": "mods",
-      "filename": "sodium-neoforge-0.9.3-beta.3+mc26.3.jar",
-      "url": "https://cdn.modrinth.com/data/AANobbMI/versions/Sx1xfT5Y/sodium-neoforge-0.9.3-beta.3%2Bmc26.3.jar",
-      "sha512": "ff31a4fd45e25bb05e098fe56db87ebba3efd3731f1f6934d3f9a1b19e3bab9baeab9486a9eee7e85a5be0b2b088b1b81deb6233c4b2242b12cf3079929e475c",
+      "filename": "sodium-neoforge-0.9.3-beta.1+mc26.3.jar",
+      "url": "https://cdn.modrinth.com/data/AANobbMI/versions/SS023RVV/sodium-neoforge-0.9.3-beta.1%2Bmc26.3.jar",
+      "sha512": "92cdb344cb8049993685e3d81498411d4e6965a8f054c912a297bfe550937ed4792b7c1cb4efea5b5ac9c0e6c32aea777389207e481f008ce6f176b5ae6aab93",
       "requires": []
     },
     {
@@ -179,10 +179,6 @@
     "requires": "KWfYVFYi"
   },
   "parkedMods": [
-    {
-      "filename": "sodium-neoforge-0.9.3-beta.1+mc26.3.jar",
-      "sha512": "92cdb344cb8049993685e3d81498411d4e6965a8f054c912a297bfe550937ed4792b7c1cb4efea5b5ac9c0e6c32aea777389207e481f008ce6f176b5ae6aab93"
-    },
     {
       "filename": "cloth-config-neoforge-26.3.159.jar",
       "sha512": "941dd8aab50d658cfa6da071dacd05802c7097643ad569935d0073b39231a2137f2ade2403b791f70cf5ebf1649d7b6337862568a8b340c88e5d364569f94431"
