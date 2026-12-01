@@ -79,6 +79,7 @@ if ($Action -eq 'Refresh') {
     $buildTasks = @($checkouts | ForEach-Object { ":$minecraft-${loader}:jar" })
     if ($historical) { $buildTasks[0] = ':jar' }
     if ($minecraft -eq '26.1.2') { $buildTasks[2] = ':26.1-neoforge:jar' }
+    $coreDataTask = $buildTasks[0] -replace ':jar$', ':runData'
     $PSNativeCommandUseErrorActionPreference = $true
     if ($InstalledProfile) {
         $InstalledProfile = (Resolve-Path -LiteralPath $InstalledProfile).Path
@@ -98,8 +99,10 @@ if ($Action -eq 'Refresh') {
         }
         Write-Host "Source $revision $checkout"
         if (!$SkipBuild) {
+            $dataTask = if ($i -eq 0) { $coreDataTask }
             & (Join-Path $workspace 'Invoke-MinecraftCheck.ps1') -Kind Build -Checkout $checkout -Run {
-                if ($historical) { & .\gradlew.bat --console=plain --quiet runData }
+                # A second Gradle invocation picks up FloraFauna's generated resource files.
+                if ($dataTask) { & .\gradlew.bat --console=plain --quiet $dataTask }
                 & .\gradlew.bat --console=plain --quiet $buildTask
             }
             Write-Host "Built $buildTask for $checkout"

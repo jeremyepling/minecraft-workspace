@@ -52,6 +52,20 @@ def legacy_jar(checkout: Path | None, minecraft: str) -> Path:
     return jar
 
 
+def check_flora_fauna_resources(jar: Path, target: str) -> None:
+    # These generated entries are absent from a jar built before runData.
+    expected = (
+        "assets/florafauna/items/driftwood_planks.json",
+        "assets/florafauna/blockstates/driftwood_planks.json",
+        "assets/florafauna/blockstates/storage_anchor.json",
+    )
+    with ZipFile(jar) as archive:
+        missing = [path for path in expected if path not in archive.namelist()]
+    if missing:
+        raise ValueError(f"FloraFauna jar {jar} is missing generated resources ({', '.join(missing)}). "
+                         f"Run :{target}:runData and then :{target}:jar before exporting.")
+
+
 def pack_name(minecraft: str, renderer: str) -> str:
     return f"Frenchies Playtest {minecraft} ({'Vulkan' if renderer == 'vulkan' else 'OpenGL'})"
 
@@ -94,8 +108,10 @@ def export(args: argparse.Namespace, manifest: dict, output: Path, renderer: str
     else:
         checkout = "worktrees/26.1" if minecraft == "26.1.2" else "main"
         frenchies_target = "26.1-neoforge" if minecraft == "26.1.2" else target
+        core_jar = built_jar(args.core_dir or root / "florafauna" / checkout, "florafauna", target)
+        check_flora_fauna_resources(core_jar, target)
         local_jars = [
-            built_jar(args.core_dir or root / "florafauna" / checkout, "florafauna", target),
+            core_jar,
             built_jar(args.hammer_dir or root / "hammer" / checkout, "hammer", target),
             args.frenchies_jar or built_jar(args.frenchies_dir or root / "frenchies/main", "frenchies", frenchies_target),
             wands,
