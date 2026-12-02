@@ -147,8 +147,11 @@ def export(args: argparse.Namespace, manifest: dict, output: Path, renderer: str
         if minecraft == "26.3":
             settings = cache / "settings"
             options = (settings / "options.txt").read_text(encoding="utf-8-sig").splitlines()
-            options = [line for line in options if not line.startswith("preferredGraphicsBackend:")]
+            options = [line for line in options
+                       if not line.startswith(("preferredGraphicsBackend:", "startedCleanly:"))]
             options.append(f"preferredGraphicsBackend:{json.dumps(renderer)}")
+            # A snapshot can retain the source client's crash marker and suppress the chosen backend.
+            options.append("startedCleanly:true")
             for config in sorted(settings.rglob("*")):
                 if config.is_file() and config.name != "options.txt":
                     pack.write(config, f"client-overrides/{config.relative_to(settings).as_posix()}")
