@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 import shutil
 import tempfile
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -146,6 +147,8 @@ def export(args: argparse.Namespace, manifest: dict, output: Path, renderer: str
             pack.write(jar, f"overrides/mods/{jar.name}")
         if minecraft == "26.3":
             settings = cache / "settings"
+            flywheel_config = "config/create_flywheel-client.toml"
+            needs_vulkan_fallback = renderer == "vulkan" and bool(bundled_mods)
             options = (settings / "options.txt").read_text(encoding="utf-8-sig").splitlines()
             options = [line for line in options
                        if not line.startswith(("preferredGraphicsBackend:", "startedCleanly:"))]
@@ -154,8 +157,15 @@ def export(args: argparse.Namespace, manifest: dict, output: Path, renderer: str
             options.append("startedCleanly:true")
             for config in sorted(settings.rglob("*")):
                 if config.is_file() and config.name != "options.txt":
-                    pack.write(config, f"client-overrides/{config.relative_to(settings).as_posix()}")
+                    relative = config.relative_to(settings).as_posix()
+                    if not (needs_vulkan_fallback and relative == flywheel_config):
+                        pack.write(config, f"client-overrides/{relative}")
             pack.writestr("client-overrides/options.txt", "\n".join(options) + "\n")
+            if needs_vulkan_fallback:
+                saved_config = settings / flywheel_config
+                config = saved_config.read_text(encoding="utf-8-sig") if saved_config.is_file() else ""
+                config = re.sub(r"(?m)^backend\s*=.*\n?", "", config)
+                pack.writestr(f"client-overrides/{flywheel_config}", 'backend = "create_flywheel:off"\n' + config)
             if not (settings / "config/iris.properties").is_file():
                 shader = next(addon["filename"] for addon in manifest["modrinth"]
                               if addon["project"] == "complementary-reimagined")

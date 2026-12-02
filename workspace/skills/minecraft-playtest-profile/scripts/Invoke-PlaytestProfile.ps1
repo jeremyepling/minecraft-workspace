@@ -364,6 +364,17 @@ if ($optionsText -match $backendLine) {
 }
 if ($updatedOptions -ne $optionsText) { [IO.File]::WriteAllText($optionsFile, $updatedOptions) }
 Write-Host "Graphics backend: $Renderer"
+if ($Renderer -eq 'Vulkan' -and $manifest.bundledMods) {
+    $flywheelConfig = Join-Path $GameDir 'config/create_flywheel-client.toml'
+    $original = if (Test-Path -LiteralPath $flywheelConfig) { [IO.File]::ReadAllText($flywheelConfig) } else { '' }
+    $backend = 'backend = "create_flywheel:off"'
+    $backendAssignment = '(?m)^backend[ \t]*=.*$'
+    $updated = if ($original -match $backendAssignment) { $original -replace $backendAssignment, $backend } else { "$backend`n$original" }
+    if ($updated -ne $original) {
+        [IO.Directory]::CreateDirectory((Split-Path $flywheelConfig -Parent)) | Out-Null
+        [IO.File]::WriteAllText($flywheelConfig, $updated)
+    }
+}
 $irisSettings = Join-Path $GameDir 'config/iris.properties'
 if (!(Test-Path -LiteralPath $irisSettings)) {
     $shaderPack = $addons | Where-Object project -eq 'complementary-reimagined' | Select-Object -ExpandProperty filename
