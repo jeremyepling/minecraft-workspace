@@ -6,11 +6,11 @@ $ErrorActionPreference = 'Stop'
 $script = Join-Path (Split-Path -Parent $PSScriptRoot) 'Copy-PlaytestWorlds.ps1'
 $root = Join-Path ([IO.Path]::GetFullPath($TestRoot)) ('world-copies-' + [guid]::NewGuid().ToString('N'))
 $parameters = @{
-    OpenGLProfile = Join-Path $root 'OpenGL'
+    NeoForgeProfile = Join-Path $root 'NeoForge'
     FabricProfile = Join-Path $root 'Fabric'
     StateDirectory = Join-Path $root 'state'
 }
-$openGLSaves = Join-Path $parameters.OpenGLProfile 'saves'
+$neoForgeSaves = Join-Path $parameters.NeoForgeProfile 'saves'
 $fabricSaves = Join-Path $parameters.FabricProfile 'saves'
 
 function New-TestSave([string]$Saves, [string]$Name, [string]$Contents) {
@@ -35,47 +35,47 @@ function Assert-Missing([string]$LiteralPath) {
 }
 
 try {
-    New-TestSave $openGLSaves 'Existing' 'keep' | Out-Null
+    New-TestSave $neoForgeSaves 'Existing' 'keep' | Out-Null
     New-TestSave $fabricSaves 'Existing Fabric' 'keep' | Out-Null
     $collision = New-TestSave $fabricSaves 'Same name' 'Fabric original'
     & $script @parameters -Action Initialize
-    $openGLWorld = New-TestSave $openGLSaves 'Same name' 'OpenGL original'
+    $neoForgeWorld = New-TestSave $neoForgeSaves 'Same name' 'NeoForge original'
     $fabricWorld = New-TestSave $fabricSaves 'New [Fabric] world' 'Fabric new'
-    $lock = [IO.File]::Open((Join-Path $openGLWorld 'session.lock'), 'Open', 'ReadWrite', 'ReadWrite')
+    $lock = [IO.File]::Open((Join-Path $neoForgeWorld 'session.lock'), 'Open', 'ReadWrite', 'ReadWrite')
     try {
         & $script @parameters -Action Once
-        Assert-Missing (Join-Path $fabricSaves 'Same name (from OpenGL)')
-        Assert-Contents (Join-Path $openGLSaves 'New [Fabric] world') 'Fabric new'
+        Assert-Missing (Join-Path $fabricSaves 'Same name (from NeoForge)')
+        Assert-Contents (Join-Path $neoForgeSaves 'New [Fabric] world') 'Fabric new'
     } finally {
         $lock.Dispose()
     }
-    $fabricCopy = Join-Path $fabricSaves 'Same name (from OpenGL)'
+    $fabricCopy = Join-Path $fabricSaves 'Same name (from NeoForge)'
     & $script @parameters -Action Once
     Assert-Contents $collision 'Fabric original'
-    Assert-Contents $fabricCopy 'OpenGL original'
+    Assert-Contents $fabricCopy 'NeoForge original'
     Assert-Missing (Join-Path $fabricCopy 'session.lock')
     Assert-Missing (Join-Path $fabricSaves 'Existing')
-    Assert-Missing (Join-Path $openGLSaves 'Existing Fabric')
+    Assert-Missing (Join-Path $neoForgeSaves 'Existing Fabric')
 
-    [IO.File]::WriteAllText((Join-Path $openGLWorld 'region/r.0.0.mca'), 'OpenGL progress')
+    [IO.File]::WriteAllText((Join-Path $neoForgeWorld 'region/r.0.0.mca'), 'NeoForge progress')
     [IO.File]::WriteAllText((Join-Path $fabricCopy 'region/r.0.0.mca'), 'Fabric progress')
     [IO.File]::WriteAllText((Join-Path $fabricCopy 'session.lock'), 'lock from first Fabric load')
     $renamedCopy = Join-Path $fabricSaves 'Renamed Fabric copy'
     [IO.Directory]::Move($fabricCopy, $renamedCopy)
     & $script @parameters -Action Once
-    Assert-Contents $openGLWorld 'OpenGL progress'
+    Assert-Contents $neoForgeWorld 'NeoForge progress'
     Assert-Contents $renamedCopy 'Fabric progress'
-    Assert-Missing (Join-Path $openGLSaves 'Renamed Fabric copy')
-    Assert-Missing (Join-Path $fabricSaves 'Same name (from OpenGL)')
+    Assert-Missing (Join-Path $neoForgeSaves 'Renamed Fabric copy')
+    Assert-Missing (Join-Path $fabricSaves 'Same name (from NeoForge)')
 
-    [IO.Directory]::Move($openGLWorld, (Join-Path $openGLSaves 'Renamed OpenGL world'))
-    New-TestSave $openGLSaves 'Same name' 'New world at reused folder' | Out-Null
+    [IO.Directory]::Move($neoForgeWorld, (Join-Path $neoForgeSaves 'Renamed NeoForge world'))
+    New-TestSave $neoForgeSaves 'Same name' 'New world at reused folder' | Out-Null
     & $script @parameters -Action Once
     Assert-Contents $fabricCopy 'New world at reused folder'
-    Assert-Missing (Join-Path $fabricSaves 'Renamed OpenGL world')
+    Assert-Missing (Join-Path $fabricSaves 'Renamed NeoForge world')
 
-    $pendingWorld = New-TestSave $openGLSaves 'Interrupted publish' 'pending copy'
-    $staging = Join-Path $parameters.FabricProfile '.frenchies-world-copies'
+    $pendingWorld = New-TestSave $neoForgeSaves 'Interrupted publish' 'pending copy'
+    $staging = Join-Path $parameters.FabricProfile '.playtest-world-copies'
     $incoming = New-TestSave $staging 'incoming' 'pending copy'
     [IO.File]::Delete((Join-Path $incoming 'session.lock'))
     $statePath = Join-Path $parameters.StateDirectory 'world-copies.json'
@@ -93,7 +93,7 @@ try {
     [IO.File]::WriteAllText($statePath, ($state | ConvertTo-Json -Depth 5))
     & $script @parameters -Action Once
     Assert-Contents $recovered 'pending copy'
-    Assert-Missing (Join-Path $fabricSaves 'Interrupted publish (from OpenGL)')
+    Assert-Missing (Join-Path $fabricSaves 'Interrupted publish (from NeoForge)')
     if ($null -ne ([IO.File]::ReadAllText($statePath) | ConvertFrom-Json).Pending) {
         throw 'Pending copy was not cleared after recovery.'
     }

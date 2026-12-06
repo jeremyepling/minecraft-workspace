@@ -11,7 +11,7 @@ Ordinary Gradle `jar`, `assemble` and `build` commands also update each built, c
 
 Keep dependency and loader updates in the explicit pack maintenance pass. Run `./Refresh-PlaytestPacks.ps1` from the workspace to select versions. Review newly required dependencies when adding a mod or changing a local jar's dependency declarations.
 
-The 26.1.2 Fabric export uses [its own pins](addons-26.1.2-fabric.json) and [export command](scripts/Invoke-FabricPlaytestProfile.ps1). The two installed profiles are **Frenchies Playtest 26.1.2 (Fabric)** and **Frenchies Playtest 26.1.2 (OpenGL)** (NeoForge). After a new world's first Save and Quit, the Windows watcher copies it once into the other profile. Further progress belongs to each copy. See [world copy setup and recovery](../../PlaytestWorldCopies.md) for the task name, status and log.
+The 26.1.2 Fabric export uses [its own pins](addons-26.1.2-fabric.json) and [export command](scripts/Invoke-FabricPlaytestProfile.ps1). The two installed profiles are **26.1.2 Fabric** and **26.1.2 NeoForge**. Profile and archive names use the Minecraft version and loader. The alternate 26.3 NeoForge export adds `(Vulkan)`. After a new world's first Save and Quit, the Windows watcher copies it once into the other profile. Further progress belongs to each copy. See [world copy setup and recovery](../../PlaytestWorldCopies.md) for the task name, status and log.
 
 ## Versioned NeoForge exports and development client
 

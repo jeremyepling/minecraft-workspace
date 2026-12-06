@@ -27,10 +27,10 @@ function Get-PackVersion([string]$FileName) {
 }
 
 $targets = @(
-    @{ Label = 'Minecraft 1.21.11 NeoForge (OpenGL)'; MinecraftVersion = '1.21.11' }
-    @{ Label = 'Minecraft 26.1.2 NeoForge (OpenGL)'; MinecraftVersion = '26.1.2' }
-    @{ Label = 'Minecraft 26.3 NeoForge (OpenGL and Vulkan)'; MinecraftVersion = '26.3' }
-    @{ Label = 'Minecraft 26.1.2 Fabric (OpenGL)'; MinecraftVersion = '26.1.2'; Fabric = $true }
+    @{ Label = '1.21.11 NeoForge'; MinecraftVersion = '1.21.11' }
+    @{ Label = '26.1.2 NeoForge'; MinecraftVersion = '26.1.2' }
+    @{ Label = '26.3 NeoForge (OpenGL and Vulkan)'; MinecraftVersion = '26.3' }
+    @{ Label = '26.1.2 Fabric'; MinecraftVersion = '26.1.2'; Fabric = $true }
 )
 
 for ($i = 0; $i -lt $targets.Count; $i++) {
@@ -48,8 +48,8 @@ if ($selection -eq 'A') {
 }
 
 foreach ($target in $selected) {
-    $archive = if ($target.Fabric) { 'Frenchies Playtest 26.1.2 (Fabric).mrpack' }
-        else { "Frenchies Playtest $($target.MinecraftVersion) (OpenGL).mrpack" }
+    $loader = if ($target.Fabric) { 'Fabric' } else { 'NeoForge' }
+    $archive = "$($target.MinecraftVersion) $loader.mrpack"
     $current = Get-PackVersion $archive
     $version = (Read-Host "Enter the version for $($target.Label) [$current]").Trim()
     $target.PackVersion = if ($version) { $version } else { $current }

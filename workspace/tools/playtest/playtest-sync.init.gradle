@@ -21,7 +21,7 @@ gradle.afterProject { p, state ->
     if (!loader) return
     def artifact = p.tasks.findByName('remapJar') ?: p.tasks.findByName('jar')
     if (!(artifact instanceof AbstractArchiveTask)) return
-    def profile = loader == 'fabric' ? 'Frenchies Playtest 26.1.2 (Fabric)' : 'Frenchies Playtest 26.1.2 (OpenGL)'
+    def profile = loader == 'fabric' ? '26.1.2 Fabric' : '26.1.2 NeoForge'
     def profiles = System.getenv('PLAYTEST_PROFILES_DIR') ?: new File(System.getenv('APPDATA'), 'ModrinthApp/profiles').path
     def dest = new File(profiles, profile)
     def script = new File(scripts, 'sync_jar.py')

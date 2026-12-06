@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][string]$OpenGLProfile,
+    [Parameter(Mandatory)][string]$NeoForgeProfile,
     [Parameter(Mandatory)][string]$FabricProfile,
     [Parameter(Mandatory)][string]$StateDirectory,
     [ValidateSet('Initialize', 'Once', 'Watch')][string]$Action = 'Once',
@@ -218,10 +218,10 @@ function Copy-NewWorlds($State) {
 }
 
 $profiles = @(
-    foreach ($profile in @(@{ Label = 'OpenGL'; Root = $OpenGLProfile }, @{ Label = 'Fabric'; Root = $FabricProfile })) {
+    foreach ($profile in @(@{ Label = 'NeoForge'; Root = $NeoForgeProfile }, @{ Label = 'Fabric'; Root = $FabricProfile })) {
         $profile.Root = [IO.Path]::GetFullPath($profile.Root).TrimEnd('\')
         $profile.Saves = Join-Path $profile.Root 'saves'
-        $profile.StageRoot = Join-Path $profile.Root '.frenchies-world-copies'
+        $profile.StageRoot = Join-Path $profile.Root '.playtest-world-copies'
         $profile.Stage = Join-Path $profile.StageRoot 'incoming'
         $profile
     }

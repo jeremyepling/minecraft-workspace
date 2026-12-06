@@ -76,7 +76,7 @@ def check_flora_fauna_resources(jar: Path, target: str) -> None:
 
 
 def pack_name(minecraft: str, renderer: str) -> str:
-    return f"Frenchies Playtest {minecraft} ({'Vulkan' if renderer == 'vulkan' else 'OpenGL'})"
+    return f"{minecraft} NeoForge" + (" (Vulkan)" if renderer == "vulkan" else "")
 
 
 def export(args: argparse.Namespace, manifest: dict, output: Path, renderer: str) -> None:
@@ -141,8 +141,7 @@ def export(args: argparse.Namespace, manifest: dict, output: Path, renderer: str
         "game": "minecraft",
         "versionId": args.pack_version,
         "name": pack_name(minecraft, renderer),
-        "summary": ("Frenchies and Hammer Creative playtest with pinned client mods and saved settings"
-                    if minecraft == "26.3" else "Frenchies and Hammer playtest with pinned client mods"),
+        "summary": f"Local playtest mods for Minecraft {minecraft} NeoForge.",
         "files": files,
         "dependencies": {"minecraft": manifest["minecraft"], manifest["loader"]: manifest["loaderVersion"]},
     }

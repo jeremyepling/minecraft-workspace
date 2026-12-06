@@ -55,7 +55,7 @@ $addons = $manifest.modrinth
 $wandName = $manifest.local.filename
 $wandPath = if ($manifest.local) { Join-Path $workspace $manifest.local.path }
 $wandSha = $manifest.local.sha256
-$headers = @{ 'User-Agent' = 'Frenchies-Minecraft-Playtest-Profile/1.0' }
+$headers = @{ 'User-Agent' = 'Minecraft-Playtest-Profile/1.0' }
 $configPatterns = @(
     'config/iris.properties', 'config/sodium-options.json', 'config/lithium.properties', 'config/lambdynlights.toml',
     'config/MouseTweaks.cfg', 'config/inventoryessentials-local.toml', 'config/naturescompass-client.toml',

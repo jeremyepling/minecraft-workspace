@@ -22,7 +22,7 @@ def export(args: argparse.Namespace) -> None:
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     minecraft = manifest["minecraft"]
     target = f"{minecraft}-fabric"
-    name = f"Frenchies Playtest {minecraft} (Fabric)"
+    name = f"{minecraft} Fabric"
     core = built_jar(args.core, "florafauna", target)
     check_flora_fauna_resources(core, target)
     local_mods = {
@@ -63,7 +63,7 @@ def export(args: argparse.Namespace) -> None:
         "game": "minecraft",
         "versionId": args.pack_version,
         "name": name,
-        "summary": "Frenchies, Hammer, FloraFauna and companion mods for the Fabric playtest.",
+        "summary": f"Local playtest mods for Minecraft {minecraft} Fabric.",
         "files": files,
         "dependencies": {"minecraft": minecraft, "fabric-loader": manifest["loaderVersion"]},
     }
