@@ -5,7 +5,6 @@ param(
     [ValidateSet('1.21.11', '26.1.2', '26.3')][string]$MinecraftVersion,
     [ValidateSet('fabric','neoforge')][string]$Loader = 'neoforge',
     [string]$GameDir,
-    [ValidateSet('Vulkan', 'OpenGL')][string]$Renderer = 'OpenGL',
     [string]$Save,
     [string]$FrenchiesDir,
     [switch]$RestoreSettings,
@@ -39,8 +38,8 @@ $minecraft = $manifest.minecraft
 $loader = $manifest.loader
 if ($minecraft -ne $MinecraftVersion) { throw "Manifest $manifestPath has the wrong Minecraft version." }
 if (!$usesSavedSettings) {
-    if ($Action -in 'Launch', 'SaveSettings' -or $Renderer -ne 'OpenGL' -or $RestoreSettings -or ($MinecraftVersion -eq '1.21.11' -and $InstalledProfile)) {
-        throw 'The historical profile supports export only. Launch, settings snapshots, and Vulkan require 26.3.'
+    if ($Action -in 'Launch', 'SaveSettings' -or $RestoreSettings -or ($MinecraftVersion -eq '1.21.11' -and $InstalledProfile)) {
+        throw 'The historical profile supports export only. Launch and settings snapshots require 26.3.'
     }
     if ($Action -eq 'Prepare' -and !$GameDir) { throw 'Specify -GameDir when preparing this Minecraft version.' }
 }
@@ -182,7 +181,7 @@ if ($Action -eq 'Launch') {
     $launcher = Join-Path $workspace 'Invoke-MinecraftCheck.ps1'
     $profileScript = $PSCommandPath
     & $launcher -Kind Client -Checkout $coreDir,$hammerDir,$FrenchiesDir -Run {
-        & $profileScript -Action Prepare -Renderer $Renderer -GameDir $GameDir -RestoreSettings:$RestoreSettings
+        & $profileScript -Action Prepare -GameDir $GameDir -RestoreSettings:$RestoreSettings
         & .\gradlew.bat '-PdevMods=all' "-PhammerDir=$hammerDir" "-PfrenchiesDir=$FrenchiesDir" "-PdevSave=$Save" ":$minecraft-${loader}:runClient"
     }
     exit $LASTEXITCODE
@@ -253,10 +252,10 @@ if ($Action -eq 'CheckVersions') {
 
 $resources = @()
 $iris = $addons | Where-Object project -eq 'iris'
-$irisReady = $iris -and $Renderer -eq 'OpenGL' -and !$iris.disabledReason -and @($iris.requires | Where-Object { $_ -notin $addons.versionId }).Count -eq 0
-if ($Renderer -eq 'OpenGL' -and !$irisReady) {
+$irisReady = $iris -and !$iris.disabledReason -and @($iris.requires | Where-Object { $_ -notin $addons.versionId }).Count -eq 0
+if (!$irisReady) {
     $irisNote = $iris.disabledReason ?? 'The profile has no compatible Iris dependency pin.'
-    Write-Warning "OpenGL will run without Iris. $irisNote"
+    Write-Warning "Iris is disabled. $irisNote"
 }
 foreach ($addon in @($addons) + @($manifest.bundledMods | Where-Object { $_ })) {
     foreach ($dependency in $addon.requires) {
@@ -364,26 +363,10 @@ foreach ($mod in $retiredMods) {
 if (!$usesSavedSettings) { return }
 if (Test-Path -LiteralPath $snapshot -PathType Container) { Copy-Settings $snapshot $GameDir $RestoreSettings.IsPresent }
 $optionsFile = Join-Path $GameDir 'options.txt'
-$wantedBackend = 'preferredGraphicsBackend:"' + $Renderer.ToLowerInvariant() + '"'
-$optionsText = if (Test-Path -LiteralPath $optionsFile -PathType Leaf) { [IO.File]::ReadAllText($optionsFile) } else { '' }
-$backendLine = '(?m)^preferredGraphicsBackend:[^\r\n]*'
-if ($optionsText -match $backendLine) {
-    $updatedOptions = $optionsText -replace $backendLine, $wantedBackend
-} else {
-    $updatedOptions = $optionsText.TrimEnd("`r", "`n") + [Environment]::NewLine + $wantedBackend + [Environment]::NewLine
-}
-if ($updatedOptions -ne $optionsText) { [IO.File]::WriteAllText($optionsFile, $updatedOptions) }
-Write-Host "Graphics backend: $Renderer"
-if ($Renderer -eq 'Vulkan' -and $manifest.bundledMods) {
-    $flywheelConfig = Join-Path $GameDir 'config/create_flywheel-client.toml'
-    $original = if (Test-Path -LiteralPath $flywheelConfig) { [IO.File]::ReadAllText($flywheelConfig) } else { '' }
-    $backend = 'backend = "create_flywheel:off"'
-    $backendAssignment = '(?m)^backend[ \t]*=.*$'
-    $updated = if ($original -match $backendAssignment) { $original -replace $backendAssignment, $backend } else { "$backend`n$original" }
-    if ($updated -ne $original) {
-        [IO.Directory]::CreateDirectory((Split-Path $flywheelConfig -Parent)) | Out-Null
-        [IO.File]::WriteAllText($flywheelConfig, $updated)
-    }
+if (Test-Path -LiteralPath $optionsFile -PathType Leaf) {
+    $optionsText = [IO.File]::ReadAllText($optionsFile)
+    $updatedOptions = $optionsText -replace '(?m)^preferredGraphicsBackend:[^\r\n]*(?:\r?\n|$)', ''
+    if ($updatedOptions -ne $optionsText) { [IO.File]::WriteAllText($optionsFile, $updatedOptions) }
 }
 $irisSettings = Join-Path $GameDir 'config/iris.properties'
 if (!(Test-Path -LiteralPath $irisSettings)) {

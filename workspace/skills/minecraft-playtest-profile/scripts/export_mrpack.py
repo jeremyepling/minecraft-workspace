@@ -75,11 +75,11 @@ def check_flora_fauna_resources(jar: Path, target: str) -> None:
                          f"Run :{target}:runData and then :{target}:jar before exporting.")
 
 
-def pack_name(minecraft: str, renderer: str) -> str:
-    return f"{minecraft} NeoForge" + (" (Vulkan)" if renderer == "vulkan" else "")
+def pack_name(minecraft: str) -> str:
+    return f"{minecraft} NeoForge"
 
 
-def export(args: argparse.Namespace, manifest: dict, output: Path, renderer: str) -> None:
+def export(args: argparse.Namespace, manifest: dict, output: Path) -> None:
     root = WORKSPACE.parent
     minecraft = manifest["minecraft"]
     loader = manifest["loader"]
@@ -96,7 +96,7 @@ def export(args: argparse.Namespace, manifest: dict, output: Path, renderer: str
             raise ValueError(f"Checksum mismatch for {filename}")
         folder = addon["folder"]
         if addon.get("disabledReason") or (addon["project"] == "iris" and
-                                           (renderer == "vulkan" or not version_ids.issuperset(addon["requires"]))):
+                                           not version_ids.issuperset(addon["requires"])):
             folder = ".playtest-disabled-mods"
         files.append({
             "path": f"{folder}/{filename}",
@@ -140,7 +140,7 @@ def export(args: argparse.Namespace, manifest: dict, output: Path, renderer: str
         "formatVersion": 1,
         "game": "minecraft",
         "versionId": args.pack_version,
-        "name": pack_name(minecraft, renderer),
+        "name": pack_name(minecraft),
         "summary": f"Local playtest mods for Minecraft {minecraft} NeoForge.",
         "files": files,
         "dependencies": {"minecraft": manifest["minecraft"], manifest["loader"]: manifest["loaderVersion"]},
@@ -152,25 +152,15 @@ def export(args: argparse.Namespace, manifest: dict, output: Path, renderer: str
             pack.write(jar, f"overrides/mods/{jar.name}")
         if minecraft == "26.3":
             settings = cache / "settings"
-            flywheel_config = "config/create_flywheel-client.toml"
-            needs_vulkan_fallback = renderer == "vulkan" and bool(bundled_mods)
             options = (settings / "options.txt").read_text(encoding="utf-8-sig").splitlines()
+            # Leave backend selection and startup state to the importing client.
             options = [line for line in options
                        if not line.startswith(("preferredGraphicsBackend:", "startedCleanly:"))]
-            options.append(f"preferredGraphicsBackend:{json.dumps(renderer)}")
-            # A snapshot can retain the source client's crash marker and suppress the chosen backend.
-            options.append("startedCleanly:true")
             for config in sorted(settings.rglob("*")):
                 if config.is_file() and config.name != "options.txt":
                     relative = config.relative_to(settings).as_posix()
-                    if not (needs_vulkan_fallback and relative == flywheel_config):
-                        pack.write(config, f"client-overrides/{relative}")
+                    pack.write(config, f"client-overrides/{relative}")
             pack.writestr("client-overrides/options.txt", "\n".join(options) + "\n")
-            if needs_vulkan_fallback:
-                saved_config = settings / flywheel_config
-                config = saved_config.read_text(encoding="utf-8-sig") if saved_config.is_file() else ""
-                config = re.sub(r"(?m)^backend\s*=.*\n?", "", config)
-                pack.writestr(f"client-overrides/{flywheel_config}", 'backend = "create_flywheel:off"\n' + config)
             if not (settings / "config/iris.properties").is_file():
                 shader = next(addon["filename"] for addon in manifest["modrinth"]
                               if addon["project"] == "complementary-reimagined")
@@ -313,8 +303,7 @@ def refresh(args: argparse.Namespace, manifest: dict) -> None:
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     minecraft = manifest["minecraft"]
-    renderers = ("opengl", "vulkan") if minecraft == "26.3" else ("opengl",)
-    open_gl = output / f"{pack_name(minecraft, 'opengl')}.mrpack"
+    pack_path = output / f"{pack_name(minecraft)}.mrpack"
     loader = manifest["loader"]
     cache = WORKSPACE / ".tmp/playtest-profiles" / f"{minecraft}-{loader}" / "downloads"
     backup_root = WORKSPACE / ".tmp/playtest-profiles/.backup"
@@ -322,27 +311,22 @@ def refresh(args: argparse.Namespace, manifest: dict) -> None:
     backup = Path(tempfile.mkdtemp(prefix="before-refresh-", dir=backup_root))
     # Stage next to each destination for atomic replacements, including a profile on another drive.
     with tempfile.TemporaryDirectory(prefix=".refresh-", dir=output) as staged:
-        staged = Path(staged)
-        changes = {}
-        for renderer in renderers:
-            filename = f"{pack_name(minecraft, renderer)}.mrpack"
-            candidate = staged / filename
-            export(args, manifest, candidate, renderer)
-            changes[output / filename] = candidate.read_bytes()
+        candidate = Path(staged) / pack_path.name
+        export(args, manifest, candidate)
+        changes = {pack_path: candidate.read_bytes()}
         profile = args.installed_profile.resolve() if args.installed_profile else None
         if profile and not (profile / "mods").is_dir():
             raise ValueError("Updating a profile requires its existing mods folder")
         with profile_lock(profile) if profile else nullcontext():
             if profile:
-                previous_pack = args.previous_pack or open_gl
+                previous_pack = args.previous_pack or pack_path
                 if not previous_pack.is_file():
-                    raise ValueError("Updating a profile requires its previous OpenGL export")
+                    raise ValueError("Updating a profile requires its previous export")
                 previous = managed_files(previous_pack, cache, minecraft, include_contents=False)
-                desired = managed_files(staged / open_gl.name, cache, minecraft, include_contents=True)
+                desired = managed_files(candidate, cache, minecraft, include_contents=True)
                 changes.update(installed_changes(profile, previous, desired, cache, loader))
             apply_changes(changes, backup)
-    for renderer in renderers:
-        print(f"Updated {output / (pack_name(minecraft, renderer) + '.mrpack')}")
+    print(f"Updated {pack_path}")
     if args.installed_profile:
         print(f"Updated managed jars in {args.installed_profile}")
     print(f"Backup: {backup}")
@@ -363,7 +347,6 @@ def replace_file(destination: Path, data: bytes) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--renderer", choices=("vulkan", "opengl"), default="opengl")
     parser.add_argument("--pack-version", default="1.0.0")
     parser.add_argument("--core-dir", type=Path)
     parser.add_argument("--hammer-dir", type=Path)
@@ -379,14 +362,12 @@ def main() -> None:
     if args.previous_pack and not args.installed_profile:
         parser.error("--previous-pack requires --installed-profile")
     manifest = json.loads(args.manifest.read_text(encoding="utf-8-sig"))
-    if args.renderer == "vulkan" and manifest["minecraft"] != "26.3":
-        parser.error("Vulkan is available for the 26.3 profile")
     if args.installed_profile and manifest["minecraft"] == "1.21.11":
         parser.error("The historical profile supports export only")
     if args.refresh:
         refresh(args, manifest)
     else:
-        export(args, manifest, args.output, args.renderer)
+        export(args, manifest, args.output)
 
 
 if __name__ == "__main__":

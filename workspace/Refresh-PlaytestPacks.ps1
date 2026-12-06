@@ -29,7 +29,7 @@ function Get-PackVersion([string]$FileName) {
 $targets = @(
     @{ Label = '1.21.11 NeoForge'; MinecraftVersion = '1.21.11' }
     @{ Label = '26.1.2 NeoForge'; MinecraftVersion = '26.1.2' }
-    @{ Label = '26.3 NeoForge (OpenGL and Vulkan)'; MinecraftVersion = '26.3' }
+    @{ Label = '26.3 NeoForge'; MinecraftVersion = '26.3' }
     @{ Label = '26.1.2 Fabric'; MinecraftVersion = '26.1.2'; Fabric = $true }
 )
 
