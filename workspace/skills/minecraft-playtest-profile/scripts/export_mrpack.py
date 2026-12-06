@@ -17,14 +17,17 @@ WORKSPACE = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(WORKSPACE))
 from tools.playtest.client_settings import client_settings
 from tools.playtest.sync_jar import profile_lock, read_mod_ids
-from tools.playtest.world_defaults import world_defaults
+from tools.playtest.world_defaults import AUTOMATIC_JAR, world_defaults
 
 
 def playtest_overrides(workspace: Path, minecraft: str, loader: str) -> dict[str, bytes]:
     snapshot = workspace / ".tmp/playtest-profiles/26.3-neoforge/settings"
     settings = {f"client-overrides/{name}": data
                 for name, data in client_settings(snapshot, minecraft, loader).items()}
-    settings["overrides/playtest/Stable Test World.zip"] = world_defaults(minecraft)
+    if minecraft == "26.1.2":
+        settings[f"overrides/mods/{AUTOMATIC_JAR}"] = world_defaults(minecraft, loader)
+    else:
+        settings["overrides/playtest/Stable Test World.zip"] = world_defaults(minecraft)
     return settings
 
 
