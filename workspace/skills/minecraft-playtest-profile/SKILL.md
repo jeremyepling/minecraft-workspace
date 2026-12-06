@@ -1,9 +1,21 @@
 ---
 name: minecraft-playtest-profile
-description: Check add-on updates and rebuild Frenchies Playtest NeoForge modpacks for Minecraft 1.21.11, 26.1.2, and 26.3. Prepare or launch the saved 26.3 OpenGL or Vulkan profile.
+description: Update the installed 26.1.2 Fabric and NeoForge manual playtest profiles after local builds, manage worlds, and refresh pinned multi-version modpacks.
 ---
 
-Use PowerShell 7 and [Invoke-PlaytestProfile.ps1](scripts/Invoke-PlaytestProfile.ps1). The default game directory is the 26.3 NeoForge FloraFauna development client with Hammer and Frenchies. Pass `-GameDir` for a different instance on the same game version and loader. Use `Prepare` when the task only needs the profile files. Use `Launch` only for a check that requires the visible game or when Jeremy requests a visible session.
+## Everyday manual testing
+
+Use Minecraft 26.1.2. From the live workspace folder, run `./Build-PlaytestMod.ps1 hammer` or `./Build-PlaytestMod.ps1 -Checkout <feature-checkout>`. Both loaders build by default. Select one with `-Loader fabric` or `-Loader neoforge`. The named Hammer and FloraFauna defaults use the 26.1 worktrees. Frenchies uses its compatible integrations checkout until those integrations reach main.
+
+Ordinary Gradle `jar`, `assemble` and `build` commands also update each built, compatible loader's installed Modrinth profile. The hook matches an enabled jar by its declared mod ID, retains the installed filename, and prints the destination. Restart Minecraft to load the new bytes. The lifecycle uses Python 3.11+ and the Gradle init script installed by `Install-MinecraftWorkspace.ps1 -InstallCodex`. Pass `-PskipPlaytestSync` on a disposable build. Use `PLAYTEST_PROFILES_DIR` for a different Modrinth profiles root and `MINECRAFT_WORKSPACE` if the shared workspace lives outside `C:/code/minecraft`.
+
+Keep dependency and loader updates in the explicit pack maintenance pass. Run `./Refresh-PlaytestPacks.ps1` from the workspace to select versions. Review newly required dependencies when adding a mod or changing a local jar's dependency declarations.
+
+The 26.1.2 Fabric export uses [its own pins](addons-26.1.2-fabric.json) and [export command](scripts/Invoke-FabricPlaytestProfile.ps1). The two installed profiles are **Frenchies Playtest 26.1.2 (Fabric)** and **Frenchies Playtest 26.1.2 (OpenGL)** (NeoForge). After a new world's first Save and Quit, the Windows watcher copies it once into the other profile. Further progress belongs to each copy. See [world copy setup and recovery](../../PlaytestWorldCopies.md) for the task name, status and log.
+
+## Versioned NeoForge exports and development client
+
+Use PowerShell 7 and [Invoke-PlaytestProfile.ps1](scripts/Invoke-PlaytestProfile.ps1). This script's development-client launch defaults to 26.3 NeoForge with Hammer and Frenchies. Pass `-GameDir` for a different instance on the same game version and loader. Use `Prepare` when the task only needs the profile files. Use `Launch` only for a check that requires the visible game or when Jeremy requests a visible session.
 
 [26.3](addons.json), [26.1.2](addons-26.1.2.json), and [1.21.11](addons-1.21.11.json) have separate manifests with release IDs, download URLs, hashes, and required dependencies. Cached downloads can prepare a new directory offline.
 
@@ -22,7 +34,8 @@ The exports are under `C:\code\minecraft\workspace\builds\playtest-profiles`. Us
 ```powershell
 $profileScript = 'C:\code\minecraft\workspace\skills\minecraft-playtest-profile\scripts\Invoke-PlaytestProfile.ps1'
 & $profileScript -Action CheckVersions -ChangesOnly
-& $profileScript -Action Refresh -PackVersion 1.0.8
+& $profileScript -Action CheckVersions -Loader fabric -ChangesOnly
+& $profileScript -Action Refresh -MinecraftVersion 26.3 -PackVersion 1.0.8
 & $profileScript -Action Refresh -MinecraftVersion 26.1.2 -PackVersion 1.0.5
 & $profileScript -Action Refresh -MinecraftVersion 1.21.11 -PackVersion 1.0.0
 ```

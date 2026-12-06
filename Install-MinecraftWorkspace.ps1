@@ -38,6 +38,11 @@ $mappings = @(
                 Destination = Join-Path $CodexHome $codexPath
             }
         }
+        $gradleHome = if ($env:GRADLE_USER_HOME) { $env:GRADLE_USER_HOME } else { Join-Path $env:USERPROFILE '.gradle' }
+        [pscustomobject]@{
+            Source = Join-Path $PSScriptRoot 'workspace/tools/playtest/playtest-sync.init.gradle'
+            Destination = Join-Path $gradleHome 'init.d/minecraft-playtest-sync.init.gradle'
+        }
     }
 )
 

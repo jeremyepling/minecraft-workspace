@@ -1,13 +1,21 @@
 """Export a local Modrinth pack from a pinned playtest profile."""
 
 import argparse
+from contextlib import nullcontext
 import hashlib
+from io import BytesIO
 import json
 from pathlib import Path
 import re
 import shutil
+import sys
 import tempfile
-from zipfile import ZIP_DEFLATED, ZipFile
+from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile
+
+
+WORKSPACE = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(WORKSPACE))
+from tools.playtest.sync_jar import profile_lock, read_mod_ids
 
 
 def gradle_properties(checkout: Path) -> dict[str, str]:
@@ -72,13 +80,11 @@ def pack_name(minecraft: str, renderer: str) -> str:
 
 
 def export(args: argparse.Namespace, manifest: dict, output: Path, renderer: str) -> None:
-    script = Path(__file__).resolve()
-    workspace = script.parents[3]
-    root = workspace.parent
+    root = WORKSPACE.parent
     minecraft = manifest["minecraft"]
     loader = manifest["loader"]
     target = f"{minecraft}-{loader}"
-    cache = workspace / ".tmp/playtest-profiles" / f"{minecraft}-{loader}"
+    cache = WORKSPACE / ".tmp/playtest-profiles" / f"{minecraft}-{loader}"
     version_ids = {addon["versionId"] for addon in manifest["modrinth"]}
 
     files = []
@@ -101,7 +107,7 @@ def export(args: argparse.Namespace, manifest: dict, output: Path, renderer: str
         })
 
     local = manifest["local"]
-    wands = workspace / local["path"]
+    wands = WORKSPACE / local["path"]
     if hashlib.sha256(wands.read_bytes()).hexdigest().lower() != local["sha256"].lower():
         raise ValueError("The Building Wands jar does not match the pinned checksum")
     if minecraft == "1.21.11":
@@ -206,8 +212,102 @@ def managed_files(pack_path: Path, cache: Path, minecraft: str, include_contents
                     name = name.replace("frenchies-26.3-", "frenchies-26.3-neoforge-", 1)
                 if ("mods", name) in files:
                     raise ValueError(f"Duplicate managed mod {name} in {pack_path}")
-                files["mods", name] = (hashlib.sha512(data).hexdigest(), data if include_contents else None)
+                # Keep the original jar bytes so a developer-build receipt can be checked against its mod ID.
+                files["mods", name] = (hashlib.sha512(data).hexdigest(), data)
     return files
+
+
+def jar_mod_ids(data: bytes, loader: str) -> set[str]:
+    try:
+        with ZipFile(BytesIO(data)) as archive:
+            return read_mod_ids(archive, loader)
+    except (BadZipFile, KeyError, TypeError, ValueError):
+        return set()
+
+
+def matching_build_receipts(profile: Path, name: str, current: bytes, current_hash: str, old_hash: str,
+                            old_data: bytes | None, cache: Path, loader: str) -> list[Path]:
+    if old_data is None:
+        pinned_file = cache / name
+        if not pinned_file.is_file():
+            return []
+        old_data = pinned_file.read_bytes()
+        if hashlib.sha512(old_data).hexdigest() != old_hash:
+            return []
+    expected_ids = jar_mod_ids(old_data, loader)
+    if jar_mod_ids(current, loader) != expected_ids:
+        return []
+    receipts = []
+    for mod_id in sorted(expected_ids):
+        if not re.fullmatch(r"[a-z][a-z0-9_\-]*", mod_id):
+            return []
+        receipt = profile / ".playtest-builds" / f"{mod_id}.sha512"
+        if not receipt.is_file() or receipt.read_text(encoding="ascii", errors="replace").strip().lower() != current_hash:
+            return []
+        receipts.append(receipt)
+    return receipts
+
+
+def installed_changes(profile: Path, previous: dict, desired: dict, cache: Path, loader: str) -> dict:
+    changes = {}
+    for folder, name in sorted(previous.keys() | desired.keys()):
+        candidates = [profile / folder / name]
+        if name.startswith("frenchies-26.3-neoforge-"):
+            # Modrinth uses the filename saved in the export on a fresh import.
+            candidates.append(profile / folder / name.replace("frenchies-26.3-neoforge-", "frenchies-26.3-", 1))
+        for path in candidates:
+            if path.with_suffix(".jar.disabled").is_file():
+                raise ValueError(f"Review the deliberately disabled managed mod before refreshing: {path}")
+        installed = [path for path in candidates if path.is_file()]
+        if len(installed) > 1:
+            raise ValueError(f"Multiple installed filenames for the same managed mod: {name}")
+        jar = installed[0] if installed else candidates[0]
+        old_hash, old_data = previous.get((folder, name), (None, None))
+        new_hash, data = desired.get((folder, name), (None, None))
+        if installed:
+            current = jar.read_bytes()
+            current_hash = hashlib.sha512(current).hexdigest()
+            if current_hash == new_hash:
+                continue
+            if current_hash != old_hash:
+                receipts = []
+                if folder == "mods" and old_hash:
+                    receipts = matching_build_receipts(profile, name, current, current_hash, old_hash, old_data,
+                                                       cache, loader)
+                if not receipts:
+                    raise ValueError(f"Installed jar differs from both pack versions: {jar}")
+                changes.update(dict.fromkeys(receipts))
+        if data is not None or installed:
+            changes[jar] = data
+    return changes
+
+
+def apply_changes(changes: dict, backup: Path) -> None:
+    backups = {}
+    for ordinal, destination in enumerate(changes, start=1):
+        if destination.is_file():
+            saved = backup / destination.name
+            if saved.exists():
+                saved = backup / str(ordinal) / destination.name
+                saved.parent.mkdir()
+            shutil.copy2(destination, saved)
+            backups[destination] = saved
+
+    applied = []
+    try:
+        for destination, data in changes.items():
+            if data is None:
+                destination.unlink()
+            else:
+                replace_file(destination, data)
+            applied.append(destination)
+    except OSError:
+        for destination in reversed(applied):
+            if destination in backups:
+                replace_file(destination, backups[destination].read_bytes())
+            else:
+                destination.unlink(missing_ok=True)
+        raise
 
 
 def refresh(args: argparse.Namespace, manifest: dict) -> None:
@@ -216,9 +316,9 @@ def refresh(args: argparse.Namespace, manifest: dict) -> None:
     minecraft = manifest["minecraft"]
     renderers = ("opengl", "vulkan") if minecraft == "26.3" else ("opengl",)
     open_gl = output / f"{pack_name(minecraft, 'opengl')}.mrpack"
-    workspace = Path(__file__).resolve().parents[3]
-    cache = workspace / ".tmp/playtest-profiles" / f"{minecraft}-neoforge" / "downloads"
-    backup_root = workspace / ".tmp/playtest-profiles/.backup"
+    loader = manifest["loader"]
+    cache = WORKSPACE / ".tmp/playtest-profiles" / f"{minecraft}-{loader}" / "downloads"
+    backup_root = WORKSPACE / ".tmp/playtest-profiles/.backup"
     backup_root.mkdir(parents=True, exist_ok=True)
     backup = Path(tempfile.mkdtemp(prefix="before-refresh-", dir=backup_root))
     # Stage next to each destination for atomic replacements, including a profile on another drive.
@@ -230,55 +330,18 @@ def refresh(args: argparse.Namespace, manifest: dict) -> None:
             candidate = staged / filename
             export(args, manifest, candidate, renderer)
             changes[output / filename] = candidate.read_bytes()
-        if args.installed_profile:
-            profile = args.installed_profile.resolve()
-            previous_pack = args.previous_pack or open_gl
-            if not previous_pack.is_file() or not (profile / "mods").is_dir():
-                raise ValueError("Updating a profile requires its existing mods folder and previous OpenGL export")
-            previous = managed_files(previous_pack, cache, minecraft, include_contents=False)
-            desired = managed_files(staged / open_gl.name, cache, minecraft, include_contents=True)
-            for folder, name in sorted(previous.keys() | desired.keys()):
-                candidates = [profile / folder / name]
-                if name.startswith("frenchies-26.3-neoforge-"):
-                    # Modrinth uses the filename saved in the export on a fresh import.
-                    candidates.append(profile / folder / name.replace("frenchies-26.3-neoforge-", "frenchies-26.3-", 1))
-                for path in candidates:
-                    if path.with_suffix(".jar.disabled").is_file():
-                        raise ValueError(f"Review the deliberately disabled managed mod before refreshing: {path}")
-                installed = [path for path in candidates if path.is_file()]
-                if len(installed) > 1:
-                    raise ValueError(f"Multiple installed filenames for the same managed mod: {name}")
-                jar = installed[0] if installed else candidates[0]
-                old_hash, _ = previous.get((folder, name), (None, None))
-                new_hash, data = desired.get((folder, name), (None, None))
-                if jar.is_file():
-                    current = hashlib.sha512(jar.read_bytes()).hexdigest()
-                    if current == new_hash:
-                        continue
-                    if current != old_hash:
-                        raise ValueError(f"Installed jar differs from both pack versions: {jar}")
-                if data is not None or jar.is_file():
-                    changes[jar] = data
-        for destination in changes:
-            if destination.is_file():
-                shutil.copy2(destination, backup / destination.name)
-
-        applied = []
-        try:
-            for destination, data in changes.items():
-                if data is None:
-                    destination.unlink()
-                else:
-                    replace_file(destination, data)
-                applied.append(destination)
-        except OSError:
-            for destination in reversed(applied):
-                saved = backup / destination.name
-                if saved.is_file():
-                    replace_file(destination, saved.read_bytes())
-                else:
-                    destination.unlink(missing_ok=True)
-            raise
+        profile = args.installed_profile.resolve() if args.installed_profile else None
+        if profile and not (profile / "mods").is_dir():
+            raise ValueError("Updating a profile requires its existing mods folder")
+        with profile_lock(profile) if profile else nullcontext():
+            if profile:
+                previous_pack = args.previous_pack or open_gl
+                if not previous_pack.is_file():
+                    raise ValueError("Updating a profile requires its previous OpenGL export")
+                previous = managed_files(previous_pack, cache, minecraft, include_contents=False)
+                desired = managed_files(staged / open_gl.name, cache, minecraft, include_contents=True)
+                changes.update(installed_changes(profile, previous, desired, cache, loader))
+            apply_changes(changes, backup)
     for renderer in renderers:
         print(f"Updated {output / (pack_name(minecraft, renderer) + '.mrpack')}")
     if args.installed_profile:

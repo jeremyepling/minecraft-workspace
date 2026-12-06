@@ -1,0 +1,43 @@
+// Installed in the user's Gradle init.d by Install-MinecraftWorkspace.ps1.
+def root = new File(System.getenv('MINECRAFT_WORKSPACE') ?: 'C:/code/minecraft').canonicalFile
+def scripts = new File(root, 'workspace/tools/playtest')
+if (gradle.parent != null || !scripts.isDirectory() ||
+        gradle.startParameter.projectProperties.containsKey('skipPlaytestSync')) return
+
+def requested = gradle.startParameter.taskNames.collect { it.substring(it.lastIndexOf(':') + 1) }
+if (!requested.any { it in ['build', 'assemble', 'assembleDevMods', 'jar', 'remapJar'] }) return
+
+gradle.afterProject { p, state ->
+    if (state.failure || !p.rootDir.canonicalFile.toPath().startsWith(root.toPath())) return
+    def loader
+    if (p.name in ['26.1.2-fabric', '26.1.2-neoforge'] ||
+            (p.name in ['26.1-fabric', '26.1-neoforge'] &&
+             p.findProperty('minecraft_version_range') in ['[26.1,26.1.2]', '>=26.1 <=26.1.2'])) {
+        loader = p.name.tokenize('-').last()
+    } else if (p.findProperty('minecraft_version') == '26.1.2') {
+        if (p.plugins.hasPlugin('net.neoforged.moddev')) loader = 'neoforge'
+        if (p.plugins.hasPlugin('net.fabricmc.fabric-loom') || p.plugins.hasPlugin('fabric-loom')) loader = 'fabric'
+    }
+    if (!loader) return
+    def artifact = p.tasks.findByName('remapJar') ?: p.tasks.findByName('jar')
+    if (!(artifact instanceof AbstractArchiveTask)) return
+    def profile = loader == 'fabric' ? 'Frenchies Playtest 26.1.2 (Fabric)' : 'Frenchies Playtest 26.1.2 (OpenGL)'
+    def profiles = System.getenv('PLAYTEST_PROFILES_DIR') ?: new File(System.getenv('APPDATA'), 'ModrinthApp/profiles').path
+    def dest = new File(profiles, profile)
+    def script = new File(scripts, 'sync_jar.py')
+    def collection = p.tasks.findByName('assembleDevMods')
+    if ('assembleDevMods' in requested && collection instanceof Sync) {
+        def syncCollection = p.tasks.register('syncInstalledPlaytestModSet', Exec) {
+            dependsOn collection
+            commandLine 'python', '-B', script, loader, collection.destinationDir, dest
+        }
+        collection.finalizedBy syncCollection
+    }
+    def sync = p.tasks.register('syncInstalledPlaytestJar', Exec) {
+        dependsOn artifact
+        commandLine 'python', '-B', script, loader, artifact.archiveFile.get().asFile, dest
+    }
+    p.tasks.matching { it.name in requested && it.name in ['assemble', 'build', 'jar', artifact.name] }.configureEach {
+        finalizedBy sync
+    }
+}

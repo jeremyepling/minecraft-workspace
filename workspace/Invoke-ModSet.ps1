@@ -1,7 +1,7 @@
 #Requires -Version 7
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidatePattern('^\d+\.\d+(\.\d+)?$')][string]$Target,
+    [ValidatePattern('^\d+\.\d+(\.\d+)?$')][string]$Target = '26.1.2',
     [ValidateSet('neoforge','fabric')][string]$Loader = 'neoforge',
     [Parameter(Mandatory)][ValidateSet('assembleDevMods','runGameTestServer','runClient')][string]$Task,
     [string]$CoreDir,

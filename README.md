@@ -30,6 +30,7 @@ For shared changes, edit this checkout and stage any new files before installing
 | `root-AGENTS.md` | `<Minecraft folder>/AGENTS.md` |
 | Files under `workspace/` | The same paths under the live `workspace/` folder |
 | `workspace/agents/` and `workspace/skills/` with `-InstallCodex` | Also installed under `<Codex home>/agents/` and `<Codex home>/skills/` |
+| `workspace/tools/playtest/playtest-sync.init.gradle` with `-InstallCodex` | Also installed under `<Gradle user home>/init.d/minecraft-playtest-sync.init.gradle` for automatic build-to-profile updates |
 
 Codex home defaults to `CODEX_HOME` when set and otherwise to `~/.codex`. Pass `-CodexHome <path>` to install into a different Codex home. If installing from a feature worktree, pass `-MinecraftRoot <path>` explicitly.
 

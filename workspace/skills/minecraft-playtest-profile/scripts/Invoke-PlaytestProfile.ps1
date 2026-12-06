@@ -2,7 +2,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidateSet('Prepare', 'SaveSettings', 'CheckVersions', 'Launch', 'Refresh')][string]$Action,
-    [ValidateSet('1.21.11', '26.1.2', '26.3')][string]$MinecraftVersion = '26.3',
+    [ValidateSet('1.21.11', '26.1.2', '26.3')][string]$MinecraftVersion,
+    [ValidateSet('fabric','neoforge')][string]$Loader = 'neoforge',
     [string]$GameDir,
     [ValidateSet('Vulkan', 'OpenGL')][string]$Renderer = 'OpenGL',
     [string]$Save,
@@ -19,10 +20,19 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+if (!$MinecraftVersion) {
+    $MinecraftVersion = if ($Action -in 'CheckVersions', 'Refresh') { '26.1.2' } else { '26.3' }
+}
 $workspace = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../..')).Path
 $root = Split-Path $workspace -Parent
 $usesSavedSettings = $MinecraftVersion -eq '26.3'
 $manifestFile = if ($usesSavedSettings) { 'addons.json' } else { "addons-$MinecraftVersion.json" }
+if ($Loader -eq 'fabric') {
+    if ($Action -ne 'CheckVersions' -or $MinecraftVersion -ne '26.1.2') {
+        throw 'Use CheckVersions for the 26.1.2 Fabric pins or Invoke-FabricPlaytestProfile.ps1 to export.'
+    }
+    $manifestFile = 'addons-26.1.2-fabric.json'
+}
 $manifestPath = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "../$manifestFile")).Path
 $manifest = Get-Content -Raw -LiteralPath $manifestPath | ConvertFrom-Json
 $minecraft = $manifest.minecraft
@@ -43,7 +53,7 @@ if (!$GameDir) {
 $GameDir = [IO.Path]::GetFullPath($GameDir)
 $addons = $manifest.modrinth
 $wandName = $manifest.local.filename
-$wandPath = Join-Path $workspace $manifest.local.path
+$wandPath = if ($manifest.local) { Join-Path $workspace $manifest.local.path }
 $wandSha = $manifest.local.sha256
 $headers = @{ 'User-Agent' = 'Frenchies-Minecraft-Playtest-Profile/1.0' }
 $configPatterns = @(
@@ -126,8 +136,8 @@ if ($Action -eq 'Refresh') {
             $dataTask = if ($i -eq 0) { $coreDataTask }
             & (Join-Path $workspace 'Invoke-MinecraftCheck.ps1') -Kind Build -Checkout $checkout -Run {
                 # A second Gradle invocation picks up FloraFauna's generated resource files.
-                if ($dataTask) { & .\gradlew.bat --console=plain --quiet $dataTask }
-                & .\gradlew.bat --console=plain --quiet $buildTask
+                if ($dataTask) { & .\gradlew.bat --console=plain --quiet -PskipPlaytestSync $dataTask }
+                & .\gradlew.bat --console=plain --quiet -PskipPlaytestSync $buildTask
             }
             Write-Host "Built $buildTask for $checkout"
         }
@@ -227,7 +237,7 @@ if ($Action -eq 'CheckVersions') {
             RequiredDependencies = ($candidate.dependencies | Where-Object dependency_type -eq 'required' | ForEach-Object { $_.version_id ?? $_.project_id }) -join ', '
         }
     }
-    if ($ChangesOnly) { return }
+    if ($ChangesOnly -or !$manifest.local) { return }
     [pscustomobject]@{
         Project = 'Building Wands'
         Capability = 'Extend and shape block placements with building wands.'

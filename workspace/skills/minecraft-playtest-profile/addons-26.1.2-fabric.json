@@ -1,0 +1,303 @@
+{
+  "minecraft": "26.1.2",
+  "loader": "fabric",
+  "loaderVersion": "0.20.1",
+  "modrinth": [
+    {
+      "project": "fabric-api",
+      "versionId": "3dM0X6ou",
+      "version": "0.155.3+26.1.2",
+      "folder": "mods",
+      "filename": "fabric-api-0.155.3+26.1.2.jar",
+      "url": "https://cdn.modrinth.com/data/P7dR8mSH/versions/3dM0X6ou/fabric-api-0.155.3%2B26.1.2.jar",
+      "sha1": "16c30dfcceaed1ac3b6ac84cbd348a906dc5093e",
+      "sha512": "fa0308b42e9cd0dc3ff946f246d199d74547e0c946d7e3c9780a2537155307baf25129f69bd1349273babf879ffb4608b7e4af0740938f9c0f7b371b1c67d6ca",
+      "size": 2521340,
+      "requires": []
+    },
+    {
+      "project": "lithium",
+      "versionId": "Oqq8TOAV",
+      "version": "mc26.1.2-0.24.7-fabric",
+      "folder": "mods",
+      "filename": "lithium-fabric-0.24.7+mc26.1.2.jar",
+      "url": "https://cdn.modrinth.com/data/gvQqBUqZ/versions/Oqq8TOAV/lithium-fabric-0.24.7%2Bmc26.1.2.jar",
+      "sha1": "7959f418969ee8bfe50c0f21f352ed08b382f133",
+      "sha512": "37240bdbf93c19fdc6aa632d89223639f0ef9d923ee1793b33d624946b0482cc972834049ed07d71db3494e16c9de68e755937aac7c4ac5d7291bd38c1425899",
+      "size": 912821,
+      "requires": []
+    },
+    {
+      "project": "iris",
+      "versionId": "sZbVsl2Q",
+      "version": "1.11.4+26.1-fabric",
+      "folder": "mods",
+      "filename": "iris-fabric-1.11.4+mc26.1.2.jar",
+      "url": "https://cdn.modrinth.com/data/YL57xq9U/versions/sZbVsl2Q/iris-fabric-1.11.4%2Bmc26.1.2.jar",
+      "sha1": "6a345caf8850e38dccd076f984cf02d6ec39ed83",
+      "sha512": "d99b309d282edb1266dfbdfeda792beba1f808334489604818d6b298c328393dcd7eb5b28a56cea14c9cf8e4eb9c088cb2e80b228b3427a836d154a368b1bcb9",
+      "size": 2792203,
+      "requires": [
+        "tZQ3jqnf"
+      ]
+    },
+    {
+      "project": "sodium",
+      "versionId": "tZQ3jqnf",
+      "version": "mc26.1.2-0.9.2-fabric",
+      "folder": "mods",
+      "filename": "sodium-fabric-0.9.2+mc26.1.2.jar",
+      "url": "https://cdn.modrinth.com/data/AANobbMI/versions/tZQ3jqnf/sodium-fabric-0.9.2%2Bmc26.1.2.jar",
+      "sha1": "d107b02081262e243e80559192a2de86007155d6",
+      "sha512": "9a3cbc8111979fb2cada74d4df24867f4a8a76053b28d76796f0d1c9156cfc96c4f7d88b07072aea8d9574d46b5bc3ebf3b4d23c09c501f0089ee37681743475",
+      "size": 1940135,
+      "requires": []
+    },
+    {
+      "project": "complementary-reimagined",
+      "versionId": "RKfUB9VC",
+      "version": "r5.10",
+      "folder": "shaderpacks",
+      "filename": "ComplementaryReimagined_r5.10.zip",
+      "url": "https://cdn.modrinth.com/data/HVnmMxH1/versions/RKfUB9VC/ComplementaryReimagined_r5.10.zip",
+      "sha1": "ce5f303920c12f858c6b4c27a521fe7a1ba70aea",
+      "sha512": "edced01fb330af215ac73b8d9d31011565089f971f87145b87f413f40ee2128b48970aed26f8e5e879899647ec847b3eefca64bfc013aabbcf25275a207f663d",
+      "size": 567387,
+      "requires": []
+    },
+    {
+      "project": "xaeros-minimap",
+      "versionId": "DVSdniw4",
+      "version": "fabric-26.1.2-26.6.2",
+      "folder": "mods",
+      "filename": "xaerominimap-fabric-26.1.2-26.6.2.jar",
+      "url": "https://cdn.modrinth.com/data/1bokaNcj/versions/DVSdniw4/xaerominimap-fabric-26.1.2-26.6.2.jar",
+      "sha1": "731fc1b0f79ae4ccc9cd1d74dd40e266b55da7a8",
+      "sha512": "9a3417e2949d8e0267d805ede2b0b7989c35db4345eea312de3ee1f3aa9b9b1128ee7ce1ebf1d73f5398a4ebae899f39daff0c74eba8b4cba23ac45b98faf1a1",
+      "size": 2216931,
+      "requires": [
+        "3dM0X6ou"
+      ]
+    },
+    {
+      "project": "xaeros-world-map",
+      "versionId": "ZpUBkoFm",
+      "version": "fabric-26.1.2-1.47.2",
+      "folder": "mods",
+      "filename": "xaeroworldmap-fabric-26.1.2-1.47.2.jar",
+      "url": "https://cdn.modrinth.com/data/NcUtCpym/versions/ZpUBkoFm/xaeroworldmap-fabric-26.1.2-1.47.2.jar",
+      "sha1": "876d5554fa6771211a4809a972b62fd13d698672",
+      "sha512": "500c9b3b94d94b13115bed70f14d8e793c2dddfc8988f026599deec80bcf9ebbc1a8e0c5aad874b1fd6da7fc3210fd85163dd1aa4e7c20cf54ae83747288ddd4",
+      "size": 1478852,
+      "requires": [
+        "3dM0X6ou"
+      ]
+    },
+    {
+      "project": "cloth-config",
+      "versionId": "GFM8zh9J",
+      "version": "26.1.154+fabric",
+      "folder": "mods",
+      "filename": "cloth-config-26.1.154.jar",
+      "url": "https://cdn.modrinth.com/data/9s6osm5g/versions/GFM8zh9J/cloth-config-26.1.154.jar",
+      "sha1": "832f9047bc4af13587709c74f7c37e1c8579d1eb",
+      "sha512": "8bfb75f2cac0a9910316c6a368a228c0f8f1261ac6f03dec5fba594e1619ac04334a3df4fb29778d61d0b8290d55949371a523d722b35501bf9a2902956d3b17",
+      "size": 1135373,
+      "requires": []
+    },
+    {
+      "project": "jei",
+      "versionId": "T8wS82jn",
+      "version": "29.47.0.110",
+      "folder": "mods",
+      "filename": "jei-26.1.2-fabric-29.47.0.110.jar",
+      "url": "https://cdn.modrinth.com/data/u6dRKJwZ/versions/T8wS82jn/jei-26.1.2-fabric-29.47.0.110.jar",
+      "sha1": "d5dd21d457ecc88b7bf04510401659b7d6937905",
+      "sha512": "a5c6d16956b0df0d9ac12c73215e8901ea1c4c71a2f8f5d5b7d60f31877b6ab19afaec9b8bee589f89a307e1809c43352b32319ab42c108d3a3c207bb8d38e0a",
+      "size": 2400273,
+      "requires": [
+        "7DOlBizd"
+      ]
+    },
+    {
+      "project": "mouse-tweaks",
+      "versionId": "EBIKCzuP",
+      "version": "26.1-2.31-fabric",
+      "folder": "mods",
+      "filename": "MouseTweaks-fabric-mc26.1-2.31.jar",
+      "url": "https://cdn.modrinth.com/data/aC3cM3Vq/versions/EBIKCzuP/MouseTweaks-fabric-mc26.1-2.31.jar",
+      "sha1": "d81b34b76b8885f637e1a253810a78bee772a346",
+      "sha512": "4dd59950e1c249a9c5cae50beff86c5c59b19b0f2cdf72dea0315eeba93bced72a300eebfef435f3bf17532dc541d74e1e69cd577ab5b08067e34e7bcccddc97",
+      "size": 75833,
+      "requires": [
+        "3dM0X6ou"
+      ]
+    },
+    {
+      "project": "inventory-essentials",
+      "versionId": "NEHrL9wa",
+      "version": "26.1.2.7+fabric-26.1.2",
+      "folder": "mods",
+      "filename": "inventoryessentials-fabric-26.1.2-26.1.2.7.jar",
+      "url": "https://cdn.modrinth.com/data/Boon8xwi/versions/NEHrL9wa/inventoryessentials-fabric-26.1.2-26.1.2.7.jar",
+      "sha1": "4f2a8053384b22189ea18e2edd5ef3f75a3c8d37",
+      "sha512": "762f465e9728d967bc460bd78a4ce22809ba9c4b8f6f9b0d6ff4e61565662302de5a754297db5ea28f8c334c565259fe71f12935877b5847a1182c98e2a46565",
+      "size": 206942,
+      "requires": [
+        "3dM0X6ou",
+        "GsjBKPJs"
+      ]
+    },
+    {
+      "project": "balm",
+      "versionId": "GsjBKPJs",
+      "version": "26.1.2.15+fabric-26.1.2",
+      "folder": "mods",
+      "filename": "balm-fabric-26.1.2-26.1.2.15.jar",
+      "url": "https://cdn.modrinth.com/data/MBAkmtvl/versions/GsjBKPJs/balm-fabric-26.1.2-26.1.2.15.jar",
+      "sha1": "e663bd9e69e3770b1eed74c723fd14508c87c1fe",
+      "sha512": "a95097a5a241bf7f48ef3a7137199b5d484c66a1dae52835b583331beb5ec7c94a032bb6bf53225c21492f2bd65e877a0ef766dde13219e15d44ade5b17d765c",
+      "size": 1093082,
+      "requires": [
+        "3dM0X6ou"
+      ]
+    },
+    {
+      "project": "natures-compass",
+      "versionId": "AlyHZXyH",
+      "version": "26.1-2.5.1-fabric",
+      "folder": "mods",
+      "filename": "NaturesCompass-26.1-2.5.1-fabric.jar",
+      "url": "https://cdn.modrinth.com/data/fPetb5Kh/versions/AlyHZXyH/NaturesCompass-26.1-2.5.1-fabric.jar",
+      "sha1": "f1171eeb38c6b4e5a20acb51a6a2bc863dfc6319",
+      "sha512": "225b4916966a060b94d4e62fad0192d5b3c89f43d32795b646faf6a795a189e0b66dfdb8af4c12dab05a78c6c51ca2586b52ee67c1b860c87c9c8783588f2e88",
+      "size": 232610,
+      "requires": []
+    },
+    {
+      "project": "lambdynamiclights",
+      "versionId": "USlEyPPR",
+      "version": "4.11.2+26.1.2",
+      "folder": "mods",
+      "filename": "lambdynamiclights-4.11.2+26.1.2.jar",
+      "url": "https://cdn.modrinth.com/data/yBW8D80W/versions/USlEyPPR/lambdynamiclights-4.11.2%2B26.1.2.jar",
+      "sha1": "9892be2fa480937da749501b14b4fffccebb7ad0",
+      "sha512": "bd9f12a60b04f93420d23af9b3e17fb8c91c705273c0257debb044f9672f1e8bc2367b5941bdc22dc48d6cc4f34e52e483fd0721516077bc056a47dc3da573d4",
+      "size": 1340177,
+      "requires": [
+        "3dM0X6ou"
+      ]
+    },
+    {
+      "project": "villager-names-serilum",
+      "versionId": "sDTLLi7I",
+      "version": "26.1.2-9.0-fabric+forge+neo",
+      "folder": "mods",
+      "filename": "villagernames-26.1.2-9.0.jar",
+      "url": "https://cdn.modrinth.com/data/gqRXDo8B/versions/sDTLLi7I/villagernames-26.1.2-9.0.jar",
+      "sha1": "07644b1388017bc6ac18e4f5a21136e6c4590138",
+      "sha512": "773de19d7d0472ac1203a6018b328a265e0334833928d189b28afa10ac1e5ed1784265b09984b48bd3bc5a14cf95a0c765b02bcdf2c27afecfb8bdc0c9e6436c",
+      "size": 82314,
+      "requires": [
+        "tr2A8pin"
+      ]
+    },
+    {
+      "project": "collective",
+      "versionId": "tr2A8pin",
+      "version": "26.1.2-8.88-fabric+forge+neo",
+      "folder": "mods",
+      "filename": "collective-26.1.2-8.88.jar",
+      "url": "https://cdn.modrinth.com/data/e0M1UDsY/versions/tr2A8pin/collective-26.1.2-8.88.jar",
+      "sha1": "e133db3c5a57847565b46630e89b82e817da3683",
+      "sha512": "7182303b601792e523c2ced3d21bb0fa4463eb6d8284e3b0853f9436e094863752bd9b4c8b192dfedc50930a7fd7fd57b2f347d3d1d61bc192d13201313c0872",
+      "size": 1663670,
+      "requires": []
+    },
+    {
+      "project": "sound-physics-remastered",
+      "versionId": "Acwz0QbP",
+      "version": "fabric-1.5.2+26.1.2",
+      "folder": "mods",
+      "filename": "sound-physics-remastered-fabric-1.5.2+26.1.2.jar",
+      "url": "https://cdn.modrinth.com/data/qyVF9oeo/versions/Acwz0QbP/sound-physics-remastered-fabric-1.5.2%2B26.1.2.jar",
+      "sha1": "c9cae638b0185367d1f292cca9e4759afef4e4de",
+      "sha512": "d8fcbbd5670efdc9212c7a4c1802d5f45fe8cee9ef61e48565460a43576e76933a5fc237f77ff355137487cad76eda41ad13e44b13fe096cd98d648fd38871d0",
+      "size": 202400,
+      "requires": []
+    },
+    {
+      "project": "mezzconfig",
+      "versionId": "7DOlBizd",
+      "version": "0.7.1",
+      "folder": "mods",
+      "filename": "mezz_config-26.1.2-fabric-0.7.1.jar",
+      "url": "https://cdn.modrinth.com/data/7tEfOcA7/versions/7DOlBizd/mezz_config-26.1.2-fabric-0.7.1.jar",
+      "sha1": "fa1a3bbf2648a7cedd55b6a4a90d7fac50779afc",
+      "sha512": "b92449b32a09da36a9a63ed6c7a035e103bd346766ebf286c6b8dee725ef6cac490ec54cc83cedd83941d292dc41ac2d2be48fa6616f9fa61af74b23cb8ff934",
+      "size": 390532,
+      "requires": [
+        "3dM0X6ou"
+      ]
+    },
+    {
+      "project": "waystones",
+      "versionId": "tFUGZ9Ij",
+      "version": "26.1.2.18+fabric-26.1.2",
+      "folder": "mods",
+      "filename": "waystones-fabric-26.1.2-26.1.2.18.jar",
+      "url": "https://cdn.modrinth.com/data/LOpKHB2A/versions/tFUGZ9Ij/waystones-fabric-26.1.2-26.1.2.18.jar",
+      "sha1": "627370c7c3a13752074ee88303256edd2298280e",
+      "sha512": "c3778054830074e6fa1badf2de79fe66fd6091866cf97af8a37fc87dcf4ab77c85a19805c9db05c01eb96b6d52e2210d50ce9c17eca59e39a56d42c9f406bc9e",
+      "size": 1253635,
+      "requires": [
+        "3dM0X6ou",
+        "GsjBKPJs",
+        "u9XumgCL"
+      ]
+    },
+    {
+      "project": "shogi",
+      "versionId": "u9XumgCL",
+      "version": "26.1.2.12+fabric-26.1.2",
+      "folder": "mods",
+      "filename": "shogi-fabric-26.1.2-26.1.2.12.jar",
+      "url": "https://cdn.modrinth.com/data/bi4iCmsw/versions/u9XumgCL/shogi-fabric-26.1.2-26.1.2.12.jar",
+      "sha1": "1d9de1e995ffb4931dbcdbb30fe7ef1eb44d9b27",
+      "sha512": "41d890700b37fdd0987ca21d9ee38f11947ce20b8751d09440868362da0c4b53fa0ed6bb76494afcdda43f5fbe02f36e28449fb6b5c7350804c83809c6cde8cf",
+      "size": 425712,
+      "requires": [
+        "3dM0X6ou"
+      ]
+    },
+    {
+      "project": "building-wands",
+      "versionId": "vRgNVTqR",
+      "version": "3.3_release_fabric_26.1.2",
+      "folder": "mods",
+      "filename": "BuildingWands_3.3_release_fabric_26.1.2.jar",
+      "url": "https://cdn.modrinth.com/data/XkisZUfp/versions/vRgNVTqR/BuildingWands_3.3_release_fabric_26.1.2.jar",
+      "sha1": "3a4e6e2dee2dc71d343d5a1a1cb4d2813ae16bdc",
+      "sha512": "5f95d7d5c987285296acf0d8c468233362dfff53b1d5aa4607f7e33df3ce99a051accb256824f5a8a43115959c6ba3f25b01595177cd42551a179529faac2b9a",
+      "size": 549417,
+      "requires": [
+        "GFM8zh9J",
+        "3dM0X6ou"
+      ]
+    },
+    {
+      "project": "farmers-delight-refabricated",
+      "versionId": "3s3vr72P",
+      "version": "26.1-3.6.30",
+      "folder": "mods",
+      "filename": "FarmersDelight-26.1-3.6.30+refabricated.jar",
+      "url": "https://cdn.modrinth.com/data/7vxePowz/versions/3s3vr72P/FarmersDelight-26.1-3.6.30%2Brefabricated.jar",
+      "sha1": "fe5f166ad1dc4c648a06fe5741ba6374673462b7",
+      "sha512": "9d1143a53c8950b8ea57119c2d9d88a9a19089ef5a24869d4fcdba5275fb9c910205b9468de33cb6cc968ba8d3913783d72205a5079db30f61b0de8bcb54e782",
+      "size": 3340197,
+      "requires": [
+        "3dM0X6ou"
+      ]
+    }
+  ]
+}
