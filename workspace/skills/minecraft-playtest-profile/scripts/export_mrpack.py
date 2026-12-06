@@ -15,7 +15,17 @@ from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile
 
 WORKSPACE = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(WORKSPACE))
+from tools.playtest.client_settings import client_settings
 from tools.playtest.sync_jar import profile_lock, read_mod_ids
+from tools.playtest.world_defaults import world_defaults
+
+
+def playtest_overrides(workspace: Path, minecraft: str, loader: str) -> dict[str, bytes]:
+    snapshot = workspace / ".tmp/playtest-profiles/26.3-neoforge/settings"
+    settings = {f"client-overrides/{name}": data
+                for name, data in client_settings(snapshot, minecraft, loader).items()}
+    settings["overrides/playtest/Stable Test World.zip"] = world_defaults(minecraft)
+    return settings
 
 
 def gradle_properties(checkout: Path) -> dict[str, str]:
@@ -150,22 +160,8 @@ def export(args: argparse.Namespace, manifest: dict, output: Path) -> None:
         pack.writestr("modrinth.index.json", json.dumps(index, indent=2) + "\n")
         for jar in local_jars:
             pack.write(jar, f"overrides/mods/{jar.name}")
-        if minecraft == "26.3":
-            settings = cache / "settings"
-            options = (settings / "options.txt").read_text(encoding="utf-8-sig").splitlines()
-            # Leave backend selection and startup state to the importing client.
-            options = [line for line in options
-                       if not line.startswith(("preferredGraphicsBackend:", "startedCleanly:"))]
-            for config in sorted(settings.rglob("*")):
-                if config.is_file() and config.name != "options.txt":
-                    relative = config.relative_to(settings).as_posix()
-                    pack.write(config, f"client-overrides/{relative}")
-            pack.writestr("client-overrides/options.txt", "\n".join(options) + "\n")
-            if not (settings / "config/iris.properties").is_file():
-                shader = next(addon["filename"] for addon in manifest["modrinth"]
-                              if addon["project"] == "complementary-reimagined")
-                pack.writestr("client-overrides/config/iris.properties",
-                              f"enableShaders=true\nshaderPack={shader}\n")
+        for name, data in playtest_overrides(WORKSPACE, minecraft, loader).items():
+            pack.writestr(name, data)
 
     with ZipFile(output) as pack:
         bad_entry = pack.testzip()

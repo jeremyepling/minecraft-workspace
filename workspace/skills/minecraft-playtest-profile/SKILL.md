@@ -11,6 +11,10 @@ Ordinary Gradle `jar`, `assemble` and `build` commands also update each built, c
 
 Keep dependency and loader updates in the explicit pack maintenance pass. Run `./Refresh-PlaytestPacks.ps1` from the workspace to select versions. Review newly required dependencies when adding a mod or changing a local jar's dependency declarations.
 
+Every export uses the saved 26.3 client snapshot. Save new preferences with `Invoke-PlaytestProfile.ps1 -Action SaveSettings` and refresh the exports to pick them up. The exporter adapts the options data version and companion config filename, leaves machine-specific output and renderer choices to Minecraft, and includes the NeoForge config only on NeoForge. Keep exports containing these preferences local.
+
+For stable weather, time, and block conditions, enable the bundled **Stable Test World** data pack when creating a test world. See [world setup](../../PlaytestWorldDefaults.md). Both 26.1.2 profiles include the data pack.
+
 The 26.1.2 Fabric export uses [its own pins](addons-26.1.2-fabric.json) and [export command](scripts/Invoke-FabricPlaytestProfile.ps1). The two installed profiles are **26.1.2 Fabric** and **26.1.2 NeoForge**. Profile and archive names use the Minecraft version and loader. After a new world's first Save and Quit, the Windows watcher copies it once into the other profile. Further progress belongs to each copy. See [world copy setup and recovery](../../PlaytestWorldCopies.md) for the task name, status and log.
 
 ## Versioned NeoForge exports and development client
@@ -42,10 +46,10 @@ $profileScript = 'C:\code\minecraft\workspace\skills\minecraft-playtest-profile\
 
 - A changes-only check reports new Modrinth candidates and omits exact pins and previously reviewed candidates. An empty result means the check found no new Modrinth candidates. Check Building Wands on CurseForge when reviewing a new release.
 - Refresh runs FloraFauna's `runData` before building its jar in a separate Gradle invocation. It builds the other selected checkouts, verifies pinned downloads, and replaces the exports. Use the checkout overrides `-CoreDir`, `-HammerDir`, and `-FrenchiesDir` as needed. Keep using the validated feature checkout for a fix packaged ahead of main. After `-SkipBuild`, export still checks for representative generated FloraFauna models and blockstates on 26.1.2 and 26.3.
-- 26.3 uses Java 25 and exports one pack with the local settings snapshot. To update an installed 26.3 or 26.1.2 NeoForge profile, close the game and pass `-InstalledProfile <profile-directory>` with the previous pack's output directory. If the installed profile came from a different export, pass that archive with `-PreviousPack`. The refresh compares managed files to the previous export, backs up changed files, and preserves saves and settings.
+- 26.3 uses Java 25. To update an installed 26.3 or 26.1.2 NeoForge profile, close the game and pass `-InstalledProfile <profile-directory>` with the previous pack's output directory. If the installed profile came from a different export, pass that archive with `-PreviousPack`. The refresh compares managed files to the previous export, backs up changed files, and preserves saves and settings.
 - 26.1.2 uses Java 25. It builds `:26.1.2-neoforge:jar` in the FloraFauna and Hammer `worktrees/26.1` checkouts. It builds `:26.1-neoforge:jar` for Frenchies, whose metadata supports 26.1.2.
 - 1.21.11 uses Java 21 and the historical FloraFauna checkout at `workspace/builds/playtest-profiles/florafauna-1.21.11`. Its jar contains the original Frenchies and Hammer content. Refresh generates resources and builds the combined jar. Set up the checkout once using the command below or pass an existing checkout with `-CoreDir`.
-- 1.21.11 and 26.1.2 use fresh client defaults. Complementary Reimagined is included and can be enabled in Iris after import. Use `-MinecraftVersion` with `CheckVersions`, or with `Prepare -GameDir <directory>` to stage the selected add-ons.
+- Complementary Reimagined is included. The saved shader preference takes effect in packs with Iris enabled. Use `-MinecraftVersion` with `CheckVersions`, or with `Prepare -GameDir <directory>` to stage the selected add-ons.
 - Run the routine check or refresh directly, or delegate execution and concise reporting to GPT-6 Luna at low reasoning. Escalate routine pin or compatibility edits to GPT-6.2 Sol at low or medium reasoning. Use GPT-6.2 Astra at medium or high reasoning for difficult conflicts or regressions. A candidate is a release to review. Before changing pins, inspect loader and dependency ranges and run the relevant compatibility check. Check shaders in a disposable client when changing the Iris or Sodium pair.
 
 A Modrinth `.mrpack` bundles the downloadable pins and selected client overrides. The profile also uses the current Gradle builds and caches the pinned CurseForge Building Wands jar during preparation.
@@ -58,6 +62,6 @@ Run the one-time 1.21.11 checkout setup from `C:\code\minecraft`.
 git -C florafauna/main worktree add --detach C:/code/minecraft/workspace/builds/playtest-profiles/florafauna-1.21.11 04f1729c0298b6aaff5e3e6839f709adced63df0
 ```
 
-Keep the 26.3 exports local when they contain saved settings.
+Keep exports with the saved settings snapshot local.
 
 For completed edits to versioned profile tooling, follow the GitHub publishing in `C:/code/minecraft/AGENTS.md`. Keep local profiles, saves, and build artifacts out of Git.

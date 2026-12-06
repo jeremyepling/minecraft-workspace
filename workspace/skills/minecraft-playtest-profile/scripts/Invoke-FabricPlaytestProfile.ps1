@@ -44,4 +44,4 @@ for ($i = 0; $i -lt $checkouts.Count; $i++) {
     }
 }
 
-python -B (Join-Path $PSScriptRoot 'export_fabric_mrpack.py') $OutputDir $PackVersion @checkouts
+python -B (Join-Path $PSScriptRoot 'export_fabric_mrpack.py') $OutputDir $PackVersion @checkouts --workspace $Workspace

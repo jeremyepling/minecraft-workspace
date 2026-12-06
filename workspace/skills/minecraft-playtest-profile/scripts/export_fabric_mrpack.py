@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from export_mrpack import built_jar, check_flora_fauna_resources
+from export_mrpack import WORKSPACE, built_jar, check_flora_fauna_resources, playtest_overrides
 
 
 def hammer_jar(checkout: Path, target: str, minecraft: str) -> Path:
@@ -76,6 +76,8 @@ def export(args: argparse.Namespace) -> None:
             archive.writestr("modrinth.index.json", json.dumps(index, indent=2))
             for jar in local_mods.values():
                 archive.write(jar, f"overrides/mods/{jar.name}")
+            for path, data in playtest_overrides(args.workspace, minecraft, "fabric").items():
+                archive.writestr(path, data)
         with ZipFile(temporary) as archive:
             bad_entry = archive.testzip()
             if bad_entry:
@@ -93,4 +95,5 @@ if __name__ == "__main__":
     parser.add_argument("core", type=Path)
     parser.add_argument("hammer", type=Path)
     parser.add_argument("frenchies", type=Path)
+    parser.add_argument("--workspace", type=Path, default=WORKSPACE)
     export(parser.parse_args())
