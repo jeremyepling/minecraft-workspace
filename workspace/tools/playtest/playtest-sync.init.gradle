@@ -5,7 +5,7 @@ if (gradle.parent != null || !scripts.isDirectory() ||
         gradle.startParameter.projectProperties.containsKey('skipPlaytestSync')) return
 
 def requested = gradle.startParameter.taskNames.collect { it.substring(it.lastIndexOf(':') + 1) }
-if (!requested.any { it in ['build', 'assemble', 'assembleDevMods', 'jar', 'remapJar'] }) return
+if (!requested.any { it in ['build', 'assemble', 'assembleDevMods', 'jar', 'remapJar', 'shadowJar'] }) return
 
 gradle.afterProject { p, state ->
     if (state.failure || !p.rootDir.canonicalFile.toPath().startsWith(root.toPath())) return
@@ -21,6 +21,13 @@ gradle.afterProject { p, state ->
     if (!loader) return
     def artifact = p.tasks.findByName('remapJar') ?: p.tasks.findByName('jar')
     if (!(artifact instanceof AbstractArchiveTask)) return
+    // Modstitch's published artifact can be a shaded jar instead of the plain jar.
+    def publication = p.plugins.hasPlugin('dev.isxander.modstitch.publishing')
+        ? p.extensions.findByName('publishMods')?.file
+        : null
+    def artifactFile = publication?.orElse(artifact.archiveFile) ?: artifact.archiveFile
+    def triggers = ['assemble', 'build', 'jar', artifact.name]
+    if (publication) triggers += 'shadowJar'
     def profile = loader == 'fabric' ? '26.1.2 Fabric' : '26.1.2 NeoForge'
     def profiles = System.getenv('PLAYTEST_PROFILES_DIR') ?: new File(System.getenv('APPDATA'), 'ModrinthApp/profiles').path
     def dest = new File(profiles, profile)
@@ -34,10 +41,13 @@ gradle.afterProject { p, state ->
         collection.finalizedBy syncCollection
     }
     def sync = p.tasks.register('syncInstalledPlaytestJar', Exec) {
-        dependsOn artifact
-        commandLine 'python', '-B', script, loader, artifact.archiveFile.get().asFile, dest
+        // This provider carries the dependency on the task that produces the jar.
+        inputs.file(artifactFile)
+        doFirst {
+            commandLine 'python', '-B', script, loader, artifactFile.get().asFile, dest
+        }
     }
-    p.tasks.matching { it.name in requested && it.name in ['assemble', 'build', 'jar', artifact.name] }.configureEach {
+    p.tasks.matching { it.name in requested && it.name in triggers }.configureEach {
         finalizedBy sync
     }
 }

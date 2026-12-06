@@ -14,7 +14,7 @@ if (!$Checkout) {
             if (Test-Path "$root/frenchies/main/docs/optional-integrations.md") { 'main' }
             else { 'worktrees/playtest-optional-integrations' }
         }
-        'wands' { 'main' }
+        'wands' { throw 'Choose the Building Wands branch to install with -Checkout <worktree>.' }
         default { 'worktrees/26.1' }
     }
     $Checkout = Join-Path $root "$Mod/$relative"
