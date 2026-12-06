@@ -5,9 +5,9 @@ description: Update the installed 26.1.2 Fabric and NeoForge manual playtest pro
 
 ## Everyday manual testing
 
-Use Minecraft 26.1.2. From the live workspace folder, run `./Build-PlaytestMod.ps1 hammer` or `./Build-PlaytestMod.ps1 -Checkout <feature-checkout>`. Both loaders build by default. Select one with `-Loader fabric` or `-Loader neoforge`. The named Hammer and FloraFauna defaults use the 26.1 worktrees. Frenchies uses its compatible integrations checkout until those integrations reach main.
+Use Minecraft 26.1.2. From the live workspace folder, run `./Build-PlaytestMod.ps1 hammer` to build the local main checkout or use `./Build-PlaytestMod.ps1 -Checkout <feature-checkout>` to build a particular branch. Both loaders build by default. Select one with `-Loader fabric` or `-Loader neoforge`.
 
-For Building Wands, use JDK 25 and pass the checkout you want to test, for example `./Build-PlaytestMod.ps1 -Checkout ../wands/worktrees/<feature>`. Gradle copies the release artifact selected by Modstitch into the matching installed profile.
+For Building Wands, set `JAVA_HOME` to JDK 25. Run `./Build-PlaytestMod.ps1 wands` for main or pass `-Checkout ../wands/worktrees/<feature>` for a feature. Gradle copies the release artifact selected by Modstitch into the matching installed profile.
 
 Ordinary Gradle `jar`, `assemble` and `build` commands also update each built, compatible loader's installed Modrinth profile. The hook matches an enabled jar by its declared mod ID, retains the installed filename, and prints the destination. Restart Minecraft to load the new bytes. The lifecycle uses Python 3.11+ and the Gradle init script installed by `Install-MinecraftWorkspace.ps1 -InstallCodex`. Pass `-PskipPlaytestSync` on a disposable build. Use `PLAYTEST_PROFILES_DIR` for a different Modrinth profiles root and `MINECRAFT_WORKSPACE` if the shared workspace lives outside `C:/code/minecraft`.
 

@@ -21,12 +21,15 @@ if ($PreviewNeoVersion -and ($Target -ne '26.4' -or $Loader -ne 'neoforge')) {
 }
 $root = Split-Path $PSScriptRoot -Parent
 function Get-ModCheckout([string]$mod) {
+    $main = Join-Path $root "$mod/main"
+    if ($Target -eq '26.1.2' -and (Test-Path -LiteralPath "$main/versions/$Target-$Loader/gradle.properties")) {
+        return $main
+    }
     $featureLine = ($Target.Split('.')[0..1] -join '.')
     $numbered = Join-Path $root "$mod/worktrees/$featureLine"
     if (Test-Path -LiteralPath "$numbered/versions/$Target-$Loader/gradle.properties") {
         return $numbered
     }
-    $main = Join-Path $root "$mod/main"
     if (Test-Path -LiteralPath "$main/versions/$Target-$Loader/gradle.properties") {
         return $main
     }

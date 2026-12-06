@@ -9,15 +9,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 if (!$Checkout) {
-    $relative = switch ($Mod) {
-        'frenchies' {
-            if (Test-Path "$root/frenchies/main/docs/optional-integrations.md") { 'main' }
-            else { 'worktrees/playtest-optional-integrations' }
-        }
-        'wands' { throw 'Choose the Building Wands branch to install with -Checkout <worktree>.' }
-        default { 'worktrees/26.1' }
-    }
-    $Checkout = Join-Path $root "$Mod/$relative"
+    $Checkout = Join-Path $root "$Mod/main"
 }
 $Checkout = (Resolve-Path -LiteralPath $Checkout).Path
 $loaders = if ($Loader -eq 'both') { 'fabric', 'neoforge' } else { $Loader }
