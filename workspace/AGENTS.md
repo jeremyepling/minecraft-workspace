@@ -6,7 +6,7 @@ The assigned publishing owner verifies the remote branch before reporting comple
 
 Keep playtests headless by default. For a check that requires the visible Minecraft 26.3 NeoForge client, use the [playtest profile workflow](skills/minecraft-playtest-profile/SKILL.md) when the saved settings and add-ons are relevant. Apply the profile before launching and save updated preferences after the player's instance writes them to disk.
 
-Manual playtesting defaults to the 26.1.2 Fabric and NeoForge Modrinth profiles. Use `./Build-PlaytestMod.ps1 -Checkout <feature-checkout>` to package both loaders for a local change. The installed Gradle hook also handles ordinary single-loader builds. Use [the profile skill](skills/minecraft-playtest-profile/SKILL.md) for profile setup and the interactive full-pack refresh.
+Manual playtesting defaults to the 26.1.2 Fabric and NeoForge Modrinth profiles. Follow [the profile skill](skills/minecraft-playtest-profile/SKILL.md) for build and sync verification. Use `./Build-PlaytestMod.ps1 -Checkout <feature-checkout>` to package both loaders or reuse a qualifying build that already synced. The coordinator assigns one owner for the final update. Use the interactive refresh for pack maintenance and requested archive exports.
 
 For image-to-Minecraft work, follow the [Image Reconstruction agent guide](../minecraft-image-reconstruction/AGENTS.md). It links to the offline runners and fixture restoration instructions.
 

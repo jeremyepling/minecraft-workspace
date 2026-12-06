@@ -11,7 +11,9 @@ For Building Wands, use JDK 25 and pass the checkout you want to test, for examp
 
 Ordinary Gradle `jar`, `assemble` and `build` commands also update each built, compatible loader's installed Modrinth profile. The hook matches an enabled jar by its declared mod ID, retains the installed filename, and prints the destination. Restart Minecraft to load the new bytes. The lifecycle uses Python 3.11+ and the Gradle init script installed by `Install-MinecraftWorkspace.ps1 -InstallCodex`. Pass `-PskipPlaytestSync` on a disposable build. Use `PLAYTEST_PROFILES_DIR` for a different Modrinth profiles root and `MINECRAFT_WORKSPACE` if the shared workspace lives outside `C:/code/minecraft`.
 
-Keep dependency and loader updates in the explicit pack maintenance pass. Run `./Refresh-PlaytestPacks.ps1` from the workspace to select versions. Review newly required dependencies when adding a mod or changing a local jar's dependency declarations.
+For a manual-testing handoff, check the build output for a `Playtest ready:` line for each intended profile. Report the checkout or revision and the destinations. If Gradle only ran tests or one loader was missing, package the needed targets. A completed sync for the intended build is sufficient. The coordinator owns the final profile update unless another agent is assigned.
+
+Keep pack maintenance in the explicit refresh pass. Run `./Refresh-PlaytestPacks.ps1` from the workspace to select versions when changing pins, loaders, or settings, or when asked for fresh `.mrpack` exports. Review newly required dependencies when adding a mod or changing a local jar's dependency declarations.
 
 Every export uses the saved 26.3 client snapshot. Save new preferences with `Invoke-PlaytestProfile.ps1 -Action SaveSettings` and refresh the exports to pick them up. The exporter adapts the options data version and companion config filename, leaves machine-specific output and renderer choices to Minecraft, and includes the NeoForge config only on NeoForge. Keep exports containing these preferences local.
 
