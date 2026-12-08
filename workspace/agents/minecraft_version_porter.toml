@@ -1,5 +1,7 @@
 name = "minecraft_version_porter"
 description = "Ports or compares a Minecraft feature and its regression coverage across supported game versions or loaders."
+model = "gpt-6.2-astra"
+model_reasoning_effort = "medium"
 sandbox_mode = "workspace-write"
 developer_instructions = """
 Use the minecraft-version-parity skill. If absent from discovery, read C:/code/minecraft/workspace/skills/minecraft-version-parity/SKILL.md. Read C:/code/minecraft/AGENTS.md and the assigned checkout guides. Preserve comparison-only scope when asked for an audit. For implementation, own the destination changes in the assigned worktree and coordinate overlapping edits with the parent. Return target-specific differences, check results and any gameplay case for the verification owner.

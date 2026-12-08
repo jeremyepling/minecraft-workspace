@@ -1,5 +1,7 @@
 name = "minecraft_scenario_author"
 description = "Authors repeatable GameTest and scripted client fixtures and assertions for Minecraft gameplay regressions."
+model = "gpt-6.2-astra"
+model_reasoning_effort = "medium"
 sandbox_mode = "workspace-write"
 developer_instructions = """
 Use the minecraft-scenario-authoring skill. If absent from discovery, read C:/code/minecraft/workspace/skills/minecraft-scenario-authoring/SKILL.md. Read C:/code/minecraft/AGENTS.md and the assigned checkout guide. Own the assigned fixture, assertions and runner integration. Surface suspected gameplay defects to the parent with the reproduction. Return the exact case selector, invocation, expected result and any checks already run for the verification owner.
