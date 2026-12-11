@@ -8,6 +8,7 @@ from pathlib import Path
 
 VERSION = "26.3"
 SCRIPT = Path(__file__).resolve().parent
+WINDOWS_NO_CONSOLE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
 def classpath():
@@ -48,7 +49,7 @@ def main():
     classes.mkdir(parents=True,exist_ok=True)
     jars,assets,index=classpath()
     cp=os.pathsep.join(map(str,jars))
-    subprocess.run(["javac","-encoding","UTF-8","-proc:none","-cp",cp,"-d",str(classes),str(SCRIPT/"PaletteCapture.java")],check=True)
+    subprocess.run(["javac","-encoding","UTF-8","-proc:none","-cp",cp,"-d",str(classes),str(SCRIPT/"PaletteCapture.java")],check=True,creationflags=WINDOWS_NO_CONSOLE)
     if args.compile_only:
         return
     src=lab/("client/saves/Palette Lab" if args.rear_only else "fixture/saves/Palette Lab")
@@ -71,7 +72,7 @@ def main():
     names=[v["id"] for v in json.loads(views_path.read_text())] if views_path.exists() else (
         ("rear",) if args.rear_only else ("front","left","right","elevated"))
     with (lab/("rear-client-run.log" if args.rear_only else "client-run.log")).open("w",encoding="utf8") as log:
-        subprocess.run(cmd,cwd=game,stdout=log,stderr=subprocess.STDOUT,check=True,timeout=max(420,len(names)*20+120))
+        subprocess.run(cmd,cwd=game,stdout=log,stderr=subprocess.STDOUT,check=True,timeout=max(420,len(names)*20+120),creationflags=WINDOWS_NO_CONSOLE)
     missing=[n for n in names if not (lab/"captures"/(n+".png")).exists()]
     if missing:
         raise RuntimeError(f"Client exited without captures: {missing}")

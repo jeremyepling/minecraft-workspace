@@ -5,7 +5,7 @@ description: Verify gameplay for FloraFauna, Hammer, Frenchies, Wands, Powah, an
 
 Identify the exact checkout, Minecraft version and observable result. Read the checkout's development guide when present and inspect the selected runner's parameters. Record the commit and whether local edits are present. Use a focused JUnit method for pure rules and a filtered dedicated-server GameTest for gameplay.
 
-Keep the game window closed by default. Use PowerShell 7 and the shared workspace launchers. `Invoke-MinecraftCheck.ps1` runs the script block inside the first checkout. Use `-Kind Build` for JUnit or package checks and `-Kind Headless` for dedicated-server GameTests. Include every checkout the run can write. Give independent scenarios disposable saves, game directories and distinct ports where applicable.
+Keep the game window closed by default. Use PowerShell 7 and the shared workspace launchers. Keep background processes in the current shell or use a console-free child process with redirected logs. `Invoke-MinecraftCheck.ps1` runs the script block inside the first checkout. Use `-Kind Build` for JUnit or package checks and `-Kind Headless` for dedicated-server GameTests. Include every checkout the run can write. Give independent scenarios disposable saves, game directories and distinct ports where applicable.
 
 Jeremy's default manual test profiles run 26.1.2 Fabric and NeoForge. Follow the [playtest profile skill](../minecraft-playtest-profile/SKILL.md) when assigned the manual-testing handoff. Verify and report the profile destinations after packaging the intended revision. Use `-PskipPlaytestSync` for package builds scoped to disposable checks.
 

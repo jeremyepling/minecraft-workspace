@@ -19,7 +19,7 @@ Every export uses the saved 26.3 client snapshot. Save new preferences with `Inv
 
 Both 26.1.2 profiles apply the **Stable Test World** rules automatically to new worlds. The other exports include a data pack you can select at world creation. See [world setup](../../PlaytestWorldDefaults.md).
 
-The 26.1.2 Fabric export uses [its own pins](addons-26.1.2-fabric.json) and [export command](scripts/Invoke-FabricPlaytestProfile.ps1). The two installed profiles are **26.1.2 Fabric** and **26.1.2 NeoForge**. Profile and archive names use the Minecraft version and loader. After a new world's first Save and Quit, the Windows watcher copies it once into the other profile. Further progress belongs to each copy. See [world copy setup and recovery](../../PlaytestWorldCopies.md) for the task name, status and log.
+The 26.1.2 Fabric export uses [its own pins](addons-26.1.2-fabric.json) and [export command](scripts/Invoke-FabricPlaytestProfile.ps1). The two installed profiles are **26.1.2 Fabric** and **26.1.2 NeoForge**. Profile and archive names use the Minecraft version and loader. After a new world's first Save and Quit, the Windows watcher copies it once into the other profile. Further progress belongs to each copy. See [world copy setup and recovery](../../PlaytestWorldCopies.md) for the task name, status and log. Use its console-free task action when recreating the watcher.
 
 ## Versioned NeoForge exports and development client
 
