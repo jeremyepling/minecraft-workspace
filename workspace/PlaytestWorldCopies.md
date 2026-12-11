@@ -21,7 +21,12 @@ $taskName = 'Minecraft 26.1.2 Playtest World Copies'
 $taskUser = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 $taskPowerShell = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $taskArguments = '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" -Action Watch -NeoForgeProfile "{1}" -FabricProfile "{2}" -StateDirectory "{3}"' -f $worldScript, $neoForge, $fabric, $worldState
-$taskAction = New-ScheduledTaskAction -Execute $taskPowerShell -Argument $taskArguments
+# A console-free process launch keeps the watcher out of Windows Terminal.
+$python = (Get-Command python.exe -ErrorAction Stop).Source
+$launcher = Join-Path (Split-Path -Parent $python) 'pythonw.exe'
+if (!(Test-Path -LiteralPath $launcher -PathType Leaf)) { throw 'Use a Python installation with pythonw.exe for background scheduling.' }
+$launchArguments = '-I -c "import subprocess,sys; sys.exit(subprocess.call(sys.argv[1:], creationflags=subprocess.CREATE_NO_WINDOW, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))" "' + $taskPowerShell + '" ' + $taskArguments
+$taskAction = New-ScheduledTaskAction -Execute $launcher -Argument $launchArguments
 $taskTrigger = New-ScheduledTaskTrigger -AtLogOn -User $taskUser
 $taskPrincipal = New-ScheduledTaskPrincipal -UserId $taskUser -LogonType Interactive -RunLevel Limited
 $taskSettings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries `
