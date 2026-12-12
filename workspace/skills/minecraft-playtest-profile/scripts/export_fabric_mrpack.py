@@ -9,14 +9,6 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from export_mrpack import WORKSPACE, built_jar, check_flora_fauna_resources, playtest_overrides
 
 
-def hammer_jar(checkout: Path, target: str, minecraft: str) -> Path:
-    directory = checkout / "versions" / target / "build/libs"
-    matches = sorted(directory.glob(f"hammer-fabric-*+{minecraft}.jar"))
-    if len(matches) != 1:
-        raise ValueError(f"Expected one Hammer Fabric jar in {directory}, found {len(matches)}")
-    return matches[0]
-
-
 def export(args: argparse.Namespace) -> None:
     manifest_path = Path(__file__).resolve().parents[1] / "addons-26.1.2-fabric.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -27,8 +19,8 @@ def export(args: argparse.Namespace) -> None:
     check_flora_fauna_resources(core, target)
     local_mods = {
         "florafauna": core,
-        "hammer": hammer_jar(args.hammer, target, minecraft),
-        "frenchies": built_jar(args.frenchies, "frenchies", "26.1-fabric"),
+        "hammer": built_jar(args.hammer, "hammer", target),
+        "frenchies": built_jar(args.frenchies, "frenchies", target),
     }
     for mod_id, jar in local_mods.items():
         with ZipFile(jar) as archive:

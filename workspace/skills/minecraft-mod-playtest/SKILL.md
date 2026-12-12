@@ -19,10 +19,10 @@ Examples from C:\code\minecraft\workspace (substitute the intended feature check
 
 ~~~powershell
 .\Invoke-MinecraftCheck.ps1 -Kind Build -Checkout ..\hammer\main -Run {
-    .\gradlew.bat :26.1-neoforge:test --tests '*HammerConfigTest'
+    .\gradlew.bat :26.1.2-neoforge:test --tests '*HammerConfigTest'
 }
 .\Invoke-MinecraftCheck.ps1 -Kind Headless -Checkout ..\hammer\main -Run {
-    .\gradlew.bat '-PgameTestFilter=hammer:hammer_tunnel_gaps' :26.1-neoforge:runGameTestServer
+    .\gradlew.bat '-PgameTestFilter=hammer:hammer_tunnel_gaps' :26.1.2-neoforge:runGameTestServer
 }
 ~~~
 

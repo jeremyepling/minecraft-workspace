@@ -86,11 +86,10 @@ if ($Action -eq 'Refresh') {
             throw 'Create the historical FloraFauna checkout described in the skill, or pass its path with -CoreDir.'
         }
     }
-    $standaloneCheckout = if ($minecraft -eq '26.1.2') { 'worktrees/26.1' } else { 'main' }
-    if (!$CoreDir) { $CoreDir = Join-Path $root "florafauna/$standaloneCheckout" }
+    if (!$CoreDir) { $CoreDir = Join-Path $root "florafauna/main" }
     $sourceDirs = @($CoreDir)
     if (!$historical) {
-        if (!$HammerDir) { $HammerDir = Join-Path $root "hammer/$standaloneCheckout" }
+        if (!$HammerDir) { $HammerDir = Join-Path $root "hammer/main" }
         if (!$FrenchiesDir) { $FrenchiesDir = Get-DefaultFrenchiesCheckout }
         $sourceDirs += $HammerDir, $FrenchiesDir
     }
@@ -98,7 +97,6 @@ if ($Action -eq 'Refresh') {
     if (!$OutputDir) { $OutputDir = Join-Path $workspace 'builds/playtest-profiles' }
     $buildTasks = @($checkouts | ForEach-Object { ":$minecraft-${loader}:jar" })
     if ($historical) { $buildTasks[0] = ':jar' }
-    if ($minecraft -eq '26.1.2') { $buildTasks[2] = ':26.1-neoforge:jar' }
     $coreDataTask = $buildTasks[0] -replace ':jar$', ':runData'
     $PSNativeCommandUseErrorActionPreference = $true
     if ($InstalledProfile) {

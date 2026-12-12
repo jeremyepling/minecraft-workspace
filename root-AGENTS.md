@@ -18,7 +18,7 @@ Keep Jeremy's local agent instructions and skill guidance for upstream forks suc
 
 Before editing, building or reviewing, locate the owning repository and exact checkout or worktree. Read the checkout's `AGENTS.override.md` when present, otherwise its `AGENTS.md`, and follow applicable guides for the affected subdirectory. Read [the workspace guide](workspace/AGENTS.md) when using shared tools. Give delegated agents the checkout path and the guides they need. Run repository commands from the owning checkout.
 
-Frenchie gameplay, models, equipment and couriers belong in `frenchies`. Hammer tools and mining belong in `hammer`. FloraFauna core keeps its own gameplay and optional integration with these companions. Start by checking the owning repository's current README and Gradle targets. Frenchies, Hammer and FloraFauna core build 26.1, 26.1.2 and 26.3 from `main` with Stonecutter. Keep gameplay and UI shared across targets. Use target-specific code and resources for Minecraft, loader or provider compatibility.
+Frenchie gameplay, models, equipment and couriers belong in `frenchies`. Hammer tools and mining belong in `hammer`. FloraFauna core keeps its own gameplay and optional integration with these companions. Start by checking the owning repository's current README and Gradle targets. Frenchies, Hammer and FloraFauna core build 1.21.1, 26.1.2, 26.3 and 26.4 from `main` with Stonecutter. Keep gameplay and UI shared across targets. Use target-specific code and resources for Minecraft, loader or provider compatibility.
 
 Older FloraFauna branches, including `1.21.11`, predate the split. Use them as historical references. If a request combines a current standalone feature with a pre-split repository or version, flag the discrepancy and establish the intended destination before editing. An explicitly confirmed historical backport can use its historical branch.
 
@@ -42,7 +42,7 @@ Use public visibility for Minecraft repositories synced to Jeremy's account. Fol
 ## Parallel features
 
 - Start independent features, reviews and checks in parallel as soon as their inputs are ready. The workspace sets no worker or job quota. Give each editable feature its own named worktree, branch, target version and acceptance check. Read-only reviewers can share a checkout. Coordinate edits to the same files and Git operations that update the same checkout or ref.
-- From the workspace folder, run `.\Feature.ps1 Start hammer dash-charges` to create `hammer\worktrees\dash-charges` on `feature/dash-charges`. Start Hammer and Frenchies features from `main` and check both Stonecutter targets in the same worktree. The default base is the branch in the mod's main checkout. Powah uses 26.1 as its default branch.
+- From the workspace folder, run `.\Feature.ps1 Start hammer dash-charges` to create `hammer\worktrees\dash-charges` on `feature/dash-charges`. Start Hammer and Frenchies features from `main` and check all supported Stonecutter targets in the same worktree. The default base is the branch in the mod's main checkout. Powah uses 26.1 as its default branch.
 - To work on an existing branch, use its registered checkout from `git worktree list`. Use the feature helper for new work. It creates a fresh branch from the selected local base. Update the stable checkout first when the task requires current upstream.
 - To see which work is in a checkout, local commits or a pull request, run `.\Get-MinecraftStatus.ps1` from the workspace. Use `Get-Help .\Get-MinecraftStatus.ps1 -Detailed` for filters and offline use.
 - After publishing a merge and finishing the worker's assignment, run `.\Feature.ps1 Retire hammer dash-charges` from the workspace. Use `-Base` for an alternate merge target and `-Branch` for a nonstandard source name when its checkout is already gone. Retirement preserves ignored outputs and saves, verifies the merge, and removes the local and published work branches from Jeremy's repositories. It verifies squash and rebase merges against the merged GitHub PR and its exact source tip. For a manual squash, compare the landed diff before deleting the source. Apply the same cleanup to direct merges, and preserve active work, release branches and historical version refs.
@@ -53,7 +53,7 @@ Building Wands uses Jeremy’s long-lived `playtest` branch at `wands/worktrees/pl
 
 A Gradle `build` in Wands `playtest` or the local FloraFauna, Hammer or Frenchies `main` checkout packages that mod for the installed 26.1.2 Fabric, 26.1.2 NeoForge and Create: New World (1.21.1 NeoForge) profiles. For a packaging-only handoff run `workspace/Build-PlaytestMod.ps1 all` or supply one mod name. Use the printed destinations and any Building Wands version hold as the handoff receipt.
 
-- Default development and manual testing to the 26.1 line. Jeremy's installed Modrinth profiles run **26.1.2**, one for Fabric and one for NeoForge. Use the 26.1.2 targets on `main` or an assigned feature worktree based on it. Frenchies also has cross-patch 26.1 artifacts.
+- Default development and manual testing to 26.1.2. Jeremy's installed Modrinth profiles run **26.1.2**, one for Fabric and one for NeoForge. Use the 26.1.2 targets on `main` or an assigned feature worktree based on it.
 - Apply the [playtest profile workflow](workspace/skills/minecraft-playtest-profile/SKILL.md) when handing a build to Jeremy for manual testing. The coordinator owns the final profile update unless assigned to a specific agent. Run `workspace/Build-PlaytestMod.ps1 -Checkout <feature-checkout>` for both supported loaders of a shared change, or reuse the intended Gradle package build if it already synced. Verify the target and `Playtest ready:` destinations before reporting that a build is ready. Use `-PskipPlaytestSync` for package builds scoped to disposable automated checks. Use the interactive pack refresh for changes to pins, loaders, or settings, or when Jeremy asks for fresh `.mrpack` exports.
 
 - Keep the game window closed by default. Use the smallest check that can verify the requested result, such as a build, JUnit test, saved evidence or a headless dedicated-server GameTest. Open Minecraft only for a result that requires a game window or when Jeremy requests a visible session. Use the Windows mouse or keyboard only for steps that require real desktop input.
@@ -66,7 +66,7 @@ A Gradle `build` in Wands `playtest` or the local FloraFauna, Hammer or Frenchie
 ```powershell
 cd C:\code\minecraft\workspace
 .\Invoke-MinecraftCheck.ps1 -Kind Build -Checkout ..\hammer\main -Run {
-    .\gradlew.bat :26.1-neoforge:test --tests '*HammerConfigTest'
+    .\gradlew.bat :26.1.2-neoforge:test --tests '*HammerConfigTest'
 }
 .\Invoke-ModSet.ps1 -Target 26.3 -Task assembleDevMods
 ```

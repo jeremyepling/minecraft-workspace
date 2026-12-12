@@ -42,12 +42,6 @@ def gradle_properties(checkout: Path) -> dict[str, str]:
 def built_jar(checkout: Path, mod_id: str, target: str) -> Path:
     directory = checkout / "versions" / target / "build/libs"
     version = gradle_properties(checkout).get("mod_version")
-    if version is None and mod_id == "hammer" and target == "26.1.2-neoforge":
-        # Hammer's 26.1 branch defines its version and archive name in gradle/shared.gradle.
-        matches = sorted(directory.glob("hammer-neoforge-*+26.1.2.jar"))
-        if len(matches) != 1:
-            raise ValueError(f"Expected one 26.1.2 Hammer jar in {directory}, found {len(matches)}")
-        return matches[0]
     if version is None:
         raise ValueError(f"Missing mod_version in {checkout / 'gradle.properties'}")
     basename = f"{mod_id}-{target}-{version.strip()}.jar"
@@ -126,14 +120,12 @@ def export(args: argparse.Namespace, manifest: dict, output: Path) -> None:
     if minecraft == "1.21.11":
         local_jars = [legacy_jar(args.core_dir, minecraft), wands]
     else:
-        checkout = "worktrees/26.1" if minecraft == "26.1.2" else "main"
-        frenchies_target = "26.1-neoforge" if minecraft == "26.1.2" else target
-        core_jar = built_jar(args.core_dir or root / "florafauna" / checkout, "florafauna", target)
+        core_jar = built_jar(args.core_dir or root / "florafauna" / "main", "florafauna", target)
         check_flora_fauna_resources(core_jar, target)
         local_jars = [
             core_jar,
-            built_jar(args.hammer_dir or root / "hammer" / checkout, "hammer", target),
-            args.frenchies_jar or built_jar(args.frenchies_dir or root / "frenchies/main", "frenchies", frenchies_target),
+            built_jar(args.hammer_dir or root / "hammer" / "main", "hammer", target),
+            args.frenchies_jar or built_jar(args.frenchies_dir or root / "frenchies/main", "frenchies", target),
             wands,
         ]
 

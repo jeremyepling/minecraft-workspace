@@ -15,8 +15,8 @@ $PSNativeCommandUseErrorActionPreference = $true
 $Workspace = (Resolve-Path -LiteralPath $Workspace).Path
 $root = Split-Path -Parent $Workspace
 if (!$OutputDir) { $OutputDir = Join-Path $Workspace 'builds/playtest-profiles' }
-if (!$CoreDir) { $CoreDir = Join-Path $root 'florafauna/worktrees/26.1' }
-if (!$HammerDir) { $HammerDir = Join-Path $root 'hammer/worktrees/26.1' }
+if (!$CoreDir) { $CoreDir = Join-Path $root 'florafauna/main' }
+if (!$HammerDir) { $HammerDir = Join-Path $root 'hammer/main' }
 if (!$FrenchiesDir) {
     $main = Join-Path $root 'frenchies/main'
     $FrenchiesDir = if (Test-Path -LiteralPath (Join-Path $main 'docs/optional-integrations.md')) {
@@ -27,7 +27,7 @@ if (!$FrenchiesDir) {
 }
 
 $checkouts = @($CoreDir, $HammerDir, $FrenchiesDir | ForEach-Object { (Resolve-Path -LiteralPath $_).Path })
-$buildTasks = @(':26.1.2-fabric:jar', ':26.1.2-fabric:jar', ':26.1-fabric:jar')
+$buildTasks = @($checkouts | ForEach-Object { ':26.1.2-fabric:jar' })
 for ($i = 0; $i -lt $checkouts.Count; $i++) {
     $checkout = $checkouts[$i]
     $buildTask = $buildTasks[$i]

@@ -46,13 +46,7 @@ $loaders = if ($Loader -eq 'both') { 'fabric', 'neoforge' } else { $Loader }
 [string[]]$tasks = foreach ($platform in $loaders) {
     $target = "26.1.2-$platform"
     if (!(Test-Path -LiteralPath "$Checkout/versions/$target/gradle.properties")) {
-        if ((Test-Path -LiteralPath "$Checkout/gradle.properties") -and
-            (Select-String -LiteralPath "$Checkout/gradle.properties" -Pattern '^mod_id=frenchies$' -Quiet)) {
-            $target = "26.1-$platform"
-        }
-        if (!(Test-Path -LiteralPath "$Checkout/versions/$target/gradle.properties")) {
-            throw "Missing a 26.1.2-compatible $platform target in $Checkout."
-        }
+        throw "Missing the 26.1.2 $platform target in $Checkout."
     }
     ":${target}:assemble"
 }
