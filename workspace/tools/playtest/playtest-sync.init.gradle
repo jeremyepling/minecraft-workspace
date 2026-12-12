@@ -15,7 +15,7 @@ def releaseFile = { p ->
     published?.orElse(artifact.archiveFile) ?: artifact.archiveFile
 }
 
-// A profile build hands off the three exact published jars, even for a single-target build.
+// A profile build hands off the two 26.1.2 jars, even for a single-target build.
 // Tying the handoff to the requested build tasks keeps a failed build out of the profiles.
 def mainMod = null
 def wandsCheckout = false
@@ -39,7 +39,7 @@ gradle.projectsEvaluated {
     if (!mainMod) return
     def project = gradle.rootProject
     def profiles = System.getenv('PLAYTEST_PROFILES_DIR') ?: new File(System.getenv('APPDATA'), 'ModrinthApp/profiles').path
-    def targets = ['26.1.2-fabric', '26.1.2-neoforge', '1.21.1-neoforge']
+    def targets = ['26.1.2-fabric', '26.1.2-neoforge']
     if (mainMod == 'florafauna') {
         // NeoForge's data generator needs classes and initial resources to launch.
         // Reapply the project's own resource rules after it writes its generated assets.

@@ -16,7 +16,7 @@ from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile
 WORKSPACE = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(WORKSPACE))
 from tools.playtest.client_settings import client_settings
-from tools.playtest.sync_jar import profile_lock, read_mod_ids
+from tools.playtest.sync_jar import LOCAL_MODS, mod_ids, pack_filename, profile_lock, read_mod_ids
 from tools.playtest.world_defaults import AUTOMATIC_JAR, world_defaults
 
 
@@ -154,7 +154,7 @@ def export(args: argparse.Namespace, manifest: dict, output: Path) -> None:
     with ZipFile(output, "w", ZIP_DEFLATED) as pack:
         pack.writestr("modrinth.index.json", json.dumps(index, indent=2) + "\n")
         for jar in local_jars:
-            pack.write(jar, f"overrides/mods/{jar.name}")
+            pack.write(jar, f"overrides/mods/{pack_filename(jar, minecraft, loader)}")
         for name, data in playtest_overrides(WORKSPACE, minecraft, loader).items():
             pack.writestr(name, data)
 
@@ -187,9 +187,6 @@ def managed_files(pack_path: Path, cache: Path, minecraft: str, include_contents
             if entry.startswith("overrides/mods/") and entry.endswith(".jar"):
                 name = Path(entry).name
                 data = pack.read(entry)
-                # Reconcile both names under the loader-qualified key.
-                if name.startswith("frenchies-26.3-") and not name.startswith("frenchies-26.3-neoforge-"):
-                    name = name.replace("frenchies-26.3-", "frenchies-26.3-neoforge-", 1)
                 if ("mods", name) in files:
                     raise ValueError(f"Duplicate managed mod {name} in {pack_path}")
                 # Keep the original jar bytes so a developer-build receipt can be checked against its mod ID.
@@ -228,28 +225,62 @@ def matching_build_receipts(profile: Path, name: str, current: bytes, current_ha
     return receipts
 
 
+def reconcile_local_names(profile, previous, desired, loader):
+    """Match local overrides by manifest ID before comparing hashes or scheduling writes."""
+    def by_id(entries):
+        names = {}
+        for (folder, name), (_, data) in entries.items():
+            if folder != "mods" or data is None:
+                continue
+            ids = jar_mod_ids(data, loader)
+            if len(ids) != 1 or not ids <= LOCAL_MODS | {"wands"}:
+                continue
+            mod = next(iter(ids))
+            if mod in names:
+                raise ValueError(f"Duplicate managed mod ID {mod}")
+            names[mod] = name
+        return names
+
+    old, new = by_id(previous), by_id(desired)
+    names = {**old, **new}
+    installed = {}
+    for path in (profile / "mods").glob("*.jar*"):
+        if not path.name.endswith((".jar", ".jar.disabled")):
+            continue
+        ids = mod_ids(path, loader)
+        for mod in ids & names.keys():
+            if path.name.endswith(".disabled") or len(ids) != 1 or mod in installed:
+                raise ValueError(f"Disabled or ambiguous managed mod {mod} in {profile}")
+            installed[mod] = path
+    previous = previous.copy()
+    aliases = {}
+    for mod, name in names.items():
+        if mod in old and old[mod] != name:
+            previous["mods", name] = previous.pop(("mods", old[mod]))
+        if mod in installed:
+            aliases["mods", name] = installed[mod]
+    return previous, aliases
+
+
 def installed_changes(profile: Path, previous: dict, desired: dict, cache: Path, loader: str) -> dict:
     changes = {}
+    previous, aliases = reconcile_local_names(profile, previous, desired, loader)
     for folder, name in sorted(previous.keys() | desired.keys()):
-        candidates = [profile / folder / name]
-        if name.startswith("frenchies-26.3-neoforge-"):
-            # Modrinth uses the filename saved in the export on a fresh import.
-            candidates.append(profile / folder / name.replace("frenchies-26.3-neoforge-", "frenchies-26.3-", 1))
-        for path in candidates:
-            if path.with_suffix(".jar.disabled").is_file():
-                raise ValueError(f"Review the deliberately disabled managed mod before refreshing: {path}")
-        installed = [path for path in candidates if path.is_file()]
-        if len(installed) > 1:
-            raise ValueError(f"Multiple installed filenames for the same managed mod: {name}")
-        jar = installed[0] if installed else candidates[0]
+        target = profile / folder / name
+        jar = aliases.get((folder, name), target)
+        if target.with_suffix(".jar.disabled").is_file():
+            raise ValueError(f"Review the deliberately disabled managed mod before refreshing: {target}")
+        if jar != target and target.exists():
+            raise FileExistsError(target)
+        installed = jar.is_file()
         old_hash, old_data = previous.get((folder, name), (None, None))
         new_hash, data = desired.get((folder, name), (None, None))
         if installed:
             current = jar.read_bytes()
             current_hash = hashlib.sha512(current).hexdigest()
-            if current_hash == new_hash:
+            if current_hash == new_hash and jar == target:
                 continue
-            if current_hash != old_hash:
+            if current_hash not in (old_hash, new_hash):
                 receipts = []
                 if folder == "mods" and old_hash:
                     receipts = matching_build_receipts(profile, name, current, current_hash, old_hash, old_data,
@@ -257,8 +288,10 @@ def installed_changes(profile: Path, previous: dict, desired: dict, cache: Path,
                 if not receipts:
                     raise ValueError(f"Installed jar differs from both pack versions: {jar}")
                 changes.update(dict.fromkeys(receipts))
-        if data is not None or installed:
-            changes[jar] = data
+        if installed and jar != target:
+            changes[jar] = None
+        if data is not None or (installed and jar == target):
+            changes[target] = data
     return changes
 
 

@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from export_mrpack import WORKSPACE, built_jar, check_flora_fauna_resources, playtest_overrides
+from export_mrpack import WORKSPACE, built_jar, check_flora_fauna_resources, pack_filename, playtest_overrides
 
 
 def export(args: argparse.Namespace) -> None:
@@ -31,7 +31,7 @@ def export(args: argparse.Namespace) -> None:
     addons = manifest["modrinth"]
     version_ids = {addon["versionId"] for addon in addons}
     files = []
-    paths = {f"mods/{jar.name}" for jar in local_mods.values()}
+    paths = {f"mods/{pack_filename(jar, minecraft, 'fabric')}" for jar in local_mods.values()}
     for addon in addons:
         filename = addon["filename"]
         folder = addon["folder"]
@@ -67,7 +67,7 @@ def export(args: argparse.Namespace) -> None:
         with ZipFile(temporary, mode="w", compression=ZIP_DEFLATED) as archive:
             archive.writestr("modrinth.index.json", json.dumps(index, indent=2))
             for jar in local_mods.values():
-                archive.write(jar, f"overrides/mods/{jar.name}")
+                archive.write(jar, f"overrides/mods/{pack_filename(jar, minecraft, 'fabric')}")
             for path, data in playtest_overrides(args.workspace, minecraft, "fabric").items():
                 archive.writestr(path, data)
         with ZipFile(temporary) as archive:

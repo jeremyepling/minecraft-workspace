@@ -1,8 +1,7 @@
-"""Replace enrolled Modrinth mods by manifest identity, preserving their filenames."""
+"""Replace enrolled Modrinth mods by manifest identity, using current build filenames."""
 
 from contextlib import contextmanager
 import hashlib
-from itertools import zip_longest
 import json
 import os
 from pathlib import Path
@@ -48,22 +47,38 @@ def profile_lock(profile):
         yield
 
 
-def wands_release(path):
-    with ZipFile(path) as jar:
-        mods = tomllib.loads(jar.read("META-INF/neoforge.mods.toml").decode("utf-8-sig"))["mods"]
-    version = next(mod["version"] for mod in mods if mod["modId"] == "wands")
-    if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", version):
-        raise ValueError(f"Cannot compare Building Wands release {version!r} in {path.name}")
-    return version
+LOCAL_MODS = {"hammer", "florafauna", "frenchies"}
 
 
-def keep_newer_wands(dest, source):
-    current, incoming = wands_release(dest), wands_release(source)
-    parts = zip_longest(map(int, current.split(".")), map(int, incoming.split(".")), fillvalue=0)
-    if next((old - new for old, new in parts if old != new), 0) > 0:
-        print(f"Kept newer Building Wands {current} in Create_ New World (local playtest {incoming})")
-        return True
-    return False
+def pack_filename(source: Path, minecraft: str, loader: str) -> str:
+    """Use the actual mod version, including for legacy builds with outdated filenames."""
+    with ZipFile(source) as jar:
+        ids = read_mod_ids(jar, loader)
+        if len(ids) != 1 or not ids <= LOCAL_MODS or minecraft == "1.21.11":
+            return source.name  # Preserve upstream names, including Building Wands.
+        if loader == "fabric":
+            version = json.loads(jar.read("fabric.mod.json"))["version"]
+        else:
+            version = tomllib.loads(jar.read("META-INF/neoforge.mods.toml").decode("utf-8-sig"))["mods"][0]["version"]
+    if not re.fullmatch(r"[0-9A-Za-z][0-9A-Za-z.+_-]*", version):
+        raise ValueError(f"Invalid mod version in {source}")
+    return f"{next(iter(ids))}-{minecraft}-{loader}-{version}.jar"
+
+
+def install(staged, current, target):
+    """Keep only one enabled filename, even during a version change."""
+    if current == target:
+        os.replace(staged, target)
+        return
+    if target.exists() or target.with_suffix(".jar.disabled").exists():
+        raise FileExistsError(target)
+    # Windows rename refuses to overwrite a collision. Roll back if replacement fails.
+    current.rename(target)
+    try:
+        os.replace(staged, target)
+    except OSError:
+        target.rename(current)
+        raise
 
 
 def write_receipt(receipts, mod, checksum):
@@ -94,18 +109,20 @@ def finish_pending(profile, mod, loader, dest):
                     return
                 if not dest.is_file() or mod_ids(dest, loader) != {mod}:
                     raise ValueError(f"Queued destination changed: {dest}")
-                if mod == "wands" and profile.name == "Create_ New World" and keep_newer_wands(dest, pending):
-                    pending.unlink()
-                    worker.close()
-                    return
+                # Another build may have superseded this worker's queued version.
+                name = (receipts / (mod + ".pending.name")).read_text(encoding="utf-8")
+                if Path(name).name != name or not name.endswith(".jar") or mod_ids(pending, loader) != {mod}:
+                    raise ValueError(f"Invalid pending build for {mod}")
+                target = dest.with_name(name)
                 try:
-                    os.replace(pending, dest)
+                    install(pending, dest, target)
                 except PermissionError as error:
                     if error.winerror not in (5, 32, 33):
                         raise
                 else:
-                    write_receipt(receipts, mod, digest(dest))
-                    print(f"Playtest ready: installed queued {mod} -> {dest}", flush=True)
+                    write_receipt(receipts, mod, digest(target))
+                    (receipts / (mod + ".pending.name")).unlink(missing_ok=True)
+                    print(f"Playtest ready: installed queued {mod} -> {target}", flush=True)
                     worker.close()
                     return
             time.sleep(15)
@@ -134,13 +151,7 @@ def replace_enrolled(loader, source, profile, ids, *, required_id=None):
     mods = profile / "mods"
     matches = [jar for jar in mods.glob("*.jar") if ids & mod_ids(jar, loader)]
     if not matches:
-        if required_id == "florafauna" and profile.name == "Create_ New World":
-            if any(ids & mod_ids(jar, loader) for jar in mods.glob("*.jar.disabled")):
-                raise ValueError(f"FloraFauna is disabled in {profile.name}")
-            dest = mods / source.name
-            if dest.exists():
-                raise FileExistsError(dest)
-        elif required_id:
+        if required_id:
             raise FileNotFoundError(f"No enabled {', '.join(sorted(ids))} jar in {mods}")
         else:
             print(f"Skipping {source.name}: {', '.join(sorted(ids))} is not enabled in {profile.name}")
@@ -149,10 +160,11 @@ def replace_enrolled(loader, source, profile, ids, *, required_id=None):
         raise ValueError(f"Ambiguous installed mod identity for {source}: {matches}")
     else:
         dest = matches[0]
-    if required_id == "wands" and profile.name == "Create_ New World":
-        if keep_newer_wands(dest, source):
-            (profile / ".playtest-builds" / "wands.pending.jar").unlink(missing_ok=True)
-            return
+    # This hook targets the two 26.1.2 profiles. Other enrolled mods keep their names.
+    if ids <= LOCAL_MODS or ids == {"wands"}:
+        target = mods / pack_filename(source, "26.1.2", loader)
+    else:
+        target = dest
     if "florafauna" in ids:
         with ZipFile(source) as jar:
             if "assets/florafauna/blockstates/storage_anchor.json" not in jar.namelist():
@@ -162,24 +174,26 @@ def replace_enrolled(loader, source, profile, ids, *, required_id=None):
         staged = Path(staging) / "artifact"
         shutil.copyfile(source, staged)
         checksum = digest(staged)
-        if not dest.exists() or digest(dest) != checksum:
+        if target != dest or digest(dest) != checksum:
             try:
-                os.replace(staged, dest)
+                install(staged, dest, target)
             except PermissionError as error:
                 if not required_id or not dest.is_file() or error.winerror not in (5, 32, 33):
                     raise
                 pending = receipts / (required_id + ".pending.jar")
+                (receipts / (required_id + ".pending.name")).write_text(target.name, encoding="utf-8")
                 os.replace(staged, pending)
                 with (receipts / (required_id + ".pending.log")).open("a", encoding="utf-8") as log:
                     subprocess.Popen([sys.executable, "-B", __file__, "--finish-pending", str(profile),
                                       required_id, loader, dest.name], stdin=subprocess.DEVNULL,
                                      stdout=log, stderr=log, creationflags=subprocess.CREATE_NO_WINDOW)
-                print(f"Queued {source.name} -> {dest} (waiting for Windows to release the jar)")
+                print(f"Queued {source.name} -> {target} (waiting for Windows to release the jar)")
                 return
         for mod in ids:
             write_receipt(receipts, mod, checksum)
             (receipts / (mod + ".pending.jar")).unlink(missing_ok=True)
-    print(f"Playtest ready: {source.name} -> {dest}")
+            (receipts / (mod + ".pending.name")).unlink(missing_ok=True)
+    print(f"Playtest ready: {source.name} -> {target}")
 
 
 if __name__ == "__main__":
@@ -189,10 +203,9 @@ if __name__ == "__main__":
         sys.exit(0)
     if sys.argv[1] == "--main-profiles":
         mod = sys.argv[2]
-        profiles, fabric, neoforge, create = map(Path, sys.argv[3:])
+        profiles, fabric, neoforge = map(Path, sys.argv[3:])
         sync("fabric", fabric, profiles / "26.1.2 Fabric", required_id=mod)
         sync("neoforge", neoforge, profiles / "26.1.2 NeoForge", required_id=mod)
-        sync("neoforge", create, profiles / "Create_ New World", required_id=mod)
         sys.exit(0)
     source = Path(sys.argv[2])
     artifacts = sorted(source.glob("*.jar")) if source.is_dir() else [source]
