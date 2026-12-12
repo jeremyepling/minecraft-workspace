@@ -7,30 +7,19 @@ param(
     [string]$HammerDir,
     [string]$FrenchiesDir,
     [string]$Workspace = (Join-Path $PSScriptRoot '../../..'),
-    [switch]$SkipBuild
+    [switch]$SkipBuild,
+    [Alias('WorkshopDir')][string]$BuildersWorkshopDir
 )
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $Workspace = (Resolve-Path -LiteralPath $Workspace).Path
-$root = Split-Path -Parent $Workspace
 if (!$OutputDir) { $OutputDir = Join-Path $Workspace 'builds/playtest-profiles' }
-if (!$CoreDir) { $CoreDir = Join-Path $root 'florafauna/main' }
-if (!$HammerDir) { $HammerDir = Join-Path $root 'hammer/main' }
-if (!$FrenchiesDir) {
-    $main = Join-Path $root 'frenchies/main'
-    $FrenchiesDir = if (Test-Path -LiteralPath (Join-Path $main 'docs/optional-integrations.md')) {
-        $main
-    } else {
-        Join-Path $root 'frenchies/worktrees/playtest-optional-integrations'
-    }
-}
-
-$checkouts = @($CoreDir, $HammerDir, $FrenchiesDir | ForEach-Object { (Resolve-Path -LiteralPath $_).Path })
-$buildTasks = @($checkouts | ForEach-Object { ':26.1.2-fabric:jar' })
-for ($i = 0; $i -lt $checkouts.Count; $i++) {
-    $checkout = $checkouts[$i]
-    $buildTask = $buildTasks[$i]
+$checkouts = & (Join-Path $PSScriptRoot 'Get-ProfileCheckouts.ps1') $Workspace $PSBoundParameters -RequireIntegrations
+$arguments = @('-B', (Join-Path $PSScriptRoot 'export_fabric_mrpack.py'), $OutputDir, $PackVersion, '--workspace', $Workspace)
+foreach ($key in $checkouts.Keys) {
+    $checkout = $checkouts[$key]
+    $arguments += "--$key-dir", $checkout
     $revision = git -C $checkout rev-parse --short HEAD
     Write-Host "Source $revision $checkout"
     if (!$SkipBuild) {
@@ -39,9 +28,9 @@ for ($i = 0; $i -lt $checkouts.Count; $i++) {
         }
         & (Join-Path $Workspace 'Invoke-MinecraftCheck.ps1') -Kind Build -Checkout $checkout -Run {
             # FloraFauna's Fabric processResources task generates data through its NeoForge sibling.
-            & .\gradlew.bat --console=plain -PskipPlaytestSync $buildTask
+            & .\gradlew.bat --console=plain -PskipPlaytestSync ':26.1.2-fabric:jar'
         }
     }
 }
 
-python -B (Join-Path $PSScriptRoot 'export_fabric_mrpack.py') $OutputDir $PackVersion @checkouts --workspace $Workspace
+python @arguments

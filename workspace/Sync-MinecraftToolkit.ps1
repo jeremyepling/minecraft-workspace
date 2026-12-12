@@ -18,8 +18,7 @@ Fabric and NeoForge target's production jar. It does not run Gradle.
 [CmdletBinding(DefaultParameterSetName='Main')]
 param(
     [Parameter(ParameterSetName='Main')]
-    [ValidateSet('hammer','builders-workshop','florafauna','frenchies')]
-    [string[]]$Mod = @('hammer','builders-workshop','florafauna','frenchies'),
+    [string[]]$Mod,
     [Parameter(ParameterSetName='Paths')][ValidateNotNullOrEmpty()][string[]]$Checkout,
     [string]$ToolkitDir = (Join-Path $PSScriptRoot '../minecraft-toolkit/main'),
     [ValidateNotNullOrEmpty()][string]$Revision,
@@ -31,7 +30,13 @@ if ($Update -and (!$Checkout -or !$Revision -or $CheckJars)) {
     throw 'Use -Update with explicit -Checkout paths and -Revision. Run -CheckJars separately after rebuilding.'
 }
 if (!$Checkout) {
-    $Checkout = foreach ($name in $Mod) { Join-Path $PSScriptRoot "../$name/main" }
+    $consumers = (Get-Content "$PSScriptRoot/ecosystem.json" -Raw | ConvertFrom-Json).projects | Where-Object toolkitProperties
+    if (!$Mod) { $Mod = $consumers.key }
+    $Checkout = foreach ($name in $Mod) {
+        $project = $consumers | Where-Object key -eq $name
+        if (!$project) { throw "No toolkit snapshot registered for $name" }
+        Join-Path $PSScriptRoot "../$($project.checkout)"
+    }
 }
 $sync = Join-Path $ToolkitDir 'Sync-Toolkit.ps1'
 if (!(Test-Path -LiteralPath $sync -PathType Leaf)) { throw "Missing $sync. Check -ToolkitDir." }

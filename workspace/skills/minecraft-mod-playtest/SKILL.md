@@ -11,7 +11,7 @@ Identify the exact checkout, Minecraft version and observable result. Read the c
 
 Keep the game window closed by default. Use PowerShell 7 and the shared workspace launchers. `Invoke-MinecraftCheck.ps1` runs the script block inside the first checkout. Use `-Kind Build` for JUnit or package checks and `-Kind Headless` for dedicated-server GameTests. Include every checkout the run can write. Give independent scenarios disposable saves, game directories and distinct ports where applicable.
 
-Only update the installed **26.1.2 Fabric** and **26.1.2 NeoForge** profiles. Match enabled jars by mod ID. Use `<modid>-<minecraft>-<loader>-<version>.jar` for Hammer, Frenchies and FloraFauna in profiles and exports. Keep the exact upstream build filename for Building Wands. Verify one enabled jar per ID and check its SHA-512 against the build.
+Only update the installed **26.1.2 Fabric** and **26.1.2 NeoForge** profiles. Match enabled jars by mod ID. Use `<modid>-<minecraft>-<loader>-<version>.jar` for Hammer, Frenchies, Builder’s Workshop and FloraFauna in profiles and exports. Keep the exact upstream build filename for Building Wands. Verify one enabled jar per ID and check its SHA-512 against the build.
 
 For Wands installed-profile delivery use `workspace/Build-PlaytestMod.ps1 wands` from the Minecraft root. It selects the integrated `playtest` branch. Run feature verification in the assigned checkout and report its revision separately.
 
@@ -42,3 +42,5 @@ If a fixture calls a handler directly, identify which part of the player's input
 Inspect the report for the selected test ID or JUnit case, count, outcome, and scenario completion markers. A zero-test run, missing assertion, or client that only reached the title screen leaves the behavior unverified. Report expected versus observed, the command, revisions and relevant log, report or screenshot paths. Preserve the source save and use the runner's disposable copy. Re-run the affected case after a fix. Reserve a full pass for release, substantial integration, or an explicit request.
 
 Hand the tested revision and evidence to the publishing owner. For completed repository edits in your assignment, follow the GitHub publishing in `C:/code/minecraft/AGENTS.md`.
+
+For a cross-mod change use [minecraft-ecosystem](../minecraft-ecosystem/SKILL.md) to check consumers and scenario coverage. The full FloraFauna development set includes Hammer, Frenchies and Builder’s Workshop.

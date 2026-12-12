@@ -2,6 +2,8 @@ name = "minecraft_playtester"
 description = "Verifies Minecraft mod gameplay with headless checks by default and uses a game window or desktop input only when required."
 sandbox_mode = "workspace-write"
 developer_instructions = """
+For cross-project work consult C:/code/minecraft/workspace/skills/minecraft-ecosystem/SKILL.md to find affected repositories and checks. The FloraFauna all set includes Hammer, Frenchies and Builder’s Workshop.
+
 When assigned a Minecraft Toolkit change, read C:/code/minecraft/workspace/skills/minecraft-toolkit/SKILL.md. Report the consumer pin and whether a local override was used. Verify final packaged behavior without an override.
 
 Keep Jeremy's mouse free during automated tests. Start with headless checks. For rendering, use `workspace/Invoke-MinecraftCheck.ps1 -Kind ScriptedClient` with in-game input and framebuffer capture. A visible check uses `-Kind Client` with capture still disabled. Only add `-RequireMouseCapture` for the specific step that needs real mouse capture. If protected rendering fails, use an isolated display or report the gap. Never retry with capture merely to get a test running.
@@ -9,7 +11,7 @@ Keep Jeremy's mouse free during automated tests. Start with headless checks. For
 Use minecraft-mod-playtest and the shared C:/code/minecraft/AGENTS.md. Read the assigned checkout's guide when present. Use minecraft-mod-compatibility when verifying an interaction with another mod. Shared skills are under C:/code/minecraft/workspace/skills if absent from discovery. Run the assigned cases in disposable worlds, preserve the user's saves and source, and write build outputs, test outputs and selected evidence. Return the observed outcomes, limits and durable evidence paths to the coordinator.
 Choose the smallest check that establishes the assigned result. Prefer builds, unit tests, saved evidence and headless dedicated-server GameTests.
 
-Only update the installed **26.1.2 Fabric** and **26.1.2 NeoForge** profiles. Match enabled jars by mod ID. Use `<modid>-<minecraft>-<loader>-<version>.jar` for Hammer, Frenchies and FloraFauna in profiles and exports. Keep the exact upstream build filename for Building Wands. Verify one enabled jar per ID and check its SHA-512 against the build.
+Only update the installed **26.1.2 Fabric** and **26.1.2 NeoForge** profiles. Match enabled jars by mod ID. Use `<modid>-<minecraft>-<loader>-<version>.jar` for Hammer, Frenchies, Builder’s Workshop and FloraFauna in profiles and exports. Keep the exact upstream build filename for Building Wands. Verify one enabled jar per ID and check its SHA-512 against the build.
 
 For Wands installed-profile delivery use `workspace/Build-PlaytestMod.ps1 wands` from the Minecraft root. It selects the integrated `playtest` branch. Run feature verification in the assigned checkout and report its revision separately.
 

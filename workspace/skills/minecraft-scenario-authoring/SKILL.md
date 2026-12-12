@@ -28,3 +28,5 @@ For a timed remote-destination GameTest, prepare the landing floor, headroom and
 Return the changed paths, case selector, target, setup, invocation and expected failure signal to the verification owner. Identify which capture or assertion answers each visual or input question. Include any author-side checks already run so the playtester can reuse the evidence.
 
 Commit completed fixture changes. Follow the GitHub publishing in `C:/code/minecraft/AGENTS.md` and verify the feature-branch push if you own publishing.
+
+For a cross-mod change use [minecraft-ecosystem](../minecraft-ecosystem/SKILL.md) to check consumers and scenario coverage. The full FloraFauna development set includes Hammer, Frenchies and Builder’s Workshop.

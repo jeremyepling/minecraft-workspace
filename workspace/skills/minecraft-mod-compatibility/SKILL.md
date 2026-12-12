@@ -18,3 +18,5 @@ Expand to additional releases or loaders when the request or affected code warra
 For the existing Wands claim matrix, start with `C:/code/minecraft/workspace/claim-gameplay/verification.html` and the matching fixture under that directory. Use the assigned checkout's wrapper and runner for other mods. Give the verifying playtester the case and compare results in player-facing units, such as “stock delivered 0 of 2 items” and “patched delivered 2 of 2.”
 
 For completed compatibility fixes or fixture changes, follow the GitHub publishing in `C:/code/minecraft/AGENTS.md`. Hand verification-only results to the publishing owner.
+
+For a cross-mod change use [minecraft-ecosystem](../minecraft-ecosystem/SKILL.md) to check consumers and scenario coverage. The full FloraFauna development set includes Hammer, Frenchies and Builder’s Workshop.

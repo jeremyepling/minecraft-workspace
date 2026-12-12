@@ -22,18 +22,17 @@ def wandsCheckout = false
 gradle.settingsEvaluated { settings ->
     def dir = settings.settingsDir.canonicalFile
     wandsCheckout = settings.rootProject.name == 'wands' || dir.toPath().startsWith(new File(root, 'wands').toPath())
-    def mod = ['florafauna', 'hammer', 'frenchies', 'builders-workshop'].find { name ->
-        settings.settingsDir.canonicalFile == new File(root, name + '/main').canonicalFile
-    }
-    if (mod == 'builders-workshop') mod = 'builders_workshop'
-    if (dir == new File(root, 'wands/worktrees/playtest').canonicalFile) mod = 'wands'
+    if (!dir.toPath().startsWith(root.toPath())) return
+    def projects = new groovy.json.JsonSlurper().parse(new File(root, 'workspace/ecosystem.json')).projects
+    def matched = projects.find { it.profiles && dir == new File(root, it.checkout).canonicalFile }
+    def mod = matched?.modId
     if (!mod ||
             !requested.any { it in ['build', 'syncMainPlaytestProfiles'] }) return
     def branch = settings.providers.exec {
         workingDir settings.settingsDir
         commandLine 'git', 'rev-parse', '--abbrev-ref', 'HEAD'
     }.standardOutput.asText.get().trim()
-    if (branch == (mod == 'wands' ? 'playtest' : 'main')) mainMod = mod
+    if (branch == matched.branch) mainMod = mod
 }
 
 gradle.projectsEvaluated {

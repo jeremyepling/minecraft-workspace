@@ -1,0 +1,142 @@
+{
+  "schemaVersion": 1,
+  "projects": [
+    {
+      "key": "florafauna",
+      "modId": "florafauna",
+      "kind": "mod",
+      "repository": "jeremyepling/florafauna",
+      "checkout": "florafauna/main",
+      "branch": "main",
+      "owns": "Biological progression, abilities, automation and recovery",
+      "profiles": true,
+      "exports": true,
+      "toolkitProperties": "gradle/toolkit/toolkit.properties"
+    },
+    {
+      "key": "hammer",
+      "modId": "hammer",
+      "kind": "mod",
+      "repository": "jeremyepling/hammer",
+      "checkout": "hammer/main",
+      "branch": "main",
+      "owns": "Mining, traversal and survival tool progression",
+      "profiles": true,
+      "exports": true,
+      "toolkitProperties": "gradle/toolkit/toolkit.properties"
+    },
+    {
+      "key": "builders-workshop",
+      "modId": "builders_workshop",
+      "kind": "mod",
+      "repository": "jeremyepling/builders-workshop",
+      "checkout": "builders-workshop/main",
+      "branch": "main",
+      "owns": "Construction, structural memory, painting and edit history",
+      "profiles": true,
+      "exports": true,
+      "toolkitProperties": "gradle/toolkit/toolkit.properties"
+    },
+    {
+      "key": "frenchies",
+      "modId": "frenchies",
+      "kind": "mod",
+      "repository": "jeremyepling/frenchies",
+      "checkout": "frenchies/main",
+      "branch": "main",
+      "owns": "Companions, equipment and couriers",
+      "profiles": true,
+      "exports": true,
+      "toolkitProperties": "gradle/toolkit/toolkit.properties"
+    },
+    {
+      "key": "minecraft-toolkit",
+      "kind": "library",
+      "repository": "jeremyepling/minecraft-toolkit",
+      "checkout": "minecraft-toolkit/main",
+      "branch": "main",
+      "owns": "Shared Java modules and embedding",
+      "profiles": false,
+      "exports": false
+    },
+    {
+      "key": "wands",
+      "kind": "fork",
+      "repository": "jeremyepling/wands",
+      "checkout": "wands/worktrees/playtest",
+      "branch": "playtest",
+      "owns": "Upstream building tools and local integration",
+      "profiles": true,
+      "exports": false,
+      "modId": "wands"
+    },
+    {
+      "key": "minecraft-workspace",
+      "kind": "workspace",
+      "repository": "jeremyepling/minecraft-workspace",
+      "checkout": "workspace-config",
+      "branch": "main",
+      "owns": "Registry, guides, orchestration and evidence",
+      "profiles": false,
+      "exports": false
+    }
+  ],
+  "contracts": [
+    {
+      "id": "hammer-diagnostics",
+      "type": "optional",
+      "projects": [
+        "florafauna",
+        "hammer",
+        "builders-workshop",
+        "frenchies"
+      ],
+      "scenario": "companions",
+      "expect": "Hammer contributes stage-appropriate debug lines to the FloraFauna overlay when both are present."
+    },
+    {
+      "id": "companion-reload",
+      "type": "coexistence",
+      "projects": [
+        "florafauna",
+        "hammer",
+        "builders-workshop",
+        "frenchies"
+      ],
+      "scenario": "companions",
+      "expect": "A named Hammer and an owned Frenchie retain their state across reload."
+    },
+    {
+      "id": "shared-controls",
+      "type": "coexistence",
+      "projects": [
+        "hammer",
+        "builders-workshop"
+      ],
+      "scenario": "shared-wheels",
+      "expect": "Only the held tool responds to the wheel gesture."
+    },
+    {
+      "id": "building-tools",
+      "type": "coexistence",
+      "projects": [
+        "builders-workshop",
+        "hammer",
+        "florafauna",
+        "frenchies",
+        "wands"
+      ],
+      "scenario": "building-tools",
+      "expect": "All five mods load. Switching tools routes C and J to the held item."
+    },
+    {
+      "id": "structural-memory",
+      "type": "gameplay",
+      "projects": [
+        "builders-workshop"
+      ],
+      "scenario": "brush-studio",
+      "expect": "Paint preserves structural roles. A conflicting world change blocks replay."
+    }
+  ]
+}

@@ -2,30 +2,30 @@
 [CmdletBinding(DefaultParameterSetName = 'Mod')]
 param(
     [Parameter(Mandatory, Position = 0, ParameterSetName = 'Mod')]
-    [ValidateSet('builders-workshop', 'hammer', 'florafauna', 'frenchies', 'wands', 'all')][string]$Mod,
+    [string]$Mod,
     [Parameter(Mandatory, ParameterSetName = 'Checkout')][string]$Checkout,
     [ValidateSet('both', 'fabric', 'neoforge')][string]$Loader = 'both'
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+$enrolled = (Get-Content "$PSScriptRoot/ecosystem.json" -Raw | ConvertFrom-Json).projects | Where-Object profiles
 if ($Mod -eq 'all') {
-    foreach ($name in 'florafauna', 'wands', 'hammer', 'frenchies', 'builders-workshop') {
+    foreach ($name in $enrolled.key) {
         & $PSCommandPath $name -Loader $Loader
     }
     return
 }
 if (!$Checkout) {
-    $Checkout = if ($Mod -eq 'wands') { Join-Path $root 'wands/worktrees/playtest' } else { Join-Path $root "$Mod/main" }
+    $selection = $enrolled | Where-Object key -eq $Mod
+    if (!$selection) { throw "Unknown profile project '$Mod'. Choose all or $($enrolled.key -join ', ')." }
+    $Checkout = Join-Path $root $selection.checkout
 }
 $Checkout = (Resolve-Path -LiteralPath $Checkout).Path
-$wandsPlaytest = $Checkout -eq [IO.Path]::GetFullPath((Join-Path $root 'wands/worktrees/playtest'))
-if ($wandsPlaytest -and (git -C $Checkout branch --show-current) -ne 'playtest') {
-    throw 'The Building Wands profile checkout must be on playtest.'
+$project = $enrolled | Where-Object { $Checkout -eq [IO.Path]::GetFullPath((Join-Path $root $_.checkout)) }
+if ($project -and (git -C $Checkout branch --show-current) -ne $project.branch) {
+    throw "Profile checkout $Checkout must be on $($project.branch)."
 }
-$mainMod = @('florafauna', 'hammer', 'frenchies', 'builders-workshop') | Where-Object {
-    $Checkout -eq [IO.Path]::GetFullPath((Join-Path $root "$_/main"))
-}
-if ($Loader -eq 'both' -and ($wandsPlaytest -or ($mainMod -and (git -C $Checkout branch --show-current) -eq 'main'))) {
+if ($Loader -eq 'both' -and $project) {
     $previousJava = $env:JAVA_HOME
     try {
         if (!$previousJava -or !(Select-String -LiteralPath "$previousJava/release" -Pattern '^JAVA_VERSION="25[."]' -Quiet -ErrorAction SilentlyContinue)) {

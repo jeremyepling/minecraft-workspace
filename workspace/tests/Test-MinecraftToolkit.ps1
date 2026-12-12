@@ -33,7 +33,7 @@ function Save-Fixture([string]$Repo) {
 
 try {
     [void][IO.Directory]::CreateDirectory($workspace)
-    foreach ($file in 'Sync-MinecraftToolkit.ps1','Get-MinecraftStatus.ps1','Feature.ps1','checkout-guide.txt') {
+    foreach ($file in 'ecosystem.json','Sync-MinecraftToolkit.ps1','Get-MinecraftStatus.ps1','Feature.ps1','checkout-guide.txt') {
         Copy-Item -LiteralPath "$PSScriptRoot/../$file" -Destination $workspace
     }
     git init -q -b main $main

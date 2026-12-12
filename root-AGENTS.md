@@ -1,5 +1,9 @@
 # Minecraft development on this PC
 
+## Cross-repository context
+
+Read the [architecture map](workspace/ARCHITECTURE.md). For shared changes use [minecraft-ecosystem](workspace/skills/minecraft-ecosystem/SKILL.md) to find affected projects and [minecraft-architecture](workspace/skills/minecraft-architecture/SKILL.md) for design decisions. Keep [the registry](workspace/ecosystem.json), both sides of a contract and its tests together. Use minecraft_ecosystem_reviewer for a requested cross-repository architecture review. Follow [the evidence workflow](workspace/docs/testing.md) for revision-specific checks.
+
 ## Coordinator and model selection
 
 Use Jeremy's current chat as the coordinator for Minecraft work. Own the plan, delegation, verification and final report here. For recurring release checks, use scripts and metadata comparisons first. When delegating, explicitly select GPT-6 Luna with low reasoning for monitoring, inventory, running established tests and reporting results. Use GPT-6.2 Sol with low or medium reasoning for routine compatibility edits. Reserve GPT-6.3 Astra with medium or high reasoning for substantial initial ports, major API changes or difficult regressions. Move up only when the task warrants it. Report the agent's assignment, model and reasoning level briefly. Existing task-specific model assignments still apply where explicitly prescribed.
@@ -51,7 +55,7 @@ Use public visibility for Minecraft repositories synced to Jeremy's account. Fol
 
 ## Checks on one PC
 
-Building Wands uses Jeremy’s long-lived `playtest` branch at `wands/worktrees/playtest` for installed profiles. Start upstream contributions from their intended upstream base and keep each feature on its own branch. After verification, push the feature to Jeremy’s fork. For a completed gameplay change intended for Jeremy’s packs, merge the tested feature into `playtest`, check the combined revision, push `origin/playtest` and verify the remote SHA. Preserve feature branches needed for upstream review. Keep `playtest` out of upstream PRs and branch retirement. Incorporate upstream releases into `playtest` when refreshing the integration branch. See the [Wands workflow](workspace-config/README.md#working-on-upstream-forks).
+Building Wands uses Jeremyâ€™s long-lived `playtest` branch at `wands/worktrees/playtest` for installed profiles. Start upstream contributions from their intended upstream base and keep each feature on its own branch. After verification, push the feature to Jeremyâ€™s fork. For a completed gameplay change intended for Jeremyâ€™s packs, merge the tested feature into `playtest`, check the combined revision, push `origin/playtest` and verify the remote SHA. Preserve feature branches needed for upstream review. Keep `playtest` out of upstream PRs and branch retirement. Incorporate upstream releases into `playtest` when refreshing the integration branch. See the [Wands workflow](workspace-config/README.md#working-on-upstream-forks).
 
 A Gradle `build` on Wands `playtest` or on `main` for FloraFauna, Hammer, Frenchies or Builder's Workshop performs the profile handoff. Run `workspace/Build-PlaytestMod.ps1 all` or supply one mod name for packaging alone. Only update the installed **26.1.2 Fabric** and **26.1.2 NeoForge** profiles. Match enabled jars by mod ID. Use `<modid>-<minecraft>-<loader>-<version>.jar` for Hammer, Frenchies, Builder's Workshop and FloraFauna in profiles and exports. Keep the exact upstream build filename for Building Wands. Verify one enabled jar per ID and check its SHA-512 against the build.
 
@@ -73,7 +77,7 @@ cd C:\code\minecraft\workspace
 .\Invoke-ModSet.ps1 -Target 26.3 -Task assembleDevMods
 ```
 
-Invoke-ModSet uses FloraFauna, Hammer and Frenchies for the chosen version. Override CoreDir, HammerDir or FrenchiesDir to exercise feature checkouts. Wands and Powah run with their own supported game versions and loaders. For direct Gradle or IDE launches, coordinate access to any shared outputs or foreground input they use.
+Invoke-ModSet uses FloraFauna, Hammer, Frenchies and Builderâ€™s Workshop for the chosen version. Override CoreDir, HammerDir, WorkshopDir or FrenchiesDir to exercise feature checkouts. Wands and Powah run with their own supported game versions and loaders. For direct Gradle or IDE launches, coordinate access to any shared outputs or foreground input they use.
 
 ## Contributions to upstream mods
 

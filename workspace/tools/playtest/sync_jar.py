@@ -47,7 +47,9 @@ def profile_lock(profile):
         yield
 
 
-LOCAL_MODS = {"hammer", "florafauna", "frenchies", "builders_workshop"}
+_REGISTRY = Path(__file__).resolve().parents[2] / "ecosystem.json"
+LOCAL_MODS = {p["modId"] for p in json.loads(_REGISTRY.read_text(encoding="utf-8"))["projects"]
+              if p["profiles"] and p["kind"] == "mod"}
 
 
 def pack_filename(source: Path, minecraft: str, loader: str) -> str:

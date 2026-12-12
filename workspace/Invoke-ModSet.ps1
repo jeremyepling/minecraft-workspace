@@ -8,6 +8,8 @@ param(
     [string]$CoreDir,
     [string]$HammerDir,
     [string]$FrenchiesDir,
+    [string]$WorkshopDir,
+    [switch]$SkipPlaytestSync,
     [string]$GameTestFilter,
     [string]$PreviewNeoVersion,
     [switch]$DryRun,
@@ -21,26 +23,19 @@ if ($PreviewNeoVersion -and ($Target -ne '26.4' -or $Loader -ne 'neoforge')) {
     throw 'Use -PreviewNeoVersion with the 26.4 NeoForge target.'
 }
 $root = Split-Path $PSScriptRoot -Parent
-function Get-ModCheckout([string]$mod) {
-    $main = Join-Path $root "$mod/main"
-    if ($Target -eq '26.1.2' -and (Test-Path -LiteralPath "$main/versions/$Target-$Loader/gradle.properties")) {
-        return $main
-    }
-    $featureLine = ($Target.Split('.')[0..1] -join '.')
-    $numbered = Join-Path $root "$mod/worktrees/$featureLine"
-    if (Test-Path -LiteralPath "$numbered/versions/$Target-$Loader/gradle.properties") {
-        return $numbered
-    }
-    if (Test-Path -LiteralPath "$main/versions/$Target-$Loader/gradle.properties") {
-        return $main
-    }
-    return Join-Path $root "$mod/$Target"
+$projects = (Get-Content "$PSScriptRoot/ecosystem.json" -Raw | ConvertFrom-Json).projects
+$overrides = @{ hammer=$HammerDir; frenchies=$FrenchiesDir; 'builders-workshop'=$WorkshopDir; florafauna=$CoreDir }
+$members = @($projects | Where-Object kind -eq 'mod' | Sort-Object { $_.key -ne 'florafauna' })
+$paths = @()
+$options = @('-PdevMods=all', ":${Target}-${Loader}:$Task")
+foreach ($member in $members) {
+    $dir = $overrides[$member.key]
+    if (!$dir) { $dir = Join-Path $root $member.checkout }
+    $path = (Resolve-Path -LiteralPath $dir).Path
+    $paths += $path
+    if ($member.key -ne 'florafauna') { $options += "-P$($member.key)Dir=$path" }
 }
-if (!$CoreDir) { $CoreDir = Get-ModCheckout 'florafauna' }
-if (!$HammerDir) { $HammerDir = Get-ModCheckout 'hammer' }
-if (!$FrenchiesDir) { $FrenchiesDir = Get-ModCheckout 'frenchies' }
-$paths = @($CoreDir,$HammerDir,$FrenchiesDir | ForEach-Object { (Resolve-Path -LiteralPath $_).Path })
-$options = @('-PdevMods=all', "-PhammerDir=$($paths[1])", "-PfrenchiesDir=$($paths[2])", ":${Target}-${Loader}:$Task")
+if ($SkipPlaytestSync) { $options += '-PskipPlaytestSync' }
 if ($PreviewNeoVersion) { $options += "-PpreviewNeoVersion=$PreviewNeoVersion" }
 if ($GameTestFilter) {
     if ($Task -ne 'runGameTestServer') { throw 'Choose runGameTestServer to use a GameTest filter.' }

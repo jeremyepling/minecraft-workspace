@@ -16,7 +16,8 @@ param(
     [string]$InstalledProfile,
     [string]$PreviousPack,
     [switch]$SkipBuild,
-    [switch]$ChangesOnly
+    [switch]$ChangesOnly,
+    [Alias('WorkshopDir')][string]$BuildersWorkshopDir
 )
 
 $ErrorActionPreference = 'Stop'
@@ -83,10 +84,15 @@ if (!$usesSavedSettings) {
 $profile = Join-Path $workspace ".tmp/playtest-profiles/$minecraft-$loader"
 $snapshot = Join-Path $profile 'settings'
 $cache = Join-Path $profile 'downloads'
-if (!$GameDir) {
-    $GameDir = Join-Path $root 'florafauna/main/versions/26.3-neoforge/run/client-main-frenchies-hammer'
+if (!$GameDir -and $Action -in 'Launch', 'Prepare', 'SaveSettings') {
+    $registry = Get-Content -Raw -LiteralPath (Join-Path $workspace 'ecosystem.json') | ConvertFrom-Json
+    $mods = $registry.projects | Where-Object kind -eq 'mod'
+    $companions = @($mods.key | Where-Object { $_ -ne 'florafauna' } | Sort-Object)
+    if (!$CoreDir) { $CoreDir = Join-Path $root ($mods | Where-Object key -eq 'florafauna').checkout }
+    $worktree = Split-Path -Leaf ([IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($CoreDir)))
+    $GameDir = Join-Path $CoreDir "versions/26.3-neoforge/run/client-$worktree-$($companions -join '-')"
 }
-$GameDir = [IO.Path]::GetFullPath($GameDir)
+if ($GameDir) { $GameDir = [IO.Path]::GetFullPath($GameDir) }
 $addons = $manifest.modrinth
 $wandName = $manifest.local.filename
 $wandPath = if ($manifest.local) { Join-Path $workspace $manifest.local.path }
@@ -103,47 +109,32 @@ $configPatterns = @(
     'config/wands*.json*', 'config/frenchies.properties', 'config/neoforge-client.toml'
 )
 
-function Get-DefaultFrenchiesCheckout {
-    $main = Join-Path $root 'frenchies/main'
-    if (!$manifest.bundledMods -or (Test-Path -LiteralPath (Join-Path $main 'docs/optional-integrations.md'))) {
-        return $main
-    }
-    $feature = Join-Path $root 'frenchies/worktrees/playtest-optional-integrations'
-    if (Test-Path -LiteralPath (Join-Path $feature 'docs/optional-integrations.md')) { return $feature }
-    throw 'Use -FrenchiesDir with a checkout that includes the optional integrations.'
-}
-
 if ($Action -eq 'Refresh') {
     if (!$PackVersion) { throw 'Specify -PackVersion for the refreshed exports.' }
     $historical = $minecraft -eq '1.21.11'
     if ($historical) {
-        if ($HammerDir -or $FrenchiesDir) { throw 'The 1.21.11 FloraFauna checkout includes Hammer and Frenchies.' }
+        if ($HammerDir -or $FrenchiesDir -or $BuildersWorkshopDir) { throw 'The 1.21.11 export uses only the historical FloraFauna checkout.' }
         if (!$CoreDir) { $CoreDir = Join-Path $workspace 'builds/playtest-profiles/florafauna-1.21.11' }
         if (!(Test-Path -LiteralPath $CoreDir -PathType Container)) {
             throw 'Create the historical FloraFauna checkout described in the skill, or pass its path with -CoreDir.'
         }
+        $checkouts = @{ core = (Resolve-Path -LiteralPath $CoreDir).Path }
+    } else {
+        $checkouts = & (Join-Path $PSScriptRoot 'Get-ProfileCheckouts.ps1') $workspace $PSBoundParameters -RequireIntegrations:([bool]$manifest.bundledMods)
     }
-    if (!$CoreDir) { $CoreDir = Join-Path $root "florafauna/main" }
-    $sourceDirs = @($CoreDir)
-    if (!$historical) {
-        if (!$HammerDir) { $HammerDir = Join-Path $root "hammer/main" }
-        if (!$FrenchiesDir) { $FrenchiesDir = Get-DefaultFrenchiesCheckout }
-        $sourceDirs += $HammerDir, $FrenchiesDir
-    }
-    $checkouts = @($sourceDirs | ForEach-Object { (Resolve-Path -LiteralPath $_).Path })
     if (!$OutputDir) { $OutputDir = Join-Path $workspace 'builds/playtest-profiles' }
-    $buildTasks = @($checkouts | ForEach-Object { ":$minecraft-${loader}:jar" })
-    if ($historical) { $buildTasks[0] = ':jar' }
-    $coreDataTask = $buildTasks[0] -replace ':jar$', ':runData'
+    $buildTask = if ($historical) { ':jar' } else { ":$minecraft-${loader}:jar" }
     $PSNativeCommandUseErrorActionPreference = $true
     if ($InstalledProfile) {
         $InstalledProfile = (Resolve-Path -LiteralPath $InstalledProfile).Path
         Assert-ProfileClosed $InstalledProfile
     }
     if ($PreviousPack -and !$InstalledProfile) { throw '-PreviousPack requires -InstalledProfile.' }
-    for ($i = 0; $i -lt $checkouts.Count; $i++) {
-        $checkout = $checkouts[$i]
-        $buildTask = $buildTasks[$i]
+    $arguments = @('-B', (Join-Path $PSScriptRoot 'export_mrpack.py'), $OutputDir, '--refresh',
+        '--manifest', $manifestPath, '--pack-version', $PackVersion)
+    foreach ($key in $checkouts.Keys) {
+        $checkout = $checkouts[$key]
+        $arguments += "--$key-dir", $checkout
         $revision = git -C $checkout rev-parse --short HEAD
         if (!$SkipBuild) {
             $statusPaths = if ($historical) { '.', ':(exclude).gradle-build-cache' } else { '.' }
@@ -153,7 +144,7 @@ if ($Action -eq 'Refresh') {
         }
         Write-Host "Source $revision $checkout"
         if (!$SkipBuild) {
-            $dataTask = if ($i -eq 0) { $coreDataTask }
+            $dataTask = if ($key -eq 'core') { $buildTask -replace ':jar$', ':runData' }
             & (Join-Path $workspace 'Invoke-MinecraftCheck.ps1') -Kind Build -Checkout $checkout -Run {
                 # A second Gradle invocation picks up FloraFauna's generated resource files.
                 if ($dataTask) { & .\gradlew.bat --console=plain --quiet -PskipPlaytestSync $dataTask }
@@ -166,9 +157,6 @@ if ($Action -eq 'Refresh') {
     $staging = Join-Path $profile ('refresh-' + [guid]::NewGuid().ToString('N'))
     try {
         & $PSCommandPath -Action Prepare -MinecraftVersion $minecraft -GameDir $staging 6>$null
-        $arguments = @('-B', (Join-Path $PSScriptRoot 'export_mrpack.py'), $OutputDir, '--refresh',
-            '--manifest', $manifestPath, '--pack-version', $PackVersion, '--core-dir', $checkouts[0])
-        if (!$historical) { $arguments += '--hammer-dir', $checkouts[1], '--frenchies-dir', $checkouts[2] }
         if ($InstalledProfile) { $arguments += '--installed-profile', $InstalledProfile }
         if ($PreviousPack) { $arguments += '--previous-pack', (Resolve-Path -LiteralPath $PreviousPack).Path }
         python @arguments
@@ -198,15 +186,17 @@ if ($Action -eq 'Launch') {
     } else {
         $Save = 'menu-only-' + [guid]::NewGuid().ToString('N')
     }
-    if (!$FrenchiesDir) { $FrenchiesDir = Get-DefaultFrenchiesCheckout }
-    $FrenchiesDir = (Resolve-Path -LiteralPath $FrenchiesDir).Path
-    $coreDir = Join-Path $root 'florafauna/main'
-    $hammerDir = Join-Path $root 'hammer/main'
+    $checkouts = & (Join-Path $PSScriptRoot 'Get-ProfileCheckouts.ps1') $workspace $PSBoundParameters -RequireIntegrations:([bool]$manifest.bundledMods) -Development
+    $sources = @($checkouts.core)
+    $properties = foreach ($companion in $companions) {
+        $sources += $checkouts[$companion]
+        "-P${companion}Dir=$($checkouts[$companion])"
+    }
     $launcher = Join-Path $workspace 'Invoke-MinecraftCheck.ps1'
     $profileScript = $PSCommandPath
-    & $launcher -Kind Client -RequireMouseCapture:$RequireMouseCapture -Checkout $coreDir,$hammerDir,$FrenchiesDir -Run {
+    & $launcher -Kind Client -RequireMouseCapture:$RequireMouseCapture -Checkout $sources -Run {
         & $profileScript -Action Prepare -GameDir $GameDir -RestoreSettings:$RestoreSettings
-        & .\gradlew.bat '-PdevMods=all' "-PhammerDir=$hammerDir" "-PfrenchiesDir=$FrenchiesDir" "-PdevSave=$Save" ":$minecraft-${loader}:runClient"
+        & .\gradlew.bat '-PdevMods=all' @properties "-PdevSave=$Save" ":$minecraft-${loader}:runClient"
     }
     exit $LASTEXITCODE
 }

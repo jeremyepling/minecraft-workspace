@@ -1,0 +1,8 @@
+---
+name: minecraft-ecosystem
+description: Resolve Minecraft project ownership, consumers, test partners and release impact across repositories.
+---
+
+Read the installed workspace ARCHITECTURE.md and registry. Run Get-MinecraftStatus -Offline for actual checkouts, Get-MinecraftRelationships -Mod for local boundaries, and Get-MinecraftImpact -Mod or -Module for consumers. Inspect each owning checkout’s AGENTS, ARCHITECTURE, INTEGRATIONS and docs/testing files. Use the upstream guidance for Wands. Check the actual target and pin before editing.
+
+Choose standalone, headless and combined checks from the affected contracts. Use Test-MinecraftEcosystem and the evidence workflow in workspace/docs/testing.md. Report tested commits, loader, real loaded mod IDs and gaps. Keep unrelated repositories untouched.

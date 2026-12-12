@@ -15,6 +15,7 @@ from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile
 
 WORKSPACE = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(WORKSPACE))
+from tools.ecosystem import registry
 from tools.playtest.client_settings import client_settings
 from tools.playtest.sync_jar import LOCAL_MODS, mod_ids, pack_filename, profile_lock, read_mod_ids
 from tools.playtest.world_defaults import AUTOMATIC_JAR, world_defaults
@@ -82,15 +83,43 @@ def check_flora_fauna_resources(jar: Path, target: str) -> None:
                          f"Run :{target}:runData and then :{target}:jar before exporting.")
 
 
+def export_projects() -> list[dict]:
+    projects, _ = registry(WORKSPACE / "ecosystem.json")
+    return [project for project in projects.values() if project["exports"]]
+
+
+def add_checkout_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--core-dir", type=Path)
+    for project in export_projects():
+        if project["key"] != "florafauna":
+            parser.add_argument(f"--{project['key']}-dir", type=Path)
+
+
+def local_export_jars(args: argparse.Namespace, minecraft: str, loader: str) -> dict[str, Path]:
+    target = f"{minecraft}-{loader}"
+    jars = {}
+    for project in export_projects():
+        mod_id = project["modId"]
+        key = "core" if project["key"] == "florafauna" else project["key"].replace("-", "_")
+        checkout = getattr(args, f"{key}_dir", None) or WORKSPACE.parent / project["checkout"]
+        override = getattr(args, "frenchies_jar", None) if mod_id == "frenchies" else None
+        jar = override or built_jar(checkout, mod_id, target)
+        ids = mod_ids(jar, loader)
+        if ids != {mod_id} or mod_id in jars:
+            raise ValueError(f"Expected a unique {loader} mod ID {mod_id} in {jar}, got {ids}")
+        if mod_id == "florafauna":
+            check_flora_fauna_resources(jar, target)
+        jars[mod_id] = jar
+    return jars
+
+
 def pack_name(minecraft: str) -> str:
     return f"{minecraft} NeoForge"
 
 
 def export(args: argparse.Namespace, manifest: dict, output: Path) -> None:
-    root = WORKSPACE.parent
     minecraft = manifest["minecraft"]
     loader = manifest["loader"]
-    target = f"{minecraft}-{loader}"
     cache = WORKSPACE / ".tmp/playtest-profiles" / f"{minecraft}-{loader}"
     version_ids = {addon["versionId"] for addon in manifest["modrinth"]}
 
@@ -118,16 +147,9 @@ def export(args: argparse.Namespace, manifest: dict, output: Path) -> None:
     if hashlib.sha256(wands.read_bytes()).hexdigest().lower() != local["sha256"].lower():
         raise ValueError("The Building Wands jar does not match the pinned checksum")
     if minecraft == "1.21.11":
-        local_jars = [legacy_jar(args.core_dir, minecraft), wands]
+        builds = {"florafauna": legacy_jar(args.core_dir, minecraft)}
     else:
-        core_jar = built_jar(args.core_dir or root / "florafauna" / "main", "florafauna", target)
-        check_flora_fauna_resources(core_jar, target)
-        local_jars = [
-            core_jar,
-            built_jar(args.hammer_dir or root / "hammer" / "main", "hammer", target),
-            args.frenchies_jar or built_jar(args.frenchies_dir or root / "frenchies/main", "frenchies", target),
-            wands,
-        ]
+        builds = local_export_jars(args, minecraft, loader)
 
     bundled_mods = []
     for addon in manifest.get("bundledMods", []):
@@ -135,11 +157,11 @@ def export(args: argparse.Namespace, manifest: dict, output: Path) -> None:
         if hashlib.sha512(jar.read_bytes()).hexdigest() != addon["sha512"].lower():
             raise ValueError(f"Checksum mismatch for {jar.name}")
         bundled_mods.append(jar)
-    if bundled_mods:
-        with ZipFile(local_jars[2]) as frenchies:
+    if bundled_mods and "frenchies" in builds:
+        with ZipFile(builds["frenchies"]) as frenchies:
             if "data/frenchies/recipe/exercise_wheel.json" not in frenchies.namelist():
                 raise ValueError("Build Frenchies from the playtest integration checkout before exporting this profile")
-        local_jars.extend(bundled_mods)
+    local_jars = [*builds.values(), wands, *bundled_mods]
 
     index = {
         "formatVersion": 1,
@@ -372,9 +394,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--pack-version", default="1.0.0")
-    parser.add_argument("--core-dir", type=Path)
-    parser.add_argument("--hammer-dir", type=Path)
-    parser.add_argument("--frenchies-dir", type=Path)
+    add_checkout_arguments(parser)
     parser.add_argument("--frenchies-jar", type=Path)
     parser.add_argument("--refresh", action="store_true")
     parser.add_argument("--installed-profile", type=Path)

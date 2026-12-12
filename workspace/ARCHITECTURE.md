@@ -1,0 +1,26 @@
+# Minecraft project map
+
+Start with [ecosystem.json](ecosystem.json). Each project declares a purpose, repository, working branch, relative checkout and packaging policy. Each contract names participants, an observable result and a repeatable scenario. Target versions live in each checkout. A toolkit consumer’s module selection, namespace and revision come from its pinned properties. Never copy a list of current SHAs into this guide.
+
+| Owner | Where to start |
+| --- | --- |
+| [Hammer](https://github.com/jeremyepling/hammer/blob/main/ARCHITECTURE.md) | Survival mining, traversal, enchantments, stages and thrown tools |
+| [Builder’s Workshop](https://github.com/jeremyepling/builders-workshop/blob/main/ARCHITECTURE.md) | Construction, structural memory, previews, material exchange and history |
+| [FloraFauna](https://github.com/jeremyepling/florafauna/blob/main/ARCHITECTURE.md) | Progression, automation, recovery and the combined development launcher |
+| [Frenchies](https://github.com/jeremyepling/frenchies/blob/main/ARCHITECTURE.md) | Ownership, behavior, equipment, travel and deliveries |
+| [Toolkit](https://github.com/jeremyepling/minecraft-toolkit/blob/main/ARCHITECTURE.md) | Pure Java modules, relocation and pinning |
+| [Wands](https://github.com/jeremyepling/wands/tree/playtest) | Upstream-compatible fork and integrated testing branch |
+| Workspace | Coordination, test evidence, release checks and profile delivery |
+
+## Choosing a change
+
+Use Get-MinecraftRelationships for a project and Get-MinecraftImpact for a mod or toolkit module. Inspect the current branch with Get-MinecraftStatus. Read the owning architecture, integrations and testing notes. The registry identifies participants. Each implementation defines its own behavior.
+
+- [Relationships and expected behavior](docs/relationships.md)
+- [Shared code](docs/shared-code.md)
+- [Compatibility](docs/compatibility.md)
+- [Testing and health](docs/testing.md)
+- [Release management](docs/release-management.md)
+- [Decisions](docs/decisions/001-independent-mods.md)
+
+The registry applies to this mod family and the Wands testing fork. Other upstream forks remain independent. No runtime discovery service or workspace install is required to play.

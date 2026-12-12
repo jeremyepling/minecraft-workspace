@@ -6,27 +6,15 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from export_mrpack import WORKSPACE, built_jar, check_flora_fauna_resources, pack_filename, playtest_overrides
+from export_mrpack import WORKSPACE, add_checkout_arguments, local_export_jars, pack_filename, playtest_overrides
 
 
 def export(args: argparse.Namespace) -> None:
     manifest_path = Path(__file__).resolve().parents[1] / "addons-26.1.2-fabric.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     minecraft = manifest["minecraft"]
-    target = f"{minecraft}-fabric"
     name = f"{minecraft} Fabric"
-    core = built_jar(args.core, "florafauna", target)
-    check_flora_fauna_resources(core, target)
-    local_mods = {
-        "florafauna": core,
-        "hammer": built_jar(args.hammer, "hammer", target),
-        "frenchies": built_jar(args.frenchies, "frenchies", target),
-    }
-    for mod_id, jar in local_mods.items():
-        with ZipFile(jar) as archive:
-            metadata = json.loads(archive.read("fabric.mod.json"))
-        if metadata["id"] != mod_id:
-            raise ValueError(f"Expected Fabric mod ID {mod_id} in {jar}, got {metadata['id']}")
+    local_mods = local_export_jars(args, minecraft, "fabric")
 
     addons = manifest["modrinth"]
     version_ids = {addon["versionId"] for addon in addons}
@@ -84,8 +72,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("pack_version")
-    parser.add_argument("core", type=Path)
-    parser.add_argument("hammer", type=Path)
-    parser.add_argument("frenchies", type=Path)
+    # Keep existing direct calls with positional checkout paths working.
+    for name in ("core_dir", "hammer_dir", "frenchies_dir"):
+        parser.add_argument(name, type=Path, nargs="?", default=argparse.SUPPRESS)
+    add_checkout_arguments(parser)
     parser.add_argument("--workspace", type=Path, default=WORKSPACE)
     export(parser.parse_args())

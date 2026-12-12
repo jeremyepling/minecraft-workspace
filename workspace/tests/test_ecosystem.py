@@ -1,0 +1,76 @@
+import copy
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+WORKSPACE = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(WORKSPACE / "tools"))
+import ecosystem
+
+
+class EcosystemTest(unittest.TestCase):
+    def setUp(self):
+        self.source = WORKSPACE / "ecosystem.json"
+        self.projects, self.contracts = ecosystem.registry(self.source)
+
+    def invalid(self, mutate):
+        data = json.loads(self.source.read_text(encoding="utf8"))
+        mutate(data)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "test.json"
+            path.write_text(json.dumps(data))
+            with self.assertRaises(ValueError):
+                ecosystem.registry(path)
+
+    def test_registry_integrity(self):
+        self.invalid(lambda d: d["projects"].append(d["projects"][0]))
+        self.invalid(lambda d: d["projects"][0].update(modId="hammer"))
+        self.invalid(lambda d: d["contracts"][0]["projects"].append("not-installed"))
+        self.invalid(lambda d: d["projects"][0].update(checkout="../elsewhere"))
+        self.invalid(lambda d: d.update(schemaVersion=2))
+
+    def test_scopes(self):
+        family = {k for k, p in self.projects.items() if p["kind"] == "mod"}
+        self.assertEqual(family, {"florafauna", "hammer", "frenchies", "builders-workshop"})
+        self.assertEqual({p["key"] for p in self.projects.values() if p["profiles"]}, family | {"wands"})
+        for c in self.contracts:
+            if c["scenario"] == "companions":
+                self.assertEqual(set(c["projects"]), family)
+        self.assertEqual(self.projects["builders-workshop"]["modId"], "builders_workshop")
+
+    def test_impact_reads_pins_and_excludes_unrelated_modules(self):
+        with tempfile.TemporaryDirectory() as temp:
+            for key in ("hammer", "builders-workshop", "frenchies"):
+                p = self.projects[key]
+                pin = Path(temp) / p["checkout"] / p["toolkitProperties"]
+                pin.parent.mkdir(parents=True)
+                modules = "inventory" if key == "frenchies" else "radial,input"
+                pin.write_text(f"modules={modules}\nnamespace={key}\nrevision=fixture")
+            ecosystem.describe(self.projects, self.contracts, Path(temp))
+            result = ecosystem.impact(self.projects, self.contracts, None, "radial")
+            self.assertEqual(set(result["direct"]), {"minecraft-toolkit", "hammer", "builders-workshop"})
+            self.assertIn("shared-wheels", result["scenarios"])
+            self.assertIn("wands", result["partners"])
+            self.assertNotIn("wands", result["profiles"])
+            with self.assertRaises(ValueError):
+                ecosystem.impact(self.projects, self.contracts, None, "absent")
+
+    def test_revision_specific_evidence(self):
+        state = {"hammer": "123", "builders-workshop": "abc"}
+        record = dict(status="PASS", revisions=copy.copy(state), definition="A")
+        self.assertEqual(ecosystem.evidence_status(None, state, "A"), "UNTESTED")
+        self.assertEqual(ecosystem.evidence_status(record, state, "A"), "PASS")
+        self.assertEqual(ecosystem.evidence_status(record, state, "B"), "STALE")
+        record["status"] = "FAIL"
+        self.assertEqual(ecosystem.evidence_status(record, state, "A"), "FAIL")
+        state["hammer"] = "456"
+        self.assertEqual(ecosystem.evidence_status(record, state, "A"), "STALE")
+        state["hammer"] += "+dirty"
+        record["revisions"] = state
+        self.assertEqual(ecosystem.evidence_status(record, state, "A"), "STALE")
+
+
+if __name__ == "__main__":
+    unittest.main()

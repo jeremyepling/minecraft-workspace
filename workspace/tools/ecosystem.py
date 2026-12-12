@@ -1,0 +1,220 @@
+"""Read workspace policy here. Read build facts from the owning checkouts."""
+import argparse
+from datetime import datetime, timezone
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+WORKSPACE = Path(__file__).resolve().parents[1]
+
+
+def registry(path):
+    data = json.loads(path.read_text(encoding="utf-8-sig"))
+    if data["schemaVersion"] != 1:
+        raise ValueError("Unsupported ecosystem schema")
+    projects = data["projects"]
+    for field in ("key", "modId", "checkout"):
+        values = [p[field] for p in projects if field in p]
+        if any(not v for v in values) or len(set(values)) != len(values):
+            raise ValueError(f"Duplicate or empty {field}")
+    by_key = {p["key"]: p for p in projects}
+    for p in projects:
+        folder = Path(p["checkout"])
+        if folder.anchor or ".." in folder.parts or not re.fullmatch("[a-z0-9-]+", p["key"]):
+            raise ValueError(f"Invalid project {p['key']}")
+        if p["kind"] == "mod" and not (p.get("modId") and p.get("toolkitProperties")):
+            raise ValueError(f"Incomplete standalone mod {p['key']}")
+        if p["profiles"] and not p.get("modId"):
+            raise ValueError(f"Missing profile mod ID for {p['key']}")
+    seen = set()
+    for c in data["contracts"]:
+        if c["id"] in seen or not c["projects"] or len(set(c["projects"])) != len(c["projects"]):
+            raise ValueError(f"Duplicate or incomplete contract {c['id']}")
+        seen.add(c["id"])
+        if set(c["projects"]) - by_key.keys():
+            raise ValueError(f"Unknown participant in {c['id']}")
+    return by_key, data["contracts"]
+
+
+def properties(path):
+    return dict(line.strip().split("=", 1) for line in path.read_text(encoding="utf-8-sig").splitlines()
+                if "=" in line and not line.lstrip().startswith("#"))
+
+
+def describe(projects, contracts, root):
+    for key, p in projects.items():
+        folder = root / p["checkout"]
+        p["contracts"] = [c for c in contracts if key in c["projects"]]
+        p["targets"] = sorted(f.parent.name for f in folder.glob("versions/*/gradle.properties"))
+        p["modules"] = []
+        if "toolkitProperties" in p:
+            pin = folder / p["toolkitProperties"]
+            if pin.is_file():
+                props = properties(pin)
+                p.update(modules=props["modules"].split(","), revision=props["revision"],
+                         namespace=props["namespace"])
+
+
+def impact(projects, contracts, mod, module):
+    if module:
+        direct = [k for k, p in projects.items() if module in p["modules"]]
+        if not direct:
+            raise ValueError(f"No consumers for {module}. Check the module name and local pins.")
+        direct.insert(0, "minecraft-toolkit")
+    elif mod in projects:
+        direct = [mod]
+        if mod in ("minecraft-toolkit", "minecraft-workspace"):
+            direct += [k for k, p in projects.items() if k != mod and (mod == "minecraft-workspace" or p["modules"])]
+    else:
+        raise ValueError("Supply a registered project or toolkit module")
+    touched = [c for c in contracts if set(c["projects"]).intersection(direct)]
+    return dict(direct=direct, partners=sorted({k for c in touched for k in c["projects"]} - set(direct)),
+                scenarios=sorted({c["scenario"] for c in touched}), contracts=[c["id"] for c in touched],
+                profiles=[projects[k]["modId"] for k in direct if projects[k]["profiles"]],
+                targets={k: projects[k]["targets"] for k in direct if projects[k]["targets"]})
+
+
+def git(folder, *args):
+    return subprocess.check_output(["git", "-C", str(folder), *args], text=True).strip()
+
+
+def snapshot(root, projects, keys):
+    state = {}
+    for k in keys:
+        directory = root / projects[k]["checkout"]
+        state[k] = git(directory, "rev-parse", "HEAD")
+        if git(directory, "status", "--porcelain"):
+            state[k] += "+dirty"
+    return state
+
+
+def check_layout(root, p, target):
+    directory = root / p["checkout"]
+    problems = []
+    if not (directory / ".git").exists():
+        return ["missing checkout"]
+    if git(directory, "branch", "--show-current") != p["branch"]:
+        problems.append("unexpected branch")
+    if p["kind"] in ("mod", "library"):
+        for name in ("ARCHITECTURE.md", "INTEGRATIONS.md", "AGENTS.md", "docs/testing.md"):
+            if not (directory / name).is_file():
+                problems.append(f"missing {name}")
+    if p["kind"] == "mod":
+        if properties(directory / "gradle.properties").get("mod_id") != p["modId"]:
+            problems.append("wrong mod ID")
+        if not p["modules"]:
+            problems.append("missing toolkit pin")
+        if target not in p["targets"]:
+            problems.append("missing target")
+    return problems
+
+
+def installed(folder, projects, root, loader):
+    from playtest.sync_jar import digest, mod_ids
+    profile = folder / ("26.1.2 " + ("Fabric" if loader == "fabric" else "NeoForge"))
+    index = {jar: mod_ids(jar, loader) for jar in (profile / "mods").glob("*.jar")}
+    for p in projects.values():
+        if not p["profiles"]:
+            continue
+        mod = p["modId"]
+        hits = [j for j, ids in index.items() if mod in ids]
+        status = "FAIL"
+        if len(hits) == 1:
+            source = root / p["checkout"] / f"versions/26.1.2-{loader}/build/libs" / hits[0].name
+            receipt = profile / ".playtest-builds" / (mod + ".sha512")
+            if source.is_file() and receipt.is_file():
+                status = "PASS" if digest(hits[0]) == digest(source) == receipt.read_text().strip() else "STALE"
+            else:
+                status = "UNTESTED"
+        yield dict(check="installed/" + mod, status=status, files=[j.name for j in hits])
+
+
+def evidence_status(record, revisions, definition):
+    if not record:
+        return "UNTESTED"
+    if (record["revisions"] != revisions or record["definition"] != definition
+            or any(v.endswith("+dirty") for v in revisions.values())):
+        return "STALE"
+    return record["status"]
+
+
+def checks(args, projects, contracts):
+    target = args.target + "-" + args.loader
+    for p in projects.values():
+        issues = check_layout(args.root, p, target)
+        yield dict(check="layout/" + p["key"], status="FAIL" if issues else "PASS", issues=issues)
+    if any(not (args.root / p["checkout"] / ".git").exists() for p in projects.values()):
+        return
+    state = snapshot(args.root, projects, projects.keys())
+    groups = {c["scenario"] for c in contracts} | {"build-" + p["key"] for p in projects.values() if p["kind"] == "mod"}
+    for name in sorted(groups):
+        if args.scenario and args.scenario != name:
+            continue
+        selected = [c for c in contracts if c["scenario"] == name]
+        keys = sorted({k for c in selected for k in c["projects"]}) or [name.removeprefix("build-")]
+        revisions = {k: state[k] for k in keys}
+        definition = hashlib.sha256(json.dumps(selected, sort_keys=True).encode()).hexdigest()
+        file = WORKSPACE / ".tmp/ecosystem" / target / (name + ".json")
+        if args.action == "snapshot":
+            if any(v.endswith("+dirty") for v in revisions.values()):
+                raise ValueError("Commit the participating worktrees before recording evidence")
+            yield dict(check=name, definition=definition, revisions=revisions)
+            return
+        record = json.loads(file.read_text()) if file.is_file() else None
+        if args.action == "record":
+            before = json.loads(args.before.read_text(encoding="utf-8-sig"))
+            if (before["check"], before["revisions"], before["definition"]) != (name, revisions, definition):
+                raise ValueError("Inputs changed during verification")
+            record = dict(**before, status=args.status, completed=datetime.now(timezone.utc).isoformat())
+            file.parent.mkdir(parents=True, exist_ok=True)
+            temp = file.with_suffix(f".{os.getpid()}.tmp")
+            temp.write_text(json.dumps(record))
+            temp.replace(file)
+        yield dict(check=name, status=evidence_status(record, revisions, definition),
+                   completed=record and record["completed"])
+    if args.scenario and args.scenario not in groups:
+        raise ValueError("Unknown check " + args.scenario)
+    if args.profiles:
+        if args.target != "26.1.2":
+            raise ValueError("Installed profiles are only available for 26.1.2")
+        yield from installed(args.profiles, projects, args.root, args.loader)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("action", choices=["relationships", "impact", "health", "snapshot", "record"])
+    parser.add_argument("--root", type=Path, default=WORKSPACE.parent)
+    parser.add_argument("--mod")
+    parser.add_argument("--module")
+    parser.add_argument("--target", default="26.1.2")
+    parser.add_argument("--loader", choices=["fabric", "neoforge"], default="neoforge")
+    parser.add_argument("--scenario")
+    parser.add_argument("--before", type=Path)
+    parser.add_argument("--status", choices=["PASS", "FAIL"])
+    parser.add_argument("--profiles", type=Path)
+    args = parser.parse_args()
+    if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,2}", args.target):
+        parser.error("Invalid Minecraft target")
+    projects, contracts = registry(WORKSPACE / "ecosystem.json")
+    describe(projects, contracts, args.root)
+    if args.action in ("snapshot", "record") and not args.scenario:
+        parser.error("Specify a scenario")
+    if args.action == "relationships":
+        result = projects[args.mod] if args.mod else list(projects.values())
+    elif args.action == "impact":
+        result = impact(projects, contracts, args.mod, args.module)
+    else:
+        result = list(checks(args, projects, contracts))
+        if args.action in ("snapshot", "record"):
+            if result[-1]["check"] != args.scenario:
+                raise ValueError("Missing registered checkout")
+            result = result[-1]
+    print(json.dumps(result))
+
+
+if __name__ == "__main__":
+    main()

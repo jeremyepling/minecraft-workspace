@@ -5,8 +5,10 @@ $ErrorActionPreference = 'Stop'
 $manifest = Invoke-RestMethod 'https://piston-meta.mojang.com/mc/game/version_manifest_v2.json'
 $fabric = ([xml](Invoke-WebRequest 'https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/maven-metadata.xml').Content).metadata.versioning.versions.version
 $neo = ([xml](Invoke-WebRequest 'https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml').Content).metadata.versioning.versions.version
-$repos = foreach ($mod in 'florafauna','hammer','frenchies') {
-    $repo = Join-Path $Root "$mod/main"
+$registry = Get-Content (Join-Path $Root 'workspace/ecosystem.json') -Raw | ConvertFrom-Json
+$repos = foreach ($project in $registry.projects | Where-Object kind -eq 'mod') {
+    $mod = $project.key
+    $repo = Join-Path $Root $project.checkout
     $branches = @(git -C $repo for-each-ref '--format=%(refname:short)' refs/heads | Where-Object { $_ -match '^\d+\.\d+$' })
     if ($LASTEXITCODE) { throw "Cannot read branches in $repo" }
     $targets = @(Get-ChildItem "$repo/versions" -Filter '*-*' -Directory | Where-Object { Test-Path "$($_.FullName)/gradle.properties" } | ForEach-Object Name)
