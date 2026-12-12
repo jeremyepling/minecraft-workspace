@@ -5,6 +5,8 @@ description: Update the installed 26.1.2 Fabric and NeoForge manual playtest pro
 
 ## Everyday manual testing
 
+From the workspace, run `./Build-PlaytestMod.ps1 all` to package FloraFauna, Building Wands, Hammer and Frenchies from their local main checkouts and update the three installed profiles. For one mod use `florafauna`, `wands`, `hammer` or `frenchies` in place of `all`. The script selects JDK 25. A regular Gradle `build` in any of those main checkouts updates that mod in **26.1.2 Fabric**, **26.1.2 NeoForge** and **Create: New World** (1.21.1 NeoForge), even for a target-qualified build. Verify the three printed results per mod. The updater can add FloraFauna to the Create pack and keeps a newer installed Building Wands release there until local main catches up. When Minecraft holds a jar open on Windows, the updater prints `Queued` and a console-free helper installs the latest staged build after the file is released. The affected profile records the result under `.playtest-builds/<mod>.pending.log`. Rerun after a PC restart to resume an interrupted update. Feature builds and an explicit `-Loader` use the loader-specific 26.1.2 workflow below.
+
 Use Minecraft 26.1.2. From the live workspace folder, run `./Build-PlaytestMod.ps1 hammer` to build the local main checkout or use `./Build-PlaytestMod.ps1 -Checkout <feature-checkout>` to build a particular branch. Both loaders build by default. Select one with `-Loader fabric` or `-Loader neoforge`.
 
 For Building Wands, set `JAVA_HOME` to JDK 25. Run `./Build-PlaytestMod.ps1 wands` for main or pass `-Checkout ../wands/worktrees/<feature>` for a feature. Gradle copies the release artifact selected by Modstitch into the matching installed profile.

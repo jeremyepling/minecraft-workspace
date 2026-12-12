@@ -49,6 +49,8 @@ Use public visibility for Minecraft repositories synced to Jeremy's account. Fol
 
 ## Checks on one PC
 
+A Gradle `build` in the local FloraFauna, Building Wands, Hammer or Frenchies `main` checkout packages that mod for the installed 26.1.2 Fabric, 26.1.2 NeoForge and Create: New World (1.21.1 NeoForge) profiles. For a packaging-only handoff run `workspace/Build-PlaytestMod.ps1 all` or supply one mod name. Use the printed destinations and any Building Wands version hold as the handoff receipt.
+
 - Default development and manual testing to the 26.1 line. Jeremy's installed Modrinth profiles run **26.1.2**, one for Fabric and one for NeoForge. Use the 26.1.2 targets on `main` or an assigned feature worktree based on it. Frenchies also has cross-patch 26.1 artifacts.
 - Apply the [playtest profile workflow](workspace/skills/minecraft-playtest-profile/SKILL.md) when handing a build to Jeremy for manual testing. The coordinator owns the final profile update unless assigned to a specific agent. Run `workspace/Build-PlaytestMod.ps1 -Checkout <feature-checkout>` for both supported loaders of a shared change, or reuse the intended Gradle package build if it already synced. Verify the target and `Playtest ready:` destinations before reporting that a build is ready. Use `-PskipPlaytestSync` for package builds scoped to disposable automated checks. Use the interactive pack refresh for changes to pins, loaders, or settings, or when Jeremy asks for fresh `.mrpack` exports.
 
