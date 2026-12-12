@@ -6,7 +6,7 @@ The assigned publishing owner verifies the remote branch before reporting comple
 
 Keep playtests headless by default. For a check that requires the visible Minecraft 26.3 NeoForge client, use the [playtest profile workflow](skills/minecraft-playtest-profile/SKILL.md) when the saved settings and add-ons are relevant. Apply the profile before launching and save updated preferences after the player's instance writes them to disk.
 
-For local main builds of FloraFauna, Building Wands, Hammer and Frenchies, use `./Build-PlaytestMod.ps1 all` or give one mod name. Check the three profile results per mod, including Create: New World. An ordinary main Gradle build already performs this handoff.
+For local builds of FloraFauna, Hammer and Frenchies on main and Building Wands on `playtest`, use `./Build-PlaytestMod.ps1 all` or give one mod name. Check the three profile results per mod, including Create: New World. An ordinary Gradle build from those checkouts already performs this handoff.
 
 Feature playtesting defaults to the 26.1.2 Fabric and NeoForge Modrinth profiles. Follow [the profile skill](skills/minecraft-playtest-profile/SKILL.md) for build and sync verification. Use `./Build-PlaytestMod.ps1 -Checkout <feature-checkout>` to package both loaders or reuse a qualifying build that already synced. The coordinator assigns one owner for the final update. Use the interactive refresh for pack maintenance and requested archive exports.
 

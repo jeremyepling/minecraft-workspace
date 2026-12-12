@@ -15,14 +15,17 @@ if ($Mod -eq 'all') {
     return
 }
 if (!$Checkout) {
-    $Checkout = Join-Path $root "$Mod/main"
+    $Checkout = if ($Mod -eq 'wands') { Join-Path $root 'wands/worktrees/playtest' } else { Join-Path $root "$Mod/main" }
 }
 $Checkout = (Resolve-Path -LiteralPath $Checkout).Path
-$mainMod = @('florafauna', 'wands', 'hammer', 'frenchies') | Where-Object {
+$wandsPlaytest = $Checkout -eq [IO.Path]::GetFullPath((Join-Path $root 'wands/worktrees/playtest'))
+if ($wandsPlaytest -and (git -C $Checkout branch --show-current) -ne 'playtest') {
+    throw 'The Building Wands profile checkout must be on playtest.'
+}
+$mainMod = @('florafauna', 'hammer', 'frenchies') | Where-Object {
     $Checkout -eq [IO.Path]::GetFullPath((Join-Path $root "$_/main"))
 }
-if ($Loader -eq 'both' -and $mainMod -and
-    (git -C $Checkout branch --show-current) -eq 'main') {
+if ($Loader -eq 'both' -and ($wandsPlaytest -or ($mainMod -and (git -C $Checkout branch --show-current) -eq 'main'))) {
     $previousJava = $env:JAVA_HOME
     try {
         if (!$previousJava -or !(Select-String -LiteralPath "$previousJava/release" -Pattern '^JAVA_VERSION="25[."]' -Quiet -ErrorAction SilentlyContinue)) {
@@ -52,6 +55,9 @@ $loaders = if ($Loader -eq 'both') { 'fabric', 'neoforge' } else { $Loader }
         }
     }
     ":${target}:assemble"
+}
+if ($Checkout.StartsWith((Join-Path $root 'wands') + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
+    $tasks += '-PexplicitWandsPlaytest'
 }
 Write-Host "Building $Checkout $tasks"
 & "$PSScriptRoot/Invoke-MinecraftCheck.ps1" -Kind Build -Checkout $Checkout -Run {

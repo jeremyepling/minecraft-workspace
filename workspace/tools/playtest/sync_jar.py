@@ -61,7 +61,7 @@ def keep_newer_wands(dest, source):
     current, incoming = wands_release(dest), wands_release(source)
     parts = zip_longest(map(int, current.split(".")), map(int, incoming.split(".")), fillvalue=0)
     if next((old - new for old, new in parts if old != new), 0) > 0:
-        print(f"Kept newer Building Wands {current} in Create_ New World (local main {incoming})")
+        print(f"Kept newer Building Wands {current} in Create_ New World (local playtest {incoming})")
         return True
     return False
 

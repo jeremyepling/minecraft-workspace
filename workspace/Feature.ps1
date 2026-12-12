@@ -53,6 +53,9 @@ if ($hasCheckout) {
 }
 
 GitAt $main check-ref-format --branch $Branch | Out-Null
+if ($Mod -eq 'wands' -and $Branch -eq 'playtest') {
+    throw 'Keep the long-lived Building Wands playtest branch for installed profiles.'
+}
 if ($Branch -in @($Base, 'main', 'master', (GitAt $main symbolic-ref --short HEAD)) -or $Branch -match '^\d+(\.\d+)*$') {
     throw "Select a work branch for retirement: $Branch is a base or version branch."
 }

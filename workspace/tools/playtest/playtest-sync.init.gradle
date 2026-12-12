@@ -15,20 +15,24 @@ def releaseFile = { p ->
     published?.orElse(artifact.archiveFile) ?: artifact.archiveFile
 }
 
-// A main build hands off the three exact published jars, even for a single-target build.
+// A profile build hands off the three exact published jars, even for a single-target build.
 // Tying the handoff to the requested build tasks keeps a failed build out of the profiles.
 def mainMod = null
+def wandsCheckout = false
 gradle.settingsEvaluated { settings ->
-    def mod = ['florafauna', 'wands', 'hammer', 'frenchies'].find { name ->
+    def dir = settings.settingsDir.canonicalFile
+    wandsCheckout = settings.rootProject.name == 'wands' || dir.toPath().startsWith(new File(root, 'wands').toPath())
+    def mod = ['florafauna', 'hammer', 'frenchies'].find { name ->
         settings.settingsDir.canonicalFile == new File(root, name + '/main').canonicalFile
     }
+    if (dir == new File(root, 'wands/worktrees/playtest').canonicalFile) mod = 'wands'
     if (!mod ||
             !requested.any { it in ['build', 'syncMainPlaytestProfiles'] }) return
     def branch = settings.providers.exec {
         workingDir settings.settingsDir
         commandLine 'git', 'rev-parse', '--abbrev-ref', 'HEAD'
     }.standardOutput.asText.get().trim()
-    if (branch == 'main') mainMod = mod
+    if (branch == (mod == 'wands' ? 'playtest' : 'main')) mainMod = mod
 }
 
 gradle.projectsEvaluated {
@@ -78,6 +82,7 @@ gradle.projectsEvaluated {
 
 gradle.afterProject { p, state ->
     if (state.failure || !p.rootDir.canonicalFile.toPath().startsWith(root.toPath())) return
+    if (wandsCheckout && !gradle.startParameter.projectProperties.containsKey('explicitWandsPlaytest')) return
     if (mainMod && !('assembleDevMods' in requested)) return
     def loader
     if (p.name in ['26.1.2-fabric', '26.1.2-neoforge'] ||

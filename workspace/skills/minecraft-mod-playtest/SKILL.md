@@ -7,6 +7,8 @@ Identify the exact checkout, Minecraft version and observable result. Read the c
 
 Keep the game window closed by default. Use PowerShell 7 and the shared workspace launchers. `Invoke-MinecraftCheck.ps1` runs the script block inside the first checkout. Use `-Kind Build` for JUnit or package checks and `-Kind Headless` for dedicated-server GameTests. Include every checkout the run can write. Give independent scenarios disposable saves, game directories and distinct ports where applicable.
 
+For Wands installed-profile delivery use `workspace/Build-PlaytestMod.ps1 wands` from the Minecraft root. It selects the integrated `playtest` branch. Run feature verification in the assigned checkout and report its revision separately.
+
 Jeremy's default manual test profiles run 26.1.2 Fabric and NeoForge. Follow the [playtest profile skill](../minecraft-playtest-profile/SKILL.md) when assigned the manual-testing handoff. Verify and report the profile destinations after packaging the intended revision. Use `-PskipPlaytestSync` for package builds scoped to disposable checks.
 
 For controls, rendering, HUD or client save/rejoin, start with checks that can establish the result without a window. Prefer a headless or offscreen client runner if the required behavior supports it. Check the runner's window, focus and mouse behavior before launching. Open a game window only when the required result depends on it or Jeremy requests a visible session. Prefer in-game scripted actions and framebuffer capture through `-Kind ScriptedClient`. Use `-Kind Client` for steps that require the Windows mouse, keyboard, foreground focus or desktop capture. If a required client assertion cannot run under a no-window constraint, report that assertion as unverified.
