@@ -78,6 +78,8 @@ jobs:
           echo "VK_DRIVER_FILES=${drivers[0]}" >> "$GITHUB_ENV"
       - if: matrix.client && env.DRAFT != 'true'
         env:
+          # RenderPearl 26.4 skips Lavapipe unless CPU devices are explicitly allowed.
+          JAVA_TOOL_OPTIONS: '-Drenderpearl.vulkan.allowcpudevice=true'
           LIBGL_ALWAYS_SOFTWARE: '1'
           SDL_VIDEO_DRIVER: x11
           SDL_VIDEO_FORCE_EGL: '1'
