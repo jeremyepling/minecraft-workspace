@@ -4,9 +4,13 @@ param(
     [Parameter(Mandatory)][ValidateSet('Build','Headless','ScriptedClient','Client')][string]$Kind,
     [Parameter(Mandatory)][string[]]$Checkout,
     [switch]$IsolatedRun,
+    [switch]$RequireMouseCapture,
     [Parameter(Mandatory)][scriptblock]$Run
 )
 $ErrorActionPreference = 'Stop'
+if ($RequireMouseCapture -and $Kind -ne 'Client') {
+    throw 'Only -Kind Client can request real mouse capture.'
+}
 $lockDir = [IO.Directory]::CreateDirectory((Join-Path $PSScriptRoot '.locks')).FullName
 $keys = if (!$IsolatedRun) {
     foreach ($path in $Checkout) {
@@ -36,10 +40,30 @@ while ($true) {
         }
         if ($held.Count -eq $required.Count) {
             Push-Location -LiteralPath $Checkout[0]
+            $previousInput = $env:MINECRAFT_PLAYTEST_INPUT
+            $previousOptions = $env:JAVA_TOOL_OPTIONS
             try {
                 $PSNativeCommandUseErrorActionPreference = $true
+                if ($Kind -in 'Client','ScriptedClient') {
+                    if ($RequireMouseCapture) {
+                        if ($previousInput -in 'hidden','visible') { throw 'Cannot enable capture inside a protected run.' }
+                        $env:MINECRAFT_PLAYTEST_INPUT = 'capture'
+                    } else {
+                        $mode = if ($Kind -eq 'ScriptedClient') { 'hidden' } else { 'visible' }
+                        $guard = Join-Path $PSScriptRoot '.tools/mouse/mouse.jar'
+                        & python -B "$PSScriptRoot/tools/playtest/mouse/build_guard.py" --check
+                        if ($LASTEXITCODE) { throw 'Install the playtest mouse guard before launching.' }
+                        $env:MINECRAFT_PLAYTEST_INPUT = $mode
+                        # Cover direct JVM launches and snapshots of generated client launchers.
+                        $env:JAVA_TOOL_OPTIONS = ($previousOptions + ' "-javaagent:' + $guard + '=' + $mode + '"').Trim()
+                    }
+                }
                 & $Run
-            } finally { Pop-Location }
+            } finally {
+                $env:JAVA_TOOL_OPTIONS = $previousOptions
+                $env:MINECRAFT_PLAYTEST_INPUT = $previousInput
+                Pop-Location
+            }
             return
         }
     } finally { foreach ($lock in $held) { $lock.Dispose() } }

@@ -1,6 +1,7 @@
 #Requires -Version 7
 [CmdletBinding()]
 param(
+    [switch]$RequireMouseCapture,
     [ValidateSet('1.21.1','26.1.2','26.3','26.4')][string]$Target = '26.1.2',
     [ValidateSet('neoforge','fabric')][string]$Loader = 'neoforge',
     [Parameter(Mandatory)][ValidateSet('assembleDevMods','runGameTestServer','runClient')][string]$Task,
@@ -48,6 +49,6 @@ if ($GameTestFilter) {
 if ($DryRun) { $options += '--dry-run' }
 if ($Offline) { $options += '--offline' }
 $kind = if ($DryRun) { 'Build' } elseif ($Task -eq 'runClient') { 'Client' } elseif ($Task -eq 'runGameTestServer') { 'Headless' } else { 'Build' }
-& "$PSScriptRoot/Invoke-MinecraftCheck.ps1" -Kind $kind -Checkout $paths -Run {
+& "$PSScriptRoot/Invoke-MinecraftCheck.ps1" -Kind $kind -RequireMouseCapture:$RequireMouseCapture -Checkout $paths -Run {
     & .\gradlew.bat @options
 }

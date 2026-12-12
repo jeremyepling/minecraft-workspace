@@ -3,6 +3,8 @@ name: minecraft-upstream-contribution
 description: Implement or review focused contributions to another maintainer's Minecraft mod, including Building Wands, Powah and fixes in companion mods.
 ---
 
+Keep Jeremy's mouse free during automated tests. Start with headless checks. For rendering, use `workspace/Invoke-MinecraftCheck.ps1 -Kind ScriptedClient` with in-game input and framebuffer capture. A visible check uses `-Kind Client` with capture still disabled. Only add `-RequireMouseCapture` for the specific step that needs real mouse capture. If protected rendering fails, use an isolated display or report the gap. Never retry with capture merely to get a test running.
+
 Establish the owning repository, intended upstream branch and remotes. For an integration bug, trace the first incorrect behavior across the two mods before choosing where the fix belongs. Inspect the merge-base diff and the working tree separately so pre-existing edits stay attributable. Use the requested base or PR target. The local stable checkout can target a different Minecraft release.
 
 Read the contribution guide, CI workflow and build configuration in the assigned branch. Find the closest neighboring implementation and its tests. Follow its naming, source layout, loader boundaries and formatting. Keep each edited file tied to the requested behavior or its regression check. Leave unrelated cleanup as a review note. When a local harness is needed to prove the change and the project does not ship that infrastructure, run it outside the proposed patch. Include regression tests that fit the project's established suite.

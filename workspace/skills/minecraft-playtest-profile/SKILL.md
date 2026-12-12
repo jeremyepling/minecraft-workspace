@@ -3,6 +3,8 @@ name: minecraft-playtest-profile
 description: Update the installed 26.1.2 Fabric and NeoForge manual playtest profiles after local builds, manage worlds, and refresh pinned multi-version modpacks.
 ---
 
+Keep Jeremy's mouse free during automated tests. Start with headless checks. For rendering, use `workspace/Invoke-MinecraftCheck.ps1 -Kind ScriptedClient` with in-game input and framebuffer capture. A visible check uses `-Kind Client` with capture still disabled. Only add `-RequireMouseCapture` for the specific step that needs real mouse capture. If protected rendering fails, use an isolated display or report the gap. Never retry with capture merely to get a test running.
+
 ## Personal controls and display
 
 Use the live workspace for Jeremy's manual profiles. Keep view bobbing off and GUI scale at 4. Use Ctrl+F for JEI search and Ctrl+O for the overlay. The local 26.1.2 Fabric keybind master is `D:\Minecraft\Keybinds\2026-12-11-Fabric-26.1.2\Master.txt`. Keep it and all backups private. Set `MINECRAFT_KEYBIND_MASTER` to use another master. If the default is absent, the script warns and keeps the target's other bindings. SaveSettings updates the 26.3 snapshot independently of this master.

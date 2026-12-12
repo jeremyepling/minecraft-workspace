@@ -3,6 +3,8 @@ name: minecraft-scenario-authoring
 description: Create or repair repeatable Minecraft GameTest, copied-world, or multiplayer client fixtures and assertions for a specified gameplay regression.
 ---
 
+Keep Jeremy's mouse free during automated tests. Start with headless checks. For rendering, use `workspace/Invoke-MinecraftCheck.ps1 -Kind ScriptedClient` with in-game input and framebuffer capture. A visible check uses `-Kind Client` with capture still disabled. Only add `-RequireMouseCapture` for the specific step that needs real mouse capture. If protected rendering fails, use an isolated display or report the gap. Never retry with capture merely to get a test running.
+
 For a reconstruction dataset, encode the requested structures, placement dimensions, block states, camera and lighting in a repeatable disposable fixture. Preserve the assigned layout-family split, hand off server readback and native capture metadata for first-hit visible labels, and provide one runnable pilot. See `training/TARGETED_CAPTURES.md` in the reconstruction checkout.
 
 Start with the action a player takes and the observable result that distinguishes success from the regression. Find the closest named case and its normal runner in the assigned checkout. Use a headless GameTest when server state establishes the outcome. If the assertion depends on client controls, rendering or reconnects, prefer a windowless runner where supported. Use in-game scripting for actions and framebuffer capture for screenshots. Require Windows input only when it is part of the behavior under test. Use distinct player identities when the assertion depends on who acts or receives feedback.

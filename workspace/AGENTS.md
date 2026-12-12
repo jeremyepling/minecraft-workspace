@@ -1,5 +1,7 @@
 Read C:\code\minecraft\AGENTS.md for the shared project layout, parallel feature work, checks, and the requirement to push completed feature branches.
 
+Keep Jeremy's mouse free during automated tests. Start with headless checks. For rendering, use `workspace/Invoke-MinecraftCheck.ps1 -Kind ScriptedClient` with in-game input and framebuffer capture. A visible check uses `-Kind Client` with capture still disabled. Only add `-RequireMouseCapture` for the specific step that needs real mouse capture. If protected rendering fails, use an isolated display or report the gap. Never retry with capture merely to get a test running.
+
 Edit this guide, shared skills, agent definitions, worktree templates and tools in [the workspace configuration checkout](../workspace-config/README.md). Run its installer with `-InstallCodex` to update the runtime files and Codex copies. Use `-Check -InstallCodex` to verify the installation, then commit and publish the source changes.
 
 The assigned publishing owner verifies the remote branch before reporting completion.

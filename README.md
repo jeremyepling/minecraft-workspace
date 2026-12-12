@@ -14,6 +14,16 @@ git clone https://github.com/jeremyepling/minecraft-workspace.git workspace-conf
 ./workspace-config/Install-MinecraftWorkspace.ps1 -Check -InstallCodex
 ```
 
+## Mouse-free playtests
+
+Keep Jeremy's mouse free during automated tests. Start with headless checks. For rendering, use `workspace/Invoke-MinecraftCheck.ps1 -Kind ScriptedClient` with in-game input and framebuffer capture. A visible check uses `-Kind Client` with capture still disabled. Only add `-RequireMouseCapture` for the specific step that needs real mouse capture. If protected rendering fails, use an isolated display or report the gap. Never retry with capture merely to get a test running.
+
+The installer uses a JDK with Java 17 compilation support and the Gradle cache's SHA-256-checked ASM 9.9.1 jar. It builds a local test-only Java agent under `workspace/.tools/mouse` and installs `minecraft-playtest-input.init.gradle` in the user Gradle home. The init script covers direct world, delivery, husk and Create capture test launchers in this workspace. The shared launcher also passes the guard to child JVMs for the duration of a client check. Normal Modrinth play and published mods are unaffected.
+
+The guard disables GLFW cursor locking, raw motion, pointer warping, fullscreen changes and focus requests. Scripted clients render in hidden windows. Check each client log for `Minecraft playtest: mouse capture blocked, window hidden`. A visible client can still render without locking the mouse. For controls that specifically need real capture, use `-Kind Client -RequireMouseCapture` for that step only. Do not run unprotected scripted clients when installation or rendering fails.
+
+Run `./workspace/tests/Test-PlaytestInput.ps1` in the configuration checkout to exercise both protected modes and the exception against a simulated window API. The test also verifies cached LWJGL bindings without opening windows.
+
 ## Installed playtest builds
 
 Only update the installed **26.1.2 Fabric** and **26.1.2 NeoForge** profiles. Match enabled jars by mod ID. Use `<modid>-<minecraft>-<loader>-<version>.jar` for Hammer, Frenchies and FloraFauna in profiles and exports. Keep the exact upstream build filename for Building Wands. Verify one enabled jar per ID and check its SHA-512 against the build.

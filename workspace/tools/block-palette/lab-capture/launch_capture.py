@@ -60,7 +60,10 @@ def main():
         "version:5023\nonboardAccessibility:false\ntutorialStep:none\npauseOnLostFocus:false\n"
         "renderDistance:8\nsimulationDistance:5\nmaxFps:60\nfullscreen:false\nenableVsync:false\n"
         "bobView:false\nfovEffectScale:0.0\n",encoding="utf8")
-    cmd=["java","-Xms256m","-Xmx2200m","-XX:StackShadowPages=32","--enable-native-access=ALL-UNNAMED",
+    guard = SCRIPT.parents[2] / ".tools" / "mouse" / "mouse.jar"
+    if not guard.is_file():
+        raise RuntimeError("Install the workspace playtest mouse guard before rendering")
+    cmd=["java",f"-javaagent:{guard}=hidden","-Xms256m","-Xmx2200m","-XX:StackShadowPages=32","--enable-native-access=ALL-UNNAMED",
          "--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED",f"-Dpalette.capture.dir={lab/'captures'}",
          f"-Dpalette.capture.rear={str(args.rear_only).lower()}",
          "-cp",str(classes)+os.pathsep+cp,"PaletteCapture","--version",VERSION,"--username","PaletteCamera",

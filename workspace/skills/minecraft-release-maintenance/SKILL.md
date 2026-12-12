@@ -3,6 +3,8 @@ name: minecraft-release-maintenance
 description: Maintain FloraFauna, Hammer and Frenchies across Minecraft Java feature releases, patches and snapshots. Use for scheduled main integration, release checks, version coverage audits, and Fabric or NeoForge ports.
 ---
 
+Keep Jeremy's mouse free during automated tests. Start with headless checks. For rendering, use `workspace/Invoke-MinecraftCheck.ps1 -Kind ScriptedClient` with in-game input and framebuffer capture. A visible check uses `-Kind Client` with capture still disabled. Only add `-RequireMouseCapture` for the specific step that needs real mouse capture. If protected rendering fails, use an isolated display or report the gap. Never retry with capture merely to get a test running.
+
 Run from Jeremy's controller chat in C:\code\minecraft. Run main integration Thursdays at 9 a.m. Eastern. Run release maintenance Thursdays and Saturdays at 8 p.m. Eastern.
 
 ### Thursday morning main integration

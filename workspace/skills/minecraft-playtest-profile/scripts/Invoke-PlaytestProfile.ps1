@@ -1,6 +1,7 @@
 #Requires -Version 7.0
 [CmdletBinding()]
 param(
+    [switch]$RequireMouseCapture,
     [Parameter(Mandatory)][ValidateSet('ApplyPreferences', 'Prepare', 'SaveSettings', 'CheckVersions', 'Launch', 'Refresh')][string]$Action,
     [ValidateSet('1.21.1', '1.21.11', '26.1.2', '26.3')][string]$MinecraftVersion,
     [ValidateSet('fabric','neoforge')][string]$Loader = 'neoforge',
@@ -203,7 +204,7 @@ if ($Action -eq 'Launch') {
     $hammerDir = Join-Path $root 'hammer/main'
     $launcher = Join-Path $workspace 'Invoke-MinecraftCheck.ps1'
     $profileScript = $PSCommandPath
-    & $launcher -Kind Client -Checkout $coreDir,$hammerDir,$FrenchiesDir -Run {
+    & $launcher -Kind Client -RequireMouseCapture:$RequireMouseCapture -Checkout $coreDir,$hammerDir,$FrenchiesDir -Run {
         & $profileScript -Action Prepare -GameDir $GameDir -RestoreSettings:$RestoreSettings
         & .\gradlew.bat '-PdevMods=all' "-PhammerDir=$hammerDir" "-PfrenchiesDir=$FrenchiesDir" "-PdevSave=$Save" ":$minecraft-${loader}:runClient"
     }

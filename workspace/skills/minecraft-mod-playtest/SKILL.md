@@ -3,6 +3,8 @@ name: minecraft-mod-playtest
 description: Verify gameplay for FloraFauna, Hammer, Frenchies, Wands, Powah, and their integrations with headless checks by default. Use a game window or desktop input only when required.
 ---
 
+Keep Jeremy's mouse free during automated tests. Start with headless checks. For rendering, use `workspace/Invoke-MinecraftCheck.ps1 -Kind ScriptedClient` with in-game input and framebuffer capture. A visible check uses `-Kind Client` with capture still disabled. Only add `-RequireMouseCapture` for the specific step that needs real mouse capture. If protected rendering fails, use an isolated display or report the gap. Never retry with capture merely to get a test running.
+
 Identify the exact checkout, Minecraft version and observable result. Read the checkout's development guide when present and inspect the selected runner's parameters. Record the commit and whether local edits are present. Use a focused JUnit method for pure rules and a filtered dedicated-server GameTest for gameplay.
 
 Keep the game window closed by default. Use PowerShell 7 and the shared workspace launchers. `Invoke-MinecraftCheck.ps1` runs the script block inside the first checkout. Use `-Kind Build` for JUnit or package checks and `-Kind Headless` for dedicated-server GameTests. Include every checkout the run can write. Give independent scenarios disposable saves, game directories and distinct ports where applicable.
@@ -13,7 +15,7 @@ For Wands installed-profile delivery use `workspace/Build-PlaytestMod.ps1 wands`
 
 Jeremy's default manual test profiles run 26.1.2 Fabric and NeoForge. Follow the [playtest profile skill](../minecraft-playtest-profile/SKILL.md) when assigned the manual-testing handoff. Verify and report the profile destinations after packaging the intended revision. Use `-PskipPlaytestSync` for package builds scoped to disposable checks.
 
-For controls, rendering, HUD or client save/rejoin, start with checks that can establish the result without a window. Prefer a headless or offscreen client runner if the required behavior supports it. Check the runner's window, focus and mouse behavior before launching. Open a game window only when the required result depends on it or Jeremy requests a visible session. Prefer in-game scripted actions and framebuffer capture through `-Kind ScriptedClient`. Use `-Kind Client` for steps that require the Windows mouse, keyboard, foreground focus or desktop capture. If a required client assertion cannot run under a no-window constraint, report that assertion as unverified.
+For controls, rendering, HUD or client save/rejoin, check for the guard startup message in each client log. A scripted click, GUI screenshot, model pose, or simulated key press does not require physical mouse capture. Do not launch a client that bypasses the guard on the shared desktop. For a genuine mouse-lock test, explain why it needs capture, use the desktop lock only for that step, and close the disposable client afterward.
 
 For a reconstruction training capture, verify the requested shapes and block states against server readback, capture native RGB and the actual pose and lighting, and spot-check first-hit labels and hashes. Use the requested frame IDs and immutable family split from the scenario author. See `training/TARGETED_CAPTURES.md` in the reconstruction checkout.
 

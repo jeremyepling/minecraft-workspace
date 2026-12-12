@@ -3,6 +3,8 @@ name: minecraft-mod-compatibility
 description: Reproduce and verify gameplay interactions between Minecraft mods on specific game, loader, and provider releases. Use for optional integrations, cross-mod bug reports, or a requested compatibility matrix.
 ---
 
+Keep Jeremy's mouse free during automated tests. Start with headless checks. For rendering, use `workspace/Invoke-MinecraftCheck.ps1 -Kind ScriptedClient` with in-game input and framebuffer capture. A visible check uses `-Kind Client` with capture still disabled. Only add `-RequireMouseCapture` for the specific step that needs real mouse capture. If protected rendering fails, use an isolated display or report the gap. Never retry with capture merely to get a test running.
+
 Start with the reported combination and the smallest observable interaction. Identify the Minecraft and loader versions, both mod builds, and any configuration, player permissions, or world state the case depends on. Confirm the server or client actually loaded those builds. A compile-only API, a mock receiver, or an installed jar that failed to load does not exercise the integration.
 
 Use the real entry point that could fail. For a claim integration, a non-op owner editing inside and a guest editing outside establish positive controls for the denied guest action inside. For an item or energy cable, measure what reaches the destination through the actual cable. For equipment slots, equip and remove the item through the provider's slot. Pick controls relevant to the reported behavior.

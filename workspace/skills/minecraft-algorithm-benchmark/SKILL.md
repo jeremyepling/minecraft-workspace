@@ -3,6 +3,8 @@ name: minecraft-algorithm-benchmark
 description: Run, reproduce, score, or continue measured Minecraft screenshot reconstruction experiments. Use when requested or when acceptance explicitly requires a measured comparison of accuracy or runtime. Architecture reviews, ordinary implementation, and questions about saved results follow the reconstruction project guide.
 ---
 
+Keep Jeremy's mouse free during automated tests. Start with headless checks. For rendering, use `workspace/Invoke-MinecraftCheck.ps1 -Kind ScriptedClient` with in-game input and framebuffer capture. A visible check uses `-Kind Client` with capture still disabled. Only add `-RequireMouseCapture` for the specific step that needs real mouse capture. If protected rendering fails, use an isolated display or report the gap. Never retry with capture merely to get a test running.
+
 Start with the request routing in the reconstruction project's `AGENTS.md`. An architecture or code review, ordinary implementation, single-run inspection, or question about a completed comparison does not open an experiment round. Use saved evidence for completed results. For a one-off measured comparison, run the requested comparison and return its result. Publish a hosted review only when requested or already agreed as a round deliverable.
 
 Work from the assigned `minecraft-image-reconstruction` checkout. For the fixed exterior suite start with `AGENTS.md` and `benchmark/OFFLINE_GEOMETRY.md`. For material comparisons use `benchmark/TEXTURES.md`. Inspect the current runner and its saved results before choosing a baseline.

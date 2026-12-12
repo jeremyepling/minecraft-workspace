@@ -3,6 +3,8 @@ name: minecraft-model-iteration
 description: Edit Frenchie outfits, carriers, and Hammer item models or textures from player feedback or saved Blockbench edits, and verify the resulting fit and appearance in Minecraft.
 ---
 
+Keep Jeremy's mouse free during automated tests. Start with headless checks. For rendering, use `workspace/Invoke-MinecraftCheck.ps1 -Kind ScriptedClient` with in-game input and framebuffer capture. A visible check uses `-Kind Client` with capture still disabled. Only add `-RequireMouseCapture` for the specific step that needs real mouse capture. If protected rendering fails, use an isolated display or report the gap. Never retry with capture merely to get a test running.
+
 Translate the requested change into something visible in a particular pose. Use body landmarks and the requested direction. "Cover more of the dog's side" changes the panel's height or length. "Sit closer to the chest" changes its offset. For a Hammer tier recolor, keep the existing silhouette and inspect the color on the held item. Proceed when the intended edit is clear.
 
 If "bigger" still leaves two different fits plausible after looking at the current model, ask "Should the satchel cover more of the dog's side, or stick out farther from its body?" A request to move it toward the head already specifies the direction. When the result depends on how the model looks in motion, make one representative preview first. If choosing its treatment still affects several variants, show that preview and ask which visible detail to carry through.

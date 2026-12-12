@@ -40,6 +40,10 @@ $mappings = @(
         }
         $gradleHome = if ($env:GRADLE_USER_HOME) { $env:GRADLE_USER_HOME } else { Join-Path $env:USERPROFILE '.gradle' }
         [pscustomobject]@{
+            Source = Join-Path $PSScriptRoot 'workspace/tools/playtest/mouse/playtest-input.init.gradle'
+            Destination = Join-Path $gradleHome 'init.d/minecraft-playtest-input.init.gradle'
+        }
+        [pscustomobject]@{
             Source = Join-Path $PSScriptRoot 'workspace/tools/playtest/playtest-sync.init.gradle'
             Destination = Join-Path $gradleHome 'init.d/minecraft-playtest-sync.init.gradle'
         }
@@ -72,4 +76,11 @@ $different = @(
 
 if ($different.Count) {
     throw ("Installed workspace files differ from this checkout: " + ($different -join ', '))
+}
+
+if ($InstallCodex -and ($Check -or $PSCmdlet.ShouldProcess($MinecraftRoot, 'Build the scripted playtest mouse guard'))) {
+    $builder = Join-Path $MinecraftRoot 'workspace/tools/playtest/mouse/build_guard.py'
+    $options = @(if ($Check) { '--check' })
+    & python -B $builder @options
+    if ($LASTEXITCODE) { throw 'Minecraft playtest mouse guard is unavailable.' }
 }

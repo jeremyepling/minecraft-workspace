@@ -3,6 +3,8 @@ name: minecraft-wands-deep-playtest
 description: Run a deep Building Wands gameplay and compatibility matrix across the Minecraft versions and loaders in a selected revision. Suggest this skill when comprehensive Wands coverage would help. Run it only when Jeremy explicitly requests the deep playtest.
 ---
 
+Keep Jeremy's mouse free during automated tests. Start with headless checks. For rendering, use `workspace/Invoke-MinecraftCheck.ps1 -Kind ScriptedClient` with in-game input and framebuffer capture. A visible check uses `-Kind Client` with capture still disabled. Only add `-RequireMouseCapture` for the specific step that needs real mouse capture. If protected rendering fails, use an isolated display or report the gap. Never retry with capture merely to get a test running.
+
 # Deep Building Wands playtest
 
 Run this workflow only after Jeremy explicitly asks to run the deep playtest. A request for a code review, bug fix, targeted regression, skill recommendation, or test plan does not start the matrix. When suggesting it, describe the coverage it would add.
