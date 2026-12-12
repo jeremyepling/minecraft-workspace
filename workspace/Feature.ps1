@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidateSet('Start','Retire')][string]$Action,
-    [Parameter(Mandatory)][ValidateSet('florafauna','hammer','builders-workshop','frenchies','wands','powah')][string]$Mod,
+    [Parameter(Mandatory)][ValidateSet('florafauna','hammer','builders-workshop','frenchies','minecraft-toolkit','wands','powah')][string]$Mod,
     [Parameter(Mandatory)][ValidatePattern('^[a-z0-9][a-z0-9.-]*$')][string]$Name,
     [string]$Base, [string]$Branch
 )
@@ -75,6 +75,9 @@ if ('origin' -in @(GitAt $main remote)) {
     }
 }
 git -C $main merge-base --is-ancestor $tip $baseRef
+if ($LASTEXITCODE -eq 1 -and $Mod -eq 'minecraft-toolkit') {
+    throw "Keep toolkit commits reachable for pinned consumers. Merge $tip into $Base without squashing or rebasing before retirement."
+}
 if ($LASTEXITCODE -eq 1 -and $pushUrl) {
     # Squash/rebase merges need the merged PR for this exact head and base.
     $prs = & gh pr list --repo $ownedRepo --state merged --base $Base --head $Branch --limit 100 --json headRefOid,headRepository,headRepositoryOwner,mergeCommit

@@ -3,6 +3,8 @@ name: minecraft-item-custody
 description: Trace ownership, counts and stack components across Minecraft transfers, recovery, crafting or undo when implementing, reviewing or playtesting those behaviors.
 ---
 
+For changes to shared stack insertion or accepted-count transfers, use the minecraft-toolkit skill to find affected consumers. Test the pure operation and verify the live inventory adapter at a failure boundary.
+
 Keep Jeremy's mouse free during automated tests. Start with headless checks. For rendering, use `workspace/Invoke-MinecraftCheck.ps1 -Kind ScriptedClient` with in-game input and framebuffer capture. A visible check uses `-Kind Client` with capture still disabled. Only add `-RequireMouseCapture` for the specific step that needs real mouse capture. If protected rendering fails, use an isolated display or report the gap. Never retry with capture merely to get a test running.
 
 Pick a representative stack with a recognizable component such as a custom name, where the operation permits it. Identify every holder that can retain it during the action: for example an inventory slot, courier, saved pending transfer, machine buffer or dropped entity. Write down the expected counts at each holder before and after the action. For crafting, consumption and Creative actions, derive the expected changes from the applicable recipe or game-mode rule.

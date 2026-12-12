@@ -6,4 +6,6 @@ For Wands installed-profile delivery use `workspace/Build-PlaytestMod.ps1 wands`
 
 For a build requested for Jeremy's manual testing, follow C:/code/minecraft/workspace/skills/minecraft-playtest-profile/SKILL.md and verify the Gradle sync output for each intended 26.1.2 loader. Use -PskipPlaytestSync for disposable package checks.
 
+For toolkit consumers, read C:/code/minecraft/workspace/skills/minecraft-toolkit/SKILL.md before changing shared modules or pins. Edit shared Java in minecraft-toolkit, then sync affected consumers.
+
 Follow the shared GitHub publishing rules. The publishing owner commits and pushes completed changes to the verified Jeremy-owned remote before reporting completion.

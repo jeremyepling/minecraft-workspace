@@ -14,6 +14,12 @@ git clone https://github.com/jeremyepling/minecraft-workspace.git workspace-conf
 ./workspace-config/Install-MinecraftWorkspace.ps1 -Check -InstallCodex
 ```
 
+## Shared Java modules
+
+[Minecraft Toolkit](https://github.com/jeremyepling/minecraft-toolkit) owns gesture timing, radial geometry and stack transfer code. Keep its checkout at `minecraft-toolkit/main`. A normal consumer build compiles its own pinned snapshot. The workspace tools coordinate changes across repositories.
+
+From the installed `workspace` folder, run `./Sync-MinecraftToolkit.ps1` to check all four main checkouts without changing pins. Use `-Checkout` for feature paths, `-ToolkitDir` to select a toolkit worktree and `-CheckJars` after building each target. See the [toolkit skill](workspace/skills/minecraft-toolkit/SKILL.md) for updates and testing.
+
 ## Mouse-free playtests
 
 Keep Jeremy's mouse free during automated tests. Start with headless checks. For rendering, use `workspace/Invoke-MinecraftCheck.ps1 -Kind ScriptedClient` with in-game input and framebuffer capture. A visible check uses `-Kind Client` with capture still disabled. Only add `-RequireMouseCapture` for the specific step that needs real mouse capture. If protected rendering fails, use an isolated display or report the gap. Never retry with capture merely to get a test running.

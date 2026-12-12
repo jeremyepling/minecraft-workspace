@@ -4,6 +4,8 @@ Keep Jeremy's mouse free during automated tests. Start with headless checks. For
 
 Edit this guide, shared skills, agent definitions, worktree templates and tools in [the workspace configuration checkout](../workspace-config/README.md). Run its installer with `-InstallCodex` to update the runtime files and Codex copies. Use `-Check -InstallCodex` to verify the installation, then commit and publish the source changes.
 
+For changes shared by Hammer, Builder's Workshop, FloraFauna and Frenchies, follow the [Minecraft Toolkit workflow](skills/minecraft-toolkit/SKILL.md). Each consumer pins its own toolkit revision. Keep shared Java code in `minecraft-toolkit` and coordination scripts here.
+
 The assigned publishing owner verifies the remote branch before reporting completion.
 
 Keep playtests headless by default. For a check that requires the visible Minecraft 26.3 NeoForge client, use the [playtest profile workflow](skills/minecraft-playtest-profile/SKILL.md) when the saved settings and add-ons are relevant. Apply the profile before launching and save updated preferences after the player's instance writes them to disk.

@@ -3,6 +3,8 @@ name: minecraft-mod-review
 description: Review Minecraft workspace mods for gameplay regressions, design issues and missing tests, including upstream patches for Wands, Powah and related integrations.
 ---
 
+When reviewing a Minecraft Toolkit update, use the minecraft-toolkit skill to trace the consumer snapshot to its source and check that loader behavior stays in the mod.
+
 Keep Jeremy's mouse free during automated tests. Start with headless checks. For rendering, use `workspace/Invoke-MinecraftCheck.ps1 -Kind ScriptedClient` with in-game input and framebuffer capture. A visible check uses `-Kind Client` with capture still disabled. Only add `-RequireMouseCapture` for the specific step that needs real mouse capture. If protected rendering fails, use an isolated display or report the gap. Never retry with capture merely to get a test running.
 
 Read the shared Minecraft guide and the assigned checkout's development guide when present. Identify the requested mod, version, and review scope. For a PR, compare its tip from the merge base with its actual target. For local work, inspect staged, unstaged, and relevant new files. For a whole-mod review, inventory feature entry points and review them section by section. State which revisions and local edits the findings cover.

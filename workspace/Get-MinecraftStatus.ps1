@@ -17,8 +17,8 @@ and, for an origin-only fork, its GitHub parent. PR bases are reported by GitHub
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('florafauna','hammer','builders-workshop','frenchies','wands','powah','ironfurnaces')]
-    [string[]]$Mod = @('florafauna','hammer','builders-workshop','frenchies','wands','powah','ironfurnaces'),
+    [ValidateSet('florafauna','hammer','builders-workshop','frenchies','minecraft-toolkit','wands','powah','ironfurnaces')]
+    [string[]]$Mod = @('florafauna','hammer','builders-workshop','frenchies','minecraft-toolkit','wands','powah','ironfurnaces'),
     [switch]$Offline
 )
 $ErrorActionPreference = 'Stop'
@@ -132,7 +132,7 @@ foreach ($name in $Mod) {
         [pscustomobject]@{
             Mod = $name; Worktree = $path; WorktreeState = $worktreeState
             Branch = $branch ? $branch : '(detached)'; Commit = $head
-            MinecraftTargets = $targets.Count ? $targets : 'Unknown'
+            MinecraftTargets = $name -eq 'minecraft-toolkit' ? 'Independent' : ($targets.Count ? $targets : 'Unknown')
             LocalOnlyCommits = $localOnly; DirtyFiles = $dirty
             PullRequestLookup = $lookup.State; OpenPullRequests = $pulls
         }

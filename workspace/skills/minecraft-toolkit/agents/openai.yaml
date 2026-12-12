@@ -1,0 +1,3 @@
+interface:
+  display_name: "Minecraft Toolkit"
+  short_description: "Sync and verify pinned Minecraft toolkit modules"
