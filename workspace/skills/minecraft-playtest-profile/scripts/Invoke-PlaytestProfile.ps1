@@ -1,8 +1,8 @@
 #Requires -Version 7.0
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('Prepare', 'SaveSettings', 'CheckVersions', 'Launch', 'Refresh')][string]$Action,
-    [ValidateSet('1.21.11', '26.1.2', '26.3')][string]$MinecraftVersion,
+    [Parameter(Mandatory)][ValidateSet('ApplyPreferences', 'Prepare', 'SaveSettings', 'CheckVersions', 'Launch', 'Refresh')][string]$Action,
+    [ValidateSet('1.21.1', '1.21.11', '26.1.2', '26.3')][string]$MinecraftVersion,
     [ValidateSet('fabric','neoforge')][string]$Loader = 'neoforge',
     [string]$GameDir,
     [string]$Save,
@@ -24,6 +24,42 @@ if (!$MinecraftVersion) {
 }
 $workspace = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../..')).Path
 $root = Split-Path $workspace -Parent
+
+function Assert-ProfileClosed([string]$Directory) {
+    $profilePaths = @($Directory)
+    for ($ancestor = Get-Item -LiteralPath $Directory; $ancestor; $ancestor = $ancestor.Parent) {
+        if ($ancestor.LinkType -in 'Junction', 'SymbolicLink') {
+            $target = $ancestor.ResolveLinkTarget($true)
+            $relative = [IO.Path]::GetRelativePath($ancestor.FullName, $Directory)
+            $profilePaths += [IO.Path]::GetFullPath($relative, $target.FullName)
+            break
+        }
+    }
+    $active = Get-CimInstance Win32_Process -Filter "Name='java.exe' OR Name='javaw.exe'" |
+        Where-Object {
+            $commandLine = $_.CommandLine
+            $commandLine -and ($profilePaths | Where-Object { $commandLine.Contains($_, [StringComparison]::OrdinalIgnoreCase) })
+        }
+    if ($active) { throw "Close the running playtest instance before updating $Directory." }
+}
+
+function Set-ClientPreferences([string]$Directory) {
+    $options = Join-Path $Directory 'options.txt'
+    if (!(Test-Path -LiteralPath $options -PathType Leaf)) { throw "No saved client options at $Directory." }
+    python -B (Join-Path $workspace 'tools/playtest/client_settings.py') $options $MinecraftVersion $Loader
+    if ($LASTEXITCODE) { throw "Failed to apply client preferences to $Directory." }
+}
+
+if ($Action -eq 'ApplyPreferences') {
+    if (!$GameDir -or !$PSBoundParameters.ContainsKey('MinecraftVersion') -or !$PSBoundParameters.ContainsKey('Loader')) {
+        throw 'Specify -GameDir, -MinecraftVersion and -Loader for ApplyPreferences.'
+    }
+    $GameDir = (Resolve-Path -LiteralPath $GameDir).Path
+    Assert-ProfileClosed $GameDir
+    Set-ClientPreferences $GameDir
+    return
+}
+if ($MinecraftVersion -eq '1.21.1') { throw '1.21.1 only supports ApplyPreferences.' }
 $usesSavedSettings = $MinecraftVersion -eq '26.3'
 $manifestFile = if ($usesSavedSettings) { 'addons.json' } else { "addons-$MinecraftVersion.json" }
 if ($Loader -eq 'fabric') {
@@ -101,21 +137,7 @@ if ($Action -eq 'Refresh') {
     $PSNativeCommandUseErrorActionPreference = $true
     if ($InstalledProfile) {
         $InstalledProfile = (Resolve-Path -LiteralPath $InstalledProfile).Path
-        $profilePaths = @($InstalledProfile)
-        for ($directory = Get-Item -LiteralPath $InstalledProfile; $directory; $directory = $directory.Parent) {
-            if ($directory.LinkType -in 'Junction', 'SymbolicLink') {
-                $target = $directory.ResolveLinkTarget($true)
-                $relative = [IO.Path]::GetRelativePath($directory.FullName, $InstalledProfile)
-                $profilePaths += [IO.Path]::GetFullPath($relative, $target.FullName)
-                break
-            }
-        }
-        $active = Get-CimInstance Win32_Process -Filter "Name='java.exe' OR Name='javaw.exe'" |
-            Where-Object {
-                $commandLine = $_.CommandLine
-                $commandLine -and ($profilePaths | Where-Object { $commandLine.Contains($_, [StringComparison]::OrdinalIgnoreCase) })
-            }
-        if ($active) { throw "Close the running playtest instance before refreshing $InstalledProfile." }
+        Assert-ProfileClosed $InstalledProfile
     }
     if ($PreviousPack -and !$InstalledProfile) { throw '-PreviousPack requires -InstalledProfile.' }
     for ($i = 0; $i -lt $checkouts.Count; $i++) {
@@ -149,6 +171,9 @@ if ($Action -eq 'Refresh') {
         if ($InstalledProfile) { $arguments += '--installed-profile', $InstalledProfile }
         if ($PreviousPack) { $arguments += '--previous-pack', (Resolve-Path -LiteralPath $PreviousPack).Path }
         python @arguments
+        if ($InstalledProfile -and (Test-Path -LiteralPath (Join-Path $InstalledProfile 'options.txt'))) {
+            Set-ClientPreferences $InstalledProfile
+        }
     } finally {
         if (Test-Path -LiteralPath $staging) {
             $resolved = (Resolve-Path -LiteralPath $staging).Path
@@ -209,6 +234,7 @@ if ($Action -eq 'SaveSettings') {
         throw "No saved Minecraft client options at $GameDir."
     }
     Copy-Settings $GameDir $snapshot $true
+    Set-ClientPreferences $snapshot
     Write-Host "Settings snapshot: $snapshot"
     return
 }
@@ -358,8 +384,13 @@ foreach ($mod in $retiredMods) {
         Move-Item -LiteralPath $mod.Active -Destination $mod.Parked
     }
 }
+if ($usesSavedSettings -and (Test-Path -LiteralPath $snapshot -PathType Container)) {
+    Copy-Settings $snapshot $GameDir $RestoreSettings.IsPresent
+}
+if (Test-Path -LiteralPath (Join-Path $GameDir 'options.txt') -PathType Leaf) {
+    Set-ClientPreferences $GameDir
+}
 if (!$usesSavedSettings) { return }
-if (Test-Path -LiteralPath $snapshot -PathType Container) { Copy-Settings $snapshot $GameDir $RestoreSettings.IsPresent }
 $optionsFile = Join-Path $GameDir 'options.txt'
 if (Test-Path -LiteralPath $optionsFile -PathType Leaf) {
     $optionsText = [IO.File]::ReadAllText($optionsFile)

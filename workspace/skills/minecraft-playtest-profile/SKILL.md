@@ -3,6 +3,18 @@ name: minecraft-playtest-profile
 description: Update the installed 26.1.2 Fabric and NeoForge manual playtest profiles after local builds, manage worlds, and refresh pinned multi-version modpacks.
 ---
 
+## Personal controls and display
+
+Use the live workspace for Jeremy's manual profiles. Keep view bobbing off and GUI scale at 4. Use Ctrl+F for JEI search and Ctrl+O for the overlay. The local 26.1.2 Fabric keybind master is `D:\Minecraft\Keybinds\2026-12-11-Fabric-26.1.2\Master.txt`. Keep it and all backups private. Set `MINECRAFT_KEYBIND_MASTER` to use another master. If the default is absent, the script warns and keeps the target's other bindings. SaveSettings updates the 26.3 snapshot independently of this master.
+
+Prepare, Launch, SaveSettings, installed-profile refresh and new exports apply these preferences when settings are available. Ordinary jar sync leaves settings alone. For a new personal pack, launch once and close Minecraft so its mods register their keys. Apply the preferences from the workspace with the actual game directory, loader and version. For example, run
+
+```powershell
+./skills/minecraft-playtest-profile/scripts/Invoke-PlaytestProfile.ps1 -Action ApplyPreferences -GameDir 'D:\Minecraft\Modrinth\profiles\26.1.2 Fabric' -MinecraftVersion 26.1.2 -Loader fabric
+```
+
+ApplyPreferences backs up changed options beside the original and preserves unrelated settings, pack-specific controls and modifier shortcuts where the master is unbound. Check for conflicting assignments in the target pack. Keep JEI shortcuts on NeoForge even when the Fabric master lists them as unbound. Fabric 26.1.2 needs the pinned JEI release with separate modifier fields. Leave older Fabric JEI bindings and mods alone. ApplyPreferences only edits existing options and never installs mods.
+
 ## Everyday manual testing
 
 From the workspace, run `./Build-PlaytestMod.ps1 all` to package FloraFauna, Building Wands, Hammer and Frenchies from Wands `playtest` and the other three local `main` checkouts and update the three installed profiles. For one mod use `florafauna`, `wands`, `hammer` or `frenchies` in place of `all`. The script selects JDK 25. A regular Gradle `build` in any of those four checkouts updates that mod in **26.1.2 Fabric**, **26.1.2 NeoForge** and **Create: New World** (1.21.1 NeoForge), even for a target-qualified build. Verify the three printed results per mod. The updater can add FloraFauna to the Create pack and keeps a newer installed Building Wands release there until Wands playtest catches up. When Minecraft holds a jar open on Windows, the updater prints `Queued` and a console-free helper installs the latest staged build after the file is released. The affected profile records the result under `.playtest-builds/<mod>.pending.log`. Rerun after a PC restart to resume an interrupted update. Feature builds and an explicit `-Loader` use the loader-specific 26.1.2 workflow below.
@@ -52,7 +64,7 @@ $profileScript = 'C:\code\minecraft\workspace\skills\minecraft-playtest-profile\
 
 - A changes-only check reports new Modrinth candidates and omits exact pins and previously reviewed candidates. An empty result means the check found no new Modrinth candidates. Check Building Wands on CurseForge when reviewing a new release.
 - Refresh runs FloraFauna's `runData` before building its jar in a separate Gradle invocation. It builds the other selected checkouts, verifies pinned downloads, and replaces the exports. Use the checkout overrides `-CoreDir`, `-HammerDir`, and `-FrenchiesDir` as needed. Keep using the validated feature checkout for a fix packaged ahead of main. After `-SkipBuild`, export still checks for representative generated FloraFauna models and blockstates on 26.1.2 and 26.3.
-- 26.3 uses Java 25. To update an installed 26.3 or 26.1.2 NeoForge profile, close the game and pass `-InstalledProfile <profile-directory>` with the previous pack's output directory. If the installed profile came from a different export, pass that archive with `-PreviousPack`. The refresh compares managed files to the previous export, backs up changed files, and preserves saves and settings.
+- 26.3 uses Java 25. To update an installed 26.3 or 26.1.2 NeoForge profile, close the game and pass `-InstalledProfile <profile-directory>` with the previous pack's output directory. If the installed profile came from a different export, pass that archive with `-PreviousPack`. The refresh compares managed files to the previous export, backs up changed files, and preserves saves and applies the personal controls and display preferences to existing settings.
 - 26.1.2 uses Java 25 and the matching `:26.1.2-neoforge:jar` or `:26.1.2-fabric:jar` task in each mod's `main` checkout.
 - 1.21.11 uses Java 21 and the historical FloraFauna checkout at `workspace/builds/playtest-profiles/florafauna-1.21.11`. Its jar contains the original Frenchies and Hammer content. Refresh generates resources and builds the combined jar. Set up the checkout once using the command below or pass an existing checkout with `-CoreDir`.
 - Complementary Reimagined is included. The saved shader preference takes effect in packs with Iris enabled. Use `-MinecraftVersion` with `CheckVersions`, or with `Prepare -GameDir <directory>` to stage the selected add-ons.

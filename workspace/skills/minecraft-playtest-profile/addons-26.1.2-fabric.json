@@ -107,14 +107,14 @@
     },
     {
       "project": "jei",
-      "versionId": "T8wS82jn",
-      "version": "29.47.0.110",
+      "versionId": "J55aCpsE",
+      "version": "29.54.0.123",
       "folder": "mods",
-      "filename": "jei-26.1.2-fabric-29.47.0.110.jar",
-      "url": "https://cdn.modrinth.com/data/u6dRKJwZ/versions/T8wS82jn/jei-26.1.2-fabric-29.47.0.110.jar",
-      "sha1": "d5dd21d457ecc88b7bf04510401659b7d6937905",
-      "sha512": "a5c6d16956b0df0d9ac12c73215e8901ea1c4c71a2f8f5d5b7d60f31877b6ab19afaec9b8bee589f89a307e1809c43352b32319ab42c108d3a3c207bb8d38e0a",
-      "size": 2400273,
+      "filename": "jei-26.1.2-fabric-29.54.0.123.jar",
+      "url": "https://cdn.modrinth.com/data/u6dRKJwZ/versions/J55aCpsE/jei-26.1.2-fabric-29.54.0.123.jar",
+      "sha1": "b125e779d8ec7bedb0e20d26e7e770fa0b2b3a46",
+      "sha512": "f6bb33235012e0461748c3af029e97694f271b1773166b15284621151c3e413e730e709d66dcba190b5ae5265cbdbad825563d59ff65793eb5331f77f26fb2fb",
+      "size": 7121566,
       "requires": [
         "7DOlBizd"
       ]
