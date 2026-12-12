@@ -67,10 +67,10 @@ When delegating, tell Jeremy in chat what each worker is doing and its actual mo
 
 | Assignment | Model | Reasoning effort |
 | --- | --- | --- |
-| Implement and test a well-defined experiment with a specified hypothesis, comparison and success metric | `gpt-6.2-astra` | `medium` |
-| Diagnose an unexplained result, design the next experiment, or decide whether to promote, retain or retire a method | `gpt-6.2-astra` | `high` |
+| Implement and test a well-defined experiment with a specified hypothesis, comparison and success metric | `gpt-6.3-astra` | `medium` |
+| Diagnose an unexplained result, design the next experiment, or decide whether to promote, retain or retire a method | `gpt-6.3-astra` | `high` |
 
-In a mixed round, give each worker its own assignment. If a replay exposes an unexplained discrepancy, return the failing cases to Astra high for diagnosis. An Astra high coordinator can make the diagnosis and promotion decision in the current chat. With another coordinator setting, delegate those decisions to an Astra high worker.
+In a mixed round, give each worker its own assignment. If a replay exposes an unexplained discrepancy, return the failing cases to GPT-6.3 Astra high for diagnosis. A GPT-6.3 Astra high coordinator can make the diagnosis and promotion decision in the current chat. With another coordinator setting, delegate those decisions to a GPT-6.3 Astra high worker.
 
 When a proposed change is a new model, a chooser or a feedback loop, include the decision it must inform in the delegated brief. Choose the cheapest diagnostic that can settle whether the idea has enough downstream headroom. Reuse a verified result for the same handoff and cohort. Routine bug fixes can use their direct regression check.
 

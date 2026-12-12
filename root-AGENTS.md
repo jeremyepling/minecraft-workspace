@@ -2,7 +2,7 @@
 
 ## Coordinator and model selection
 
-Use Jeremy's current chat as the coordinator for Minecraft work. Own the plan, delegation, verification and final report here. For recurring release checks, use scripts and metadata comparisons first. When delegating, explicitly select GPT-6 Luna with low reasoning for monitoring, inventory, running established tests and reporting results. Use GPT-6.2 Sol with low or medium reasoning for routine compatibility edits. Reserve GPT-6.2 Astra with medium or high reasoning for substantial initial ports, major API changes or difficult regressions. Move up only when the task warrants it. Report the agent's assignment, model and reasoning level briefly. Existing task-specific model assignments still apply where explicitly prescribed.
+Use Jeremy's current chat as the coordinator for Minecraft work. Own the plan, delegation, verification and final report here. For recurring release checks, use scripts and metadata comparisons first. When delegating, explicitly select GPT-6 Luna with low reasoning for monitoring, inventory, running established tests and reporting results. Use GPT-6.2 Sol with low or medium reasoning for routine compatibility edits. Reserve GPT-6.3 Astra with medium or high reasoning for substantial initial ports, major API changes or difficult regressions. Move up only when the task warrants it. Report the agent's assignment, model and reasoning level briefly. Existing task-specific model assignments still apply where explicitly prescribed.
 
 Keep the Codex project at `C:\code\minecraft` for work across Minecraft repositories. The `workspace` folder provides shared tools and instructions for cross-mod checks.
 
