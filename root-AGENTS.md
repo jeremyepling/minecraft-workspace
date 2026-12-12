@@ -97,7 +97,7 @@ For requested playtesting or implementation work that needs gameplay verificatio
 - For implementation, review or playtesting involving item ownership across a transfer, recovery, craft or undo, use `minecraft-item-custody`. Include the skill in the assigned review or test brief when loss, duplication, remainders or component preservation are at issue.
 - For FloraFauna content registration and resource wiring, use `minecraft-content-registration`. Supply the content ID or intended block, item or entity and the affected targets.
 
-For Frenchie outfit or carrier fit, Blockbench hand edits, and Hammer model or texture changes, use `minecraft-model-iteration`.
+For new Minecraft tool visuals, tool model or texture changes, Frenchie outfit or carrier fit and Blockbench hand edits, use `minecraft-model-iteration`.
 
 ## Image-to-Minecraft projects
 
