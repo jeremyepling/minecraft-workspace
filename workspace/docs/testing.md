@@ -11,6 +11,12 @@ Run these commands in the installed workspace with PowerShell 7, Python 3.11+ an
 
 Test-MinecraftEcosystem validates registry structure, checkout layout, mod IDs, targets, guides and pinned sources. Add -CheckJars after packaging every consumer target. -Profiles checks the matching installed 26.1.2 profile by declared identity and SHA-512 against build and receipt. -RequireEvidence rejects stale and untested checks. A health row describes only its named check.
 
+## Interrupted actions
+
+For [stateful features](../skills/minecraft-state-lifecycle/SKILL.md), start with one counterexample and one valid retry. Record the case ID, expected failure on the broken sequence, assertion, elapsed time and any path bypassed. Inspect test counts and named completion markers. Distinguish a simulated event from an actual transfer, a handler call from a client gesture, and decoding saved data from reopening a world. Mark checks run against uncommitted files as local iteration and identify the files.
+
+Workshop's `./scripts/test_brush.ps1 -Loader Fabric -TravelOnly` runs the travel and reconnect checks without the art comparison. Repeat with NeoForge for loader-specific behavior. Use the protected ScriptedClient launcher. Run the full standalone suite without the switch on the combined revision. The multiplayer Workshop GameTest reopens its on-disk journal with two live players. The Frenchies delivery case reloads player data, while FloraFauna partial recovery restores its husk from serialized block data.
+
 ## Evidence
 
 Wrap an existing self-checking command. A failing command must throw or exit nonzero. The wrapper refuses dirty participating checkouts and changed revisions during the check. Results are local under `.tmp/ecosystem/<target>/`. Each result names its project revisions, contract digest and time. A missing result is UNTESTED. A changed revision, dirty tree or changed contract is STALE. A new run supersedes the last result for the same scenario, Minecraft target and loader.

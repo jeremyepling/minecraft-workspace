@@ -11,6 +11,8 @@ Start with the action a player takes and the observable result that distinguishe
 
 Before encoding a new control or progression rule in a test, check whether the intended gesture or prerequisite has been decided. If the brief and existing behavior leave a meaningful choice open, send the coordinator the two player outcomes. Reuse the answer in the assertion.
 
+For an interrupted action, choose a pattern from [minecraft-state-lifecycle](../minecraft-state-lifecycle/SKILL.md). Derive the expected layout or ownership ledger independently of the implementation. Show the reviewer the assertion that fails on the broken sequence. Include a valid control and identify any setup that could clear pending state before the assertion.
+
 Own the scenario, its fixture and its registration with the runner. Reuse the suite's disposable-world setup. Keep spawn points, handoff positions and observers inside the intended loaded chunks unless unloading is the condition under test. Set up that condition explicitly when it matters. For restart coverage, drive the transition before saving and assert on the reopened world.
 
 Synchronize on observable state with a bounded deadline. For transient visuals or audio, observe the frame or channel while the effect is active. Assert the outcome through the tested entry point. For example, a courier scenario can check the recipient's actual inventory and the sender's remaining stack after acceptance.

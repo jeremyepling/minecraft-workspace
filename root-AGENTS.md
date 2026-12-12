@@ -84,6 +84,10 @@ Invoke-ModSet uses FloraFauna, Hammer, Frenchies and Builder’s Workshop for th
 When implementing or reviewing Wands, Powah or a related fix in a companion mod for upstream, use the personal `minecraft-upstream-contribution` skill. Read the contribution and build guides in the assigned worktree. Give the reviewer the owning repository, actual upstream base and requested behavior.
 
 
+## Actions that outlive the initiating event
+
+Use [minecraft-state-lifecycle](workspace/skills/minecraft-state-lifecycle/SKILL.md) when a location, selection, entity, payment or delayed action survives across events. State what should expire, travel or persist. For a regression involving persistent state, multiplayer, payment, delayed input or irreversible world changes, coordinate one exchange between `minecraft_mod_reviewer` and `minecraft_scenario_author`. The reviewer identifies a plausible false pass, the author names the assertion that would fail, and the reviewer checks for a shortcut masking the bug. Keep one verification owner and let unrelated checks run. Keep read-only requests read-only.
+
 ## Reviews and playtests
 
 For a requested code review of a workspace mod or an upstream companion fix, delegate to `minecraft_mod_reviewer` with `minecraft-mod-review` and the upstream skill when applicable. Supply the checkout, intended base or whole-mod scope, target version and requested feature order. Let the reviewer finish before presenting findings. Make changes after review when the user requests implementation.

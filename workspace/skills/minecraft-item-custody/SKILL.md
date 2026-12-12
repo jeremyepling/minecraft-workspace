@@ -11,6 +11,8 @@ Pick a representative stack with a recognizable component such as a custom name,
 
 Trace the server-side point where the source relinquishes ownership and where the receiver accepts it. Follow remainders through partial insertion or batch crafting. Choose the failure boundary the change can actually hit, such as a full destination, vetoed action, repeated acceptance or reload with a transfer in flight. Inspect counts and components on both sides. Include serialized state when reopening it could recreate or lose the stack.
 
+For exchanges, check what each source can provide before and after payment, including slots freed by the debit. Compare a full refund destination with one that gains sufficient space. Count overlapping provider links once. Inject a failure after a partial write where supported, then verify rollback and retry on the restored holders. For upgrades, exercise the actual recipe and compare the intended custom components on its output.
+
 For review, identify the concrete sequence and the first incorrect holder or count. For testing, assert both sides of the transfer and explain which loss, duplication or component change the assertion would detect. Use the repo's existing reviewer or verification workflow for the surrounding task.
 
 For completed code or fixture changes, follow the GitHub publishing in `C:/code/minecraft/AGENTS.md`. Hand read-only findings to the publishing owner.

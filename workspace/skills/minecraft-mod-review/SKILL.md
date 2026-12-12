@@ -11,6 +11,9 @@ Read the shared Minecraft guide and the assigned checkout's development guide wh
 
 Trace a concrete player action through input, packet validation, server-side mutation, and persistence as applicable. Check an existing save or item format when code changes serialized data. Check each target touched by shared code. When a change crosses mods, inspect both sides at the revisions intended to run together.
 
+For stateful gameplay, use [minecraft-state-lifecycle](../minecraft-state-lifecycle/SKILL.md) to identify one credible way a passing test could hide a bug. Give the scenario author the sequence and the first wrong observation. Check their proposed assertion once for setup that accidentally repairs the state.
+
+- Builder's Workshop: follow the displayed revision through confirmation, stock and refund checks, live world writes, journal save and replay. Check piece identity, the other player's changes and the ability to retry after refusal. Confirm the fixture enters the same service as actual use.
 - Hammer: trace mode, size, facing and configuration from preview to actual block positions. Look for differences between mining and placement, gap handling, protected blocks, charge consumption and repeated input. Pick representative boundaries for world tests and cover pure shape combinations with parameterized tests.
 - Frenchies: trace owner and entity identity through AI, transport, handoff, save and rejoin. Check which player sees each HUD or dialog update. A courier handoff involving two players deserves a two-player acceptance case.
 - FloraFauna: follow registration, generated resources and gameplay through the affected feature. Check shared code on the applicable Stonecutter targets and distinguish standalone behavior from optional companion integration.

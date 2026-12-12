@@ -77,6 +77,7 @@ The installer manages tracked paths and leaves other local files alone. Global p
 | [Model iteration](workspace/skills/minecraft-model-iteration/SKILL.md) | Iterate on Frenchie outfits and carriers or Hammer item models and textures. |
 | [Playtest profile](workspace/skills/minecraft-playtest-profile/SKILL.md) | Package and verify local builds in the installed 26.1.2 Fabric and NeoForge profiles. Manage settings and refresh versioned pack exports. |
 | [Release maintenance](workspace/skills/minecraft-release-maintenance/SKILL.md) | Verify version coverage and releases for the four standalone mods. |
+| [State lifecycle](workspace/skills/minecraft-state-lifecycle/SKILL.md) | Test a retained action across travel, interruption, owner changes and reloads. |
 | [Scenario authoring](workspace/skills/minecraft-scenario-authoring/SKILL.md) | Build or repair a repeatable GameTest, multiplayer, or scripted client fixture. |
 | [Upstream contribution](workspace/skills/minecraft-upstream-contribution/SKILL.md) | Prepare or review a focused upstream contribution in the actual target branch. |
 | [Version parity](workspace/skills/minecraft-version-parity/SKILL.md) | Port or compare feature behavior and regression coverage across versions or loaders. |
