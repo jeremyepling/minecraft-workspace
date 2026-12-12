@@ -32,7 +32,7 @@ Run `./workspace/tests/Test-PlaytestInput.ps1` in the configuration checkout to 
 
 ## Installed playtest builds
 
-Only update the installed **26.1.2 Fabric** and **26.1.2 NeoForge** profiles. Match enabled jars by mod ID. Use `<modid>-<minecraft>-<loader>-<version>.jar` for Hammer, Frenchies and FloraFauna in profiles and exports. Keep the exact upstream build filename for Building Wands. Verify one enabled jar per ID and check its SHA-512 against the build.
+Only update the installed **26.1.2 Fabric** and **26.1.2 NeoForge** profiles. Match enabled jars by mod ID. Use `<modid>-<minecraft>-<loader>-<version>.jar` for Hammer, Frenchies, Builder's Workshop and FloraFauna in profiles and exports. Keep the exact upstream build filename for Building Wands. Verify one enabled jar per ID and check its SHA-512 against the build.
 
 ## Where to edit
 

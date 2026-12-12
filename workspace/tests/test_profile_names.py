@@ -34,7 +34,7 @@ class ProfileNamesTest(unittest.TestCase):
         return path
 
     def test_current_name_with_identical_bytes_and_upstream_exception(self):
-        for mod in ("hammer", "florafauna", "frenchies", "wands"):
+        for mod in ("hammer", "florafauna", "frenchies", "builders_workshop", "wands"):
             source = self.jar(self.root / (mod + "_upstream.jar"), mod)
             old = self.mods / (mod + "-old.jar")
             old.write_bytes(source.read_bytes())

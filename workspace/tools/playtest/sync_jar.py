@@ -47,7 +47,7 @@ def profile_lock(profile):
         yield
 
 
-LOCAL_MODS = {"hammer", "florafauna", "frenchies"}
+LOCAL_MODS = {"hammer", "florafauna", "frenchies", "builders_workshop"}
 
 
 def pack_filename(source: Path, minecraft: str, loader: str) -> str:

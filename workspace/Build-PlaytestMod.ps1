@@ -9,7 +9,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 if ($Mod -eq 'all') {
-    foreach ($name in 'florafauna', 'wands', 'hammer', 'frenchies') {
+    foreach ($name in 'florafauna', 'wands', 'hammer', 'frenchies', 'builders-workshop') {
         & $PSCommandPath $name -Loader $Loader
     }
     return
@@ -22,7 +22,7 @@ $wandsPlaytest = $Checkout -eq [IO.Path]::GetFullPath((Join-Path $root 'wands/wo
 if ($wandsPlaytest -and (git -C $Checkout branch --show-current) -ne 'playtest') {
     throw 'The Building Wands profile checkout must be on playtest.'
 }
-$mainMod = @('florafauna', 'hammer', 'frenchies') | Where-Object {
+$mainMod = @('florafauna', 'hammer', 'frenchies', 'builders-workshop') | Where-Object {
     $Checkout -eq [IO.Path]::GetFullPath((Join-Path $root "$_/main"))
 }
 if ($Loader -eq 'both' -and ($wandsPlaytest -or ($mainMod -and (git -C $Checkout branch --show-current) -eq 'main'))) {
