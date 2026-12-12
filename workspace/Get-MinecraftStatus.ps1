@@ -17,8 +17,8 @@ and, for an origin-only fork, its GitHub parent. PR bases are reported by GitHub
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('florafauna','hammer','frenchies','wands','powah','ironfurnaces')]
-    [string[]]$Mod = @('florafauna','hammer','frenchies','wands','powah','ironfurnaces'),
+    [ValidateSet('florafauna','hammer','builders-workshop','frenchies','wands','powah','ironfurnaces')]
+    [string[]]$Mod = @('florafauna','hammer','builders-workshop','frenchies','wands','powah','ironfurnaces'),
     [switch]$Offline
 )
 $ErrorActionPreference = 'Stop'

@@ -2,7 +2,7 @@
 [CmdletBinding(DefaultParameterSetName = 'Mod')]
 param(
     [Parameter(Mandatory, Position = 0, ParameterSetName = 'Mod')]
-    [ValidateSet('hammer', 'florafauna', 'frenchies', 'wands', 'all')][string]$Mod,
+    [ValidateSet('builders-workshop', 'hammer', 'florafauna', 'frenchies', 'wands', 'all')][string]$Mod,
     [Parameter(Mandatory, ParameterSetName = 'Checkout')][string]$Checkout,
     [ValidateSet('both', 'fabric', 'neoforge')][string]$Loader = 'both'
 )

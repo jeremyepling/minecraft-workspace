@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidateSet('Start','Retire')][string]$Action,
-    [Parameter(Mandatory)][ValidateSet('florafauna','hammer','frenchies','wands','powah')][string]$Mod,
+    [Parameter(Mandatory)][ValidateSet('florafauna','hammer','builders-workshop','frenchies','wands','powah')][string]$Mod,
     [Parameter(Mandatory)][ValidatePattern('^[a-z0-9][a-z0-9.-]*$')][string]$Name,
     [string]$Base, [string]$Branch
 )
