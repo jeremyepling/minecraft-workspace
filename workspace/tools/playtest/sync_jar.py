@@ -149,6 +149,15 @@ def sync(loader, source, profile, *, required_id=None):
 
 
 def replace_enrolled(loader, source, profile, ids, *, required_id=None):
+    minecraft = "26.1.2"
+    if profile.name == "26.3 Fabric":
+        if not ids <= LOCAL_MODS:
+            print(f"Skipping {source.name}: only local mods sync to {profile.name}")
+            return
+        minecraft = "26.3"
+        with ZipFile(source) as jar:
+            if loader != "fabric" or json.loads(jar.read("fabric.mod.json")).get("depends", {}).get("minecraft") != minecraft:
+                raise ValueError(f"Expected a {profile.name} build in {source}")
     # Use the installed manifest identity so renamed/versioned archives do not accumulate.
     mods = profile / "mods"
     matches = [jar for jar in mods.glob("*.jar") if ids & mod_ids(jar, loader)]
@@ -162,9 +171,9 @@ def replace_enrolled(loader, source, profile, ids, *, required_id=None):
         raise ValueError(f"Ambiguous installed mod identity for {source}: {matches}")
     else:
         dest = matches[0]
-    # This hook targets the two 26.1.2 profiles. Other enrolled mods keep their names.
+    # Other enrolled mods keep their names.
     if ids <= LOCAL_MODS or ids == {"wands"}:
-        target = mods / pack_filename(source, "26.1.2", loader)
+        target = mods / pack_filename(source, minecraft, loader)
     else:
         target = dest
     if "florafauna" in ids:
@@ -198,16 +207,20 @@ def replace_enrolled(loader, source, profile, ids, *, required_id=None):
     print(f"Playtest ready: {source.name} -> {target}")
 
 
+def sync_main_profiles(mod, profiles, fabric, neoforge, fabric_263=None):
+    sync("fabric", fabric, profiles / "26.1.2 Fabric", required_id=mod)
+    sync("neoforge", neoforge, profiles / "26.1.2 NeoForge", required_id=mod)
+    if mod in LOCAL_MODS and fabric_263 is not None:
+        sync("fabric", fabric_263, profiles / "26.3 Fabric", required_id=mod)
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "--finish-pending":
         profile, mod, loader, filename = sys.argv[2:]
         finish_pending(Path(profile), mod, loader, Path(profile) / "mods" / filename)
         sys.exit(0)
     if sys.argv[1] == "--main-profiles":
-        mod = sys.argv[2]
-        profiles, fabric, neoforge = map(Path, sys.argv[3:])
-        sync("fabric", fabric, profiles / "26.1.2 Fabric", required_id=mod)
-        sync("neoforge", neoforge, profiles / "26.1.2 NeoForge", required_id=mod)
+        sync_main_profiles(sys.argv[2], *map(Path, sys.argv[3:]))
         sys.exit(0)
     source = Path(sys.argv[2])
     artifacts = sorted(source.glob("*.jar")) if source.is_dir() else [source]

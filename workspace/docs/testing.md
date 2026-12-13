@@ -9,7 +9,7 @@ Run these commands in the installed workspace with PowerShell 7, Python 3.11+ an
 ./Get-MinecraftHealth.ps1 -Loader neoforge -Profiles
 ```
 
-Test-MinecraftEcosystem validates registry structure, checkout layout, mod IDs, targets, guides and pinned sources. Add -CheckJars after packaging every consumer target. -Profiles checks the matching installed 26.1.2 profile by declared identity and SHA-512 against build and receipt. -RequireEvidence rejects stale and untested checks. A health row describes only its named check.
+Test-MinecraftEcosystem validates registry structure, checkout layout, mod IDs, targets, guides and pinned sources. Add -CheckJars after packaging every consumer target. -Profiles checks the matching installed profile (26.1.2 on either loader or 26.3 Fabric) by declared identity and SHA-512 against build and receipt. -RequireEvidence rejects stale and untested checks. A health row describes only its named check.
 
 ## Interrupted actions
 

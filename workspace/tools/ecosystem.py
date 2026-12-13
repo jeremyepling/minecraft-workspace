@@ -113,18 +113,20 @@ def check_layout(root, p, target):
     return problems
 
 
-def installed(folder, projects, root, loader):
+def installed(folder, projects, root, loader, target="26.1.2"):
     from playtest.sync_jar import digest, mod_ids
-    profile = folder / ("26.1.2 " + ("Fabric" if loader == "fabric" else "NeoForge"))
+    if target != "26.1.2" and (target, loader) != ("26.3", "fabric"):
+        raise ValueError(f"No managed profile for {target} {loader}")
+    profile = folder / (target + " " + ("Fabric" if loader == "fabric" else "NeoForge"))
     index = {jar: mod_ids(jar, loader) for jar in (profile / "mods").glob("*.jar")}
     for p in projects.values():
-        if not p["profiles"]:
+        if not p["profiles"] or (target == "26.3" and p["kind"] != "mod"):
             continue
         mod = p["modId"]
         hits = [j for j, ids in index.items() if mod in ids]
         status = "FAIL"
         if len(hits) == 1:
-            source = root / p["checkout"] / f"versions/26.1.2-{loader}/build/libs" / hits[0].name
+            source = root / p["checkout"] / f"versions/{target}-{loader}/build/libs" / hits[0].name
             receipt = profile / ".playtest-builds" / (mod + ".sha512")
             if source.is_file() and receipt.is_file():
                 status = "PASS" if digest(hits[0]) == digest(source) == receipt.read_text().strip() else "STALE"
@@ -179,9 +181,7 @@ def checks(args, projects, contracts):
     if args.scenario and args.scenario not in groups:
         raise ValueError("Unknown check " + args.scenario)
     if args.profiles:
-        if args.target != "26.1.2":
-            raise ValueError("Installed profiles are only available for 26.1.2")
-        yield from installed(args.profiles, projects, args.root, args.loader)
+        yield from installed(args.profiles, projects, args.root, args.loader, args.target)
 
 
 def main():

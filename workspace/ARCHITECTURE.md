@@ -12,6 +12,10 @@ Start with [ecosystem.json](ecosystem.json). Each project declares a purpose, re
 | [Wands](https://github.com/jeremyepling/wands/tree/playtest) | Upstream-compatible fork and integrated testing branch |
 | Workspace | Coordination, test evidence, release checks and profile delivery |
 
+## Shared versioning
+
+The four standalone mods listed with `kind: mod` in the registry pin the [main patch action](tools/versioning/action.yml). GitHub updates the mod version on main. The local installer reads that version from the built jar. See [main builds and exports](docs/release-management.md) for the handoff.
+
 ## Choosing a change
 
 Use Get-MinecraftRelationships for a project and Get-MinecraftImpact for a mod or toolkit module. Inspect the current branch with Get-MinecraftStatus. Read the owning architecture, integrations and testing notes. The registry identifies participants. Each implementation defines its own behavior.

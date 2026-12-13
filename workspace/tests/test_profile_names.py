@@ -1,3 +1,5 @@
+from contextlib import nullcontext
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -23,10 +25,12 @@ class ProfileNamesTest(unittest.TestCase):
         self.receipts = self.profile / ".playtest-builds"
         self.receipts.mkdir()
 
-    def jar(self, path, mod="hammer", version="1", loader="fabric"):
+    def jar(self, path, mod="hammer", version="1", loader="fabric", minecraft="26.1.2"):
         with ZipFile(path, "w") as jar:
             if loader == "fabric":
-                jar.writestr("fabric.mod.json", f'{{"id":"{mod}","version":"{version}"}}')
+                jar.writestr("fabric.mod.json", json.dumps({
+                    "id": mod, "version": version, "depends": {"minecraft": minecraft}
+                }))
             else:
                 jar.writestr("META-INF/neoforge.mods.toml", f'[[mods]]\nmodId="{mod}"\nversion="{version}"')
             if mod == "florafauna":
@@ -47,6 +51,45 @@ class ProfileNamesTest(unittest.TestCase):
     def test_neoforge_export_uses_metadata_and_target(self):
         jar = self.jar(self.root / "frenchies-26.1-0.0.6.jar", "frenchies", "0.0.16", "neoforge")
         self.assertEqual(updater.pack_filename(jar, "26.3", "neoforge"), "frenchies-26.3-neoforge-0.0.16.jar")
+
+    def test_main_sync_uses_each_targets_own_jar_and_receipt(self):
+        profiles = ("26.1.2 Fabric", "26.1.2 NeoForge", "26.3 Fabric")
+        for name in profiles[1:]:
+            (self.root / name / "mods").mkdir(parents=True)
+            (self.root / name / ".playtest-builds").mkdir()
+        for mod in ("hammer", "florafauna", "frenchies", "builders_workshop", "wands"):
+            with self.subTest(mod=mod), patch.object(updater, "profile_lock", return_value=nullcontext()):
+                builds = []
+                for name in profiles:
+                    minecraft, loader = name.lower().split()
+                    self.jar(self.root / name / "mods" / f"{mod}-old.jar", mod, loader=loader)
+                    builds.append(self.jar(self.root / f"{mod}_{name}.jar", mod, "2", loader, minecraft))
+                updater.sync_main_profiles(mod, self.root, *builds)
+                for name, source in zip(profiles, builds):
+                    profile = self.root / name
+                    minecraft, loader = name.lower().split()
+                    if name == "26.3 Fabric" and mod == "wands":
+                        self.assertTrue((profile / "mods/wands-old.jar").exists())
+                        self.assertFalse((profile / ".playtest-builds/wands.sha512").exists())
+                        continue
+                    expected = source.name if mod == "wands" else f"{mod}-{minecraft}-{loader}-2.jar"
+                    self.assertEqual((profile / "mods" / expected).read_bytes(), source.read_bytes())
+                    self.assertFalse((profile / "mods" / f"{mod}-old.jar").exists())
+                    self.assertEqual((profile / ".playtest-builds" / f"{mod}.sha512").read_text(), updater.digest(source))
+
+    def test_two_profile_sync_never_reuses_fabric_jar_for_263(self):
+        with patch.object(updater, "sync") as sync:
+            updater.sync_main_profiles("hammer", self.root, "fabric.jar", "neoforge.jar")
+            self.assertEqual([args.args[2].name for args in sync.call_args_list], ["26.1.2 Fabric", "26.1.2 NeoForge"])
+
+    def test_263_rejects_a_mislabelled_2612_build(self):
+        profile = self.root / "26.3 Fabric"
+        (profile / "mods").mkdir(parents=True)
+        old = self.jar(profile / "mods/old.jar", minecraft="26.3")
+        source = self.jar(self.root / "hammer-26.3-fabric-2.jar", version="2")
+        with self.assertRaisesRegex(ValueError, "Expected a 26.3 Fabric build"):
+            updater.replace_enrolled("fabric", source, profile, {"hammer"})
+        self.assertEqual(list((profile / "mods").iterdir()), [old])
 
     def test_collision_preserves_both_files(self):
         source = self.jar(self.root / "incoming.jar")

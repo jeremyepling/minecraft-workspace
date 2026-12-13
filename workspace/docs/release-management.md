@@ -2,4 +2,19 @@
 
 Use [release inventory](../skills/minecraft-release-maintenance/SKILL.md) to compare supported targets. Run the affected build matrix, verify standalone startup, then exercise each affected relation. Verify pins against the actual toolkit commit first. Publish that commit before a consumer references it. For a staged integration, keep the optional protocol compatible during the interval between merges.
 
-The installed 26.1.2 profiles receive the four standalone main builds plus Wands playtest through Build-PlaytestMod. Check both loaders with Get-MinecraftHealth -Profiles. A stale or queued installation needs verification after the launcher releases the jar. Keep user preferences, personal worlds and exports local. Use the explicit refresh command to rebuild archives. Historical 1.21.11 remains separate. Do not infer a publication or upstream PR from a modpack refresh.
+## Main patch and local builds
+
+Each standalone mod pins the same [patch action](../tools/versioning/action.yml) in `.github/workflows/main-patch.yml`. On a push to main, it compares the two trees for changes in runtime sources, generated assets, loader and version inputs, Gradle files and toolkit pins. One push can include multiple commits. Documentation, workflow and test-only pushes leave the version alone. An intentional higher `mod_version` in the same push takes precedence.
+
+The action commits only the root `gradle.properties` with a `Minecraft-Patch-For` trailer for the triggering SHA. Re-running the job skips a completed push. Concurrent jobs retry on the latest main with a regular fast-forward push. The action never creates tags or publishes downloads. Grant contents write only on the main push workflow. To change the shared action, test and publish this workspace first, then update the four pinned action SHAs together.
+
+1. After pushing main, wait for **Main patch** on that push. Check the action log for a new version or a skipped bump. Fetch and fast-forward the main checkout. A push by the Actions token does not start a second build workflow.
+2. Run `./Build-PlaytestMod.ps1 builders-workshop` from the installed workspace, substituting the affected project key. Check each Playtest ready line. A Git push by itself cannot install local jars.
+3. Run `./Get-MinecraftHealth.ps1 -Profiles -Loader fabric`, repeat for neoforge, then check `-Target 26.3 -Loader fabric -Profiles`. The four standalone main builds target both 26.1.2 profiles and the installed 26.3 Fabric profile. Wands playtest stays on 26.1.2.
+4. For an existing local export with unchanged pins, use the command below with matching version, loader and profile. It updates the four owned overrides by ID, backs up the original and leaves saves outside the archive. Use the full interactive refresh for changes to pins or loader settings.
+
+```powershell
+python -B tools/playtest/refresh_local_mods.py --pack "builds/playtest-profiles/26.3 Fabric.mrpack" --profile "$env:APPDATA/ModrinthApp/profiles/26.3 Fabric" --minecraft 26.3 --loader fabric --backup-dir .tmp/pack-backups
+```
+
+A stale or queued installation needs verification after the launcher releases the jar. Keep user preferences, personal worlds and exports local. Use the explicit refresh command to rebuild archives. Historical 1.21.11 remains separate. Do not infer a publication or upstream PR from a modpack refresh.

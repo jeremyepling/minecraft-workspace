@@ -57,6 +57,17 @@ class EcosystemTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ecosystem.impact(self.projects, self.contracts, None, "absent")
 
+    def test_managed_profiles(self):
+        with tempfile.TemporaryDirectory() as folder:
+            def checks(target, loader):
+                return {row["check"] for row in ecosystem.installed(
+                    Path(folder), self.projects, Path(folder), loader, target)}
+            owned = {"installed/" + p["modId"] for p in self.projects.values() if p["kind"] == "mod"}
+            self.assertEqual(checks("26.3", "fabric"), owned)
+            self.assertEqual(checks("26.1.2", "neoforge"), owned | {"installed/wands"})
+            with self.assertRaises(ValueError):
+                checks("26.3", "neoforge")
+
     def test_revision_specific_evidence(self):
         state = {"hammer": "123", "builders-workshop": "abc"}
         record = dict(status="PASS", revisions=copy.copy(state), definition="A")

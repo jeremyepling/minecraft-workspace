@@ -50,6 +50,12 @@ $loaders = if ($Loader -eq 'both') { 'fabric', 'neoforge' } else { $Loader }
     }
     ":${target}:assemble"
 }
+if ($project.kind -eq 'mod' -and $Loader -eq 'fabric') {
+    $profiles = $env:PLAYTEST_PROFILES_DIR ?? (Join-Path $env:APPDATA 'ModrinthApp/profiles')
+    if (Test-Path -LiteralPath "$profiles/26.3 Fabric/mods" -PathType Container) {
+        $tasks += ':26.3-fabric:assemble'
+    }
+}
 if ($Checkout.StartsWith((Join-Path $root 'wands') + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
     $tasks += '-PexplicitWandsPlaytest'
 }
