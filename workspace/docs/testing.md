@@ -1,12 +1,14 @@
 # Verification
 
+Use **26.3 Fabric** as the single local target for the four standalone mods. Run the smallest relevant check, such as a filtered :26.3-fabric:test or one matching scenario. Leave the full matrix to background CI. Expand only for a requested target or wider pass. If a fixture is unavailable on this target, state the gap and use the closest focused 26.3 Fabric check. Never wait for GitHub Actions, including Main patch, before merging, packaging, starting another change or reporting completion. Verify pushes by remote commit. Report CI failures with the repository, commit, failed job and run link, then leave fixes for Jeremy to request.
+
 Run these commands in the installed workspace with PowerShell 7, Python 3.11+ and JDK 25.
 
 ```powershell
 ./Get-MinecraftImpact.ps1 -Mod builders-workshop
-./Test-MinecraftEcosystem.ps1 -Target 26.1.2 -Loader fabric
-./Invoke-ModSet.ps1 -Task assembleDevMods -Loader neoforge -SkipPlaytestSync
-./Get-MinecraftHealth.ps1 -Loader neoforge -Profiles
+./Test-MinecraftEcosystem.ps1 -Target 26.3 -Loader fabric
+./Invoke-ModSet.ps1 -Task assembleDevMods -Loader fabric -SkipPlaytestSync
+./Get-MinecraftHealth.ps1 -Loader fabric -Profiles
 ```
 
 Test-MinecraftEcosystem validates registry structure, checkout layout, mod IDs, targets, guides and pinned sources. Add -CheckJars after packaging every consumer target. -Profiles checks the matching installed profile (26.1.2 on either loader or 26.3 Fabric) by declared identity and SHA-512 against build and receipt. -RequireEvidence rejects stale and untested checks. A health row describes only its named check.
@@ -15,7 +17,7 @@ Test-MinecraftEcosystem validates registry structure, checkout layout, mod IDs, 
 
 For [stateful features](../skills/minecraft-state-lifecycle/SKILL.md), start with one counterexample and one valid retry. Record the case ID, expected failure on the broken sequence, assertion, elapsed time and any path bypassed. Inspect test counts and named completion markers. Distinguish a simulated event from an actual transfer, a handler call from a client gesture, and decoding saved data from reopening a world. Mark checks run against uncommitted files as local iteration and identify the files.
 
-Workshop's `./scripts/test_brush.ps1 -Loader Fabric -TravelOnly` runs the travel and reconnect checks without the art comparison. Repeat with NeoForge for loader-specific behavior. Use the protected ScriptedClient launcher. Run the full standalone suite without the switch on the combined revision. The multiplayer Workshop GameTest reopens its on-disk journal with two live players. The Frenchies delivery case reloads player data, while FloraFauna partial recovery restores its husk from serialized block data.
+Workshop's `./scripts/test_brush.ps1 -Loader Fabric -TravelOnly` runs the travel and reconnect checks without the art comparison. Repeat with NeoForge for loader-specific behavior. Use the protected ScriptedClient launcher. The Workshop runner currently requires 26.1.2. Reserve it for explicit requests. The multiplayer Workshop GameTest reopens its on-disk journal with two live players. The Frenchies delivery case reloads player data, while FloraFauna partial recovery restores its husk from serialized block data.
 
 ## Evidence
 
@@ -24,7 +26,7 @@ Wrap an existing self-checking command. A failing command must throw or exit non
 ```powershell
 ./Invoke-EcosystemCheck.ps1 -Scenario build-hammer -Loader neoforge -Run {
     ./Invoke-MinecraftCheck.ps1 -Checkout ../hammer/main -Kind Build -Run {
-        ./gradlew.bat :26.1.2-neoforge:test :26.1.2-neoforge:assemble -PskipPlaytestSync
+        ./gradlew.bat :26.3-fabric:test :26.3-fabric:assemble -PskipPlaytestSync
     }
 }
 ```

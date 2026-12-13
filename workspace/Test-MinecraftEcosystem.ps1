@@ -4,8 +4,8 @@
 Validate layout and pinned toolkit sources. Optionally require current build and scenario evidence.
 #>
 param(
-    [string]$Target='26.1.2',
-    [ValidateSet('neoforge','fabric')][string]$Loader='neoforge',
+    [string]$Target='26.3',
+    [ValidateSet('neoforge','fabric')][string]$Loader='fabric',
     [switch]$Profiles,
     [switch]$RequireEvidence,
     [switch]$CheckJars

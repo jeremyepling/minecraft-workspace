@@ -15,7 +15,7 @@ def releaseFile = { p ->
     published?.orElse(artifact.archiveFile) ?: artifact.archiveFile
 }
 
-// A profile build hands off every installed target, even for a single-target build.
+// Reserve the multi-profile handoff for an explicit full build or sync task.
 // Tying the handoff to the requested build tasks keeps a failed build out of the profiles.
 def profiles = System.getenv('PLAYTEST_PROFILES_DIR') ?: new File(System.getenv('APPDATA'), 'ModrinthApp/profiles').path
 def fabric263 = false
@@ -27,6 +27,9 @@ gradle.settingsEvaluated { settings ->
     if (!dir.toPath().startsWith(root.toPath())) return
     def projects = new groovy.json.JsonSlurper().parse(new File(root, 'workspace/ecosystem.json')).projects
     def matched = projects.find { it.profiles && dir == new File(root, it.checkout).canonicalFile }
+    def owned = projects.any { it.kind == 'mod' && it.profiles &&
+            dir.toPath().startsWith(new File(root, it.checkout).canonicalFile.parentFile.toPath()) }
+    fabric263 = owned && new File(profiles, '26.3 Fabric/mods').isDirectory()
     def mod = matched?.modId
     if (!mod) return
     def branch = settings.providers.exec {
@@ -34,8 +37,8 @@ gradle.settingsEvaluated { settings ->
         commandLine 'git', 'rev-parse', '--abbrev-ref', 'HEAD'
     }.standardOutput.asText.get().trim()
     if (branch != matched.branch) return
-    fabric263 = matched.kind == 'mod' && new File(profiles, '26.3 Fabric/mods').isDirectory()
-    if (requested.any { it in ['build', 'syncMainPlaytestProfiles'] }) mainMod = mod
+    if (requested.contains('syncMainPlaytestProfiles') ||
+            gradle.startParameter.taskNames.any { it in ['build', ':build'] }) mainMod = mod
 }
 
 gradle.projectsEvaluated {

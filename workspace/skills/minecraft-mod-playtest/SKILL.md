@@ -11,11 +11,11 @@ Identify the exact checkout, Minecraft version and observable result. Read the c
 
 Keep the game window closed by default. Use PowerShell 7 and the shared workspace launchers. `Invoke-MinecraftCheck.ps1` runs the script block inside the first checkout. Use `-Kind Build` for JUnit or package checks and `-Kind Headless` for dedicated-server GameTests. Include every checkout the run can write. Give independent scenarios disposable saves, game directories and distinct ports where applicable.
 
-Sync the four standalone mod main builds to **26.1.2 Fabric**, **26.1.2 NeoForge** and **26.3 Fabric** when installed. Wands and feature checkout handoffs stay on 26.1.2. Match enabled jars by mod ID. Use `<modid>-<minecraft>-<loader>-<version>.jar` for Hammer, Frenchies, Builder’s Workshop and FloraFauna in profiles and exports. Keep the exact upstream build filename for Building Wands. Verify one enabled jar per ID and check its SHA-512 against the build.
+Use 26.3 Fabric for standalone main and feature builds. Request all installed profiles explicitly with `-AllProfiles`. Building Wands stays on 26.1.2. Match enabled jars by mod ID. Use `<modid>-<minecraft>-<loader>-<version>.jar` for Hammer, Frenchies, Builder’s Workshop and FloraFauna in profiles and exports. Keep the exact upstream build filename for Building Wands. Verify one enabled jar per ID and check its SHA-512 against the build.
 
 For Wands installed-profile delivery use `workspace/Build-PlaytestMod.ps1 wands` from the Minecraft root. It selects the integrated `playtest` branch. Run feature verification in the assigned checkout and report its revision separately.
 
-Jeremy's default manual test profiles run 26.1.2 Fabric and NeoForge. Follow the [playtest profile skill](../minecraft-playtest-profile/SKILL.md) when assigned the manual-testing handoff. Verify and report the profile destinations after packaging the intended revision. Use `-PskipPlaytestSync` for package builds scoped to disposable checks.
+Use **26.3 Fabric** as the single local target for the four standalone mods. Run the smallest relevant check, such as a filtered :26.3-fabric:test or one matching scenario. Leave the full matrix to background CI. Expand only for a requested target or wider pass. If a fixture is unavailable on this target, state the gap and use the closest focused 26.3 Fabric check. Never wait for GitHub Actions, including Main patch, before merging, packaging, starting another change or reporting completion. Verify pushes by remote commit. Report CI failures with the repository, commit, failed job and run link, then leave fixes for Jeremy to request. Follow the [playtest profile skill](../minecraft-playtest-profile/SKILL.md) when assigned the manual-testing handoff. Verify and report the profile destinations after packaging the intended revision. Use `-PskipPlaytestSync` for package builds scoped to disposable checks.
 
 For controls, rendering, HUD or client save/rejoin, check for the guard startup message in each client log. A scripted click, GUI screenshot, model pose, or simulated key press does not require physical mouse capture. Do not launch a client that bypasses the guard on the shared desktop. For a genuine mouse-lock test, explain why it needs capture, use the desktop lock only for that step, and close the disposable client afterward.
 
@@ -25,10 +25,10 @@ Examples from C:\code\minecraft\workspace (substitute the intended feature check
 
 ~~~powershell
 .\Invoke-MinecraftCheck.ps1 -Kind Build -Checkout ..\hammer\main -Run {
-    .\gradlew.bat :26.1.2-neoforge:test --tests '*HammerConfigTest'
+    .\gradlew.bat :26.3-fabric:test --tests '*HammerConfigTest'
 }
 .\Invoke-MinecraftCheck.ps1 -Kind Headless -Checkout ..\hammer\main -Run {
-    .\gradlew.bat '-PgameTestFilter=hammer:hammer_tunnel_gaps' :26.1.2-neoforge:runGameTestServer
+    .\gradlew.bat '-PgameTestFilter=hammer:hammer_tunnel_gaps' :26.3-fabric:runGameTestServer
 }
 ~~~
 

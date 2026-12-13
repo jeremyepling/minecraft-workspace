@@ -8,9 +8,9 @@ Each standalone mod pins the same [patch action](../tools/versioning/action.yml)
 
 The action commits only the root `gradle.properties` with a `Minecraft-Patch-For` trailer for the triggering SHA. Re-running the job skips a completed push. Concurrent jobs retry on the latest main with a regular fast-forward push. The action never creates tags or publishes downloads. Grant contents write only on the main push workflow. To change the shared action, test and publish this workspace first, then update the four pinned action SHAs together.
 
-1. After pushing main, wait for **Main patch** on that push. Check the action log for a new version or a skipped bump. Fetch and fast-forward the main checkout. A push by the Actions token does not start a second build workflow.
+1. Never wait for GitHub Actions, including Main patch, before merging, packaging, starting another change or reporting completion. Verify pushes by remote commit. Report CI failures with the repository, commit, failed job and run link, then leave fixes for Jeremy to request. Build from the pushed revision immediately. Pick up any automatic patch commit at the next routine fast-forward. Always report the version actually packaged.
 2. Run `./Build-PlaytestMod.ps1 builders-workshop` from the installed workspace, substituting the affected project key. Check each Playtest ready line. A Git push by itself cannot install local jars.
-3. Run `./Get-MinecraftHealth.ps1 -Profiles -Loader fabric`, repeat for neoforge, then check `-Target 26.3 -Loader fabric -Profiles`. The four standalone main builds target both 26.1.2 profiles and the installed 26.3 Fabric profile. Wands playtest stays on 26.1.2.
+3. Run `./Get-MinecraftHealth.ps1 -Profiles` for 26.3 Fabric. When all profiles are requested, package with `-AllProfiles` and verify each 26.1.2 profile using an explicit target and loader. Wands stays on 26.1.2.
 4. For an existing local export with unchanged pins, use the command below with matching version, loader and profile. It updates the four owned overrides by ID, backs up the original and leaves saves outside the archive. Use the full interactive refresh for changes to pins or loader settings.
 
 ```powershell
