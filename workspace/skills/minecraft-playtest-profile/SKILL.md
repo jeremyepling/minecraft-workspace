@@ -5,6 +5,8 @@ description: Update the installed 26.1.2 Fabric and NeoForge and 26.3 Fabric man
 
 Keep Jeremy's mouse free during automated tests. Start with headless checks. For rendering, use `workspace/Invoke-MinecraftCheck.ps1 -Kind ScriptedClient` with in-game input and framebuffer capture. A visible check uses `-Kind Client` with capture still disabled. Only add `-RequireMouseCapture` for the specific step that needs real mouse capture. If protected rendering fails, use an isolated display or report the gap. Never retry with capture merely to get a test running.
 
+After focused checks and feature publication for a standalone mod, run `./Build-PlaytestMod.ps1 builders-workshop -MergeFrom feature/example` from the installed workspace with the actual mod and branch. This fast-forwards clean main, increments the patch locally for shipped changes and builds and installs 26.3 Fabric. Push main with the patch in the same push, then verify the remote. For a retry after the merge, omit `-MergeFrom`. Relay an optional wider-test reminder once when printed. Only expand on request. After a successful requested multi-version gameplay pass, run `python -B ../../workspace/tools/versioning/bump_patch.py --record-wide-check` from the mod's main checkout.
+
 ## Personal controls and display
 
 Use the live workspace for Jeremy's manual profiles. Keep view bobbing off and GUI scale at 4. Use Ctrl+F for JEI search and Ctrl+O for the overlay. The local 26.1.2 Fabric keybind master is `D:\Minecraft\Keybinds\2026-12-11-Fabric-26.1.2\Master.txt`. Keep it and all backups private. Set `MINECRAFT_KEYBIND_MASTER` to use another master. If the default is absent, the script warns and keeps the target's other bindings. SaveSettings updates the 26.3 snapshot independently of this master.

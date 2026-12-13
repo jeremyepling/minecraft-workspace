@@ -3,6 +3,7 @@
 param(
     [Parameter(Mandatory, Position = 0, ParameterSetName = 'Mod')]
     [string]$Mod,
+    [Parameter(ParameterSetName = 'Mod')][ValidatePattern('^feature/[^ ]+$')][string]$MergeFrom,
     [Parameter(Mandatory, ParameterSetName = 'Checkout')][string]$Checkout,
     [ValidateSet('both', 'fabric', 'neoforge')][string]$Loader,
     [ValidateSet('26.3', '26.1.2')][string]$Target,
@@ -13,6 +14,9 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $enrolled = (Get-Content "$PSScriptRoot/ecosystem.json" -Raw | ConvertFrom-Json).projects | Where-Object profiles
 if ($AllProfiles -and ($Loader -or $Target)) { throw 'Use -AllProfiles alone or specify a target and loader.' }
+if ($MergeFrom -and ($Mod -eq 'all' -or $Mod -eq 'wands' -or $AllProfiles -or $Target -or $Loader)) {
+    throw 'Use -MergeFrom with a single standalone mod and the default 26.3 Fabric target.'
+}
 if ($Mod -eq 'all') {
     $options = @{} + $PSBoundParameters
     $options.Remove('Mod')
@@ -61,6 +65,10 @@ try {
         $env:JAVA_HOME = $jdk.FullName
     }
     & "$PSScriptRoot/Invoke-MinecraftCheck.ps1" -Kind Build -Checkout $Checkout -Run {
+        if ($MergeFrom) {
+            & python -B "$PSScriptRoot/tools/versioning/bump_patch.py" --merge-local $project.repository $MergeFrom
+            if ($LASTEXITCODE) { throw 'Local merge or patch failed. Inspect main before retrying.' }
+        }
         & .\gradlew.bat @tasks --console=plain
     }
 } finally {

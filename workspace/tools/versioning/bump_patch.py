@@ -1,10 +1,12 @@
-"""Release one patch per qualifying main push. Run in a disposable Actions checkout."""
+"""Share patch rules between local main merges and the fallback GitHub action."""
 
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
+import sys
+import time
 
 PROPERTIES = "gradle.properties"
 VERSION = re.compile(rb"(?m)^mod_version[ \t]*=[ \t]*(\d+\.\d+\.\d+)(?=[ \t]*\r?$)")
@@ -51,6 +53,58 @@ def eligible(event, repository):
     return any(map(shipped, paths))
 
 
+def increment(content):
+    major, minor, patch = version(content)
+    path = Path(PROPERTIES)
+    updated = f"{major}.{minor}.{patch + 1}"
+    start, end = VERSION.search(content).span(1)
+    path.write_bytes(content[:start] + updated.encode() + content[end:])
+    return updated
+
+
+def wide_check(record=False, now=None):
+    """Advisory, repository-local counter. An ordinary rebuild never advances it."""
+    now = int(time.time()) if now is None else now
+    key = "minecraft.wideCheck"
+    value = git("config", "--local", "--default", f"{now} 0 0", "--get", key).decode()
+    start, count, reminded = map(int, value.split())
+    if record:
+        start, count, reminded = now, 0, 0
+    else:
+        count += 1
+        if count >= 5 or now - start >= 14 * 86400:
+            if not reminded or now - reminded >= 7 * 86400:
+                print(f"Optional wider test: {count} gameplay merges tracked over {(now-start)//86400} days. "
+                      "Consider another Minecraft version and loader.")
+                reminded = now
+    git("config", "--local", key, f"{start} {count} {reminded}")
+
+
+def merge_local(repository, branch):
+    """Fast-forward a verified local feature, committing the patch before packaging."""
+    if git("branch", "--show-current").strip() != b"main" or git("status", "--porcelain"):
+        raise ValueError("Expected a clean main checkout")
+    if not branch.startswith("feature/"):
+        raise ValueError("Expected a feature branch")
+    before = git("rev-parse", "HEAD").decode().strip()
+    after = git("rev-parse", "--verify", "refs/heads/" + branch).decode().strip()
+    if git("rev-parse", "refs/remotes/origin/" + branch).decode().strip() != after:
+        raise ValueError("Publish the tested feature branch first")
+    git("merge-base", "--is-ancestor", before, after)
+    bump = eligible(dict(before=before, after=after, ref="refs/heads/main"), repository)
+    git("merge", "--ff-only", after)
+    if bump:
+        updated = increment(Path(PROPERTIES).read_bytes())
+        git("commit", "-m", "Bump patch to " + updated, "-m", "Minecraft-Patch-For: " + after,
+            "--", PROPERTIES)
+        try:
+            wide_check()
+        except (ValueError, subprocess.CalledProcessError) as error:
+            print("Skipped optional testing reminder:", error)
+    print("Local main", git("rev-parse", "HEAD").decode().strip(),
+          "version", ".".join(map(str, version(Path(PROPERTIES).read_bytes()))))
+
+
 def publish(event, repository):
     if not eligible(event, repository):
         print("No automatic patch required.")
@@ -73,9 +127,7 @@ def publish(event, repository):
         if (major, minor) != version(git("show", after + ":" + PROPERTIES))[:2]:
             print("A later major or minor release already covers this change.")
             return
-        updated = f"{major}.{minor}.{patch + 1}"
-        start, end = VERSION.search(content).span(1)
-        path.write_bytes(content[:start] + updated.encode() + content[end:])
+        updated = increment(content)
         git("-c", "user.name=github-actions[bot]",
             "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com",
             "commit", "-m", f"Bump patch to {updated}", "-m", marker, "--", PROPERTIES)
@@ -88,6 +140,12 @@ def publish(event, repository):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--record-wide-check"]:
+        wide_check(record=True)
+        sys.exit(0)
+    if len(sys.argv) == 4 and sys.argv[1] == "--merge-local":
+        merge_local(sys.argv[2], sys.argv[3])
+        sys.exit(0)
     if os.environ.get("GITHUB_EVENT_NAME") != "push" or os.environ.get("GITHUB_REF") != "refs/heads/main":
         raise SystemExit("Expected a main push")
     publish(json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf8")),

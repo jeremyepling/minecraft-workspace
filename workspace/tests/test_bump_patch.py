@@ -70,6 +70,38 @@ class PatchTest(unittest.TestCase):
         self.assertEqual(patch.git("show", "FETCH_HEAD:src/main/file"), b"3")
         self.assertEqual(patch.git("rev-list", "--count", "main..FETCH_HEAD").strip(), b"2")
 
+    def test_local_merge_before_build(self):
+        before = patch.git("rev-parse", "HEAD").decode().strip()
+        for name, expected in [("build.gradle", 10), ("README.md", 10)]:
+            branch = "feature/" + name
+            patch.git("switch", "-qc", branch)
+            Path(name).touch()
+            self.commit(name)
+            patch.git("push", "-q", "origin", branch)
+            patch.git("switch", "-q", "main")
+            patch.merge_local(self.repo, branch)
+            self.assertEqual(patch.version(Path(patch.PROPERTIES).read_bytes()), (0, 0, expected))
+            self.assertEqual(patch.git("status", "--porcelain"), b"")
+            after = patch.git("rev-parse", "HEAD").decode().strip()
+            self.assertFalse(patch.eligible(dict(before=before, after=after, ref="refs/heads/main"), self.repo))
+            before = after
+
+    def test_wide_check_advisory(self):
+        from unittest.mock import patch as mock
+        day = 86400
+        with mock("builtins.print") as notice:
+            for n in range(4):
+                patch.wide_check(now=day+n)
+            notice.assert_not_called()
+            patch.wide_check(now=day+4)
+            patch.wide_check(now=day+5)
+            notice.assert_called_once()
+            patch.wide_check(record=True, now=2*day)
+            patch.wide_check(now=15*day)
+            notice.assert_called_once()
+            patch.wide_check(now=16*day)
+            self.assertEqual(notice.call_count, 2)
+
     def test_reject_invalid_version(self):
         for data in [b"", b"mod_version=latest", b"mod_version=0.1.2\nmod_version=1.0.0"]:
             with self.assertRaises(ValueError):

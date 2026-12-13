@@ -10,6 +10,8 @@ Edit this guide, shared skills, agent definitions, worktree templates and tools 
 
 For changes shared by Hammer, Builder's Workshop, FloraFauna and Frenchies, follow the [Minecraft Toolkit workflow](skills/minecraft-toolkit/SKILL.md). Each consumer pins its own toolkit revision. Keep shared Java code in `minecraft-toolkit` and coordination scripts here.
 
+After focused checks and feature publication for a standalone mod, run `./Build-PlaytestMod.ps1 builders-workshop -MergeFrom feature/example` from the installed workspace with the actual mod and branch. This fast-forwards clean main, increments the patch locally for shipped changes and builds and installs 26.3 Fabric. Push main with the patch in the same push, then verify the remote. For a retry after the merge, omit `-MergeFrom`. Relay an optional wider-test reminder once when printed. Only expand on request. After a successful requested multi-version gameplay pass, run `python -B ../../workspace/tools/versioning/bump_patch.py --record-wide-check` from the mod's main checkout.
+
 Never wait for GitHub Actions, including Main patch, before merging, packaging, starting another change or reporting completion. Verify pushes by remote commit. Report CI failures with the repository, commit, failed job and run link, then leave fixes for Jeremy to request. See [main builds and exports](docs/release-management.md).
 
 Keep playtests headless by default. For a check that requires the visible Minecraft 26.3 NeoForge client, use the [playtest profile workflow](skills/minecraft-playtest-profile/SKILL.md) when the saved settings and add-ons are relevant. Apply the profile before launching and save updated preferences after the player's instance writes them to disk.
