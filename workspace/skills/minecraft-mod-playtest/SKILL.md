@@ -21,6 +21,12 @@ For controls, rendering, HUD or client save/rejoin, check for the guard startup 
 
 For a reconstruction training capture, verify the requested shapes and block states against server readback, capture native RGB and the actual pose and lighting, and spot-check first-hit labels and hashes. Use the requested frame IDs and immutable family split from the scenario author. See `training/TARGETED_CAPTURES.md` in the reconstruction checkout.
 
+### Private Windows client startup
+
+If an isolated 26.3 Fabric client repeatedly exits with `0xC0000005` during resource loading without a HotSpot report, preserve the original log. A Win64 Python fixture using a private desktop can opt into `workspace/tools/playtest/client_trace.py`. This changes startup timing and reports unhandled native exceptions. Keep the hidden ScriptedClient guard and the same jar, save isolation and assertions. Do not apply tracing to a player's game, Gradle daemon or ordinary headless checks.
+
+In the fixture, import `client_trace` from the installed workspace tools/playtest directory. OR `client_trace.creation_flags()` into the private Java child's CreateProcessW flags. On the same thread call `client_trace.trace_child(pi.pid, timeout_seconds)` before waiting for the process. On timeout terminate only that disposable child and fail the check. Require exit zero, the guard, the scenario completion marker and expected captures. Report traced passes separately from untraced failures. A traced pass alone cannot identify the faulty component.
+
 Examples from C:\code\minecraft\workspace (substitute the intended feature checkout):
 
 ~~~powershell
