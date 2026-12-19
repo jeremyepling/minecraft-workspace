@@ -1,0 +1,60 @@
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+import zipfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools/playtest"))
+import field_day
+from world_recipe import copy_world
+
+
+class FieldDayTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+
+    def test_matrix(self):
+        for version, mode in [("1.21.1", "native"), ("26.1.2", "adapted"), ("26.3", "adapted")]:
+            self.assertEqual(mode, field_day.resolve(version, "neoforge", {"create", "frenchies"})["create"])
+        for version, loader in [("26.3", "fabric"), ("26.4", "neoforge"), ("26.4.1", "neoforge")]:
+            with self.assertRaises(ValueError):
+                field_day.resolve(version, loader, {"create", "hammer"})
+            kit = field_day.resolve(version, loader, {"hammer"})
+            self.assertEqual(["hammer"], list(kit["kits"]))
+            self.assertEqual("none", kit["create"])
+            self.assertIn("hammer:hammer", "\n".join(field_day.kit_commands(kit)))
+
+    def test_dependencies(self):
+        with self.assertRaises(ValueError):
+            field_day.resolve("1.21.1", "neoforge", {"frenchies", "waystones"})
+        with self.assertRaises(ValueError):
+            field_day.resolve("26.3", "fabric", {"fabric-api"})
+
+    def test_duplicate_id(self):
+        (self.root / "mods").mkdir()
+        for name in ["one", "two"]:
+            with zipfile.ZipFile(self.root / "mods" / (name + ".jar"), "w") as jar:
+                jar.writestr("fabric.mod.json", '{"id":"hammer"}')
+        with self.assertRaisesRegex(ValueError, "Duplicate mod"):
+            field_day.inventory(self.root, "fabric")
+
+    def test_copy(self):
+        archive, dest = self.root / "base.zip", self.root / "copy"
+        with zipfile.ZipFile(archive, "w") as z:
+            z.writestr("base/world-recipe.json", json.dumps(field_day.resolve("26.3", "fabric", {"hammer"}) | {"name":"base"}))
+            z.writestr("base/level.dat", b"sample")
+        for version, loader in [("26.4", "fabric"), ("26.3", "neoforge")]:
+            with self.assertRaises(ValueError):
+                copy_world(archive, dest, version, loader)
+        copy_world(archive, dest, "26.3", "fabric")
+        self.assertEqual(b"sample", (dest / "level.dat").read_bytes())
+        with self.assertRaises(FileExistsError):
+            copy_world(archive, dest, "26.3", "fabric")
+        with zipfile.ZipFile(archive, "a") as z:
+            z.writestr("base/../escape", b"x")
+        with self.assertRaises(ValueError):
+            copy_world(archive, self.root / "unsafe", "26.3", "fabric")
+        self.assertFalse((self.root / "escape").exists())

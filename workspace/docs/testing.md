@@ -1,5 +1,7 @@
 # Verification
 
+Use [Field Day](test-worlds.md) to rebuild and copy version-specific manual and scripted playtest worlds from the shared recipe.
+
 Use **26.3 Fabric** as the single local target for the four standalone mods. Run the smallest relevant check, such as a filtered :26.3-fabric:test or one matching scenario. Leave the full matrix to background CI. Expand only for a requested target or wider pass. If a fixture is unavailable on this target, state the gap and use the closest focused 26.3 Fabric check. Never wait for GitHub Actions, including Main patch, before merging, packaging, starting another change or reporting completion. Verify pushes by remote commit. Report CI failures with the repository, commit, failed job and run link, then leave fixes for Jeremy to request.
 
 Run these commands in the installed workspace with PowerShell 7, Python 3.11+ and JDK 25.

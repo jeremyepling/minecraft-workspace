@@ -3,6 +3,8 @@ name: minecraft-mod-playtest
 description: Verify gameplay for FloraFauna, Hammer, Frenchies, Wands, Powah, and their integrations with headless checks by default. Use a game window or desktop input only when required.
 ---
 
+For manual and save-based scripted checks of Frenchies, Hammer, Builder's Workshop and FloraFauna, prefer a fresh copy of the closed Field Day baseline. Verify the exact Minecraft version, loader and loaded providers. Build missing targets from the shared recipe using `C:/code/minecraft/workspace/tools/playtest/field_day.py`. Keep isolated GameTests for cases that need them. Follow [the Field Day workflow](C:/code/minecraft/workspace/docs/test-worlds.md).
+
 For a toolkit change, use the minecraft-toolkit skill to verify the actual pin and packaged classes. Record whether the tested run used a local override. A shared wheel test should exercise both tools on the same binding.
 
 Keep Jeremy's mouse free during automated tests. Start with headless checks. For rendering, use `workspace/Invoke-MinecraftCheck.ps1 -Kind ScriptedClient` with in-game input and framebuffer capture. A visible check uses `-Kind Client` with capture still disabled. Only add `-RequireMouseCapture` for the specific step that needs real mouse capture. If protected rendering fails, use an isolated display or report the gap. Never retry with capture merely to get a test running.

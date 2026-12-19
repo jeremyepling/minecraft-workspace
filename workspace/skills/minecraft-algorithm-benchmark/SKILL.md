@@ -117,3 +117,5 @@ Keep all angles, floors and palettes of one building in the same split. Select s
 Compare baseline and candidate on identical cases. Return revision, method and settings, fixture identity, measured change with counts or units, missing estimates, and the command and paths for reproducing the result. Check the combined image-to-build path if recommending geometry and material changes together.
 
 Push completed experiment branches to the verified Jeremy-owned remote under the GitHub publishing in `C:/code/minecraft/AGENTS.md`. Keep the existing promotion decision for merging to main.
+
+For in-world comparisons use fresh copies of the same baseline and record its seed, version and providers. Follow the [Field Day workflow](C:/code/minecraft/workspace/docs/test-worlds.md).

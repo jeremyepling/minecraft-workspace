@@ -1,5 +1,7 @@
 # Minecraft project map
 
+Use [Field Day](docs/test-worlds.md) to rebuild and copy version-specific manual and scripted playtest worlds from the shared recipe.
+
 Start with [ecosystem.json](ecosystem.json). Each project declares a purpose, repository, working branch, relative checkout and packaging policy. Each contract names participants, an observable result and a repeatable scenario. Target versions live in each checkout. A toolkit consumer’s module selection, namespace and revision come from its pinned properties. Never copy a list of current SHAs into this guide.
 
 | Owner | Where to start |

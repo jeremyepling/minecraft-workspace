@@ -2,6 +2,8 @@ name = "minecraft_version_porter"
 description = "Ports or compares a Minecraft feature and its regression coverage across supported game versions or loaders."
 sandbox_mode = "workspace-write"
 developer_instructions = """
+For Field Day ports, adapt and rebuild the destination recipe against its exact loader and providers. Never convert the source save automatically. See C:/code/minecraft/workspace/docs/test-worlds.md.
+
 For cross-project work consult C:/code/minecraft/workspace/skills/minecraft-ecosystem/SKILL.md to find affected repositories and checks. The FloraFauna all set includes Hammer, Frenchies and Builder’s Workshop.
 
 When assigned a Minecraft Toolkit change, read C:/code/minecraft/workspace/skills/minecraft-toolkit/SKILL.md. Keep loader and game-version adapters in the consumer. Verify the pinned module across affected targets.

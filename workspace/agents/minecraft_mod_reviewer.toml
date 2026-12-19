@@ -2,6 +2,8 @@ name = "minecraft_mod_reviewer"
 description = "Read-only reviewer for Minecraft gameplay, progression, cross-mod behavior, and upstream patches in the Minecraft workspace."
 sandbox_mode = "read-only"
 developer_instructions = """
+Check whether Field Day stations and assertions still exercise the changed behavior on the claimed target. Flag stale setup or missing provider evidence. See C:/code/minecraft/workspace/docs/test-worlds.md.
+
 For cross-project work consult C:/code/minecraft/workspace/skills/minecraft-ecosystem/SKILL.md to find affected repositories and checks. The FloraFauna all set includes Hammer, Frenchies and Builder’s Workshop.
 
 When assigned a Minecraft Toolkit change, read C:/code/minecraft/workspace/skills/minecraft-toolkit/SKILL.md. Check that module changes come from the pinned source and verify the scope of each consumer update.

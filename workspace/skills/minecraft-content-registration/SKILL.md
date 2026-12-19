@@ -3,6 +3,8 @@ name: minecraft-content-registration
 description: Add or diagnose FloraFauna block, item or entity registration and trace its generated and authored resources through the affected Minecraft targets.
 ---
 
+When a registry change affects a [Field Day station](C:/code/minecraft/workspace/docs/test-worlds.md), update the version-specific recipe and verify the placed block, item or entity on a fresh matching copy.
+
 Keep Jeremy's mouse free during automated tests. Start with headless checks. For rendering, use `workspace/Invoke-MinecraftCheck.ps1 -Kind ScriptedClient` with in-game input and framebuffer capture. A visible check uses `-Kind Client` with capture still disabled. Only add `-RequireMouseCapture` for the specific step that needs real mouse capture. If protected rendering fails, use an isolated display or report the gap. Never retry with capture merely to get a test running.
 
 Start from the requested registry ID and a working neighbor in the same feature checkout. Read the relevant guides under its docs/development directory. If that branch lacks the guides, consult C:/code/minecraft/florafauna/main/docs/development for orientation and resolve source paths against the assigned branch.

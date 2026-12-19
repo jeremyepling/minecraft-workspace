@@ -3,6 +3,8 @@ name: minecraft-model-iteration
 description: Create and refine Minecraft tool models and textures, including Hammer and Builder’s Workshop. Compare inventory, both hands and dropped tools to vanilla. Check Frenchie outfit and carrier fit and apply saved Blockbench edits.
 ---
 
+For save-based Field Day captures use fresh matching copies and keep station, lighting and camera consistent across revisions. Follow [the Field Day workflow](C:/code/minecraft/workspace/docs/test-worlds.md).
+
 Keep Jeremy's mouse free during automated tests. Start with headless checks. For rendering, use `workspace/Invoke-MinecraftCheck.ps1 -Kind ScriptedClient` with in-game input and framebuffer capture. A visible check uses `-Kind Client` with capture still disabled. Only add `-RequireMouseCapture` for the specific step that needs real mouse capture. If protected rendering fails, use an isolated display or report the gap. Never retry with capture merely to get a test running.
 
 Translate the requested change into something visible in a particular pose. Use body landmarks and the requested direction. "Cover more of the dog's side" changes the panel's height or length. "Sit closer to the chest" changes its offset. For a Hammer tier recolor, keep the existing silhouette and inspect the color on the held item. Proceed when the intended edit is clear.

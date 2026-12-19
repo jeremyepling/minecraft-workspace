@@ -1,5 +1,7 @@
 # Minecraft workspace configuration
 
+Use [Field Day](workspace/docs/test-worlds.md) to rebuild and copy version-specific manual and scripted playtest worlds from the shared recipe.
+
 ## Cross-repository context
 
 Read the [architecture map](workspace/ARCHITECTURE.md). For shared changes use [minecraft-ecosystem](workspace/skills/minecraft-ecosystem/SKILL.md) to find affected projects and [minecraft-architecture](workspace/skills/minecraft-architecture/SKILL.md) for design decisions. Keep [the registry](workspace/ecosystem.json), both sides of a contract and its tests together. Use minecraft_ecosystem_reviewer for a requested cross-repository architecture review. Follow [the evidence workflow](workspace/docs/testing.md) for revision-specific checks.

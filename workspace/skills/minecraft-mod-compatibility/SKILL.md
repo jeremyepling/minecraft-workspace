@@ -3,6 +3,8 @@ name: minecraft-mod-compatibility
 description: Reproduce and verify gameplay interactions between Minecraft mods on specific game, loader, and provider releases. Use for optional integrations, cross-mod bug reports, or a requested compatibility matrix.
 ---
 
+For Field Day comparisons, use separate fresh copies of the same matching baseline for stock and patched runs. Check actual provider IDs and versions against the recipe before counting a station as covered. Follow [the Field Day workflow](C:/code/minecraft/workspace/docs/test-worlds.md).
+
 For mods embedding Minecraft Toolkit, compare each pinned revision and inspect the packaged private namespaces. Use the minecraft-toolkit skill. Independently pinned versions are supported.
 
 Keep Jeremy's mouse free during automated tests. Start with headless checks. For rendering, use `workspace/Invoke-MinecraftCheck.ps1 -Kind ScriptedClient` with in-game input and framebuffer capture. A visible check uses `-Kind Client` with capture still disabled. Only add `-RequireMouseCapture` for the specific step that needs real mouse capture. If protected rendering fails, use an isolated display or report the gap. Never retry with capture merely to get a test running.

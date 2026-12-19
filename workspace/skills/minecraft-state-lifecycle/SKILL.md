@@ -3,6 +3,8 @@ name: minecraft-state-lifecycle
 description: Design, review or test Minecraft features that retain a location, selection, entity, payment or delayed action across events. Use for interruptions, travel, reconnects and multiplayer conflicts.
 ---
 
+For Field Day persistence checks start each case from a fresh matching copy, then reopen that same copy across the save boundary. Rebuilding it mid-case would erase the state under test. Follow [the Field Day workflow](C:/code/minecraft/workspace/docs/test-worlds.md).
+
 Ask what can change between starting an action and committing it. Pick the smallest interruption that could produce a wrong result for this feature. Skip this workflow for a purely visual change.
 
 ## Identify the owner

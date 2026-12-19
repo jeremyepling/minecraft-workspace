@@ -3,6 +3,8 @@ name: minecraft-scenario-authoring
 description: Create or repair repeatable Minecraft GameTest, copied-world, or multiplayer client fixtures and assertions for a specified gameplay regression.
 ---
 
+When player behavior changes, update the owning mod's version-specific Field Day recipe, station instructions and readback checks. Use `C:/code/minecraft/workspace/tools/playtest/field_day.py` to build missing targets. Commit recipes and checks only. Use a fresh copy per scripted run and keep isolated GameTests for controlled setups. Follow [the Field Day workflow](C:/code/minecraft/workspace/docs/test-worlds.md).
+
 Keep Jeremy's mouse free during automated tests. Start with headless checks. For rendering, use `workspace/Invoke-MinecraftCheck.ps1 -Kind ScriptedClient` with in-game input and framebuffer capture. A visible check uses `-Kind Client` with capture still disabled. Only add `-RequireMouseCapture` for the specific step that needs real mouse capture. If protected rendering fails, use an isolated display or report the gap. Never retry with capture merely to get a test running.
 
 For a reconstruction dataset, encode the requested structures, placement dimensions, block states, camera and lighting in a repeatable disposable fixture. Preserve the assigned layout-family split, hand off server readback and native capture metadata for first-hit visible labels, and provide one runnable pilot. See `training/TARGETED_CAPTURES.md` in the reconstruction checkout.

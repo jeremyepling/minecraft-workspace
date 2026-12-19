@@ -2,6 +2,8 @@ Read C:\code\minecraft\AGENTS.md for the shared project layout, parallel feature
 
 ## Cross-repository context
 
+Use [Field Day test worlds](docs/test-worlds.md) for manual and save-based scripted checks of Frenchies, Hammer, Builder's Workshop and FloraFauna. Start each run from a fresh copy matching the exact Minecraft version, loader and loaded providers. Build missing baselines with [field_day.py](tools/playtest/field_day.py) and the shared recipe and owning mod's adapter. Keep recipes and checks current, preserve the baseline and leave generated saves outside Git. Keep isolated GameTests where required.
+
 Read the [architecture map](ARCHITECTURE.md). For shared changes use [minecraft-ecosystem](skills/minecraft-ecosystem/SKILL.md) to find affected projects and [minecraft-architecture](skills/minecraft-architecture/SKILL.md) for design decisions. Keep [the registry](ecosystem.json), both sides of a contract and its tests together. Use minecraft_ecosystem_reviewer for a requested cross-repository architecture review. Follow [the evidence workflow](docs/testing.md) for revision-specific checks.
 
 Keep Jeremy's mouse free during automated tests. Start with headless checks. For rendering, use `workspace/Invoke-MinecraftCheck.ps1 -Kind ScriptedClient` with in-game input and framebuffer capture. A visible check uses `-Kind Client` with capture still disabled. Only add `-RequireMouseCapture` for the specific step that needs real mouse capture. If protected rendering fails, use an isolated display or report the gap. Never retry with capture merely to get a test running.

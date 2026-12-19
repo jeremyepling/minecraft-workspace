@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 1,
+  "id": "field-day",
+  "name": "Field Day",
+  "seed": 7723119,
+  "spawn": [
+    0,
+    64,
+    6
+  ],
+  "targets": {
+    "1.21.1": {
+      "java": 21,
+      "format": 48,
+      "neoforge": "21.1.243",
+      "create": "native",
+      "fabric": "0.19.5"
+    },
+    "26.1.2": {
+      "java": 25,
+      "format": [
+        101,
+        1
+      ],
+      "neoforge": "26.1.2.130",
+      "create": "adapted",
+      "fabric": "0.20.1"
+    },
+    "26.3": {
+      "java": 25,
+      "format": [
+        121,
+        0
+      ],
+      "neoforge": "26.3.0.101",
+      "create": "adapted",
+      "fabric": "0.19.5"
+    },
+    "26.4": {
+      "java": 25,
+      "format": [
+        129,
+        0
+      ],
+      "neoforge": "26.4.0.34-beta",
+      "create": "none",
+      "fabric": "0.20.1"
+    },
+    "26.4.1": {
+      "java": 25,
+      "format": [
+        129,
+        0
+      ],
+      "neoforge": "26.4.1.3-beta",
+      "create": "none",
+      "fabric": "0.20.1"
+    }
+  },
+  "providers": {
+    "waystones": [
+      "balm"
+    ],
+    "sophisticatedbackpacks": [
+      "sophisticatedcore"
+    ],
+    "farmersdelight": []
+  },
+  "kits": {
+    "hammer": {
+      "title": "HAMMER",
+      "x": -8,
+      "items": [
+        "hammer:hammer",
+        "minecraft:iron_pickaxe",
+        "minecraft:stone 64"
+      ]
+    },
+    "builders_workshop": {
+      "title": "BUILDERS",
+      "x": 0,
+      "items": [
+        "builders_workshop:mallet",
+        "builders_workshop:paintbrush",
+        "minecraft:oak_planks 64",
+        "minecraft:blue_dye 16"
+      ]
+    },
+    "florafauna": {
+      "title": "FLORA + FAUNA",
+      "x": 8,
+      "items": [
+        "florafauna:ferric_poppy",
+        "florafauna:resonant_bloom",
+        "minecraft:bone_meal 32"
+      ]
+    }
+  }
+}

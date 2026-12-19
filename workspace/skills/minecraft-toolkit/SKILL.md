@@ -35,3 +35,5 @@ After building, run `./Sync-MinecraftToolkit.ps1 -ToolkitDir $toolkit -Checkout 
 ## Verify the shipped result
 
 Remove the local override. Run consumer checks via `Invoke-MinecraftCheck.ps1` with `-PskipPlaytestSync` for disposable builds. Include affected Stonecutter targets. Check packaged jars for the consumer’s private namespace and absence of unrelocated toolkit classes. Run relevant gameplay cases with minecraft-mod-playtest, and confirm loaded mod IDs for combined checks. Keep the toolkit commit reachable on its authorized remote before publishing consumers. Record pins and checks in the handoff.
+
+When checking a consumer in game, build a matching baseline and verify the packaged consumer with its own kit. Follow the [Field Day workflow](C:/code/minecraft/workspace/docs/test-worlds.md).

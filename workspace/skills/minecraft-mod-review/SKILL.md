@@ -3,6 +3,8 @@ name: minecraft-mod-review
 description: Review Minecraft workspace mods for gameplay regressions, design issues and missing tests, including upstream patches for Wands, Powah and related integrations.
 ---
 
+Review whether Field Day station setup still exercises the changed interaction and whether evidence came from the matching Minecraft version, loader and loaded providers. Follow [the Field Day workflow](C:/code/minecraft/workspace/docs/test-worlds.md).
+
 When reviewing a Minecraft Toolkit update, use the minecraft-toolkit skill to trace the consumer snapshot to its source and check that loader behavior stays in the mod.
 
 Keep Jeremy's mouse free during automated tests. Start with headless checks. For rendering, use `workspace/Invoke-MinecraftCheck.ps1 -Kind ScriptedClient` with in-game input and framebuffer capture. A visible check uses `-Kind Client` with capture still disabled. Only add `-RequireMouseCapture` for the specific step that needs real mouse capture. If protected rendering fails, use an isolated display or report the gap. Never retry with capture merely to get a test running.

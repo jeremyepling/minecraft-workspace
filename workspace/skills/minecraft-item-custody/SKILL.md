@@ -3,6 +3,8 @@ name: minecraft-item-custody
 description: Trace ownership, counts and stack components across Minecraft transfers, recovery, crafting or undo when implementing, reviewing or playtesting those behaviors.
 ---
 
+For Field Day transfer tests use a fresh matching copy per case. Disable any restocking between the initial inventory count and recovery assertions. Follow [the Field Day workflow](C:/code/minecraft/workspace/docs/test-worlds.md).
+
 For changes to shared stack insertion or accepted-count transfers, use the minecraft-toolkit skill to find affected consumers. Test the pure operation and verify the live inventory adapter at a failure boundary.
 
 Keep Jeremy's mouse free during automated tests. Start with headless checks. For rendering, use `workspace/Invoke-MinecraftCheck.ps1 -Kind ScriptedClient` with in-game input and framebuffer capture. A visible check uses `-Kind Client` with capture still disabled. Only add `-RequireMouseCapture` for the specific step that needs real mouse capture. If protected rendering fails, use an isolated display or report the gap. Never retry with capture merely to get a test running.

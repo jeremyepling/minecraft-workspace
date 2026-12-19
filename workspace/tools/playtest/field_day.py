@@ -1,0 +1,137 @@
+"""Resolve Field Day for the jars in a dedicated runtime. No save upgrades."""
+import argparse
+import json
+from pathlib import Path
+import sys
+import tomllib
+import zipfile
+
+import world_recipe
+
+WORKSPACE = Path(__file__).resolve().parents[2]
+LAYOUT = WORKSPACE / "worlds/field-day.json"
+
+
+def inventory(runtime, loader):
+    found = {}
+    for jar in sorted((runtime / "mods").glob("*.jar")):
+        with zipfile.ZipFile(jar) as z:
+            if loader == "fabric" and "fabric.mod.json" in z.namelist():
+                ids = [json.loads(z.read("fabric.mod.json"))["id"]]
+            elif loader == "neoforge" and "META-INF/neoforge.mods.toml" in z.namelist():
+                metadata = tomllib.loads(z.read("META-INF/neoforge.mods.toml").decode("utf-8-sig"))
+                ids = [m["modId"] for m in metadata["mods"]]
+            elif {"META-INF/neoforge.mods.toml", "fabric.mod.json"}.intersection(z.namelist()):
+                raise ValueError(f"Wrong loader for {jar.name}, expected {loader}")
+            else:
+                continue
+            for key in ids:
+                if key in found:
+                    raise ValueError(f"Duplicate mod {key}: {found[key]} and {jar.name}")
+                found[key] = jar.name
+    return found
+
+
+def resolve(version, loader, mods):
+    layout = json.loads(LAYOUT.read_text(encoding="utf8"))
+    target = layout.pop("targets").get(version)
+    if not target or loader not in ("fabric", "neoforge"):
+        raise ValueError(f"Unsupported Field Day target {version} {loader}")
+    create = target["create"] if loader == "neoforge" and "create" in mods else "none"
+    if "create" in mods and create == "none":
+        raise ValueError(f"No tested Create adapter for {version} {loader}. Use a runtime without Create.")
+    providers = []
+    for mod, dependencies in layout.pop("providers").items():
+        if mod in mods:
+            if not set(dependencies).issubset(mods):
+                raise ValueError(f"{mod} requires {dependencies}")
+            if loader == "neoforge":
+                providers.append(mod)
+    kits = {key: kit for key, kit in layout.pop("kits").items() if key in mods}
+    if not kits and "frenchies" not in mods:
+        raise ValueError("The runtime has no Field Day mods")
+    layout.update(minecraft=version, loader=loader, loaderVersion=target[loader],
+                  java=target["java"], format=target["format"], create=create, providers=providers,
+                  kits=kits, mods=sorted(mods), functions=[], checks={}, jars=[], buildOnly=[])
+    return layout
+
+
+def kit_commands(recipe):
+    # The south apron is outside the dog's main approach and the post office.
+    for mod, kit in recipe["kits"].items():
+        x = kit["x"]
+        yield f"fill {x-2} 63 15 {x+2} 63 19 minecraft:smooth_stone"
+        yield f"setblock {x} 64 17 minecraft:barrel[facing=up]"
+        lines = [kit["title"], "Practice kit", "Open barrel", ""]
+        if recipe["minecraft"] == "1.21.1":
+            lines = [json.dumps(line) for line in lines]
+        yield f"setblock {x} 64 16 minecraft:spruce_sign[rotation=8]{{front_text:{{messages:{json.dumps(lines)},has_glowing_text:1b}}}}"
+        for i, item in enumerate(kit["items"]):
+            yield f"item replace block {x} 64 17 container.{i} with {item}"
+
+
+def build(runtime, output, version, loader, java, checkout, work_dir=None, replacement=None, profile=None):
+    mods = inventory(runtime, loader)
+    recipe = resolve(version, loader, mods)
+    if loader == "fabric":
+        loaders = list((runtime / "libraries/net/fabricmc/fabric-loader").glob("*/fabric-loader-*.jar"))
+        if len(loaders) != 1:
+            raise ValueError("Use a dedicated Fabric runtime with one loader")
+        recipe["loaderVersion"] = loaders[0].parent.name
+    adapter = None
+    if "frenchies" in mods:
+        folder = checkout.resolve() / "scripts/field_day"
+        sys.path.insert(0, str(folder))
+        import build_world as adapter
+        adapter.configure(recipe, profile)
+    for key, kit in recipe["kits"].items():
+        recipe["checks"][key] = " ".join(
+            f"if items block {kit['x']} 64 17 container.{i} {item.split()[0]}"
+            for i, item in enumerate(kit["items"]))
+    if recipe["kits"]:
+        recipe["functions"].append("practice:kits")
+        recipe["buildOnly"].append("kits.mcfunction")
+
+    def prepare(pack, r):
+        if adapter:
+            adapter.prepare(pack, r)
+        else:
+            pack.mkdir(parents=True)
+            fmt = r["format"]
+            formats = {"pack_format": fmt} if isinstance(fmt, int) else {"min_format": fmt, "max_format": fmt}
+            (pack / "pack.mcmeta").write_text(json.dumps({"pack": dict(formats, description="Field Day")}))
+        if r["kits"]:
+            path = pack / "data/practice/function"
+            path.mkdir(parents=True)
+            (path / "kits.mcfunction").write_text("\n".join(kit_commands(r)) + "\n", encoding="utf8")
+
+    def setup(send, probe, r):
+        if adapter:
+            adapter.setup(send, probe, r)
+        else:
+            send("forceload add -16 0 16 32")
+            probe("execute if loaded -8 64 17 if loaded 8 64 17", "kits-loaded")
+            spawn = " ".join(map(str, r["spawn"]))
+            send(f"setworldspawn {spawn} 0" + ("" if version == "1.21.1" else " 0"))
+            send("gamerule " + ("spawnRadius" if version == "1.21.1" else "minecraft:respawn_radius") + " 0")
+
+    def verify(send, probe, r):
+        if adapter:
+            adapter.verify(send, probe, r)
+
+    print(f"Building {version} {loader} with Create {recipe['create']} and mods {sorted(mods)}")
+    world_recipe.build(recipe, runtime, output, prepare, setup, verify, java=java,
+                       work_dir=work_dir, replacement=replacement)
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("runtime", type=Path)
+    cli.add_argument("output", type=Path)
+    cli.add_argument("--minecraft", required=True)
+    cli.add_argument("--loader", required=True, choices=["fabric", "neoforge"])
+    cli.add_argument("--java", default="java")
+    cli.add_argument("--work-dir", type=Path)
+    cli.add_argument("--frenchies", type=Path, default=WORKSPACE.parent / "frenchies/main")
+    args = cli.parse_args()
+    build(args.runtime, args.output, args.minecraft, args.loader, args.java, args.frenchies, args.work_dir)

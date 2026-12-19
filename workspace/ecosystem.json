@@ -1,5 +1,6 @@
 {
   "schemaVersion": 1,
+  "testWorld": "worlds/field-day.json",
   "projects": [
     {
       "key": "florafauna",
