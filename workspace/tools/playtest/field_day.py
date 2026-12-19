@@ -59,7 +59,7 @@ def resolve(version, loader, mods):
         if mod in mods:
             if not set(dependencies).issubset(mods):
                 raise ValueError(f"{mod} requires {dependencies}")
-            if loader == "neoforge":
+            if loader == "neoforge" or mod != "sophisticatedbackpacks":
                 providers.append(mod)
     kits = {key: kit for key, kit in layout.pop("kits").items() if key in mods}
     if not kits and "frenchies" not in mods:

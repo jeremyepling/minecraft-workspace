@@ -41,6 +41,14 @@ class FieldDayTests(unittest.TestCase):
                 self.assertFalse(mod["project"].startswith("create"))
                 self.assertNotEqual("create_original", mod.get("folder"))
 
+    def test_frenchie_stations_follow_installed_providers(self):
+        mods = {"frenchies", "waystones", "balm", "farmersdelight", "sophisticatedbackpacks", "sophisticatedcore"}
+        for version in ("1.21.1", "26.1.2", "26.3"):
+            self.assertCountEqual(["waystones", "farmersdelight"],
+                                  field_day.resolve(version, "fabric", mods)["providers"])
+            self.assertCountEqual(["waystones", "farmersdelight", "sophisticatedbackpacks"],
+                                  field_day.resolve(version, "neoforge", mods)["providers"])
+
     def test_dependencies(self):
         with self.assertRaises(ValueError):
             field_day.resolve("1.21.1", "neoforge", {"frenchies", "waystones"})
