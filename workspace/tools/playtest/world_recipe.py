@@ -144,10 +144,9 @@ def build(recipe, runtime, output, prepare, setup, verify, *, java="java", work_
     output.parent.mkdir(parents=True, exist_ok=True)
     server = Path(tempfile.mkdtemp(prefix="world-", dir=work_dir))
     print("Private server", server, flush=True)
-    for folder in ("libraries", "mods", "create_original"):
-        if folder != "create_original" or (runtime / folder).is_dir():
-            ignore = shutil.ignore_patterns(*exclude) if folder == "mods" and exclude else None
-            shutil.copytree(runtime / folder, server / folder, ignore=ignore)
+    for folder in ("libraries", "mods"):
+        ignore = shutil.ignore_patterns(*exclude) if folder == "mods" and exclude else None
+        shutil.copytree(runtime / folder, server / folder, ignore=ignore)
     if recipe["loader"] == "fabric":
         for jar in ("fabric-server-launch.jar", "server.jar"):
             shutil.copyfile(runtime / jar, server / jar)

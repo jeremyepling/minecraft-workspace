@@ -157,9 +157,9 @@ def export(args: argparse.Namespace, manifest: dict, output: Path) -> None:
         if hashlib.sha512(jar.read_bytes()).hexdigest() != addon["sha512"].lower():
             raise ValueError(f"Checksum mismatch for {jar.name}")
         bundled_mods.append(jar)
-    if bundled_mods and "frenchies" in builds:
+    if "frenchies" in builds and any(mod.get("project") == "farmers-delight-neoforged" for mod in manifest.get("bundledMods", [])):
         with ZipFile(builds["frenchies"]) as frenchies:
-            if "data/frenchies/recipe/exercise_wheel.json" not in frenchies.namelist():
+            if "data/frenchies/recipe/homemade_dog_biscuit.json" not in frenchies.namelist():
                 raise ValueError("Build Frenchies from the playtest integration checkout before exporting this profile")
     local_jars = [*builds.values(), wands, *bundled_mods]
 
@@ -188,7 +188,7 @@ def export(args: argparse.Namespace, manifest: dict, output: Path) -> None:
 
 
 def managed_files(pack_path: Path, cache: Path, minecraft: str, include_contents: bool) -> dict:
-    """Read managed mods and Create's external assets, with their expected hashes."""
+    """Read managed mods with their expected hashes."""
     files = {}
     with ZipFile(pack_path) as pack:
         index = json.loads(pack.read("modrinth.index.json"))
@@ -196,7 +196,7 @@ def managed_files(pack_path: Path, cache: Path, minecraft: str, include_contents
             raise ValueError(f"Expected a {minecraft} NeoForge pack: {pack_path}")
         for entry in index["files"]:
             folder, _, name = entry["path"].partition("/")
-            if folder not in {"mods", ".playtest-disabled-mods", "create_original"}:
+            if folder not in {"mods", ".playtest-disabled-mods"}:
                 continue
             if not name or name != Path(name).name or name in {".", ".."}:
                 raise ValueError(f"Invalid managed path {entry['path']} in {pack_path}")

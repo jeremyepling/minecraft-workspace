@@ -233,7 +233,6 @@ if ($Action -eq 'SaveSettings') {
 if ($Action -eq 'CheckVersions') {
     $gameQuery = [uri]::EscapeDataString('["' + $minecraft + '"]')
     foreach ($addon in $addons) {
-        if ($addon.role -eq 'external-assets') { continue }
         $project = Invoke-RestMethod -Uri "https://api.modrinth.com/v2/project/$($addon.Project)" -Headers $headers -TimeoutSec 30
         $releases = Invoke-RestMethod -Uri "https://api.modrinth.com/v2/project/$($addon.Project)/version?game_versions=$gameQuery" -Headers $headers -TimeoutSec 30
         $compatible = $releases | Where-Object { $addon.Folder -eq 'shaderpacks' -or $_.loaders -contains $loader }
@@ -281,7 +280,7 @@ foreach ($addon in @($addons) + @($manifest.bundledMods | Where-Object { $_ })) 
     $file = $addon
     $folder = $file.folder ?? 'mods'
     $hostName = if ($file.folder) { 'cdn.modrinth.com' } else { 'mediafilez.forgecdn.net' }
-    if ([IO.Path]::GetFileName($file.filename) -ne $file.filename -or $folder -notin 'mods','shaderpacks','create_original' -or
+    if ([IO.Path]::GetFileName($file.filename) -ne $file.filename -or $folder -notin 'mods','shaderpacks' -or
         $file.sha512 -notmatch '^[a-f0-9]{128}$' -or ([uri]$file.url).Scheme -ne 'https' -or ([uri]$file.url).Host -ne $hostName) {
         throw "Unexpected file metadata for $($addon.Project)."
     }

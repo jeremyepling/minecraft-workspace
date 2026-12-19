@@ -1,5 +1,6 @@
 """Resolve Field Day for the jars in a dedicated runtime. No save upgrades."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -50,7 +51,9 @@ def resolve(version, loader, mods):
         raise ValueError(f"Unsupported Field Day target {version} {loader}")
     create = target["create"] if loader == "neoforge" and "create" in mods else "none"
     if "create" in mods and create == "none":
-        raise ValueError(f"No tested Create adapter for {version} {loader}. Use a runtime without Create.")
+        raise ValueError(f"No official Create support for {version} {loader}. Use a runtime without Create.")
+    if create == "native":
+        layout["createSha512"] = target["createSha512"]
     providers = []
     for mod, dependencies in layout.pop("providers").items():
         if mod in mods:
@@ -89,6 +92,10 @@ def build(runtime, output, version, loader, java, checkout, work_dir=None, repla
     if selected is not None:
         mods, exclude = select_mods(mods, selected)
     recipe = resolve(version, loader, mods)
+    if recipe["create"] == "native":
+        with (runtime / "mods" / mods["create"]).open("rb") as stream:
+            if hashlib.file_digest(stream, "sha512").hexdigest() != recipe["createSha512"]:
+                raise ValueError("Use the pinned official Create 6.0.10 jar for Minecraft 1.21.1")
     if loader == "fabric":
         loaders = list((runtime / "libraries/net/fabricmc/fabric-loader").glob("*/fabric-loader-*.jar"))
         if len(loaders) != 1:

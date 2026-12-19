@@ -11,7 +11,7 @@ Use Python 3.11+ and a configured dedicated server with an accepted EULA, librar
 | Game | Java | NeoForge Create station when installed | Fabric |
 | --- | --- | --- | --- |
 | 1.21.1 | 21 | Official Create, hand crank and manual depot | No Create |
-| 26.1.2 and 26.3 | 25 | Create Adapted with create_original assets, wheel and hauling | No Create |
+| 26.1.2 and 26.3 | 25 | No Create | No Create |
 | 26.4 and 26.4.1 | 25 | No Create | No Create |
 
 This matrix describes the adapters implemented here. Only claim gameplay coverage for a combination actually run. Without Create the workshop is omitted. Waystones needs Balm and Sophisticated Backpacks needs Sophisticated Core. Farmer's Delight is optional. The loader validates actual jar compatibility. The runner checks IDs, duplicate mods and station contents. Check logs for loaded providers and compare world-recipe.json inside the archive with the intended client before use.
@@ -44,7 +44,7 @@ The build flag --mods filters only first-party jars in the private runtime. Use 
 
 Use [Hammer](https://github.com/jeremyepling/hammer/blob/main/docs/testing.md) and [FloraFauna](https://github.com/jeremyepling/florafauna/blob/main/docs/testing.md) with -Target 26.3 -Loader fabric -PrepareOnly to check disposable scenario copies. Use [Builder's Workshop](https://github.com/jeremyepling/builders-workshop/blob/main/docs/testing.md) for manual copies. Its Brush Studio cases still control their own initial state. From spawn walk south to the labeled barrels and try the ore wall, wool panel and planting beds. [Frenchies](https://github.com/jeremyepling/frenchies/blob/main/scripts/field_day/README.md) also supports its pinned NeoForge setup with companion jars.
 
-Official Create works directly in the 1.21.1 yard. The Frenchies 1.21.1 build omits exercise wheel registration and disables its logistics bridge. The newer supported NeoForge builds use Create Adapted for these integrations. Each third-party add-on must match its own Minecraft version, loader and Create API.
+Official Create works directly in the 1.21.1 yard. The Frenchies 1.21.1 build omits exercise wheel registration and disables its logistics bridge. Field Day verifies the approved official jar by SHA-512 and rejects Create on other targets. Each third-party add-on must match its own Minecraft version, loader and Create API.
 
 ## Extend the layout
 
