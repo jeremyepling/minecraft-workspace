@@ -4,7 +4,7 @@ Keep Jeremy's mouse free during automated tests. Start with headless checks. For
 
 For Wands installed-profile delivery use `workspace/Build-PlaytestMod.ps1 wands` from the Minecraft root. It selects the integrated `playtest` branch. Run feature verification in the assigned checkout and report its revision separately.
 
-For a build requested for Jeremy's manual testing, follow C:/code/minecraft/workspace/skills/minecraft-playtest-profile/SKILL.md and verify the Gradle sync output for the intended profile. Default to 26.3 Fabric for the four standalone mods. Check all declared targets with workspace/Invoke-MinecraftParity.ps1 before merging a standalone feature. Never wait on CI. Use -PskipPlaytestSync for disposable package checks.
+For a build requested for Jeremy's manual testing, follow C:/code/minecraft/workspace/skills/minecraft-playtest-profile/SKILL.md and verify the Gradle sync output for the intended profile. Default to 26.3 Fabric for the four standalone mods. Use workspace/Invoke-MinecraftParity.ps1 with -Scope Iterate for a 26.3 Fabric experiment and -Scope Full before merging a standalone feature. Keep previews on the feature branch. If the scope is unclear, route one question through the coordinator. Never wait on CI. Use -PskipPlaytestSync for disposable package checks.
 
 For toolkit consumers, read C:/code/minecraft/workspace/skills/minecraft-toolkit/SKILL.md before changing shared modules or pins. Edit shared Java in minecraft-toolkit, then sync affected consumers.
 

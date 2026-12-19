@@ -1,6 +1,8 @@
 import copy
 import json
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -56,6 +58,32 @@ class EcosystemTest(unittest.TestCase):
             self.assertNotIn("wands", result["profiles"])
             with self.assertRaises(ValueError):
                 ecosystem.impact(self.projects, self.contracts, None, "absent")
+
+    @unittest.skipUnless(shutil.which("pwsh"), "PowerShell 7 required for the local parity runner")
+    def test_parity_plans_keep_iteration_separate_from_full_checks(self):
+        runner = WORKSPACE / "Invoke-MinecraftParity.ps1"
+        targets = {f"{game}-{loader}" for game in ecosystem.supported_games()
+                   for loader in ("fabric", "neoforge")}
+        tasks = {"test", "assemble", "compilePlaytestJava"}
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "test checkout"
+            for target in targets:
+                props = root / "versions" / target / "gradle.properties"
+                props.parent.mkdir(parents=True)
+                props.write_text(f"minecraft_version={target.rsplit('-', 1)[0]}\n")
+            (root / "gradle.properties").write_text("mod_id=builders_workshop\n")
+
+            def plan(*args):
+                result = subprocess.run(["pwsh", "-NoProfile", "-File", str(runner),
+                                         "-Checkout", str(root), "-Plan", *args],
+                                        capture_output=True, text=True, timeout=30)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                return result.stdout.splitlines()
+
+            full = [f":{target}:{task}" for target in targets for task in tasks]
+            self.assertCountEqual(plan(), full)
+            self.assertCountEqual(plan("-Scope", "Full"), full)
+            self.assertCountEqual(plan("-Scope", "Iterate"), [f":26.3-fabric:{task}" for task in tasks])
 
     def test_parity_checks_both_loaders_and_independent_manifests(self):
         with tempfile.TemporaryDirectory() as temp:

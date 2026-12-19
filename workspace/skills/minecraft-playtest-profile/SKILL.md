@@ -3,11 +3,13 @@ name: minecraft-playtest-profile
 description: Update the installed 26.1.2 Fabric and NeoForge and 26.3 Fabric manual playtest profiles after local builds, manage worlds, and refresh pinned multi-version modpacks.
 ---
 
+For the standalone mods, follow the [version parity scope](../minecraft-version-parity/SKILL.md). Keep previews on the feature branch for 26.3 Fabric. Before merging, verify all supported targets. Route unclear scope to the coordinator.
+
 For manual Field Day sessions, prefer a fresh copy of the baseline matching the profile's exact Minecraft version, loader and actual providers. Build missing targets from their recipe. Preserve player saves and keep baselines out of profile exports. Follow [the Field Day workflow](C:/code/minecraft/workspace/docs/test-worlds.md).
 
 Keep Jeremy's mouse free during automated tests. Start with headless checks. For rendering, use `workspace/Invoke-MinecraftCheck.ps1 -Kind ScriptedClient` with in-game input and framebuffer capture. A visible check uses `-Kind Client` with capture still disabled. Only add `-RequireMouseCapture` for the specific step that needs real mouse capture. If protected rendering fails, use an isolated display or report the gap. Never retry with capture merely to get a test running.
 
-After the [version checks](../minecraft-version-parity/SKILL.md) and feature publication for a standalone mod, run `./Build-PlaytestMod.ps1 builders-workshop -MergeFrom feature/example` from the installed workspace with the actual mod and branch. This fast-forwards clean main, increments the patch locally for shipped changes and builds and installs 26.3 Fabric. Push main with the patch in the same push, then verify the remote. For a retry after the merge, omit `-MergeFrom`. Relay an optional wider-test reminder once when printed. Only expand on request. After a successful requested multi-version gameplay pass, run `python -B ../../workspace/tools/versioning/bump_patch.py --record-wide-check` from the mod's main checkout.
+After the [version checks](../minecraft-version-parity/SKILL.md) and feature publication for a standalone mod, run `./Build-PlaytestMod.ps1 builders-workshop -MergeFrom feature/example` from the installed workspace with the actual mod and branch. This fast-forwards clean main, increments the patch locally for shipped changes and builds and installs 26.3 Fabric. Push main with the patch in the same push, then verify the remote. For a retry after the merge, omit `-MergeFrom`. Relay an optional wider-test reminder once when printed. That reminder covers additional gameplay suites beyond the checks required for the changed feature. After a successful requested multi-version gameplay pass, run `python -B ../../workspace/tools/versioning/bump_patch.py --record-wide-check` from the mod's main checkout.
 
 ## Personal controls and display
 

@@ -20,6 +20,10 @@ git clone https://github.com/jeremyepling/minecraft-workspace.git workspace-conf
 ./workspace-config/Install-MinecraftWorkspace.ps1 -Check -InstallCodex
 ```
 
+## Iteration and release checks
+
+Use [the scope guide](workspace/docs/testing.md#choosing-a-check) to keep design iterations on 26.3 Fabric and complete a full port before merging. The [parity runner](workspace/Invoke-MinecraftParity.ps1) accepts `-Scope Iterate` or `-Scope Full` and defaults to Full. Add `-Plan` to list the tasks without starting Gradle.
+
 ## Shared Java modules
 
 [Minecraft Toolkit](https://github.com/jeremyepling/minecraft-toolkit) owns gesture timing, radial geometry and stack transfer code. Keep its checkout at `minecraft-toolkit/main`. A normal consumer build compiles its own pinned snapshot. The workspace tools coordinate changes across repositories.

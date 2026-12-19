@@ -2,11 +2,25 @@
 
 Use [Field Day](test-worlds.md) to rebuild and copy version-specific manual and scripted playtest worlds from the shared recipe.
 
-Use **26.3 Fabric** for fast integration. Every standalone mod feature, control, UI change and fix must ship on every supported Minecraft version and both loaders. Keep behavior and regression cases shared. Isolate API, data format and optional provider differences in adapters. Before merging a feature, run `./Invoke-MinecraftParity.ps1 -Checkout <feature-checkout>` from the workspace for each affected mod. Verify the changed gameplay path on applicable targets and report missing fixtures separately. A successful build alone does not verify gameplay. Never wait for GitHub Actions, including Main patch, before merging, packaging, starting another change or reporting completion. Verify pushes by remote commit. Report CI failures with the repository, commit, failed job and run link, then leave fixes for Jeremy to request.
+Use **26.3 Fabric** for fast integration. Run a focused test or use `./Invoke-MinecraftParity.ps1 -Checkout <feature-checkout> -Scope Iterate` for a single-target build. Every standalone mod feature, control, UI change and fix must ship on every supported Minecraft version and both loaders. Keep behavior and regression cases shared. Isolate API, data format and optional provider differences in adapters. Before merging a feature, run `./Invoke-MinecraftParity.ps1 -Checkout <feature-checkout> -Scope Full` from the workspace for each affected mod. Verify the changed gameplay path on applicable targets and report missing fixtures separately. A successful build alone does not verify gameplay. Never wait for GitHub Actions, including Main patch, before merging, packaging, starting another change or reporting completion. Verify pushes by remote commit. Report CI failures with the repository, commit, failed job and run link, then leave fixes for Jeremy to request.
+
+### Choosing a check
+
+- **Iterate** when Jeremy asks to try an idea, tune it or show a preview. Keep the feature worktree and use a focused scenario or the single-target build. For a requested manual build use `Build-PlaytestMod.ps1 -Checkout <feature-checkout>`. Leave main and its version untouched.
+- **Full** when preparing a completed feature for main or when a wide pass is requested. Port the shared behavior and regression, adapt compatibility code, check every target and exercise the changed gameplay. For verification alone, report findings without publishing. For delivery, follow [release management](release-management.md).
+- Keep the agreed scope on follow-ups. If unclear, the coordinator asks whether to keep iterating on 26.3 Fabric or prepare the full cross-version release. Workers send uncertainty to the coordinator.
+
+```powershell
+$checkout = '../builders-workshop/worktrees/my-feature'
+./Invoke-MinecraftParity.ps1 -Checkout $checkout -Scope Iterate
+./Invoke-MinecraftParity.ps1 -Checkout $checkout -Scope Full -Plan
+```
+
+Omit `-Plan` to execute the selected scope. Both modes validate the target inventory. Only the selected Gradle tasks run. Neither mode launches gameplay, installs a profile or publishes changes.
 
 ### Verifying a feature across versions
 
-From the installed workspace, use `./Invoke-MinecraftParity.ps1 -Checkout ../builders-workshop/worktrees/my-feature` with the actual mod checkout. Add `-Plan` to inspect the tasks without building. This checks both loader rows for each [supported game](../worlds/field-day.json), the declared Minecraft version and any CI or publishing manifests. Each target runs JUnit, assembles a disposable jar and compiles the shared scripted client. A target with no executed JUnit cases fails. Keep the exact server case IDs and client actions in the test report. See [the parity decision](decisions/006-version-parity.md).
+From the installed workspace, use `./Invoke-MinecraftParity.ps1 -Checkout ../builders-workshop/worktrees/my-feature` with the actual mod checkout. The default scope is `Full`. Add `-Plan` to inspect the tasks without building. This checks both loader rows for each [supported game](../worlds/field-day.json), the declared Minecraft version and any CI or publishing manifests. Each target runs JUnit, assembles a disposable jar and compiles the shared scripted client. A target with no executed JUnit cases fails. Keep the exact server case IDs and client actions in the test report. See [the parity decision](decisions/006-version-parity.md).
 
 Run these commands in the installed workspace with PowerShell 7, Python 3.11+ and JDK 25.
 

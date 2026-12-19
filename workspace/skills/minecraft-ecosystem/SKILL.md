@@ -9,4 +9,4 @@ Read the installed workspace ARCHITECTURE.md and registry. Run Get-MinecraftStat
 
 Choose standalone, headless and combined checks from the affected contracts. Use Test-MinecraftEcosystem and the evidence workflow in workspace/docs/testing.md. Report tested commits, loader, real loaded mod IDs and gaps. Keep unrelated repositories untouched.
 
-For standalone mod changes, use [version parity](../minecraft-version-parity/SKILL.md) to trace the shared implementation and regression case across every declared target. Check loader registration, target overlays and generated resources for omissions. Start integration on 26.3 Fabric.
+Follow the [version parity scope](../minecraft-version-parity/SKILL.md) for standalone mods. Keep experiments on 26.3 Fabric. Send scope questions to the coordinator. For a full pass, trace the shared implementation and regression case across every declared target. Check loader registration, target overlays and generated resources for omissions.

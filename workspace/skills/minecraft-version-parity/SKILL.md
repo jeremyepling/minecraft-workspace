@@ -1,7 +1,11 @@
 ---
 name: minecraft-version-parity
-description: Port or compare an existing Minecraft feature or fix across supported targets, including its regression case and target-specific behavior.
+description: Choose focused Minecraft iteration or full version and loader parity, port a feature and its regression, or compare existing targets.
 ---
+
+For the four standalone mods, carry the agreed scope across follow-ups and include it in worker briefs. An explicit experiment or preview stays on the feature branch with focused 26.3 Fabric checks. A completed change destined for main requires the full port and verification pass. A test or comparison alone authorizes no release. If both outcomes are plausible, the coordinator asks once, “Should I keep iterating on 26.3 Fabric or port this across all supported versions and both loaders for release?” Continue shared implementation and focused checks while awaiting the answer. Defer wider runs and publication until the scope is clear.
+
+For a full port, reuse the feature worktree and carry the accepted player behavior and regression case to all supported targets. Assign one owner to each check. Only the publishing owner merges a completed change. See the [scope examples](../../docs/testing.md#choosing-a-check).
 
 Build Field Day separately for each target from its version-specific recipe. Compare equivalent stations on fresh copies without upgrading or downgrading saves. Follow [the Field Day workflow](C:/code/minecraft/workspace/docs/test-worlds.md).
 
@@ -15,7 +19,7 @@ When consolidating version branches, inventory features in both directions. Comp
 
 For a comparison request, report behavioral differences with evidence from both revisions. For a port, edit the assigned destination feature worktree and carry over the regression case, adapting fixtures to the destination's timing, chunk loading or APIs as needed. A backport should accept existing destination saves or items when the feature reads them.
 
-Use **26.3 Fabric** for fast integration. Every standalone mod feature, control, UI change and fix must ship on every supported Minecraft version and both loaders. Keep behavior and regression cases shared. Isolate API, data format and optional provider differences in adapters. Before merging a feature, run `./Invoke-MinecraftParity.ps1 -Checkout <feature-checkout>` from the workspace for each affected mod. Verify the changed gameplay path on applicable targets and report missing fixtures separately. A successful build alone does not verify gameplay. If parity depends on in-game behavior, give the coordinator the fixture, expected outcome and affected targets for the designated gameplay check. Report the two revisions, deliberate differences and what each check actually established.
+Use **26.3 Fabric** for fast integration. Run a focused test or use `./Invoke-MinecraftParity.ps1 -Checkout <feature-checkout> -Scope Iterate` for a single-target build. Every standalone mod feature, control, UI change and fix must ship on every supported Minecraft version and both loaders. Keep behavior and regression cases shared. Isolate API, data format and optional provider differences in adapters. Before merging a feature, run `./Invoke-MinecraftParity.ps1 -Checkout <feature-checkout> -Scope Full` from the workspace for each affected mod. Verify the changed gameplay path on applicable targets and report missing fixtures separately. A successful build alone does not verify gameplay. If parity depends on in-game behavior, give the coordinator the fixture, expected outcome and affected targets for the designated gameplay check. Report the two revisions, deliberate differences and what each check actually established.
 
 For a completed implementation or backport, follow the GitHub publishing in `C:/code/minecraft/AGENTS.md` and verify the feature-branch push if you own publishing.
 

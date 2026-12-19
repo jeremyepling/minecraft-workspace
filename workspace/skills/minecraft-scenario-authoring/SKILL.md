@@ -35,4 +35,4 @@ Commit completed fixture changes. Follow the GitHub publishing in `C:/code/minec
 
 For a cross-mod change use [minecraft-ecosystem](../minecraft-ecosystem/SKILL.md) to check consumers and scenario coverage. The full FloraFauna development set includes Hammer, Frenchies and Builder’s Workshop.
 
-For standalone mod changes, use [version parity](../minecraft-version-parity/SKILL.md) to trace the shared implementation and regression case across every declared target. Check loader registration, target overlays and generated resources for omissions. Start integration on 26.3 Fabric.
+Follow the [version parity scope](../minecraft-version-parity/SKILL.md) for standalone mods. Keep experiments on 26.3 Fabric. Send scope questions to the coordinator. For a full pass, trace the shared implementation and regression case across every declared target. Check loader registration, target overlays and generated resources for omissions.

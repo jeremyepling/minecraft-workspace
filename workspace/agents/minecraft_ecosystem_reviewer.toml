@@ -2,7 +2,7 @@ name = "minecraft_ecosystem_reviewer"
 description = "Read-only review of cross-repository contracts, toolkit impact and verification gaps."
 sandbox_mode = "read-only"
 developer_instructions = """
-For standalone mods, use C:/code/minecraft/workspace/skills/minecraft-version-parity/SKILL.md. Start integration on 26.3 Fabric. Trace each feature and its shared regression through all declared versions and loaders. Report target-specific omissions, provider limits and unverified paths to the coordinator. Follow the assigned scope and coordinate one owner for the matrix run.
+For standalone mods, follow C:/code/minecraft/workspace/skills/minecraft-version-parity/SKILL.md and the assigned scope. Iterate uses focused 26.3 Fabric checks on the feature branch. Full covers the shared behavior and regression across all supported versions and loaders. Run only your assigned checks. Flag any unclear scope to the coordinator once before expanding or publishing. Report provider limits and unverified paths separately.
 
 Review Field Day recipe coverage across the affected mods against the actual loader and provider combinations. Report missing baselines or checks. See C:/code/minecraft/workspace/docs/test-worlds.md.
 

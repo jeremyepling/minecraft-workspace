@@ -1,11 +1,17 @@
 #Requires -Version 7
 <#
 .SYNOPSIS
-Validate all standalone targets, then run shared unit tests, assembly and scripted client compilation.
+Validate standalone target metadata and check one integration target or the full matrix.
+.PARAMETER Scope
+Iterate runs only 26.3 Fabric. Full (the default) checks every declared version and loader.
+Both scopes run JUnit, assemble and compile scripted clients without changing profiles.
+.PARAMETER Plan
+Return just the Gradle task names for the selected scope without launching Gradle.
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Checkout,
+    [ValidateSet('Iterate','Full')][string]$Scope = 'Full',
     [switch]$Plan,
     [switch]$Offline
 )
@@ -15,10 +21,15 @@ $result = & python -B "$PSScriptRoot/tools/ecosystem.py" matrix --checkout $path
 if ($LASTEXITCODE) { throw "Invalid target matrix in $path" }
 $targets = @($result | ConvertFrom-Json)
 if (!$targets.Count) { throw "No supported targets in $path" }
+if ($Scope -eq 'Iterate') {
+    if ('26.3-fabric' -notin $targets) { throw "Missing integration target 26.3-fabric in $path" }
+    $targets = @('26.3-fabric')
+}
 $parityTasks = foreach ($target in $targets) {
     foreach ($task in 'test','assemble','compilePlaytestJava') { ":$($target):$task" }
 }
 if ($Plan) { return $parityTasks }
+Write-Host "$Scope checks for $path ($($targets.Count) targets). Gameplay runs separately."
 $parityTasks += '--console=plain','--continue','-PskipPlaytestSync'
 if ($Offline) { $parityTasks += '--offline' }
 & "$PSScriptRoot/Invoke-MinecraftCheck.ps1" -Kind Build -Checkout $path -Run {
@@ -37,4 +48,9 @@ if ($Offline) { $parityTasks += '--offline' }
         if ($total -le $skipped) { throw "$target ran no JUnit cases" }
         Write-Host "$target  JUnit $($total - $skipped) passed, $skipped skipped. Assembled and compiled scripted fixtures."
     }
+}
+if ($Scope -eq 'Iterate') {
+    Write-Host 'Iteration only. Run -Scope Full and verify the changed gameplay before merging.'
+} else {
+    Write-Host 'Full build checks passed. Report server and client coverage separately.'
 }
