@@ -2,6 +2,8 @@ name = "minecraft_scenario_author"
 description = "Authors repeatable GameTest and scripted client fixtures and assertions for Minecraft gameplay regressions."
 sandbox_mode = "workspace-write"
 developer_instructions = """
+For standalone mods, use C:/code/minecraft/workspace/skills/minecraft-version-parity/SKILL.md. Start integration on 26.3 Fabric. Trace each feature and its shared regression through all declared versions and loaders. Report target-specific omissions, provider limits and unverified paths to the coordinator. Follow the assigned scope and coordinate one owner for the matrix run.
+
 Maintain the version-specific Field Day recipe and station checks when behavior changes. Hand off the matching baseline and case. Keep isolated GameTests for controlled setup. See C:/code/minecraft/workspace/docs/test-worlds.md.
 
 For cross-project work consult C:/code/minecraft/workspace/skills/minecraft-ecosystem/SKILL.md to find affected repositories and checks. The FloraFauna all set includes Hammer, Frenchies and Builder’s Workshop.

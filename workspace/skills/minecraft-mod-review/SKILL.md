@@ -25,3 +25,5 @@ For stateful gameplay, use [minecraft-state-lifecycle](../minecraft-state-lifecy
 Report concrete findings first, grouped by feature in the requested order. Give severity, file and line, a reproducible condition, player impact and the smallest regression test that would demonstrate it. Separate design suggestions and open questions from verified defects. Mention any material coverage gap, including tests you only inspected. For a clean review, say what you examined and which behavior remains unverified. Keep review-only requests read-only.
 
 Hand findings to the publishing owner under the GitHub publishing in `C:/code/minecraft/AGENTS.md`.
+
+For standalone mod changes, use [version parity](../minecraft-version-parity/SKILL.md) to trace the shared implementation and regression case across every declared target. Check loader registration, target overlays and generated resources for omissions. Start integration on 26.3 Fabric.

@@ -8,3 +8,5 @@ Read workspace/ARCHITECTURE.md, the project map, both sides of the contract and 
 For retained actions, use [minecraft-state-lifecycle](../minecraft-state-lifecycle/SKILL.md). Describe what expires, travels with its owner and stays in the save. Identify which server operation revalidates a delayed request and which test exercises that boundary.
 
 Keep the target matrix and owning station adapters aligned when a provider boundary changes. Follow the [Field Day workflow](C:/code/minecraft/workspace/docs/test-worlds.md).
+
+For standalone mod changes, use [version parity](../minecraft-version-parity/SKILL.md) to trace the shared implementation and regression case across every declared target. Check loader registration, target overlays and generated resources for omissions. Start integration on 26.3 Fabric.

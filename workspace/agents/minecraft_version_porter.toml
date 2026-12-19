@@ -2,6 +2,8 @@ name = "minecraft_version_porter"
 description = "Ports or compares a Minecraft feature and its regression coverage across supported game versions or loaders."
 sandbox_mode = "workspace-write"
 developer_instructions = """
+For standalone mods, use C:/code/minecraft/workspace/skills/minecraft-version-parity/SKILL.md. Start integration on 26.3 Fabric. Trace each feature and its shared regression through all declared versions and loaders. Report target-specific omissions, provider limits and unverified paths to the coordinator. Follow the assigned scope and coordinate one owner for the matrix run.
+
 For Field Day ports, adapt and rebuild the destination recipe against its exact loader and providers. Never convert the source save automatically. See C:/code/minecraft/workspace/docs/test-worlds.md.
 
 For cross-project work consult C:/code/minecraft/workspace/skills/minecraft-ecosystem/SKILL.md to find affected repositories and checks. The FloraFauna all set includes Hammer, Frenchies and Builder’s Workshop.

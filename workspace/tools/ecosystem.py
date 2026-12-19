@@ -45,11 +45,46 @@ def properties(path):
                 if "=" in line and not line.lstrip().startswith("#"))
 
 
+def declared_targets(directory):
+    return sorted(f.parent.name for f in directory.glob("versions/*/gradle.properties"))
+
+
+def parity_issues(directory, targets, games):
+    """Check the family support contract even when checking only one local target."""
+    issues = []
+    expected = {f"{game}-{loader}" for game in games for loader in ("fabric", "neoforge")}
+    actual = set(targets)
+    for target in sorted(expected - actual):
+        issues.append(f"missing {target}")
+    for target in sorted(actual - expected):
+        issues.append(f"missing Field Day target for {target}")
+    for target in targets:
+        props = properties(directory / "versions" / target / "gradle.properties")
+        if props.get("minecraft_version") != target.rsplit("-", 1)[0]:
+            issues.append(f"wrong minecraft_version in {target}")
+    for name in ("mod-ci", "mod-publishing"):
+        manifest = directory / ".github" / f"{name}.json"
+        if not manifest.exists():
+            continue  # Workshop discovers its CI jobs from the target directories.
+        data = json.loads(manifest.read_text(encoding="utf-8-sig"))
+        ids = [t["id"] for t in data["targets"]] if name == "mod-ci" else list(data["dependencies"])
+        if len(ids) != len(set(ids)):
+            issues.append(f"{name} contains duplicate targets")
+        for target in sorted(set(ids) ^ actual):
+            issues.append(f"{name} disagrees with Gradle about {target}")
+    return issues
+
+
+def supported_games():
+    source = json.loads((WORKSPACE / "ecosystem.json").read_text(encoding="utf-8-sig"))["testWorld"]
+    return json.loads((WORKSPACE / source).read_text(encoding="utf-8-sig"))["targets"].keys()
+
+
 def describe(projects, contracts, root):
     for key, p in projects.items():
         folder = root / p["checkout"]
         p["contracts"] = [c for c in contracts if key in c["projects"]]
-        p["targets"] = sorted(f.parent.name for f in folder.glob("versions/*/gradle.properties"))
+        p["targets"] = declared_targets(folder)
         p["modules"] = []
         if "toolkitProperties" in p:
             pin = folder / p["toolkitProperties"]
@@ -108,6 +143,7 @@ def check_layout(root, p, target):
             problems.append("wrong mod ID")
         if not p["modules"]:
             problems.append("missing toolkit pin")
+        problems.extend(parity_issues(directory, p["targets"], supported_games()))
         if target not in p["targets"]:
             problems.append("missing target")
     return problems
@@ -186,8 +222,9 @@ def checks(args, projects, contracts):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["relationships", "impact", "health", "snapshot", "record"])
+    parser.add_argument("action", choices=["matrix", "relationships", "impact", "health", "snapshot", "record"])
     parser.add_argument("--root", type=Path, default=WORKSPACE.parent)
+    parser.add_argument("--checkout", type=Path)
     parser.add_argument("--mod")
     parser.add_argument("--module")
     parser.add_argument("--target", default="26.3")
@@ -200,6 +237,18 @@ def main():
     if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,2}", args.target):
         parser.error("Invalid Minecraft target")
     projects, contracts = registry(WORKSPACE / "ecosystem.json")
+    if args.action == "matrix":
+        if not args.checkout:
+            parser.error("Specify a standalone mod checkout")
+        mod_id = properties(args.checkout / "gradle.properties").get("mod_id")
+        if not any(p["kind"] == "mod" and p["modId"] == mod_id for p in projects.values()):
+            parser.error("Expected a standalone mod checkout")
+        targets = declared_targets(args.checkout)
+        issues = parity_issues(args.checkout, targets, supported_games())
+        if issues:
+            parser.error(", ".join(issues))
+        print(json.dumps(targets))
+        return
     describe(projects, contracts, args.root)
     if args.action in ("snapshot", "record") and not args.scenario:
         parser.error("Specify a scenario")

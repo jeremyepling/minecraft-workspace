@@ -14,6 +14,10 @@ Start with [ecosystem.json](ecosystem.json). Each project declares a purpose, re
 | [Wands](https://github.com/jeremyepling/wands/tree/playtest) | Upstream-compatible fork and integrated testing branch |
 | Workspace | Coordination, test evidence, release checks and profile delivery |
 
+## [Version parity](docs/decisions/006-version-parity.md)
+
+The four standalone mods share gameplay, controls and regression cases across all supported versions and both loaders. Integrate on 26.3 Fabric, then verify every declared target with [Invoke-MinecraftParity](Invoke-MinecraftParity.ps1). Each mod owns its API adapters. The profile installed for manual testing is independent of the support matrix.
+
 ## Shared versioning
 
 The four standalone mods listed with `kind: mod` in the registry pin the [main patch action](tools/versioning/action.yml). GitHub updates the mod version on main. The local installer reads that version from the built jar. See [main builds and exports](docs/release-management.md) for the handoff.

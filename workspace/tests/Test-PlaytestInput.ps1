@@ -8,12 +8,16 @@ $classes = Join-Path $workspace '.tools/mouse-tests'
 $before = $env:JAVA_TOOL_OPTIONS
 $prior = $env:MINECRAFT_PLAYTEST_INPUT
 & python -B "$workspace/tools/playtest/mouse/build_guard.py"
-& javac --release 17 -d "$classes/stub" "$PSScriptRoot/mouse/GLFW.java"
+& javac --release 17 -d "$classes/stub" "$PSScriptRoot/mouse/GLFW.java" "$PSScriptRoot/mouse/SDLVideo.java" "$PSScriptRoot/mouse/SDLMouse.java" "$PSScriptRoot/mouse/VerifySdl.java"
 & javac --release 17 -d "$classes/real" "$PSScriptRoot/mouse/VerifyBindings.java"
+& $launcher -Checkout $checkout -Kind ScriptedClient -Run {
+    & java -Xverify:all -cp "$classes/real;$classes/stub" VerifyBindings stub
+}
 foreach ($case in 'hidden','visible','capture') {
     $kind = if ($case -eq 'hidden') { 'ScriptedClient' } else { 'Client' }
     & $launcher -Checkout $checkout -Kind $kind -RequireMouseCapture:($case -eq 'capture') -Run {
         & java -Xverify:all -cp "$classes/stub" org.lwjgl.glfw.GLFW $case
+        if ($case -ne 'capture') { & java -Xverify:all -cp "$classes/stub" VerifySdl $case }
     }
     if ($before -cne $env:JAVA_TOOL_OPTIONS -or $prior -cne $env:MINECRAFT_PLAYTEST_INPUT) { throw 'Leaked launcher settings' }
 }
@@ -39,4 +43,13 @@ foreach ($lib in Get-ChildItem "$cache/lwjgl-glfw/*/*/lwjgl-glfw-*.jar" | Where-
         & java -Xverify:all -cp "$classes/real;$($lib.FullName);$($core.FullName)" VerifyBindings
     }
     Write-Host "Verified GLFW $version"
+}
+foreach ($lib in Get-ChildItem "$cache/lwjgl-sdl/*/*/lwjgl-sdl-*.jar" | Where-Object Name -Match '^lwjgl-sdl-[0-9.]+(-mojang)?[.]jar$') {
+    $version = $lib.Directory.Parent.Name
+    $core = Get-ChildItem "$cache/lwjgl/$version/*/lwjgl-$version.jar" | Select-Object -First 1
+    if (!$core) { throw "Missing LWJGL core $version" }
+    & $launcher -Kind ScriptedClient -Checkout $checkout -Run {
+        & java -Xverify:all -cp "$classes/real;$($lib.FullName);$($core.FullName)" VerifyBindings sdl
+    }
+    Write-Host "Verified SDL $version"
 }

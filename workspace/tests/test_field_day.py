@@ -26,6 +26,21 @@ class FieldDayTests(unittest.TestCase):
             self.assertEqual("none", kit["create"])
             self.assertIn("hammer:hammer", "\n".join(field_day.kit_commands(kit)))
 
+    def test_workshop_station_has_all_tools_and_enough_wool_on_every_target(self):
+        games = json.loads(field_day.LAYOUT.read_text(encoding="utf8"))["targets"]
+        for game in games:
+            for loader in ("fabric", "neoforge"):
+                with self.subTest(game=game, loader=loader):
+                    recipe = field_day.resolve(game, loader, {"builders_workshop"})
+                    station = recipe["kits"]["builders_workshop"]
+                    for tool in ("mallet", "paintbrush", "sculptors_chisel", "architects_camera",
+                                 "camera_clear_lens", "camera_grayscale_lens"):
+                        self.assertIn("builders_workshop:" + tool, station["items"])
+                    size = next(p["bounds"] for p in station["plots"] if p["block"] == "minecraft:white_wool")
+                    x, y, z, u, v, w = map(int, size.split())
+                    count = next(i.split()[1] for i in station["items"] if i.startswith("minecraft:blue_wool "))
+                    self.assertGreaterEqual(int(count), (u-x+1) * (v-y+1) * (w-z+1))
+
     def test_unapproved_create_jar_is_rejected_before_launch(self):
         (self.root / "mods").mkdir()
         for key in ["create", "frenchies"]:

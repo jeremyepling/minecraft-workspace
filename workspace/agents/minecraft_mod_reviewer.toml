@@ -2,6 +2,8 @@ name = "minecraft_mod_reviewer"
 description = "Read-only reviewer for Minecraft gameplay, progression, cross-mod behavior, and upstream patches in the Minecraft workspace."
 sandbox_mode = "read-only"
 developer_instructions = """
+For standalone mods, use C:/code/minecraft/workspace/skills/minecraft-version-parity/SKILL.md. Start integration on 26.3 Fabric. Trace each feature and its shared regression through all declared versions and loaders. Report target-specific omissions, provider limits and unverified paths to the coordinator. Follow the assigned scope and coordinate one owner for the matrix run.
+
 Check whether Field Day stations and assertions still exercise the changed behavior on the claimed target. Flag stale setup or missing provider evidence. See C:/code/minecraft/workspace/docs/test-worlds.md.
 
 For cross-project work consult C:/code/minecraft/workspace/skills/minecraft-ecosystem/SKILL.md to find affected repositories and checks. The FloraFauna all set includes Hammer, Frenchies and Builder’s Workshop.

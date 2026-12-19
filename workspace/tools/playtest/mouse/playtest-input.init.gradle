@@ -2,7 +2,7 @@
 // Ordinary builds, personal profiles and dedicated servers stay unchanged.
 if (gradle.parent != null) return
 def parameters = gradle.startParameter.projectProperties
-if (!['playtestId', 'deliveryTestId', 'huskTestId', 'createConductorCaptureId'].any { parameters.containsKey(it) }) return
+if (!['playtestId', 'brushPlaytest', 'deliveryTestId', 'huskTestId', 'createConductorCaptureId'].any { parameters.containsKey(it) }) return
 def root = new File(System.getenv('MINECRAFT_WORKSPACE') ?: 'C:/code/minecraft').canonicalFile
 gradle.settingsEvaluated { settings ->
     if (!settings.settingsDir.canonicalFile.toPath().startsWith(root.toPath())) return
@@ -12,7 +12,7 @@ gradle.settingsEvaluated { settings ->
     def guard = new File(root, 'workspace/.tools/mouse/mouse.jar')
     if (!guard.isFile()) throw new GradleException('Run Install-MinecraftWorkspace.ps1 -InstallCodex before client playtests')
     def option = '-javaagent:' + guard.absolutePath + '=' + mode
-    def clients = ['worldPlaytest', 'deliveryOwner', 'deliveryVisitor', 'huskOwner', 'huskVisitor', 'createConductorCapture']
+    def clients = ['worldPlaytest', 'brushStudio', 'deliveryOwner', 'deliveryVisitor', 'huskOwner', 'huskVisitor', 'createConductorCapture']
     gradle.beforeProject { p ->
         p.afterEvaluate {
             p.extensions.findByName('neoForge')?.runs?.configureEach { run ->

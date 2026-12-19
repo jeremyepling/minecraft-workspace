@@ -57,6 +57,25 @@ class EcosystemTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ecosystem.impact(self.projects, self.contracts, None, "absent")
 
+    def test_parity_checks_both_loaders_and_independent_manifests(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for loader in ("fabric", "neoforge"):
+                props = root / "versions" / f"26.3-{loader}" / "gradle.properties"
+                props.parent.mkdir(parents=True)
+                props.write_text("minecraft_version=26.3")
+            targets = ecosystem.declared_targets(root)
+            self.assertEqual([], ecosystem.parity_issues(root, targets, ["26.3"]))
+            self.assertIn("missing 26.3-neoforge", ecosystem.parity_issues(root, targets[:1], ["26.3"]))
+            props.write_text("minecraft_version=26.4")
+            (root / ".github").mkdir()
+            (root / ".github/mod-ci.json").write_text(json.dumps({"targets": [{"id": targets[0]}]}))
+            (root / ".github/mod-publishing.json").write_text(json.dumps({"dependencies": {targets[1]: {}}}))
+            issues = ecosystem.parity_issues(root, targets, ["26.3"])
+            self.assertIn("wrong minecraft_version in 26.3-neoforge", issues)
+            self.assertIn("mod-ci disagrees with Gradle about 26.3-neoforge", issues)
+            self.assertIn("mod-publishing disagrees with Gradle about 26.3-fabric", issues)
+
     def test_managed_profiles(self):
         with tempfile.TemporaryDirectory() as folder:
             def checks(target, loader):

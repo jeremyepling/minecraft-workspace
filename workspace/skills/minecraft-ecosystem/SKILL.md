@@ -8,3 +8,5 @@ For Frenchies, Hammer, Builder's Workshop and FloraFauna, check the owning mod's
 Read the installed workspace ARCHITECTURE.md and registry. Run Get-MinecraftStatus -Offline for actual checkouts, Get-MinecraftRelationships -Mod for local boundaries, and Get-MinecraftImpact -Mod or -Module for consumers. Inspect each owning checkout’s AGENTS, ARCHITECTURE, INTEGRATIONS and docs/testing files. Use the upstream guidance for Wands. Check the actual target and pin before editing.
 
 Choose standalone, headless and combined checks from the affected contracts. Use Test-MinecraftEcosystem and the evidence workflow in workspace/docs/testing.md. Report tested commits, loader, real loaded mod IDs and gaps. Keep unrelated repositories untouched.
+
+For standalone mod changes, use [version parity](../minecraft-version-parity/SKILL.md) to trace the shared implementation and regression case across every declared target. Check loader registration, target overlays and generated resources for omissions. Start integration on 26.3 Fabric.

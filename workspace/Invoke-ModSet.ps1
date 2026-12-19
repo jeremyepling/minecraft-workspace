@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [switch]$RequireMouseCapture,
-    [ValidateSet('1.21.1','26.1.2','26.3','26.4')][string]$Target = '26.3',
+    [ValidatePattern('^\d+\.\d+(?:\.\d+)?$')][string]$Target = '26.3',
     [ValidateSet('neoforge','fabric')][string]$Loader = 'fabric',
     [Parameter(Mandatory)][ValidateSet('assembleDevMods','runGameTestServer','runClient')][string]$Task,
     [string]$CoreDir,
@@ -11,17 +11,10 @@ param(
     [string]$WorkshopDir,
     [switch]$SkipPlaytestSync,
     [string]$GameTestFilter,
-    [string]$PreviewNeoVersion,
     [switch]$DryRun,
     [switch]$Offline
 )
 $ErrorActionPreference = 'Stop'
-if ($Target -eq '26.4' -and $Loader -eq 'neoforge' -and !$PreviewNeoVersion) {
-    throw 'The 26.4 preview needs -PreviewNeoVersion with a NeoForge build for Minecraft 26.4-snapshot-10.'
-}
-if ($PreviewNeoVersion -and ($Target -ne '26.4' -or $Loader -ne 'neoforge')) {
-    throw 'Use -PreviewNeoVersion with the 26.4 NeoForge target.'
-}
 $root = Split-Path $PSScriptRoot -Parent
 $projects = (Get-Content "$PSScriptRoot/ecosystem.json" -Raw | ConvertFrom-Json).projects
 $overrides = @{ hammer=$HammerDir; frenchies=$FrenchiesDir; 'builders-workshop'=$WorkshopDir; florafauna=$CoreDir }
@@ -32,11 +25,13 @@ foreach ($member in $members) {
     $dir = $overrides[$member.key]
     if (!$dir) { $dir = Join-Path $root $member.checkout }
     $path = (Resolve-Path -LiteralPath $dir).Path
+    if (!(Test-Path -LiteralPath "$path/versions/$Target-$Loader/gradle.properties")) {
+        throw "Missing $Target-$Loader in $path. Use a matching checkout for $($member.key)."
+    }
     $paths += $path
     if ($member.key -ne 'florafauna') { $options += "-P$($member.key)Dir=$path" }
 }
 if ($SkipPlaytestSync) { $options += '-PskipPlaytestSync' }
-if ($PreviewNeoVersion) { $options += "-PpreviewNeoVersion=$PreviewNeoVersion" }
 if ($GameTestFilter) {
     if ($Task -ne 'runGameTestServer') { throw 'Choose runGameTestServer to use a GameTest filter.' }
     $options += "-PgameTestFilter=$GameTestFilter"
