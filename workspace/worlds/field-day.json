@@ -74,6 +74,20 @@
         "hammer:hammer",
         "minecraft:iron_pickaxe",
         "minecraft:stone 64"
+      ],
+      "instructions": [
+        "Mine the wall",
+        "Try area mode"
+      ],
+      "plots": [
+        {
+          "bounds": "-10 64 21 -6 67 22",
+          "block": "minecraft:stone"
+        },
+        {
+          "bounds": "-9 65 21 -7 65 21",
+          "block": "minecraft:iron_ore"
+        }
       ]
     },
     "builders_workshop": {
@@ -84,6 +98,20 @@
         "builders_workshop:paintbrush",
         "minecraft:oak_planks 64",
         "minecraft:blue_dye 16"
+      ],
+      "instructions": [
+        "Paint the wool",
+        "Edit and undo"
+      ],
+      "plots": [
+        {
+          "bounds": "-2 64 21 2 67 21",
+          "block": "minecraft:oak_planks"
+        },
+        {
+          "bounds": "-1 65 21 1 66 21",
+          "block": "minecraft:white_wool"
+        }
       ]
     },
     "florafauna": {
@@ -93,6 +121,20 @@
         "florafauna:ferric_poppy",
         "florafauna:resonant_bloom",
         "minecraft:bone_meal 32"
+      ],
+      "instructions": [
+        "Plant the beds",
+        "Try bone meal"
+      ],
+      "plots": [
+        {
+          "bounds": "6 63 20 10 63 22",
+          "block": "minecraft:grass_block"
+        },
+        {
+          "bounds": "8 63 20 8 63 22",
+          "block": "minecraft:water"
+        }
       ]
     }
   }

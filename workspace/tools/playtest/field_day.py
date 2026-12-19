@@ -10,6 +10,17 @@ import world_recipe
 
 WORKSPACE = Path(__file__).resolve().parents[2]
 LAYOUT = WORKSPACE / "worlds/field-day.json"
+OWNED = {"hammer", "builders_workshop", "florafauna", "frenchies"}
+
+
+def select_mods(mods, selected):
+    wanted = set(selected)
+    if not wanted or not wanted <= OWNED or not wanted <= mods.keys():
+        raise ValueError(f"Expected installed first-party mods, got {sorted(wanted)}")
+    exclude = {mods[key] for key in (mods.keys() & OWNED) - wanted}
+    if exclude.intersection(mods[key] for key in wanted):
+        raise ValueError("Cannot split mods packaged in one jar")
+    return {k: v for k, v in mods.items() if v not in exclude}, exclude
 
 
 def inventory(runtime, loader):
@@ -62,7 +73,9 @@ def kit_commands(recipe):
         x = kit["x"]
         yield f"fill {x-2} 63 15 {x+2} 63 19 minecraft:smooth_stone"
         yield f"setblock {x} 64 17 minecraft:barrel[facing=up]"
-        lines = [kit["title"], "Practice kit", "Open barrel", ""]
+        for plot in kit["plots"]:
+            yield f"fill {plot['bounds']} {plot['block']}"
+        lines = [kit["title"], "Open barrel", *kit["instructions"]]
         if recipe["minecraft"] == "1.21.1":
             lines = [json.dumps(line) for line in lines]
         yield f"setblock {x} 64 16 minecraft:spruce_sign[rotation=8]{{front_text:{{messages:{json.dumps(lines)},has_glowing_text:1b}}}}"
@@ -70,8 +83,11 @@ def kit_commands(recipe):
             yield f"item replace block {x} 64 17 container.{i} with {item}"
 
 
-def build(runtime, output, version, loader, java, checkout, work_dir=None, replacement=None, profile=None):
+def build(runtime, output, version, loader, java, checkout, work_dir=None, replacement=None, profile=None, selected=None):
     mods = inventory(runtime, loader)
+    exclude = set()
+    if selected is not None:
+        mods, exclude = select_mods(mods, selected)
     recipe = resolve(version, loader, mods)
     if loader == "fabric":
         loaders = list((runtime / "libraries/net/fabricmc/fabric-loader").glob("*/fabric-loader-*.jar"))
@@ -88,6 +104,9 @@ def build(runtime, output, version, loader, java, checkout, work_dir=None, repla
         recipe["checks"][key] = " ".join(
             f"if items block {kit['x']} 64 17 container.{i} {item.split()[0]}"
             for i, item in enumerate(kit["items"]))
+        for plot in kit["plots"]:
+            start = " ".join(plot["bounds"].split()[:3])
+            recipe["checks"][key] += f" if block {start} {plot['block']}"
     if recipe["kits"]:
         recipe["functions"].append("practice:kits")
         recipe["buildOnly"].append("kits.mcfunction")
@@ -121,7 +140,7 @@ def build(runtime, output, version, loader, java, checkout, work_dir=None, repla
 
     print(f"Building {version} {loader} with Create {recipe['create']} and mods {sorted(mods)}")
     world_recipe.build(recipe, runtime, output, prepare, setup, verify, java=java,
-                       work_dir=work_dir, replacement=replacement)
+                       work_dir=work_dir, replacement=replacement, exclude=exclude)
 
 
 if __name__ == "__main__":
@@ -133,5 +152,6 @@ if __name__ == "__main__":
     cli.add_argument("--java", default="java")
     cli.add_argument("--work-dir", type=Path)
     cli.add_argument("--frenchies", type=Path, default=WORKSPACE.parent / "frenchies/main")
+    cli.add_argument("--mods", nargs="+", choices=sorted(OWNED), help="Subset of installed first-party mods to include")
     args = cli.parse_args()
-    build(args.runtime, args.output, args.minecraft, args.loader, args.java, args.frenchies, args.work_dir)
+    build(args.runtime, args.output, args.minecraft, args.loader, args.java, args.frenchies, args.work_dir, selected=args.mods)

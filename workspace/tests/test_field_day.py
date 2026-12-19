@@ -33,6 +33,21 @@ class FieldDayTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             field_day.resolve("26.3", "fabric", {"fabric-api"})
 
+    def test_subset(self):
+        jars = {"hammer": "h.jar", "frenchies": "f.jar", "fabric-api": "api.jar"}
+        selected, excluded = field_day.select_mods(jars, ["hammer"])
+        self.assertEqual({"f.jar"}, excluded)
+        self.assertEqual({"hammer", "fabric-api"}, selected.keys())
+        with self.assertRaises(ValueError):
+            field_day.select_mods(jars, ["florafauna"])
+        with self.assertRaises(ValueError):
+            field_day.select_mods(jars | {"hammer":"f.jar"}, ["hammer"])
+
+    def test_practice_plots(self):
+        for mod, block in [("hammer", "iron_ore"), ("builders_workshop", "white_wool"), ("florafauna", "water")]:
+            commands = list(field_day.kit_commands(field_day.resolve("26.3", "fabric", {mod})))
+            self.assertTrue(any(line.startswith("fill ") and line.endswith("minecraft:" + block) for line in commands))
+
     def test_duplicate_id(self):
         (self.root / "mods").mkdir()
         for name in ["one", "two"]:
@@ -49,7 +64,10 @@ class FieldDayTests(unittest.TestCase):
         for version, loader in [("26.4", "fabric"), ("26.3", "neoforge")]:
             with self.assertRaises(ValueError):
                 copy_world(archive, dest, version, loader)
-        copy_world(archive, dest, "26.3", "fabric")
+        with self.assertRaisesRegex(ValueError, "Baseline contains"):
+            copy_world(archive, dest, "26.3", "fabric", ["florafauna"])
+        self.assertFalse(dest.exists())
+        copy_world(archive, dest, "26.3", "fabric", ["hammer"])
         self.assertEqual(b"sample", (dest / "level.dat").read_bytes())
         with self.assertRaises(FileExistsError):
             copy_world(archive, dest, "26.3", "fabric")

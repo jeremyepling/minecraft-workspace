@@ -128,7 +128,7 @@ def export_world(world, output, recipe):
         if archive.testzip() is not None:
             raise RuntimeError("World archive failed its CRC check")
 
-def build(recipe, runtime, output, prepare, setup, verify, *, java="java", work_dir=None, replacement=None):
+def build(recipe, runtime, output, prepare, setup, verify, *, java="java", work_dir=None, replacement=None, exclude=()):
     """Build from a local runtime without copying saves, operator lists or account data."""
     if recipe["schemaVersion"] != 1 or recipe["loader"] not in ("fabric", "neoforge"):
         raise ValueError("Expected a version 1 Minecraft recipe")
@@ -146,7 +146,8 @@ def build(recipe, runtime, output, prepare, setup, verify, *, java="java", work_
     print("Private server", server, flush=True)
     for folder in ("libraries", "mods", "create_original"):
         if folder != "create_original" or (runtime / folder).is_dir():
-            shutil.copytree(runtime / folder, server / folder)
+            ignore = shutil.ignore_patterns(*exclude) if folder == "mods" and exclude else None
+            shutil.copytree(runtime / folder, server / folder, ignore=ignore)
     if recipe["loader"] == "fabric":
         for jar in ("fabric-server-launch.jar", "server.jar"):
             shutil.copyfile(runtime / jar, server / jar)
@@ -170,7 +171,7 @@ def build(recipe, runtime, output, prepare, setup, verify, *, java="java", work_
     print("Verified world", output)
 
 
-def copy_world(archive, destination, minecraft, loader):
+def copy_world(archive, destination, minecraft, loader, mods=None):
     """Unpack a clean session only. Never overwrite a save or follow archive paths outside it."""
     with zipfile.ZipFile(archive) as source:
         manifests = [n for n in source.namelist() if n.endswith("/world-recipe.json")]
@@ -179,6 +180,13 @@ def copy_world(archive, destination, minecraft, loader):
         recipe = json.loads(source.read(manifests[0]))
         if recipe.get("schemaVersion") != 1 or (recipe["minecraft"], recipe["loader"]) != (minecraft, loader):
             raise ValueError("Build a matching world for this target")
+        if mods is not None:
+            expected = set(mods)
+            actual = set(recipe.get("mods", []))
+            if loader == "fabric":
+                actual.discard("fabric-api")
+            if actual != expected:
+                raise ValueError(f"Baseline contains {sorted(actual)}, expected {sorted(expected)}")
         root = recipe["name"] + "/"
         if root + "level.dat" not in source.namelist():
             raise ValueError("Missing level.dat")
@@ -202,5 +210,6 @@ if __name__ == "__main__":
     cli.add_argument("destination", type=Path)
     cli.add_argument("--minecraft", required=True)
     cli.add_argument("--loader", required=True)
+    cli.add_argument("--mods", nargs="+", help="Require exactly these mod IDs apart from Fabric API")
     args = cli.parse_args()
-    copy_world(args.archive, args.destination, args.minecraft, args.loader)
+    copy_world(args.archive, args.destination, args.minecraft, args.loader, args.mods)

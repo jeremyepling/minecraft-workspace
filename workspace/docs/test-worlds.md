@@ -29,10 +29,25 @@ python -B tools/playtest/field_day.py "$root/fabric" "$root/next-fabric.zip" --m
 
 Each build uses a private loopback server. Its printed directory retains the logs and copied runtime for diagnosis. The server performs station checks, saves and stops before export. Preserve the last verified baseline until the replacement passes. Give each client its own copy under its saves directory or pass the extracted directory as the scripted client's source. Never upgrade a baseline in place or reuse a player's live world. The copy tool rejects a different game version, loader or existing destination. Rebuild when providers, recipe or fixtures change. Keep isolated GameTests for controlled cases.
 
-On this PC the 1.21.1 baseline is Base-1.21.1.zip in the directory above. After closing the client, run New-FieldDay.ps1 there for a fresh manual session. Launch-FieldDay.ps1 resumes the original session. The four-mod Fabric baseline is Base-26.3-fabric.zip.
+On this PC the 1.21.1 baseline is Base-1.21.1.zip in the directory above. After closing the client, run New-FieldDay.ps1 there for a fresh manual session. Launch-FieldDay.ps1 resumes the original session.
+
+## Standalone and combined saves
+
+For automatic selection, name the archive `Base-<game>-<loader>-<sorted IDs>.zip`, joining IDs with +. Keep it in manual-playtests/frenchies-field-day. The four-mod 26.3 Fabric archive is `Base-26.3-fabric-builders_workshop+florafauna+frenchies+hammer.zip`. Keep previous exports until the new baseline passes. Use a new output path if a file already exists.
+
+```powershell
+python -B tools/playtest/field_day.py "$root/fabric" "$root/Base-26.3-fabric-hammer.zip" --minecraft 26.3 --loader fabric --mods hammer
+./Resolve-FieldDay.ps1 -Target 26.3 -Loader fabric -Mods hammer -Destination "$root/hammer-session"
+```
+
+The build flag --mods filters only first-party jars in the private runtime. Use a clean runtime containing only the requested providers. The resolver checks the exact mod IDs except Fabric API before extraction. It returns no path for a missing automatic baseline and refuses a mismatched archive. Existing explicit closed folders remain available for custom setups.
+
+Use [Hammer](https://github.com/jeremyepling/hammer/blob/main/docs/testing.md) and [FloraFauna](https://github.com/jeremyepling/florafauna/blob/main/docs/testing.md) with -Target 26.3 -Loader fabric -PrepareOnly to check disposable scenario copies. Use [Builder's Workshop](https://github.com/jeremyepling/builders-workshop/blob/main/docs/testing.md) for manual copies. Its Brush Studio cases still control their own initial state. From spawn walk south to the labeled barrels and try the ore wall, wool panel and planting beds. [Frenchies](https://github.com/jeremyepling/frenchies/blob/main/scripts/field_day/README.md) also supports its pinned NeoForge setup with companion jars.
+
+Official Create works directly in the 1.21.1 yard. The Frenchies 1.21.1 build omits exercise wheel registration and disables its logistics bridge. The newer supported NeoForge builds use Create Adapted for these integrations. Each third-party add-on must match its own Minecraft version, loader and Create API.
 
 ## Extend the layout
 
-Add basic tool and supply barrels under kits with a mod ID, title, x coordinate and item stacks. The runner checks every slot. Without Frenchies only the matching kits are built. Frenchies adds the tour through its scripts/field_day/build_world.py adapter. Keep its signs, terrain, commands and checks together in that checkout. For new targets update the matrix, the adapter and tests together. Verify both presence and absence of optional providers, then build on the target and record the revision, loaded jars and station results.
+Add basic tool and supply barrels under kits with a mod ID, title, x coordinate and item stacks. Include two instruction lines and practice plots with fill bounds and block IDs. The runner checks every slot and the first block of each plot. Without Frenchies only the matching kits are built. Frenchies adds the tour through its scripts/field_day/build_world.py adapter. Keep its signs, terrain, commands and checks together in that checkout. For new targets update the matrix, the adapter and tests together. Verify both presence and absence of optional providers, then build on the target and record the revision, loaded jars and station results.
 
 Run `python -B -m unittest discover -s tests -p test_field_day.py` here and `python -B -m unittest scripts.field_day.test_pack` in Frenchies.
