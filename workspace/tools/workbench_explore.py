@@ -5,21 +5,45 @@ import json
 from pathlib import Path
 import random
 import re
+import sqlite3
 import subprocess
+import sys
 import tempfile
 import uuid
 
 import workbench as wb
 import workbench_queue as queue
-from sequences import florafauna, frenchies, hammer
+import workbench_cases as cases
+from workbench_cases import ACTIONS, ADAPTERS, MAX_STEPS, florafauna
 
 MOD = "builders-workshop"
 OLD_BRUSH = "799aae34662d103d0732408bda23219b6530cb96"
 PACKAGE = "net.j40climb.mallet.client"
-ACTIONS = {"USE", "ACCEPT", "ESCAPE", "ACK", "DENY", "RESET"}
-MAX_STEPS = 256
 MAX_PROBES = 2048
-ADAPTERS = {"hammer": hammer, "frenchies": frenchies, "florafauna": florafauna}
+
+
+def corpus_hash(scenario):
+    corpus = cases.selected(scenario)
+    return cases.digest(corpus) if corpus else None
+
+
+def run_cases(run, meta, fixture):
+    corpus = cases.selected(meta["scenario"])
+    if corpus:
+        meta["corpusHash"] = cases.digest(corpus)
+    for case in corpus:
+        name = cases.case_name(case)
+        if case["fixtureSha256"] != meta["sourceSha256"][fixture]:
+            raise ValueError(f"Review changed assertion fixture for {name}")
+        result = explore(run, case["actions"], shrink=False)
+        record = dict(meta, case=name, signature=case["signature"], **result)
+        key = uuid.uuid4().hex
+        with wb.database() as con:
+            wb.append(con, "sequence-case", wb.now(), record, key)
+        print(json.dumps(dict(id=key, **record)), file=sys.stderr, flush=True)
+        if result["outcome"] != "PASS":
+            return False
+    return True
 
 
 def brush_actions(seed, steps):
@@ -160,6 +184,14 @@ def previous(key):
 
 
 def execute(args):
+    if args.action == "promote":
+        try:
+            case = cases.confirmed(args.id, previous(args.id), previous(args.replay), previous(args.control))
+        except (KeyError, TypeError) as exc:
+            raise ValueError("Incomplete exploration evidence") from exc
+        added = cases.promote(args.checkout, case)
+        print(json.dumps(dict(case=cases.case_name(case), added=added, **case)))
+        return 0
     replay = args.action == "replay"
     parent = previous(args.id) if replay else None
     scenario = parent["scenario"] if replay else args.action
@@ -207,6 +239,8 @@ def execute(args):
             run = compile_batch(folder, sources, adapter.MAIN)
         else:
             run = compile_brush(folder, sources, historical)
+        if not replay and not historical and not run_cases(run, meta, fixture):
+            return 1
         generate = adapter.generate if adapter else brush_actions
         for value in range(seed, seed + runs):
             actions = sequence if replay else generate(value, args.steps)
@@ -235,6 +269,11 @@ def main(argv):
         command.add_argument("--seed", type=int, default=20261220)
         command.add_argument("--steps", type=int, default=64)
         command.add_argument("--runs", type=int, default=1, help="Consecutive seeds, stop at first failure")
+    promote = sub.add_parser("promote", help="Add a confirmed regression to a workspace-config checkout")
+    promote.add_argument("id")
+    promote.add_argument("--replay", required=True)
+    promote.add_argument("--control", required=True)
+    promote.add_argument("--checkout", required=True, type=Path)
     replay = sub.add_parser("replay", help="Replay a saved sequence, using its reduction when available")
     replay.add_argument("id")
     replay.add_argument("--full", action="store_true", help="Replay the original sequence")
@@ -243,5 +282,5 @@ def main(argv):
         parser.add_argument("--branch", default="main")
     try:
         return execute(cli.parse_args(argv))
-    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+    except (OSError, sqlite3.Error, subprocess.SubprocessError, ValueError) as exc:
         cli.error(str(exc))

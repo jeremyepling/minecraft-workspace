@@ -1,0 +1,15 @@
+[
+  {
+    "actions": [
+      "USE",
+      "ACCEPT",
+      "ESCAPE",
+      "USE"
+    ],
+    "failedRevision": "799aae34662d103d0732408bda23219b6530cb96",
+    "fixedRevision": "1caeb74237532f47b29de9440cd41000af91cff6",
+    "fixtureSha256": "01c48757f5cd261651710cd841393b669f2a842804dc7471558ac3688edc9324",
+    "scenario": "brush",
+    "signature": "FAIL:blocked-reselection"
+  }
+]

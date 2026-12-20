@@ -80,6 +80,7 @@ class ExploreTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         data = Path(tmp.name)
         self.enterContext(patch.multiple(wb, DATA=data, DB=data / "history.sqlite3"))
+        self.enterContext(patch.object(lab.cases, "selected", return_value=[]))
         spec = dict(revision="a"*40, dirty=None)
         build = self.enterContext(patch.object(lab.queue, "build_spec", return_value=spec))
         sources = {"BrushSequence.java": b"fixture", "BrushRequests.java": b"logic"}
