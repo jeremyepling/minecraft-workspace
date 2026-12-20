@@ -33,7 +33,7 @@ summary::marker{color:#8a9e95}
 .line{display:inline-flex;width:calc(100% - 26px);vertical-align:middle}
 .line b{flex:1 1 240px;font-weight:600;min-width:0}
 .badge{background:#edf1ef;border-radius:6px;font-size:12px;padding:4px 8px;font-weight:600}
-.PASS,.done,.HANDOFF,.ITERATED,.CLOSED,.MATCH{background:#e2f5e7;color:#106440}
+.READY,.PASS,.done,.HANDOFF,.ITERATED,.CLOSED,.MATCH{background:#e2f5e7;color:#106440}
 .FAIL,.UNSTABLE,.INTERRUPTED,.BLOCKED,.decision,.review{background:#ffebe1;color:#943917}
 .STALE,.OPEN,.UNKNOWN,.WAITING,.QUEUED,.MIXED,.UNTESTED{background:#fff3cc;color:#815e03}
 .RUNNING{background:#dfeff9;color:#195780}
@@ -170,14 +170,28 @@ const views=[
       r.timingPairs+' timing pairs',r.archivedVisualPairs+' archived visual comparisons'].join(' · '),r])],
  ['Multiplayer','Two-player GameTests','Two server-side players in one 26.3 session. Workshop uses NeoForge. Hammer and FloraFauna use Fabric. See Restarts for Frenchies checks that stop and reopen the server.',
    data.multiplayer.map(twoPlayer)],
- ['Maintenance','Recommended checks','Current primary revisions only. Failures come first. Expand a recommendation for its source. Commands run from the installed workspace and never launch automatically.',advice],
+ ['Maintenance','Recommended checks','Current primary revisions only. Failures come first. This view never launches commands. See Watch for scheduled checks.',advice],
  ['Regressions','Baseline comparisons','Review changed frames and metrics above budget. Incompatible measurements cannot establish a pass. Expand a comparison to inspect the evidence.',comparisons],
  ['Baselines','Active references','Each reference remains fixed until explicitly replaced or retired. Expand for its evidence ID and thresholds.',
    data.baselines.map(r=>[names[r.mod]+' / '+r.group[3],r.group[0],[r.target,r.note,date(r.stamp)].join(' · '),r])],
  ['Benchmarks','Station performance','Medians of ten server sprints following warmup. Heap samples show JVM usage. Save latency includes command handling and disk flush.',
    data.benchmarks.map(r=>[names[r.mod]+' / '+r.revision.slice(0,8),'TIMING',[r.target,
      r.metrics.tickMs.toFixed(4)+' ms per tick',r.metrics.heapMiB.toFixed(1)+' MiB used',
-     r.metrics.flushMs.toFixed(1)+' ms save',date(r.stamp)].join(' · '),r])]
+     r.metrics.flushMs.toFixed(1)+' ms save',date(r.stamp)].join(' · '),r])],
+ ['Releases','Release readiness','Check each revision before preparing a release. Expand for matching evidence, gaps and review notes. Publishing is separate.',
+   data.releases.map(r=>[names[r.mod]+' / '+(r.version||'No version'),r.status,
+     [r.revision?.slice(0,8),r.blocked.length?'Blocked by '+r.blocked.join(', '):null,r.pending.length?'Review '+r.pending.join(', '):null].filter(Boolean).join(' · '),r])],
+ ['Dependencies','Dependency candidates','Local metadata from the last refresh. A newer artifact needs compatibility checks before adoption.',
+   data.dependencies.flatMap(r=>[[names[r.mod]||r.mod,r.status,[r.reason,r.checked_at].filter(Boolean).join(' · '),r],
+     ...(r.items||[]).map(i=>[(names[r.mod]||r.mod)+' / '+i.dependency,i.status,
+       [i.target,i.installed,i.candidate?'Candidate '+i.candidate:null,i.reason].filter(Boolean).join(' · '),{...i,mod:r.mod}])])],
+ ['Watch','Automatic regressions','Checks on primary revisions. Inspect completed steps, gaps and log paths before requesting a retry.',
+   data.releases.map(r=>{const w=r.gates.watch||r.gates.inputs;return [names[r.mod],w.status,
+     [r.revision?.slice(0,8),...(w.completed||[]),...(w.gaps||[]),w.reason].filter(Boolean).join(' · '),{...w,mod:r.mod}]})],
+ ['Marketing','README and media','Review the player-facing story, feature clips and linked guides. Editorial review applies to one revision.',
+   data.releases.flatMap(r=>{const m=r.gates.marketing||r.gates.inputs;return [
+     [names[r.mod],m.status,[r.revision?.slice(0,8),r.gates.editorial?.review?.decision||'Awaiting review',m.reason].filter(Boolean).join(' · '),{...m,mod:r.mod}],
+     ...(m.items||[]).map(i=>[names[r.mod]+' / '+i.id,i.status,i.detail,{...i,mod:r.mod}])]})]
 ];
 let view=Number(location.hash.slice(1));
 if(!Number.isInteger(view)||!views[view]) view=0;
@@ -213,6 +227,12 @@ function render(){
    block.append(head);
    block.ontoggle=()=>{
      if(!block.open || block.children.length!==1) return;
+     if(record.gates) for(const [key,g] of Object.entries(record.gates)){
+       const row=text('div','','line');
+       row.append(text('b',key),text('span',g.status,'badge '+g.status));
+       block.append(row);
+       if(g.reason) block.append(text('div',g.reason,'meta'));
+     }
      if(Array.isArray(record.frames)){
        const pair=text('div','','frames');
        for(const frame of record.frames){

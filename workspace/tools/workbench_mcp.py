@@ -8,6 +8,14 @@ import workbench as wb
 VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 MOD = {"type": "string", "description": "Registered project key"}
 TOOLS = {
+    "minecraft_release": ("Inspect local release readiness and evidence for a standalone mod. Never publishes.",
+                          {"mod": MOD}, ["mod"]),
+    "minecraft_dependencies": ("Inspect cached dependency candidates for a standalone mod or Wands. No network.",
+                               {"mod": MOD}, ["mod"]),
+    "minecraft_watch": ("Show the last automatic regression result for the current primary revision.",
+                        {"mod": MOD}, ["mod"]),
+    "minecraft_marketing": ("Audit a standalone README, guides and showcase media without editing files.",
+                            {"mod": MOD}, ["mod"]),
     "minecraft_maintenance": ("Rank current revision gaps and recommend the next check without running it.",
                               {"mod": MOD}, []),
     "minecraft_workflows": ("Inspect local assignments, active submissions, verification gaps and next roles.",
@@ -47,6 +55,22 @@ def call(name, args):
         elif not isinstance(value, str) or ("enum" in spec and value not in spec["enum"]):
             raise ValueError("Invalid " + key)
     mod = args.get("mod")
+    if name in ("minecraft_release", "minecraft_watch", "minecraft_dependencies", "minecraft_marketing"):
+        projects = wb.ecosystem.registry(wb.HOME / "ecosystem.json")[0]
+        if projects.get(mod, {}).get("kind") != "mod" and not (name == "minecraft_dependencies" and mod == "wands"):
+            raise ValueError("Unknown project for this report")
+    if name == "minecraft_release":
+        import workbench_release
+        return workbench_release.report(mod)["items"][0]
+    if name == "minecraft_watch":
+        import workbench_watch
+        return workbench_watch.summary(mod)
+    if name == "minecraft_marketing":
+        import workbench_marketing
+        return workbench_marketing.report(mod)
+    if name == "minecraft_dependencies":
+        import workbench_dependencies
+        return workbench_dependencies.report(mod)
     if name == "minecraft_maintenance":
         import workbench_maintenance
         return workbench_maintenance.plan(mod)

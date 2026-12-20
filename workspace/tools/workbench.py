@@ -306,9 +306,12 @@ def snapshot():
 
 
 def dashboard():
+    import workbench_release as release
     projects, _ = catalog()
     issues = ingest(projects)
     data = snapshot()
+    review = release.gather(data, projects)
+    data.update(releases=review["items"], dependencies=review["dependencies"])
     data["warnings"] = issues
     template = (HOME / "tools/workbench.html").read_text(encoding="utf-8")
     payload = json.dumps(data, ensure_ascii=True).replace("<", "\\u003c")
@@ -319,7 +322,7 @@ def dashboard():
     return dict(path=str(output), warnings=issues, **{k: len(data[k]) for k in
                 ("features", "jobs", "queue", "reports", "receipts", "matrix", "triage", "explorations",
                  "restarts", "timings", "visuals", "workflows", "knowledge", "multiplayer",
-                 "benchmarks", "baselines", "regressions", "maintenance")})
+                 "benchmarks", "baselines", "regressions", "maintenance", "releases", "dependencies")})
 
 
 def main():
@@ -342,6 +345,12 @@ def main():
     extra["maintenance"] = maintenance.plan
     import workbench_flow as flow
     extra.update(flow.commands(sub))
+    import workbench_release
+    import workbench_dependencies
+    import workbench_marketing
+    import workbench_watch
+    for module in (workbench_release, workbench_dependencies, workbench_marketing, workbench_watch):
+        module.register(sub, extra)
     sub.add_parser("queue", help="Schedule checks and inspect or recover attempts")
     sub.add_parser("explore", help="Explore and replay deterministic mod scenarios")
     for name in ("refresh", "status", "mcp"):
@@ -380,6 +389,8 @@ def main():
         result = func(**args)
         print(json.dumps(result, indent=2))
         if action == "restart" and result["outcome"] != "PASS":
+            raise SystemExit(1)
+        if action == "release" and args["strict"] and not result["ready"]:
             raise SystemExit(1)
 
 

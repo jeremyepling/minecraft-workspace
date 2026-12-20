@@ -1,0 +1,208 @@
+"""Local release evidence for the registered standalone mods. Never publishes or starts a build."""
+import json
+import re
+import subprocess
+import uuid
+import zipfile
+
+import ecosystem
+import workbench as wb
+from workbench_queue import artifact_path
+
+
+def register(sub, extra):
+    release = sub.add_parser("release", help="Check release evidence and optionally write a local review packet")
+    release.add_argument("--mod")
+    release.add_argument("--export", action="store_true")
+    release.add_argument("--strict", action="store_true", help="Exit nonzero unless all selected projects are ready")
+    review = sub.add_parser("release-review", help="Record the editorial decision for an exact clean revision")
+    review.add_argument("mod")
+    review.add_argument("revision")
+    review.add_argument("decision", choices=("approved", "changes"))
+    for field in ("reviewer", "note"):
+        review.add_argument("--"+field, required=True)
+    extra.update({"release": report, "release-review": editorial})
+
+
+def standalone(projects, mod=None):
+    mods = {k: p for k, p in projects.items() if p["kind"] == "mod"}
+    if mod is not None:
+        if mod not in mods:
+            raise ValueError("Expected a registered standalone mod")
+        return {mod: mods[mod]}
+    return mods
+
+
+def require_clean(project, mod, revision):
+    root = wb.HOME.parent / project["checkout"]
+    if (not re.fullmatch("[a-f0-9]{40}", revision or "")
+            or ecosystem.git(root, "branch", "--show-current") != project["branch"]
+            or ecosystem.snapshot(wb.HOME.parent, {mod: project}, [mod])[mod] != revision):
+        raise ValueError("Select the current clean primary revision")
+
+
+def editorial(mod, revision, decision, reviewer, note):
+    project = standalone(wb.catalog()[0], mod)[mod]
+    if decision not in ("approved", "changes") or not reviewer.strip() or not note.strip():
+        raise ValueError("Record the reviewer and the reason for the editorial decision")
+    require_clean(project, mod, revision)
+    record = dict(mod=mod, revision=revision, decision=decision, reviewer=reviewer.strip(), note=note.strip())
+    with wb.database() as con:
+        wb.append(con, "editorial", wb.now(), record)
+    return record
+
+
+def artifacts(data, project, mod, revision, version):
+    """Check the latest full attempt. Never fall back to a pass behind a newer failed job."""
+    from playtest.sync_jar import digest, mod_ids
+    jobs = [q for q in data["queue"] if q["mod"] == mod and q["kind"] == "parity"
+            and q["spec"]["revision"] == revision and not q["spec"]["dirty"] and q["state"] != "CANCELLED"]
+    for job in jobs:
+        if job["state"] != "PASS":
+            return dict(status="BLOCKED", reason="Latest parity attempt is "+job["state"], source=job["id"])
+        if job["spec"]["scope"] == "Full":
+            break
+    else:
+        return dict(status="BLOCKED", reason="No complete set of pinned jars for this revision")
+    jars = job.get("artifacts", {})
+    bad = []
+    for target in project["targets"]:
+        try:
+            jar = jars[target]
+            file = artifact_path(jar["sha512"])
+            if (jar["name"] != f"{project['modId']}-{target}-{version}.jar"
+                    or digest(file) != jar["sha512"]
+                    or mod_ids(file, target.rsplit("-", 1)[1]) != {project["modId"]}):
+                bad.append(target)
+        except (KeyError, ValueError, OSError, TypeError, zipfile.BadZipFile):
+            bad.append(target)
+    if bad or set(jars) != set(project["targets"]):
+        return dict(status="BLOCKED", reason="Missing, damaged or mismatched jars", targets=bad, source=job["id"])
+    return dict(status="PASS", source=job["id"], jars=jars)
+
+
+def evaluate(data, coverage, gates, review):
+    """Summarize actual observations separately from the automatic scheduler's chosen scope."""
+    mod, rev = coverage["mod"], coverage["revision"]
+    targets = coverage["targets"]
+    state = {}
+    for target in targets:
+        state[target] = coverage["builds"].get(target, "UNTESTED")
+    gates["builds"] = dict(status="PASS" if state and set(state.values()) == {"PASS"} else "BLOCKED",
+                           targets=state)
+    latest = {}
+    for row in data["restarts"]:
+        if row["mod"] == mod and row["revision"] == rev and not row.get("dirty"):
+            latest.setdefault((row["target"], row["scenario"]), row)
+    failures = [r["id"] for r in latest.values() if r["outcome"] != "PASS"]
+    restart = [r["id"] for r in latest.values() if r["players"] >= 2 and r["outcome"] == "PASS"]
+    live = coverage["twoPlayerGameTest"] if mod != "frenchies" else None
+    if live == "FAIL":
+        failures.extend(coverage["twoPlayerIds"][:1])
+    gaps = []
+    if not restart:
+        gaps.append("Two-player save and restart")
+    if live not in ("PASS", None):
+        gaps.append("Live two-player GameTest")
+    if not coverage["explorationRuns"]:
+        gaps.append("Generated actions")
+    alerts = [r for r in data["maintenance"] if r["mod"] == mod and r["priority"] == 0]
+    gates["gameplay"] = dict(status="BLOCKED" if failures else "REVIEW" if gaps else "PASS",
+                             gaps=gaps, failures=failures, restarts=restart, live=live,
+                             liveTarget=coverage["twoPlayerTarget"], liveEvidence=coverage["twoPlayerIds"][:1],
+                             explorations=coverage["explorationRuns"])
+    gates["alerts"] = dict(status="BLOCKED" if alerts else "PASS", items=alerts)
+    related = [r for r in data["matrix"] if mod in r["mods"] and not r["check"].startswith("build-")
+               and r["target"] in targets]
+    missing = sorted({r["check"] for r in related} - {r["check"] for r in related if r["status"] == "PASS"})
+    failed = any(r["status"] == "FAIL" for r in related)
+    gates["compatibility"] = dict(status="BLOCKED" if failed else "REVIEW" if missing or not related else "PASS",
+                                  withoutCurrentPass=missing, matrix=related,
+                                  scope="At least one current result per registered scenario. Inspect target gaps separately.")
+    approved = bool(review and review["decision"] == "approved" and review["revision"] == rev
+                    and review["mod"] == mod)
+    gates["editorial"] = dict(status="PASS" if approved else "REVIEW",
+                              review=review)
+    for key in ("dependencies", "marketing", "watch"):
+        item = gates[key]
+        if not rev or item.get("revision") != rev:
+            gates[key] = dict(status="UNKNOWN", reason="No matching evidence", observedRevision=item.get("revision"))
+    if approved and gates["marketing"]["status"] == "REVIEW":
+        gates["marketing"] = dict(gates["marketing"], status="PASS", auditStatus="REVIEW", reviewed=True)
+    blocked = [k for k, g in gates.items() if g["status"] in ("BLOCKED", "FAIL")]
+    pending = [k for k, g in gates.items() if k not in blocked and g["status"] != "PASS"]
+    return dict(mod=mod, revision=rev, status="BLOCKED" if blocked else "REVIEW" if pending else "READY",
+                blocked=blocked, pending=pending, gates=gates)
+
+
+def inspect(data, project, coverage, reviews, dependency):
+    import workbench_marketing as marketing
+    import workbench_watch as watch
+    mod, rev = coverage["mod"], coverage["revision"]
+    root = wb.HOME.parent / project["checkout"]
+    review = next((r for r in reviews if r["mod"] == mod and r["revision"] == rev), None)
+    gates = {"dependencies": dependency}
+    try:
+        require_clean(project, mod, rev)
+        problems = ecosystem.check_layout(wb.HOME.parent, project, "26.3-fabric")
+        if problems:
+            raise ValueError(", ".join(problems))
+        version = ecosystem.properties(root / "gradle.properties")["mod_version"]
+        gates["artifacts"] = artifacts(data, project, mod, rev, version)
+        gates["watch"] = watch.summary(mod, rev)
+        gates["marketing"] = marketing.report(mod)
+        require_clean(project, mod, rev)
+    except (KeyError, OSError, ValueError, subprocess.CalledProcessError) as exc:
+        return dict(mod=mod, revision=rev, status="BLOCKED", blocked=["inputs"], pending=[],
+                    gates={"inputs": dict(status="BLOCKED", reason=str(exc)[:500])})
+    result = evaluate(data, coverage, gates, review)
+    result.update(version=version, branch=project["branch"], repository=project["repository"],
+                  actions=[r for r in data["maintenance"] if r["mod"] == mod])
+    return result
+
+
+def gather(data, projects, mod=None):
+    import workbench_dependencies as deps
+    selected = standalone(projects, mod)
+    dependency = {}
+    for name in list(selected) + (["wands"] if not mod and "wands" in projects else []):
+        try:
+            dependency[name] = deps.report(name, data["revisions"].get(name))
+        except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as exc:
+            dependency[name] = dict(mod=name, status="UNKNOWN", reason=str(exc)[:500], items=[])
+    with wb.database(readonly=True) as con:
+        reviews = list(wb.rows(con, "editorial"))
+    items = [inspect(data, selected[c["mod"]], c, reviews, dependency[c["mod"]])
+             for c in data["coverage"] if c["mod"] in selected]
+    return dict(asOf=data["asOf"], items=items, dependencies=list(dependency.values()))
+
+
+def export_packet(item, project):
+    import workbench_marketing as marketing
+    mod, revision = item["mod"], item["revision"]
+    require_clean(project, mod, revision)
+    directory = wb.DATA / "releases" / mod / revision / uuid.uuid4().hex
+    directory.mkdir(parents=True)
+    draft = marketing.packet(mod, output=directory / "marketing.md")
+    if draft["revision"] != revision or not draft.get("output"):
+        raise ValueError(f"Could not prepare marketing copy for {mod} at this revision")
+    require_clean(project, mod, revision)
+    path = directory / "readiness.json"
+    tmp = directory / (uuid.uuid4().hex + ".tmp")
+    tmp.write_text(json.dumps(dict(item, generated=wb.now()), indent=2)+"\n", encoding="utf8")
+    tmp.replace(path)
+    return str(directory)
+
+
+def report(mod=None, export=False, strict=False):
+    projects, _ = wb.catalog()
+    result = gather(wb.snapshot(), projects, mod)
+    if export:
+        for item in result["items"]:
+            if "inputs" not in item["blocked"]:
+                item["packet"] = export_packet(item, projects[item["mod"]])
+    result["ready"] = bool(result["items"]) and all(r["status"] == "READY" for r in result["items"])
+    result["strict"] = strict
+    # Dependency details are already in the individual gates. The fork has no standalone release gate.
+    result["dependencies"] = [r for r in result["dependencies"] if r["mod"] == "wands"]
+    return result
