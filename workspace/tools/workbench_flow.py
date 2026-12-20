@@ -7,10 +7,12 @@ import uuid
 
 import workbench as wb
 import workbench_analysis as analysis
+import workbench_ownership
 import workbench_queue as queue
 from workbench_evidence import lookup
 
 ROLES = {
+    "minecraft_ecosystem_reviewer": "Compare consumers and record local, extend or new with reasons and evidence.",
     "implementation": "Implement the acceptance case in the assigned checkout and commit the scoped change.",
     "minecraft_regression_planner": "Review changed paths, provider applicability and gaps in the proposed checks.",
     "minecraft_scenario_author": "Own missing fixtures. Agree on the distinguishing assertion with the reviewer.",
@@ -35,12 +37,13 @@ def start(mod, branch, scope, title, acceptance, owner, create=False):
         subprocess.run(["pwsh", "-NoProfile", "-File", str(wb.HOME / "Feature.ps1"), "Start", mod,
                         branch.split("/")[1]], cwd=wb.HOME, check=True, stdout=subprocess.PIPE)
     spec = queue.build_spec(mod, branch, scope, False)
+    ownership = workbench_ownership.review(mod, spec["checkout"], intent=title + " " + acceptance)
     key = "flow-" + uuid.uuid4().hex
     work = dict(mod=mod, branch=branch, title=title, acceptance=acceptance, owner=owner, scope=scope,
-                checkout=spec["checkout"], initialRevision=spec["revision"], targets=spec["targets"], roles=ROLES)
+                checkout=spec["checkout"], initialRevision=spec["revision"], targets=spec["targets"], roles=ROLES, ownership=ownership)
     with wb.database() as con:
         wb.append(con, "workflow", wb.now(), work, key)
-    return dict(work, id=key, status="IMPLEMENT", context=recall(mod=mod)["items"][:5])
+    return dict(show(key), context=recall(mod=mod)["items"][:5])
 
 
 def steps(con, key):
@@ -89,7 +92,12 @@ def current(work, revision):
         return False
 
 
-def report(key, submission, step, result, owner, note):
+def report(key, submission, step, result, owner, note, decision=None):
+    if step == "ownership" and result == "pass":
+        if decision not in ("local", "extend", "new"):
+            raise ValueError("Choose an ownership decision and explain the evidence in the note")
+    elif decision is not None:
+        raise ValueError("Only a passing ownership report takes a decision")
     required(owner,note)
     with wb.database() as con:
         con.execute("BEGIN IMMEDIATE")
@@ -102,6 +110,8 @@ def report(key, submission, step, result, owner, note):
             raise ValueError("The submission changed or is stale. Recheck the current revision.")
         row = dict(workflow=key, submission=submission, step=step, result=result, owner=owner,
                    note=note, mod=work["mod"], revision=last["revision"])
+        if decision:
+            row["decision"] = decision
         wb.append(con,"handoff",wb.now(),row)
     return row
 
@@ -124,7 +134,10 @@ def status(con, work):
     history = steps(con,work["id"])
     last = next((r for r in history if r["step"] == "submit"), None)
     row = dict(work, history=history, status="IMPLEMENT", next=["implementation","minecraft_regression_planner"])
+    flagged = work.get("ownership", {}).get("required")
     if not last:
+        if flagged:
+            row["next"].insert(0, "minecraft_ecosystem_reviewer")
         return row
     row.update(revision=last["revision"], submission=last["id"])
     if history[0]["step"] == "close":
@@ -142,6 +155,8 @@ def status(con, work):
         return dict(row,status="BLOCKED",next=["coordinator","minecraft_failure_triage"])
     missing = [role for step,role in (("review","minecraft_mod_reviewer"),("verify","minecraft_playtester"))
                if checks.get(step) != "pass"]
+    if (flagged or last["plan"].get("ownership", {}).get("required")) and checks.get("ownership") != "pass":
+        missing.insert(0, "minecraft_ecosystem_reviewer")
     if build != "PASS":
         missing.append("parity")
     if missing:
@@ -188,6 +203,9 @@ def knowledge(con):
     notes = list(wb.rows(con,"knowledge"))
     older = {n["replaces"] for n in notes}
     rows = [dict(n,archived=n["id"] in older) for n in notes]
+    for h in wb.rows(con, "handoff"):
+        if h.get("decision"):
+            rows.append(dict(h, category="decision", title="Code ownership / " + h["decision"], archived=False))
     for f in wb.rows(con,"feature"):
         if f.get("note") or f.get("acceptance"):
             rows.append(dict(f,category="feature",archived=False))
@@ -224,7 +242,8 @@ def commands(sub):
     handoff = modes.add_parser("report")
     handoff.add_argument("key")
     handoff.add_argument("submission")
-    handoff.add_argument("step",choices=("review","verify"))
+    handoff.add_argument("step",choices=("ownership","review","verify"))
+    handoff.add_argument("--decision",choices=("local","extend","new"))
     handoff.add_argument("result",choices=("pass","blocked"))
     handoff.add_argument("--owner",required=True)
     handoff.add_argument("--note",required=True)

@@ -23,7 +23,7 @@ class WorkbenchTest(unittest.TestCase):
         self.home = Path(temp.name) / "workspace"
         (self.home / "tools").mkdir(parents=True)
         for path in ["ecosystem.json", "tools/workbench.html", "tools/workbench.py",
-                     "tools/workbench_mcp.py", "tools/workbench_analysis.py", "tools/workbench_queue.py",
+                     "tools/workbench_mcp.py", "tools/workbench_analysis.py", "tools/workbench_ownership.py", "tools/workbench_queue.py",
                      "tools/workbench_evidence.py", "tools/workbench_flow.py", "tools/workbench_regression.py",
                      "tools/workbench_maintenance.py", "tools/workbench_release.py", "tools/workbench_watch.py",
                      "tools/workbench_marketing.py", "tools/workbench_dependencies.py",
@@ -216,6 +216,25 @@ class WorkbenchTest(unittest.TestCase):
         self.assertFalse(wb.DB.exists())
         with self.assertRaises(ValueError):
             mcp.call("minecraft_plan", dict(mod="../other"))
+
+    def test_workshop_performance_rules_use_java_basenames(self):
+        import re
+        def matches(path, mod="builders-workshop"):
+            return {fixture for pattern,_,fixture,_ in analysis.RULES[mod] if re.search(pattern,path,re.I)}
+        for source, cases in {
+            "MalletMeasure": {"MalletMeasureTest","PreviewBenchmark"},
+            "Plan": {"PointHashTest","PreviewBenchmark","SurfaceBenchmark"},
+            "SelectionBox": {"SelectionBoxTest","BoxPlaytest","BrushSelectionTest"},
+            "SurfaceFinder": {"SurfaceBenchmark","BrushSelectionTest","ExtrusionTest"},
+            "OutlineEdges": {"OutlineEdgesTest","PreviewBenchmark"},
+            "BrushPackets": {"BrushPacketsTest","BrushPlaytest"},
+            "WheelMesh": {"WheelMeshTest"},
+        }.items():
+            self.assertLessEqual(cases, matches("src/main/java/x/" + source + ".java"))
+        self.assertFalse(matches("docs/MalletMeasure.md"))
+        self.assertFalse(matches("src/main/java/Plan/Unknown.java"))
+        self.assertIn("MiningGeometryTest",matches("src/main/MiningGeometry.java","hammer"))
+        self.assertIn("HammerRadialPlaytest",matches("versions/1.21.1/target/RadialButton.java","hammer"))
 
 
 if __name__ == "__main__":
