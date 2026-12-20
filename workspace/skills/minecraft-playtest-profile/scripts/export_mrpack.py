@@ -157,10 +157,6 @@ def export(args: argparse.Namespace, manifest: dict, output: Path) -> None:
         if hashlib.sha512(jar.read_bytes()).hexdigest() != addon["sha512"].lower():
             raise ValueError(f"Checksum mismatch for {jar.name}")
         bundled_mods.append(jar)
-    if "frenchies" in builds and any(mod.get("project") == "farmers-delight-neoforged" for mod in manifest.get("bundledMods", [])):
-        with ZipFile(builds["frenchies"]) as frenchies:
-            if "data/frenchies/recipe/homemade_dog_biscuit.json" not in frenchies.namelist():
-                raise ValueError("Build Frenchies from the playtest integration checkout before exporting this profile")
     local_jars = [*builds.values(), wands, *bundled_mods]
 
     index = {

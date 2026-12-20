@@ -175,20 +175,6 @@
       "requires": []
     },
     {
-      "project": "lambdynamiclights",
-      "versionId": "USlEyPPR",
-      "version": "4.11.2+26.1.2",
-      "folder": "mods",
-      "filename": "lambdynamiclights-4.11.2+26.1.2.jar",
-      "url": "https://cdn.modrinth.com/data/yBW8D80W/versions/USlEyPPR/lambdynamiclights-4.11.2%2B26.1.2.jar",
-      "sha1": "9892be2fa480937da749501b14b4fffccebb7ad0",
-      "sha512": "bd9f12a60b04f93420d23af9b3e17fb8c91c705273c0257debb044f9672f1e8bc2367b5941bdc22dc48d6cc4f34e52e483fd0721516077bc056a47dc3da573d4",
-      "size": 1340177,
-      "requires": [
-        "3dM0X6ou"
-      ]
-    },
-    {
       "project": "villager-names-serilum",
       "versionId": "sDTLLi7I",
       "version": "26.1.2-9.0-fabric+forge+neo",
@@ -282,20 +268,6 @@
       "size": 549417,
       "requires": [
         "GFM8zh9J",
-        "3dM0X6ou"
-      ]
-    },
-    {
-      "project": "farmers-delight-refabricated",
-      "versionId": "3s3vr72P",
-      "version": "26.1-3.6.30",
-      "folder": "mods",
-      "filename": "FarmersDelight-26.1-3.6.30+refabricated.jar",
-      "url": "https://cdn.modrinth.com/data/7vxePowz/versions/3s3vr72P/FarmersDelight-26.1-3.6.30%2Brefabricated.jar",
-      "sha1": "fe5f166ad1dc4c648a06fe5741ba6374673462b7",
-      "sha512": "9d1143a53c8950b8ea57119c2d9d88a9a19089ef5a24869d4fcdba5275fb9c910205b9468de33cb6cc968ba8d3913783d72205a5079db30f61b0de8bcb54e782",
-      "size": 3340197,
-      "requires": [
         "3dM0X6ou"
       ]
     }

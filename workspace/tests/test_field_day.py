@@ -59,14 +59,21 @@ class FieldDayTests(unittest.TestCase):
             pack = json.loads((field_day.WORKSPACE / "skills/minecraft-playtest-profile" / name).read_text())
             for mod in pack["modrinth"] + pack["bundledMods"]:
                 self.assertFalse(mod["project"].startswith("create"))
+                self.assertNotIn(mod["project"], {"lambdynamiclights", "farmers-delight-neoforged",
+                                                  "farmers-delight-refabricated", "trinkets-updated"})
                 self.assertNotEqual("create_original", mod.get("folder"))
 
     def test_frenchie_stations_follow_installed_providers(self):
         mods = {"frenchies", "waystones", "balm", "farmersdelight", "sophisticatedbackpacks", "sophisticatedcore"}
-        for version in ("1.21.1", "26.1.2", "26.3"):
-            self.assertCountEqual(["waystones", "farmersdelight"],
+        for version in ("1.21.1", "26.1.2", "26.3", "26.4.1"):
+            self.assertCountEqual(["waystones"],
                                   field_day.resolve(version, "fabric", mods)["providers"])
-            self.assertCountEqual(["waystones", "farmersdelight", "sophisticatedbackpacks"],
+            expected = ["waystones"]
+            if version == "1.21.1":
+                expected.append("farmersdelight")
+            if version != "26.4.1":
+                expected.append("sophisticatedbackpacks")
+            self.assertCountEqual(expected,
                                   field_day.resolve(version, "neoforge", mods)["providers"])
 
     def test_dependencies(self):

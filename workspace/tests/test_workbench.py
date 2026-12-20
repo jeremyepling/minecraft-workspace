@@ -22,7 +22,7 @@ class WorkbenchTest(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.home = Path(temp.name) / "workspace"
         (self.home / "tools").mkdir(parents=True)
-        for path in ["ecosystem.json", "tools/workbench.html", "tools/workbench.py",
+        for path in ["ecosystem.json", "tools/workbench.html", "tools/workbench.py", "tools/workbench_integrations.py",
                      "tools/workbench_mcp.py", "tools/workbench_analysis.py", "tools/workbench_ownership.py", "tools/workbench_queue.py",
                      "tools/workbench_evidence.py", "tools/workbench_flow.py", "tools/workbench_regression.py",
                      "tools/workbench_maintenance.py", "tools/workbench_release.py", "tools/workbench_watch.py",

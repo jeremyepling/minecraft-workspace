@@ -87,6 +87,32 @@ Open the **Queue** tab. Expand a row to see the full ID, input revision, output 
 
 The queue database, logs, artifact cache and generated worlds are local. Preserve the database and referenced artifacts together. There is no automatic pruning. Never modify cache files. The CLI accepts a fixed set of operations, with no arbitrary command execution through MCP. See [the scheduling decision](decisions/007-workbench-scheduler.md).
 
+## Integration checks
+
+Use the **Integrations** view or read-only `minecraft_integrations` tool for current main revisions. From the installed workspace run
+
+```powershell
+python -B tools/workbench.py integrations
+python -B tools/workbench.py integrations --run
+python -B tools/workbench.py integrations --suite workshop-storage --target 26.1.2-fabric --run --retry
+python -B tools/workbench.py integrations --mod hammer --run
+python -B tools/workbench.py refresh
+```
+
+The preview starts nothing. Use `--branch` for the same registered branch of all participants in the selection. The default uses clean main checkouts. Select `--offline` for cached Gradle inputs. Failed or interrupted attempts need `--retry`. Use `--fresh` to repeat a current pass. The CLI exits unsuccessfully when requested work fails, is blocked or has no runnable tests.
+
+| Suite | Cases |
+| --- | --- |
+| workshop-storage | Network linking, real material payment, Curios slots, recovery and standalone inventory |
+| frenchies-providers | Official runtime combinations from Frenchies, including absence controls |
+| mining-light | Native client terrain lighting with no external lighting provider |
+| mining-light-sodium | The same lighting checks using the official Sodium renderer |
+| companions | Matching four-mod world, overlay callback, ownership after reload and held-tool wheel switching |
+
+The [registry](../ecosystem.json) and each owner's `gradle/providers.json` determine the server combinations. Workbench checks runtime coordinates against the official projects in `officialProviders` before starting Gradle. Verify the publisher and loader support before adding a project. Pin only official releases for that Minecraft version and loader. Leave unsupported cells empty. API-only entries never count as runtime coverage. Review new releases when refreshing pins. The CLI only runs the fixed repository adapters.
+
+Run `./Invoke-WorkbenchIntegrations.ps1 -Register` once to create the current user's daily Windows task at 03:00 local time. Supply `-At` to choose a different time during registration. The user must be logged in. The task catches up after missed starts, retries incomplete attempts, reuses current passes and refreshes the dashboard. This is separate from headless regression watch. Results and logs live under `.workbench/integrations`. A scheduled check never edits a branch or publishes a build. See [the decision](decisions/009-integration-checks.md).
+
 ### Failure triage
 
 Use the **Triage** tab for failure history, including earlier attempts that later passed. Filter by mod, case, revision or reviewed diagnosis. Queue hints recognize common failures in the last 128 KiB of the local worker log. Only the predefined hint appears in triage. Missing logs and unmatched diagnostics stay unknown. Archived XML alone establishes neither the running revision nor the cause.
@@ -371,6 +397,7 @@ The server uses local standard input and output. It needs no listening port, acc
 | `minecraft_maintenance` | Optional `mod`. Returns the recommended next check and the ranked list of open gaps. |
 | `minecraft_dependencies` | Required `mod`. [Minimums, development pins, successful runtime checks and cached candidates](dependency-watch.md). |
 | `minecraft_watch` | Required `mod`. Latest matching scheduled run, evidence and gaps. |
+| `minecraft_integrations` | Optional `mod`. Current integration matrix, loaded versions, tests and logs. |
 | `minecraft_release` | Required `mod`. Release decision, individual checks and evidence. |
 | `minecraft_marketing` | Required `mod`. Committed README structure, links, guides, installation and media. |
 | `minecraft_workflows` | Optional `mod` or `key`. Returns assignments, pinned plans, report history and pending roles. |

@@ -38,6 +38,17 @@ class ReadinessTest(unittest.TestCase):
     def test_new_evidence_required(self):
         self.data["matrix"].append(dict(mods=["hammer","wands"], check="building-tools",target=TARGET,status="FAIL"))
         self.assertEqual(self.result()["status"], "READY")
+
+    def test_both_loaders_required_for_integrations(self):
+        self.data["integrations"] = [dict(mods=["hammer"], suite="companions", target=target, status=status)
+                                    for target, status in [(TARGET,"PASS"), ("26.3-neoforge","PENDING")]]
+        self.assertIn("compatibility", self.result()["pending"])
+        self.data["integrations"][1]["status"] = "FAIL"
+        self.assertIn("compatibility", self.result()["blocked"])
+        self.data["integrations"][1]["status"] = "PASS"
+        self.assertEqual(self.result()["status"], "READY")
+
+    def test_old_review(self):
         self.review["revision"] = "b"*40
         self.assertEqual(set(self.result()["pending"]), {"editorial","marketing"})
         self.assertIn("watch", self.result(watch=dict(status="PASS", revision="c"*40))["pending"])

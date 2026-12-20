@@ -162,14 +162,11 @@ class DependencyTest(unittest.TestCase):
                 pin = dict(deps.provider("provider", coordinate, "runtime"), target="26.4.1-neoforge")
                 self.assertEqual(expected, deps.compare(pin, {pin["source"]: versions})["candidate"])
 
-    def test_lights_gradle_and_neoforge_range(self):
+    def test_native_lighting_needs_no_extra_dependency_and_neoforge_range(self):
         self.target("1.21.1-neoforge", "minecraft_version=1.21.1\nneo_version=21.1.243")
         matrix = {"schemaVersion": 1, "aliases": {}, "versions": {"1.21.1": {}, "26.3": {}}}
         (self.folder / "gradle/providers.json").write_text(json.dumps(matrix))
-        (self.folder / "gradle/shared.gradle").write_text(
-            "compileOnly 'dev.lambdaurora.lambdynamiclights:lambdynamiclights-api:4.8.11+1.21.1:mojmap'\n"
-            "def dynamicLightsVersion = ['26.3': '4.13.0+26.3'][minecraft_version]")
         pins = list(deps.inventory("frenchies", self.folder))
-        self.assertEqual(["4.8.11+1.21.1", "4.13.0+26.3"], [p["installed"] for p in pins if "scope" in p])
+        self.assertFalse([p for p in pins if "scope" in p])
         neo = deps.compare(pins[0], {deps.NEO: ["21.1.268", "21.1.269-beta", "21.11.42"]})
         self.assertEqual("21.1.268", neo["candidate"])

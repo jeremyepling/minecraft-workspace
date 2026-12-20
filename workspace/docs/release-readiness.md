@@ -16,7 +16,7 @@ python -B tools/workbench.py release --mod hammer --strict
 | --- | --- |
 | Inputs and builds | Clean registered primary revision, layout, current target matrix, latest per-target parity outcomes and a complete matching queue build. Each cached jar must have the expected filename, mod ID and SHA-512. |
 | Gameplay | Generated actions, two-player save and restart, and a live two-player GameTest where registered. Frenchies uses its standalone endurance restart. Inspect named cases and the [watch](regression-watch.md) gaps. |
-| Compatibility | Current receipts for registered scenarios among the four standalone mods. One current pass per scenario is a minimum. A current failure blocks the report. Check every relevant target and loaded provider before claiming support. Use the [guarded scenario workflow](testing.md). |
+| Compatibility | Check every applicable version and loader in the [integration matrix](workbench.md#integration-checks). Missing receipts require review. A failed or blocked check blocks the report. |
 | Dependencies | [Refresh the local inventory](dependency-watch.md). Distinguish an available update from a verified runtime. |
 | Marketing | [Audit copy, media and guides](release-marketing.md) against the candidate. Keep unresolved links, installation support and footage provenance visible. |
 | Alerts | Inspect priority-zero maintenance findings, including current failures and baseline regressions. |

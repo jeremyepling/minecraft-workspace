@@ -140,11 +140,15 @@ def evaluate(data, coverage, gates, review):
     related = [r for r in data["matrix"] if mod in r["mods"] and "wands" not in r["mods"]
                and not r["check"].startswith("build-")
                and r["target"] in targets]
-    missing = sorted({r["check"] for r in related} - {r["check"] for r in related if r["status"] == "PASS"})
-    failed = any(r["status"] == "FAIL" for r in related)
+    # Provider runs and combined controls must cover every applicable loader and version.
+    integrations = [r for r in data.get("integrations", []) if mod in r["mods"]]
+    related.extend(dict(check=r["suite"], target=r["target"], status=r["status"])
+                   for r in integrations if r["status"] != "UNAVAILABLE")
+    missing = sorted({r["check"] + "/" + r["target"] for r in related if r["status"] != "PASS"})
+    failed = any(r["status"] in ("FAIL", "BLOCKED") for r in related)
     gates["compatibility"] = dict(status="BLOCKED" if failed else "REVIEW" if missing or not related else "PASS",
                                   withoutCurrentPass=missing, matrix=related,
-                                  scope="At least one current result per registered scenario. Inspect target gaps separately.")
+                                  scope="Current results on each applicable version and loader.")
     approved = bool(review and review["decision"] == "approved" and review["revision"] == rev
                     and review["mod"] == mod)
     gates["editorial"] = dict(status="PASS" if approved else "REVIEW",

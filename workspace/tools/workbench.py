@@ -254,6 +254,7 @@ def coverage(projects, states, jobs, restarts, explorations, timings, visuals, m
 
 
 def snapshot():
+    import workbench_integrations as integrations
     import workbench_regression as regression
     import workbench_maintenance as maintenance
     import workbench_analysis as analysis
@@ -303,6 +304,7 @@ def snapshot():
                     workflows=flow.workflows(con), knowledge=flow.knowledge(con),
                     triage=analysis.failures(jobs, queue, reports, list(rows(con, "comparison")), restarts, multiplayer),
                     matrix=list(matrix(projects, contracts, states, checks)))
+        data["integrations"] = integrations.report(states, projects, contracts, rows(con, "integration"))
         data["maintenance"] = maintenance.rank(data)
         return data
 
@@ -326,7 +328,7 @@ def dashboard():
     return dict(path=str(output), warnings=issues, **{k: len(data[k]) for k in
                 ("features", "jobs", "queue", "reports", "receipts", "matrix", "triage", "explorations",
                  "restarts", "timings", "visuals", "workflows", "knowledge", "multiplayer",
-                 "benchmarks", "baselines", "regressions", "maintenance", "releases", "dependencies", "efficiency")})
+                 "benchmarks", "baselines", "regressions", "maintenance", "releases", "dependencies", "efficiency", "integrations")})
 
 
 def main():
@@ -354,6 +356,8 @@ def main():
     import workbench_marketing
     import workbench_watch
     import workbench_metrics
+    import workbench_integrations
+    workbench_integrations.register(sub, extra)
     for module in (workbench_release, workbench_dependencies, workbench_marketing, workbench_watch, workbench_metrics):
         module.register(sub, extra)
     sub.add_parser("queue", help="Schedule checks and inspect or recover attempts")
@@ -393,6 +397,8 @@ def main():
                 "triage": analysis.triage, "compare": analysis.compare, "regress": analysis.regress}[action]
         result = func(**args)
         print(json.dumps(result, indent=2))
+        if action == "integrations" and args["run"] and not result["passed"]:
+            raise SystemExit(1)
         if action == "restart" and result["outcome"] != "PASS":
             raise SystemExit(1)
         if action == "release" and args["strict"] and not result["ready"]:

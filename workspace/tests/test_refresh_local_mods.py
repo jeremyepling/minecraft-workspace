@@ -143,11 +143,12 @@ class RefreshLocalModsTest(unittest.TestCase):
                 self.assert_rejected(ValueError, message)
 
     def test_refuses_index_managed_local_mod_by_name_or_known_hash(self):
-        for name, checksum in (("builders-workshop-old.jar", ""),
-                               ("unknown-name.jar", hashlib.sha512(
-                                   mod_jar("hammer", "2", "26.1.2", "fabric")).hexdigest())):
+        for name in ("builders-workshop-old.jar", "unknown-name.jar"):
             with self.subTest(name=name):
                 self.fixture()
+                # A second ZIP can have a different timestamp from the installed jar.
+                checksum = (hashlib.sha512(self.new_jars["hammer-26.1.2-fabric-2.jar"]).hexdigest()
+                            if name == "unknown-name.jar" else "")
                 self.index["files"].append({"path": f"mods/{name}", "hashes": {"sha512": checksum}})
                 self.write_pack()
                 self.assert_rejected(ValueError, "Local mod is managed by the pack index")

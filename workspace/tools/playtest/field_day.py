@@ -62,8 +62,11 @@ def resolve(version, loader, mods, stations=None):
         if mod in mods:
             if not set(dependencies).issubset(mods):
                 raise ValueError(f"{mod} requires {dependencies}")
-            if loader == "neoforge" or mod != "sophisticatedbackpacks":
-                providers.append(mod)
+            if mod == "farmersdelight" and (version, loader) != ("1.21.1", "neoforge"):
+                continue
+            if mod == "sophisticatedbackpacks" and (loader != "neoforge" or version == "26.4.1"):
+                continue
+            providers.append(mod)
     available = OWNED.intersection(mods)
     if stations is None and len(available) > 1:
         raise ValueError("Select one mod with --mods or specify the required --stations for an integration")

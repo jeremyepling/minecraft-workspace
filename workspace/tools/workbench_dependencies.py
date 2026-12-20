@@ -18,11 +18,9 @@ LOADER = "https://meta.fabricmc.net/v2/versions/loader/"
 API = "https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/maven-metadata.xml"
 NEO = "https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml"
 MODRINTH = "https://api.modrinth.com/v2/project/"
-LIGHTS = "dev.lambdaurora.lambdynamiclights:lambdynamiclights-api"
 CARDINAL = "org.ladysnake.cardinal-components-api"
 TWELVE = "net.blay09.mods"
 MAVEN = {
-    LIGHTS: "https://maven.gegy.dev",
     "top.theillusivec4.curios:curios-neoforge": "https://maven.theillusivec4.top",
     **{CARDINAL + ":cardinal-components-" + module: "https://maven.ladysnake.org/releases"
        for module in ("base", "entity")},
@@ -47,13 +45,6 @@ def provider(name, coordinate, scope):
 
 
 def inventory(mod, folder):
-    if mod == "frenchies":
-        script = (folder / "gradle/shared.gradle").read_text(encoding="utf8")
-        legacy = re.search(re.escape(LIGHTS) + r":([\d.]+\+1\.21\.1:mojmap)", script)
-        mapping = re.search(r"def dynamicLightsVersion\s*=\s*\[([^]]+)\]", script)
-        lights = dict(re.findall(r"'([\d.]+)'\s*:\s*'([^']+)'", mapping[1])) if mapping else {}
-        if legacy:
-            lights["1.21.1"] = legacy[1]
     matrix = folder / "gradle/providers.json"
     if matrix.exists() or mod == "frenchies":
         providers = json.loads(matrix.read_text(encoding="utf-8-sig"))
@@ -97,10 +88,6 @@ def inventory(mod, folder):
             yield pin("NeoForge", version, NEO, "neo_version_range")
         else:
             raise ValueError("Unknown loader " + loader)
-
-        if mod == "frenchies":
-            coordinate = LIGHTS + ":" + lights.get(game, "")
-            yield dict(provider("lambdynamiclights", coordinate, "compile"), target=target, file="gradle/shared.gradle")
 
         if providers:
             versions = providers["versions"]

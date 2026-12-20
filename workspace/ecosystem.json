@@ -1,6 +1,25 @@
 {
   "schemaVersion": 1,
   "testWorld": "worlds/field-day.json",
+  "officialProviders": {
+    "sodium": ["maven.modrinth:AANobbMI"],
+    "ae2": ["maven.modrinth:ae2", "maven.modrinth:guideme"],
+    "refinedstorage": ["maven.modrinth:refined-storage"],
+    "sophisticatedbackpacks": ["maven.modrinth:TyCTlI4b", "maven.modrinth:nmoqTijg", "curse.maven:sophisticated-backpacks-422301", "curse.maven:sophisticated-core-618298"],
+    "curios": ["top.theillusivec4.curios:curios-neoforge", "curse.maven:curios-309927"],
+    "create": ["maven.modrinth:LNytGWDc"],
+    "waystones": ["maven.modrinth:LOpKHB2A", "maven.modrinth:MBAkmtvl", "maven.modrinth:bi4iCmsw"],
+    "farmersdelight": ["maven.modrinth:farmers-delight"],
+    "trinkets": ["maven.modrinth:trinkets", "org.ladysnake.cardinal-components-api:cardinal-components-base", "org.ladysnake.cardinal-components-api:cardinal-components-entity"],
+    "baubles": ["maven.modrinth:DHpbnc1G"]
+  },
+  "integrations": {
+    "workshop-storage": {"owner": "builders-workshop", "kind": "providers"},
+    "frenchies-providers": {"owner": "frenchies", "kind": "providers"},
+    "mining-light": {"owner": "frenchies", "kind": "lights"},
+    "mining-light-sodium": {"owner": "frenchies", "kind": "lights", "renderer": "sodium"},
+    "companions": {"owner": "florafauna", "kind": "combined", "scenarios": ["companions", "shared-wheels"]}
+  },
   "projects": [
     {
       "key": "florafauna",

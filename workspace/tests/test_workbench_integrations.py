@@ -1,0 +1,139 @@
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import workbench as wb
+import workbench_integrations as checks
+
+
+class IntegrationTest(unittest.TestCase):
+    def setUp(self):
+        base = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.home = base / "workspace"
+        self.home.mkdir()
+        data = self.home / ".workbench"
+        self.enterContext(patch.multiple(wb, HOME=self.home, DATA=data, DB=data / "history.sqlite3"))
+        registry = json.loads((ROOT / "ecosystem.json").read_bytes())
+        registry["officialProviders"]["store"] = ["maven:project"]
+        (self.home / "ecosystem.json").write_text(json.dumps(registry))
+        self.projects, self.contracts = wb.catalog()
+        self.specs = {}
+        self.games = list(wb.ecosystem.supported_games())
+        self.targets = [v+"-"+loader for v in self.games for loader in ("fabric", "neoforge")]
+        for mod, project in self.projects.items():
+            if project["kind"] != "mod":
+                continue
+            folder = base / project["checkout"]
+            (folder / "gradle").mkdir(parents=True)
+            pins = {"schemaVersion": 1, "aliases": {}, "providers": {"store": {"tests": ["spend"]}},
+                    "versions": {v: {"store": {"neoforge": ["maven:project:1"], "api": ["compile"]}}
+                                 for v in self.games}}
+            (folder / "gradle/providers.json").write_text(json.dumps(pins))
+            project["targets"] = self.targets
+            self.specs[mod] = dict(checkout=str(folder), revision="a"*40, dirty=None, targets=self.targets)
+        self.enterContext(patch.object(wb, "catalog", return_value=(self.projects, self.contracts)))
+        self.enterContext(patch.object(checks.queue, "build_spec", side_effect=lambda m,*a: self.specs[m]))
+        self.enterContext(patch.object(checks, "java_environment", return_value={}))
+        self.enterContext(patch.object(checks.queue, "assert_pinned"))
+        self.launch = self.enterContext(patch.object(checks.subprocess, "run"))
+        self.scope = dict(suite="workshop-storage", target="26.3-neoforge")
+
+    def test_preview(self):
+        result = checks.integrations()
+        self.assertEqual(len(result["items"]), len(self.targets)*5)
+        self.assertFalse(result["passed"])
+        self.assertFalse(wb.DB.exists())
+        self.launch.assert_not_called()
+        item = checks.integrations(suite="workshop-storage", target="26.3-fabric")["items"][0]
+        self.assertEqual(item["status"], "UNAVAILABLE")
+        self.assertEqual(item["pins"], {})
+        with self.assertRaises(ValueError):
+            checks.integrations(target="26.3-forge")
+
+    def test_unofficial_or_unpinned_provider_is_blocked_before_launch(self):
+        path = Path(self.specs["builders-workshop"]["checkout"]) / "gradle/providers.json"
+        data = json.loads(path.read_bytes())
+        for pin in ("maven:community-port:1", "maven:project:1.+", "maven:project:latest.release"):
+            data["versions"]["26.3"]["store"]["neoforge"] = [pin]
+            path.write_text(json.dumps(data))
+            row = checks.integrations(**self.scope, run=True)["items"][0]
+            self.assertEqual(row["status"], "BLOCKED")
+        self.launch.assert_not_called()
+
+    def test_fresh_required_and_current(self):
+        def run(*args):
+            return checks.integrations(**self.scope, run=True, **dict(args))["items"][0]
+        self.assertEqual(run()["status"], "FAIL")  # successful process, missing report
+        self.assertEqual(run()["status"], "FAIL")
+        self.launch.assert_called_once()
+
+        def success(cmd, **kwargs):
+            out = Path(cmd[cmd.index("-Evidence")+1])
+            out.mkdir()
+            (out / "result.json").write_text(json.dumps(dict(status="passed", target="26.3-neoforge",
+                    providers={"store":"1.0"}, tests=["spend"], absentTests=["no_mod"])))
+        self.launch.side_effect = success
+        passed = run(("retry", True))
+        self.assertEqual(passed["status"], "PASS")
+        self.assertEqual(run()["status"], "PASS")
+        self.assertEqual(self.launch.call_count, 2)
+        self.specs["builders-workshop"]["revision"] = "b"*40
+        self.assertEqual(checks.integrations(**self.scope)["items"][0]["status"], "PENDING")
+        self.specs["builders-workshop"]["revision"] = "a"*40
+        Path(passed["evidence"]).write_text("{}")
+        self.assertEqual(checks.integrations(**self.scope)["items"][0]["status"], "PENDING")
+
+    def test_provider_mismatch(self):
+        row = checks.integrations(**self.scope)["items"][0]
+        result = dict(status="passed", target="26.3-neoforge", providers={"store":"1"}, tests=["spend"],
+                      absentTests=["control"])
+        for key, value in [("target","26.3-fabric"), ("tests",["other"]), ("providers",{}),
+                           ("providers",{"store":""}), ("absentTests",[])]:
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                checks.validate(row, dict(result, **{key:value}))
+
+    def test_combined(self):
+        row = checks.integrations(mod="hammer", target="26.3-fabric")["items"][0]
+        self.assertEqual(set(row["mods"]), set(self.specs))
+        phase = dict(status="passed", providers={name:"1" for name in row["loaded"]}, logs=[__file__])
+        evidence = dict(status="passed", minecraft="26.3", loader="fabric", scenarios={"companions":phase})
+        with self.assertRaises(KeyError):
+            checks.validate(row, evidence)
+        evidence["scenarios"]["shared-wheels"] = phase
+        self.assertEqual(len(checks.validate(row, evidence)["providers"]), 4)
+        checks.save(dict(row, status="PASS", evidence=__file__), self.contracts)
+        with wb.database(readonly=True) as con:
+            history = {r["check"]:r for r in wb.rows(con, "ecosystem")}
+        self.assertEqual(set(history["shared-wheels"]["revisions"]), {"hammer","builders-workshop"})
+        self.assertEqual(len(history["companions"]["revisions"]), 4)
+        self.specs["hammer"]["dirty"] = "changes"
+        self.assertEqual(checks.integrations(mod="hammer")["items"][0]["status"], "BLOCKED")
+
+    def test_renderer_is_client_only_and_requires_loaded_version(self):
+        folder = Path(self.specs["frenchies"]["checkout"])
+        path = folder / "gradle/providers.json"
+        data = json.loads(path.read_bytes())
+        data["providers"]["sodium"] = dict(clientOnly=True)
+        data["versions"]["26.3"]["sodium"] = dict(fabric=["maven.modrinth:AANobbMI:WpLMZKBh"])
+        path.write_text(json.dumps(data))
+        self.assertNotIn("sodium", checks.providers(folder, "26.3-fabric")[0])
+        row = checks.integrations(suite="mining-light-sodium", target="26.3-fabric")["items"][0]
+        self.assertEqual(list(row["pins"]), ["sodium"])
+        args = checks.command(row, {"frenchies": folder}, folder / "result.json", True)
+        self.assertEqual(args[-3:], ["-Renderer", "sodium", "-Offline"])
+        result = dict(status="passed", target=row["target"], providers={}, tests=["mininglight"], native=True)
+        with self.assertRaises(ValueError):
+            checks.validate(row, result)
+        checks.validate(row, dict(result, providers={"sodium":"0.9.4"}))
+
+    def test_native_light(self):
+        row = checks.integrations(suite="mining-light", target="26.3-fabric")["items"][0]
+        result = dict(status="passed", target=row["target"], providers={}, tests=["mininglight"])
+        with self.assertRaises(ValueError):
+            checks.validate(row, result)
+        checks.validate(row, dict(result, native=True))

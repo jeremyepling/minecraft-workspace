@@ -1,5 +1,7 @@
 # Regression watch
 
+The separate [Workbench integration task](workbench.md#integration-checks) runs the full provider and companion matrix, including protected clients. Consult its results alongside the headless watch.
+
 Run these commands from the installed workspace with PowerShell 7, Python, the Gradle toolchains and a configured Field Day runtime. Put JDK 25 java and javac on the scheduled account's PATH. The multiplayer wrapper checks JAVA_HOME and then searches PATH for JDK 25.
 
 ```powershell

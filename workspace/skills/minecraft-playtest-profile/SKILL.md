@@ -83,7 +83,7 @@ $profileScript = 'C:\code\minecraft\workspace\skills\minecraft-playtest-profile\
 
 A Modrinth `.mrpack` bundles the downloadable pins and selected client overrides. The profile also uses the current Gradle builds and caches the pinned CurseForge Building Wands jar during preparation.
 
-Use only the official Create release on 1.21.1 NeoForge. Keep Create and external asset jars out of the 26.x packs. The 26.1.2 and 26.3 integration packs include Farmer's Delight Neoforged, Waystones with Balm and Shogi, and Sophisticated Backpacks with Sophisticated Core. The 1.21.11 pack is historical and targets the original combined mod.
+Use only the official Create release on 1.21.1 NeoForge. Keep Create and external asset jars out of the 26.x packs. Use official distributions only. Farmer's Delight is supported on 1.21.1 NeoForge. The Frenchies mining lamp works without a lighting mod. Use the Workbench integration matrix for supported combinations. The 1.21.11 pack is historical and targets the original combined mod.
 
 Run the one-time 1.21.11 checkout setup from `C:\code\minecraft`.
 
