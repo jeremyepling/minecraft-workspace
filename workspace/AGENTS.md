@@ -4,6 +4,8 @@ Use [Workbench](docs/workbench.md) to look up earlier feature decisions and test
 
 ## Cross-repository context
 
+Use [failure triage and regression planning](docs/workbench.md#failure-triage) for failed checks and test selection. Prefer a standalone world per scenario. For integrations specify the needed stations separately from the loaded mods.
+
 For batches of independent standalone parity checks and reusable jar or Field Day preparation, use the [Workbench queue](docs/workbench.md#scheduling-checks) from the installed workspace. Inspect pending work before draining the shared queue, use the assigned branch and scope, and keep direct gameplay launches in their protected runners. Review failed or interrupted attempts before retrying.
 
 Use [Field Day test worlds](docs/test-worlds.md) for manual and save-based scripted checks of Frenchies, Hammer, Builder's Workshop and FloraFauna. Start each run from a fresh copy matching the exact Minecraft version, loader and loaded providers. Build missing baselines with [field_day.py](tools/playtest/field_day.py) and the shared recipe and owning mod's adapter. Keep recipes and checks current, preserve the baseline and leave generated saves outside Git. Keep isolated GameTests where required.

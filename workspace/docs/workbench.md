@@ -12,13 +12,13 @@ The pilot covers Builder's Workshop and Frenchies, with the same registry and re
 | 2. Codex integration | First version available. Read-only local MCP tools for status, features, plans and history | Compare both plan scopes with the parity runner. Reject arbitrary commands and paths. |
 | 3. Decision inbox | First version available. Searchable local snapshot with five views | Filter by project, inspect decisions, review older failures and distinguish missing evidence from stale evidence. |
 | 4. Scheduling | First version available. Persistent queue, checkout scheduling, hash-verified artifacts, private worlds and explicit retries | Run two independent checks concurrently, serialize a conflicting writer and recover from an interrupted job. |
-| 5. Triage and planning | Proposed. Failure triage and regression planning roles | Reproduce a saved failure, distinguish a broken fixture from broken gameplay and link the assertion to the original revision. |
+| 5. Triage and planning | First version available. [Failure history and regression plans](#failure-triage), two read-only roles and reviewed comparisons | Reproduce a saved failure, distinguish a broken fixture from broken gameplay and link the assertion to the original revision. |
 | 6. Exploration | Proposed. Generalize Frenchies' seeded interruptions and minimize failing sequences | Replay a short deterministic counterexample and add it to the owning mod's suite. |
 | 7. Persistence and multiplayer | Proposed. Versioned save fixtures and independent players | Upgrade a disposable copy, restart and prove identity, ownership and item conservation. Never alter the archive. |
 | 8. Visuals and performance | Proposed. Matched captures and workload histories | Detect a known visual change and compare timing distributions under equivalent conditions. |
 | 9. Additional execution hosts | Conditional on measurements. Compare model cost, machine time and successful delivery | Demonstrate a measurable improvement without weakening any verification or publication checks. |
 
-Next, use the queue's wait and run measurements to prioritize triage. Add per-case receipts from GameTest and scripted clients and explicit applicability for optional providers before scheduling game launches. Keep agents for diagnosis, design and review. Leave deterministic work to scripts.
+Before scheduling game launches, add per-case receipts from GameTest and scripted clients and explicit applicability for optional providers. Keep agents for diagnosis, design and review. Leave deterministic work to scripts.
 
 ## Install and inspect
 
@@ -58,6 +58,37 @@ Open the **Queue** tab. Expand a row to see the full ID, input revision, output 
 
 The queue database, logs, artifact cache and generated worlds are local. Preserve the database and referenced artifacts together. There is no automatic pruning. Never modify cache files. The CLI accepts a fixed set of operations, with no arbitrary command execution through MCP. See [the scheduling decision](decisions/007-workbench-scheduler.md).
 
+### Failure triage
+
+Use the **Triage** tab for failure history, including earlier attempts that later passed. Filter by mod, case, revision or reviewed diagnosis. Queue hints recognize common failures in the last 128 KiB of the local worker log. Only the predefined hint appears in triage. Missing logs and unmatched diagnostics stay unknown. Archived XML alone establishes neither the running revision nor the cause.
+
+```powershell
+python -B tools/workbench.py refresh
+python -B tools/workbench.py triage --mod hammer
+python -B tools/workbench.py regress hammer --branch feature/example
+python -B tools/workbench.py regress frenchies --scope Full
+```
+
+The read-only `minecraft_failure_triage` role follows [the diagnosis skill](../skills/minecraft-failure-triage/SKILL.md). Inspect the precondition and first failing assertion. Keep the same fixture when comparing implementations. Hold gameplay fixed to check a suspected fixture problem. If more than one explanation remains plausible, leave it unknown. The coordinator requests a targeted replay from the playtester and preserves both reports under `evidence/<mod>/` with their commands, actual loaded versions and local changes.
+
+After refresh, copy the report IDs (relative path plus digest) or unique SHA-256 digests from Reports. The coordinator can record a reviewed comparison locally. For example, set `$failed` and `$passed` to the two replay IDs for Hammer's dimension-transfer case.
+
+```powershell
+python -B tools/workbench.py compare $failed $passed --case hammer:hammer_mining_cross_dimension `
+  --revision 23622132edd771df4e7d588b8b0c13f24bd815f7 --control-revision 03908b9901d8609681841cb363230cfdca2e8eda `
+  --target 26.3-fabric --change gameplay --assertion "The Nether stone must survive a delayed Overworld cut." `
+  --evidence "Same test on both builds. Applied only HammerMiningGameTests and HammerMiningTransferTest from the fix to the parent."
+python -B tools/workbench.py refresh
+```
+
+The command rechecks both indexed digests, mod, class, single executed case, failure then pass, declared target and local commit existence. The reviewer supplies the revision attribution, actual runtime, assertion and diagnosis (`gameplay`, `fixture`, `environment` or `unknown`). A comparison appends a local note to the original failure. It grants no coverage and never overwrites an earlier result. Keep secrets out of notes.
+
+### Regression planning
+
+The read-only `minecraft_regression_planner` role follows [the planning skill](../skills/minecraft-regression-planning/SKILL.md). `regress` accepts a registered standalone mod and local branch. A feature compares with its merge base against local main. Clean main compares with its first parent. When a patch commit names its parent in `Minecraft-Patch-For`, the comparison includes that parent's change too. Dirty main compares with HEAD. Pass `--base <full-commit-sha>` for a direct comparison against another local commit. Include uncommitted and untracked changes when interpreting the result.
+
+Path rules suggest candidate fixtures, source files, assertions and gaps. Inspect unmapped changes, registry contracts and target-specific conditions before choosing checks. Iterate covers 26.3 Fabric. Full lists declared targets. A class on disk does not prove that it runs on every target. Use isolated GameTests for controlled setup, standalone [worlds](test-worlds.md) for saved scenarios and the minimum needed stations for an integration. Neither the planner nor the triage reader runs tests.
+
 ### Features
 
 `Feature.ps1` records start and retirement for standalone mods. The Features view also discovers existing named feature worktrees. Detached or historical checkouts do not automatically become work items. The coordinator can record the agreed scope, observable acceptance, owner, open question and answer. For example, for an existing test feature, use the same project and branch for both entries.
@@ -85,6 +116,8 @@ The server uses local standard input and output. It needs no listening port, acc
 | --- | --- |
 | `minecraft_status` | Optional `target` such as `26.3-fabric`. Reads checkout revisions and evidence counts. A selected target includes the individual checks. |
 | `minecraft_features` | Optional `mod`. Returns saved decisions and discovered feature worktrees. |
+| `minecraft_triage` | Optional `mod` and zero-based `offset`. Returns up to twenty historical failures including reviewed comparisons. |
+| `minecraft_regression_plan` | Required `mod`. Optional `branch`, full SHA `base` and `scope`. Returns changed paths, proposed checks, contracts and gaps. |
 | `minecraft_plan` | Required `mod` and optional `scope` of Iterate or Full. Reads registered main targets and potential partners. Use the actual feature checkout for execution. |
 | `minecraft_history` | Required `kind` of queue, jobs, receipts, reports or decisions. Optional `mod` and zero-based `offset`. Returns up to twenty records. |
 

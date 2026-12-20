@@ -13,6 +13,7 @@ WORKSPACE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(WORKSPACE / "tools"))
 import workbench as wb
 import workbench_mcp as mcp
+import workbench_analysis as analysis
 
 
 class WorkbenchTest(unittest.TestCase):
@@ -22,7 +23,8 @@ class WorkbenchTest(unittest.TestCase):
         self.home = Path(temp.name) / "workspace"
         (self.home / "tools").mkdir(parents=True)
         for path in ["ecosystem.json", "tools/workbench.html", "tools/workbench.py",
-                     "tools/workbench_mcp.py", "tools/ecosystem.py", "worlds/field-day.json"]:
+                     "tools/workbench_mcp.py", "tools/workbench_analysis.py",
+                     "tools/ecosystem.py", "worlds/field-day.json"]:
             (self.home / path).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(WORKSPACE / path, self.home / path)
         data = self.home / ".workbench"
@@ -63,6 +65,56 @@ class WorkbenchTest(unittest.TestCase):
         report.write_text("<testsuite><testcase/></testsuite>")
         self.assertEqual(wb.dashboard()["reports"], 2)
         self.assertEqual(wb.snapshot()["jobs"], [])
+
+    def test_triage_requires_a_matching_executed_case_and_preserves_the_failure(self):
+        folder = self.home / "evidence/hammer"
+        folder.mkdir(parents=True)
+        def archive(name, body):
+            path = folder / (name + ".xml")
+            path.write_text('<testsuite>' + body + '</testsuite>')
+            return wb.read_report(path, "hammer")["digest"]
+        red = archive("red", '<testcase name="cut"><failure/></testcase>')
+        green = archive("green", '<testcase name="cut"/>')
+        bad = [archive("skip", '<testcase name="cut"><skipped/></testcase>'),
+               archive("other", '<testcase name="other"/>'),
+               archive("duplicate", '<testcase name="cut"/><testcase name="cut"/>'),
+               archive("class", '<testcase classname="X" name="cut"/>'), red]
+        self.projects["hammer"]["targets"] = ["26.3-fabric"]
+        wb.ingest(self.projects)
+        def compare(control, change):
+            with patch.object(wb, "catalog", return_value=(self.projects, [])), patch.object(wb.ecosystem, "git", return_value="commit"):
+                return analysis.compare(red, control, "cut", "26.3-fabric", "a"*40, "b"*40,
+                                        "stone remains", "only the initial block was corrected", change)
+        for control in bad:
+            with self.assertRaises(ValueError):
+                compare(control, "fixture")
+        self.assertEqual(analysis.triage()["items"][0]["classification"], "unclassified")
+        compare(green, "fixture")
+        item = mcp.call("minecraft_triage", {"mod":"hammer"})["items"][0]
+        self.assertEqual(item["classification"], "reviewed fixture")
+        self.assertEqual(item["revision"], "a"*40)
+        self.assertTrue(item["comparisons"][0]["control"].endswith(green))
+        self.assertTrue(wb.snapshot()["triage"][0]["id"].endswith(red))
+        archive("green", '<testcase name="cut" time="2"/>')
+        with self.assertRaisesRegex(ValueError, "changed"):
+            compare(green, "gameplay")
+        with self.assertRaises(ValueError):
+            mcp.call("minecraft_triage", {"path":"../other"})
+
+    def test_queue_hints_keep_log_contents_private_and_retries_separate(self):
+        job = dict(id="1"*32, state="FAIL", mod="hammer", spec=dict(kind="parity", revision="a",
+                   targets=["26.3-fabric"]), queued=wb.now())
+        log = wb.DATA / "runs" / job["id"] / "run.log"
+        log.parent.mkdir(parents=True)
+        log.write_text("requires Java 25 private-example")
+        rows = analysis.failures([], [job, dict(job, id="2"*32, state="PASS", retryOf=job["id"])], [], [])
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["classification"], "environment suspected")
+        self.assertNotIn("private-example", json.dumps(rows))
+        log.write_text("Baseline stations are ['hammer'], expected ['frenchies']")
+        self.assertEqual(analysis.hint(job)[0], "fixture suspected")
+        log.write_text("unknown error")
+        self.assertEqual(analysis.hint(job)[0], "unknown")
 
     def test_current_check_requires_matching_inputs_and_preserves_failure(self):
         mod = "hammer"

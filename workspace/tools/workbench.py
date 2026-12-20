@@ -131,18 +131,24 @@ def record_check(target, record):
         append(con, "ecosystem", record["completed"], dict(record, target=target))
 
 
-def read_report(path, mod):
-    raw = path.read_bytes()
+def report_cases(path):
+    with path.open("rb") as f:
+        raw = f.read(8_000_001)
     if len(raw) > 8_000_000 or b"<!DOCTYPE" in raw.upper() or b"\0" in raw:
         raise ValueError("Expected a small UTF-8 test report without a DTD")
     root = ET.fromstring(raw)
     cases = list(root.iter("testcase"))
     if not cases:
         raise ValueError("No testcase elements")
+    return hashlib.sha256(raw).hexdigest(), cases
+
+
+def read_report(path, mod):
+    digest, cases = report_cases(path)
     def failed(case):
         return case.find("failure") is not None or case.find("error") is not None
     return dict(mod=mod, source=path.relative_to(HOME).as_posix(),
-                digest=hashlib.sha256(raw).hexdigest(), cases=len(cases),
+                digest=digest, cases=len(cases),
                 skipped=sum(c.find("skipped") is not None for c in cases),
                 failures=[c.get("name", "(unnamed)") for c in cases if failed(c)])
 
@@ -208,6 +214,7 @@ def matrix(projects, contracts, states, receipts):
 
 
 def snapshot():
+    import workbench_analysis as analysis
     projects, contracts = catalog()
     states, branches = {}, []
     for key, p in projects.items():
@@ -232,9 +239,10 @@ def snapshot():
             entry = latest.setdefault((item["mod"], item["branch"]),
                                       dict(title=item["branch"], stage="active", scope="Unspecified"))
             latest[item["mod"], item["branch"]] = dict(entry, **item)
+        jobs, queue, reports = list(history(con)), list(queue_rows(con)), list(rows(con, "report"))
         return dict(asOf=now(), revisions=states, features=list(latest.values()), decisions=features,
-                    jobs=list(history(con)), queue=list(queue_rows(con)),
-                    reports=list(rows(con, "report")), receipts=checks,
+                    jobs=jobs, queue=queue, reports=reports, receipts=checks,
+                    triage=analysis.failures(jobs, queue, reports, list(rows(con, "comparison"))),
                     matrix=list(matrix(projects, contracts, states, checks)))
 
 
@@ -250,7 +258,7 @@ def dashboard():
     tmp.write_text(template.replace("/*DATA*/", payload), encoding="utf-8")
     tmp.replace(output)
     return dict(path=str(output), warnings=issues, **{k: len(data[k]) for k in
-                ("features", "jobs", "queue", "reports", "receipts", "matrix")})
+                ("features", "jobs", "queue", "reports", "receipts", "matrix", "triage")})
 
 
 def main():
@@ -259,6 +267,8 @@ def main():
         return workbench_queue.main(sys.argv[2:])
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="action", required=True)
+    import workbench_analysis as analysis
+    analysis.commands(sub)
     sub.add_parser("queue", help="Schedule checks and inspect or recover attempts")
     for name in ("refresh", "status", "mcp"):
         sub.add_parser(name)
@@ -291,7 +301,8 @@ def main():
     elif action == "finish":
         finish(**args)
     else:
-        func = {"refresh": dashboard, "track": track, "status": snapshot, "plan": plan}[action]
+        func = {"refresh": dashboard, "track": track, "status": snapshot, "plan": plan,
+                "triage": analysis.triage, "compare": analysis.compare, "regress": analysis.regress}[action]
         print(json.dumps(func(**args), indent=2))
 
 

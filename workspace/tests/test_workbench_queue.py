@@ -29,7 +29,7 @@ class QueueTest(unittest.TestCase):
         self.home = Path(temp.name) / "workspace"
         self.home.mkdir()
         for name in ["ecosystem.json", "worlds/field-day.json", "tools/workbench.py",
-                     "tools/workbench_queue.py", "tools/ecosystem.py", "Invoke-MinecraftCheck.ps1",
+                     "tools/workbench_queue.py", "tools/workbench_analysis.py", "tools/ecosystem.py", "Invoke-MinecraftCheck.ps1",
                      "Invoke-MinecraftParity.ps1", "Invoke-WorkbenchJob.ps1",
                      "tools/playtest/sync_jar.py", "tools/playtest/world_recipe.py"]:
             destination = self.home / name
@@ -202,6 +202,33 @@ class QueueTest(unittest.TestCase):
         with patch.dict(os.environ, self.env, clear=True):
             spec = queue.build_spec("hammer", "main", "Iterate", True)
             queue.assert_pinned(spec)
+            (root / "src").mkdir()
+            (root / "src/HammerMiningGameTests.java").write_text("fixture")
+            (root / "unmapped.txt").write_text("inspect me")
+            plan = mcp.call("minecraft_regression_plan", {"mod":"hammer", "scope":"Full"})
+            self.assertEqual(len(plan["targets"]), 10)
+            self.assertEqual(plan["base"], spec["revision"])
+            self.assertEqual(plan["world"]["stations"], ["hammer"])
+            self.assertEqual(plan["checks"][0]["sources"], ["src/HammerMiningGameTests.java"])
+            self.assertIn("unmapped.txt", plan["unmapped"])
+            for args in ({"base":"--help"}, {"branch":"../elsewhere"}, {"command":"run"}):
+                with self.assertRaises(ValueError):
+                    mcp.call("minecraft_regression_plan", dict(mod="hammer", **args))
+            self.assertFalse(wb.DB.exists())
+            git("add", ".")
+            def commit(message):
+                git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                    "commit", "--no-gpg-sign", "-qm", message)
+            commit("Add mining fixture")
+            feature = wb.ecosystem.git(root, "rev-parse", "HEAD")
+            (root / "gradle.properties").write_text("mod_id=hammer\nmod_version=2")
+            git("add", "gradle.properties")
+            commit("Bump patch\n\nMinecraft-Patch-For: " + feature)
+            plan = mcp.call("minecraft_regression_plan", {"mod":"hammer"})
+            self.assertEqual(plan["base"], spec["revision"])
+            self.assertEqual(plan["checks"][0]["fixture"], "HammerMiningGameTests")
+            explicit = mcp.call("minecraft_regression_plan", {"mod":"hammer", "base":feature})
+            self.assertEqual(explicit["checks"], [])
             with self.assertRaises(ValueError):
                 queue.build_spec("hammer", "feature/missing", "Full", True)
             (root / "draft").write_text("abc")

@@ -100,6 +100,10 @@ Use [minecraft-state-lifecycle](workspace/skills/minecraft-state-lifecycle/SKILL
 
 ## Reviews and playtests
 
+Use independent test worlds by default. Select only the test areas needed for the scenario, even with companion jars loaded. Reserve combined layouts for explicit integration checks. See [world selection](workspace/docs/test-worlds.md#standalone-and-combined-saves).
+
+For failure diagnosis use [minecraft-failure-triage](workspace/skills/minecraft-failure-triage/SKILL.md). For regression test selection use [minecraft-regression-planning](workspace/skills/minecraft-regression-planning/SKILL.md). The read-only roles `minecraft_failure_triage` and `minecraft_regression_planner` can investigate evidence and plan checks. Keep execution with the assigned playtester and publication with the branch owner.
+
 For a requested code review of a workspace mod or an upstream companion fix, delegate to `minecraft_mod_reviewer` with `minecraft-mod-review` and the upstream skill when applicable. Supply the checkout, intended base or whole-mod scope, target version and requested feature order. Let the reviewer finish before presenting findings. Make changes after review when the user requests implementation.
 
 For requested playtesting or implementation work that needs gameplay verification, delegate to `minecraft_playtester` with `minecraft-mod-playtest`. Give it the feature checkout(s), expected result and available fixture. Specify headless by default and identify any acceptance check that genuinely requires a game window or desktop input. For a third-party integration or compatibility matrix, include `minecraft-mod-compatibility` and the reported builds. Use the evidence helper in the playtest skill before sharing a capture from a temporary worktree. A worker can run its own focused unit test during iteration. Use one owner for each check and reuse its evidence.

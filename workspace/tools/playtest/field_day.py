@@ -11,7 +11,7 @@ import world_recipe
 
 WORKSPACE = Path(__file__).resolve().parents[2]
 LAYOUT = WORKSPACE / "worlds/field-day.json"
-OWNED = {"hammer", "builders_workshop", "florafauna", "frenchies"}
+OWNED = world_recipe.OWNED
 
 
 def select_mods(mods, selected):
@@ -44,7 +44,7 @@ def inventory(runtime, loader):
     return found
 
 
-def resolve(version, loader, mods):
+def resolve(version, loader, mods, stations=None):
     layout = json.loads(LAYOUT.read_text(encoding="utf8"))
     target = layout.pop("targets").get(version)
     if not target or loader not in ("fabric", "neoforge"):
@@ -61,12 +61,16 @@ def resolve(version, loader, mods):
                 raise ValueError(f"{mod} requires {dependencies}")
             if loader == "neoforge" or mod != "sophisticatedbackpacks":
                 providers.append(mod)
-    kits = {key: kit for key, kit in layout.pop("kits").items() if key in mods}
-    if not kits and "frenchies" not in mods:
-        raise ValueError("The runtime has no Field Day mods")
+    available = OWNED.intersection(mods)
+    if stations is None and len(available) > 1:
+        raise ValueError("Select one mod with --mods or specify the required --stations for an integration")
+    stations = available if stations is None else set(stations)
+    if not stations or not stations <= available:
+        raise ValueError("Select stations belonging to installed first-party mods")
+    kits = {key: kit for key, kit in layout.pop("kits").items() if key in stations}
     layout.update(minecraft=version, loader=loader, loaderVersion=target[loader],
                   java=target["java"], format=target["format"], create=create, providers=providers,
-                  kits=kits, mods=sorted(mods), functions=[], checks={}, jars=[], buildOnly=[])
+                  kits=kits, mods=sorted(mods), stations=sorted(stations), functions=[], checks={}, jars=[], buildOnly=[])
     return layout
 
 
@@ -86,12 +90,16 @@ def kit_commands(recipe):
             yield f"item replace block {x} 64 17 container.{i} with {item}"
 
 
-def build(runtime, output, version, loader, java, checkout, work_dir=None, replacement=None, profile=None, selected=None):
+def build(runtime, output, version, loader, java, checkout, work_dir=None, replacement=None, profile=None,
+          selected=None, stations=None):
     mods = inventory(runtime, loader)
     exclude = set()
     if selected is not None:
         mods, exclude = select_mods(mods, selected)
-    recipe = resolve(version, loader, mods)
+    # The Frenchies profile can include companion jars as dependencies.
+    if profile and stations is None:
+        stations = ["frenchies"]
+    recipe = resolve(version, loader, mods, stations)
     if recipe["create"] == "native":
         with (runtime / "mods" / mods["create"]).open("rb") as stream:
             if hashlib.file_digest(stream, "sha512").hexdigest() != recipe["createSha512"]:
@@ -102,7 +110,7 @@ def build(runtime, output, version, loader, java, checkout, work_dir=None, repla
             raise ValueError("Use a dedicated Fabric runtime with one loader")
         recipe["loaderVersion"] = loaders[0].parent.name
     adapter = None
-    if "frenchies" in mods:
+    if "frenchies" in recipe["stations"]:
         folder = checkout.resolve() / "scripts/field_day"
         sys.path.insert(0, str(folder))
         import build_world as adapter
@@ -160,5 +168,7 @@ if __name__ == "__main__":
     cli.add_argument("--work-dir", type=Path)
     cli.add_argument("--frenchies", type=Path, default=WORKSPACE.parent / "frenchies/main")
     cli.add_argument("--mods", nargs="+", choices=sorted(OWNED), help="Subset of installed first-party mods to include")
+    cli.add_argument("--stations", nargs="+", choices=sorted(OWNED), help="Build only these mods' test areas")
     args = cli.parse_args()
-    build(args.runtime, args.output, args.minecraft, args.loader, args.java, args.frenchies, args.work_dir, selected=args.mods)
+    build(args.runtime, args.output, args.minecraft, args.loader, args.java, args.frenchies, args.work_dir,
+          selected=args.mods, stations=args.stations)

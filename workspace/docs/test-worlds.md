@@ -4,6 +4,8 @@ Frenchies, Hammer, Builder's Workshop and FloraFauna share [one recipe](../world
 
 See [the design decision](decisions/005-test-worlds.md) for ownership.
 
+Use **one disposable world per scenario**. The shared part is the generator, dependency matrix and checks. Frenchies owns the dog tour and its specialized stations. Each other mod has its own independent practice area. Only build a combined layout for a particular interaction. Keep the existing archives intact.
+
 ## Choose the runtime
 
 Use Python 3.11+ and a configured dedicated server with an accepted EULA, libraries and the server-compatible versions of the mods under test. Fabric requires fabric-server-launch.jar and server.jar. NeoForge uses the args file in the specified loader's libraries. See the recipe for pins. Use the actual client and server mod IDs and versions when checking compatibility.
@@ -22,9 +24,9 @@ From the installed workspace, choose an unused archive name. The examples use lo
 
 ```powershell
 $root = "$PWD/manual-playtests/frenchies-field-day"
-python -B tools/playtest/field_day.py "$root/server" "$root/next.zip" --minecraft 1.21.1 --loader neoforge
+python -B tools/playtest/field_day.py "$root/server" "$root/next.zip" --minecraft 1.21.1 --loader neoforge --mods frenchies
 python -B tools/playtest/world_recipe.py "$root/next.zip" "$root/session-01" --minecraft 1.21.1 --loader neoforge
-python -B tools/playtest/field_day.py "$root/fabric" "$root/next-fabric.zip" --minecraft 26.3 --loader fabric
+python -B tools/playtest/field_day.py "$root/fabric" "$root/next-fabric.zip" --minecraft 26.3 --loader fabric --mods frenchies
 ```
 
 Each build uses a private loopback server. Its printed directory retains the logs and copied runtime for diagnosis. The server performs station checks, saves and stops before export. Preserve the last verified baseline until the replacement passes. Give each client its own copy under its saves directory or pass the extracted directory as the scripted client's source. Never upgrade a baseline in place or reuse a player's live world. The copy tool rejects a different game version, loader or existing destination. Rebuild when providers, recipe or fixtures change. Keep isolated GameTests for controlled cases.
@@ -33,7 +35,7 @@ On this PC the 1.21.1 baseline is Base-1.21.1.zip in the directory above. After 
 
 ## Standalone and combined saves
 
-For automatic selection, name the archive `Base-<game>-<loader>-<sorted IDs>.zip`, joining IDs with +. Keep it in manual-playtests/frenchies-field-day. The four-mod 26.3 Fabric archive is `Base-26.3-fabric-builders_workshop+florafauna+frenchies+hammer.zip`. Keep previous exports until the new baseline passes. Use a new output path if a file already exists.
+For automatic selection, name the archive `Base-<game>-<loader>-<sorted IDs>.zip`, joining IDs with +. Keep it in manual-playtests/frenchies-field-day. That directory name is historical. Keep previous exports until the new baseline passes. Use a new output path if a file already exists.
 
 ```powershell
 python -B tools/playtest/field_day.py "$root/fabric" "$root/Base-26.3-fabric-hammer.zip" --minecraft 26.3 --loader fabric --mods hammer
@@ -42,7 +44,17 @@ python -B tools/playtest/field_day.py "$root/fabric" "$root/Base-26.3-fabric-ham
 
 The build flag --mods filters only first-party jars in the private runtime. Use a clean runtime containing only the requested providers. The resolver checks the exact mod IDs except Fabric API before extraction. It returns no path for a missing automatic baseline and refuses a mismatched archive. Existing explicit closed folders remain available for custom setups.
 
-Use [Hammer](https://github.com/jeremyepling/hammer/blob/main/docs/testing.md) and [FloraFauna](https://github.com/jeremyepling/florafauna/blob/main/docs/testing.md) with -Target 26.3 -Loader fabric -PrepareOnly to check disposable scenario copies. Use [Builder's Workshop](https://github.com/jeremyepling/builders-workshop/blob/main/docs/testing.md) for manual copies. Its Brush Studio cases still control their own initial state. From spawn walk south to the labeled barrels and try the ore wall, wool panel and planting beds. [Frenchies](https://github.com/jeremyepling/frenchies/blob/main/scripts/field_day/README.md) also supports its pinned NeoForge setup with companion jars.
+With multiple first-party jars the shared builder requires explicit `--stations`. The Frenchies profile selects its own tour. For a compatibility check that needs Frenchies loaded alongside Hammer, keep only the Hammer area and use a distinct archive suffix. Specify sorted station IDs after `-stations-` in the filename.
+
+```powershell
+$archive = "$root/Base-26.3-fabric-frenchies+hammer-stations-hammer.zip"
+python -B tools/playtest/field_day.py "$root/fabric" $archive --minecraft 26.3 --loader fabric --mods hammer frenchies --stations hammer
+./Resolve-FieldDay.ps1 -Target 26.3 -Loader fabric -Mods hammer,frenchies -Stations hammer -Destination "$root/hammer-integration"
+```
+
+Compare the recorded mod IDs, providers, loader version, station IDs, checks, seed and jar SHA-512 digests against the intended configuration. Rebuild for each target and record the source revisions with the run. Older archives omit hashes and assume one area for each first-party mod. Without `-Stations` the resolver expects all explicitly requested first-party IDs to have areas. A caller-supplied closed directory bypasses archive validation, so verify it independently.
+
+Use [Hammer](https://github.com/jeremyepling/hammer/blob/main/docs/testing.md) and [FloraFauna](https://github.com/jeremyepling/florafauna/blob/main/docs/testing.md) with -Target 26.3 -Loader fabric -PrepareOnly to check disposable scenario copies. Use [Builder's Workshop](https://github.com/jeremyepling/builders-workshop/blob/main/docs/testing.md) for manual copies. Its Brush Studio cases still control their own initial state. [Frenchies](https://github.com/jeremyepling/frenchies/blob/main/scripts/field_day/README.md) also supports its pinned NeoForge setup with companion jars.
 
 Official Create works directly in the 1.21.1 yard. With Frenchies installed, use the whistle on the wheel and follow the wrench signs to set up a cargo route. Waystones and Farmer's Delight supplies follow the installed mods on either loader. Dog backpack supplies require NeoForge and Sophisticated Backpacks with Core. Field Day verifies the approved official jar by SHA-512 and rejects Create on other targets. Each third-party add-on must match its own Minecraft version, loader and Create API.
 

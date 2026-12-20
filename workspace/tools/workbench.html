@@ -109,7 +109,10 @@ const views=[
  ['Parity','Build history','JUnit, assembly and scripted client compilation. OPEN means no completion was recorded. Gameplay needs separate evidence.',data.jobs.map(job)],
  ['Ecosystem','Integration evidence','Latest receipts compared with registered checkouts. STALE means the inputs changed. UNTESTED means no receipt, including cases that may be inapplicable.',data.matrix.map(check)],
  ['Reports','Archived test reports','Historical XML by file and content. Counts include all test cases in each file. These reports cannot establish current revision coverage.',data.reports.map(report)],
- ['Queue','Scheduler','Expand an attempt for its full ID, input revision, dependencies and log path. Preparing a world does not run gameplay.',data.queue.map(scheduled)]
+ ['Queue','Scheduler','Expand an attempt for its full ID, input revision, dependencies and log path. Preparing a world does not run gameplay.',data.queue.map(scheduled)],
+ ['Triage','Failure history','Historical observations and reviewed comparisons. A later pass leaves the original failure intact.',
+   data.triage.map(r=>[(names[r.mod]||r.mod)+' / '+(r.case||r.kind),r.classification,
+     [r.revision?.slice(0,8)||'Revision unknown',r.target,r.next,date(r.stamp)].filter(Boolean).join(' · '),r])]
 ];
 let view=Number(location.hash.slice(1));
 if(!Number.isInteger(view)||!views[view]) view=0;

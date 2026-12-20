@@ -1,6 +1,7 @@
 """Rebuildable Minecraft test saves. Recipes own their datapack and specialized checks."""
 import argparse
 import gzip
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -11,6 +12,8 @@ import tempfile
 import threading
 import time
 import zipfile
+
+OWNED = {"hammer", "builders_workshop", "florafauna", "frenchies"}
 
 def server_properties(recipe):
     seed, name = recipe["seed"], recipe["name"]
@@ -165,12 +168,16 @@ def build(recipe, runtime, output, prepare, setup, verify, *, java="java", work_
     (server / "server.properties").write_text(server_properties(recipe), encoding="utf8")
     world = server / recipe["name"]
     prepare(world / "datapacks" / recipe["id"], recipe)
+    hashes = {}
+    for jar in sorted(mods.glob("*.jar")):
+        with jar.open("rb") as f:
+            hashes[jar.name] = hashlib.file_digest(f, "sha512").hexdigest()
     run_server(server, java, recipe, setup, verify)
-    export_world(world, output, dict(recipe, installedJars=sorted(p.name for p in mods.glob("*.jar"))))
+    export_world(world, output, dict(recipe, installedJars=sorted(hashes), jarSha512=hashes))
     print("Verified world", output)
 
 
-def copy_world(archive, destination, minecraft, loader, mods=None):
+def copy_world(archive, destination, minecraft, loader, mods=None, stations=None):
     """Unpack a clean session only. Never overwrite a save or follow archive paths outside it."""
     with zipfile.ZipFile(archive) as source:
         manifests = [n for n in source.namelist() if n.endswith("/world-recipe.json")]
@@ -186,6 +193,15 @@ def copy_world(archive, destination, minecraft, loader, mods=None):
                 actual.discard("fabric-api")
             if actual != expected:
                 raise ValueError(f"Baseline contains {sorted(actual)}, expected {sorted(expected)}")
+        # Before station selection existed every installed first-party mod contributed its area.
+        installed = OWNED.intersection(recipe.get("mods", []))
+        areas = set(recipe.get("stations", installed))
+        if not areas <= installed:
+            raise ValueError("Stations require matching installed mods")
+        if stations is None and mods is not None:
+            stations = OWNED.intersection(mods)
+        if stations is not None and (not areas or set(stations) != areas):
+            raise ValueError(f"Baseline stations are {sorted(areas)}, expected {sorted(stations)}")
         root = recipe["name"] + "/"
         if root + "level.dat" not in source.namelist():
             raise ValueError("Missing level.dat")
@@ -210,5 +226,6 @@ if __name__ == "__main__":
     cli.add_argument("--minecraft", required=True)
     cli.add_argument("--loader", required=True)
     cli.add_argument("--mods", nargs="+", help="Require exactly these mod IDs apart from Fabric API")
+    cli.add_argument("--stations", nargs="+", choices=sorted(OWNED))
     args = cli.parse_args()
-    copy_world(args.archive, args.destination, args.minecraft, args.loader, args.mods)
+    copy_world(args.archive, args.destination, args.minecraft, args.loader, args.mods, args.stations)

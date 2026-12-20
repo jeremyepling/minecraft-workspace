@@ -12,6 +12,11 @@ TOOLS = {
                          {"target": {"type": "string"}}, []),
     "minecraft_features": ("List feature worktrees and tracked decisions, optionally by project.",
                            {"mod": MOD}, []),
+    "minecraft_triage": ("Inspect failure history and recorded comparisons. No retries or raw logs.",
+                         {"mod": MOD, "offset": {"type": "integer", "minimum": 0}}, []),
+    "minecraft_regression_plan": ("Suggest focused checks from a registered worktree diff. Runs no tests.",
+                                  {"mod": MOD, "branch": {"type": "string"}, "base": {"type": "string"},
+                                   "scope": {"type": "string", "enum": ["Iterate", "Full"]}}, ["mod"]),
     "minecraft_plan": ("Plan main checkout parity and identify candidate integrations. Runs no checks.",
                        {"mod": MOD, "scope": {"type": "string", "enum": ["Iterate", "Full"]}}, ["mod"]),
     "minecraft_history": ("Recent queue attempts, local evidence or decisions. Reports are historical only. Page by offset.",
@@ -34,6 +39,9 @@ def call(name, args):
         elif not isinstance(value, str) or ("enum" in spec and value not in spec["enum"]):
             raise ValueError("Invalid " + key)
     mod = args.get("mod")
+    if name in ("minecraft_triage", "minecraft_regression_plan"):
+        import workbench_analysis as analysis
+        return (analysis.triage if name == "minecraft_triage" else analysis.regress)(**args)
     if name == "minecraft_plan":
         return wb.plan(mod, args.get("scope", "Iterate"))
     if name == "minecraft_history":

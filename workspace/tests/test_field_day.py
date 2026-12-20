@@ -1,9 +1,12 @@
 import json
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
 import zipfile
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools/playtest"))
 import field_day
@@ -79,6 +82,57 @@ class FieldDayTests(unittest.TestCase):
             field_day.select_mods(jars, ["florafauna"])
         with self.assertRaises(ValueError):
             field_day.select_mods(jars | {"hammer":"f.jar"}, ["hammer"])
+
+    def test_runtime_dependencies_do_not_select_stations(self):
+        for game in json.loads(field_day.LAYOUT.read_text())["targets"]:
+            for loader in ("fabric", "neoforge"):
+                with self.subTest(game=game, loader=loader):
+                    with self.assertRaisesRegex(ValueError, "--stations"):
+                        field_day.resolve(game, loader, field_day.OWNED)
+                    for mod in field_day.OWNED:
+                        recipe = field_day.resolve(game, loader, field_day.OWNED, [mod])
+                        self.assertEqual(recipe["stations"], [mod])
+                        self.assertCountEqual(recipe["mods"], field_day.OWNED)
+                        self.assertEqual(set(recipe["kits"]), {mod} - {"frenchies"})
+        with self.assertRaises(ValueError):
+            field_day.resolve("26.3", "fabric", {"hammer"}, ["frenchies"])
+
+    def test_hammer_does_not_import_the_frenchies_adapter(self):
+        jars = {"frenchies":"f.jar", "hammer":"h.jar"}
+        with patch.object(field_day, "inventory", return_value=jars), patch.object(field_day.world_recipe, "build") as build:
+            field_day.build(self.root, self.root / "world.zip", "26.3", "neoforge", "java", None, stations=["hammer"])
+            recipe = build.call_args.args[0]
+            self.assertEqual(recipe["functions"], ["practice:kits"])
+            self.assertEqual(list(recipe["checks"]), ["hammer"])
+
+    def test_station_identity_is_checked_before_copy(self):
+        archive, dest = self.root / "world.zip", self.root / "copy"
+        mods = ["hammer", "frenchies"]
+        recipe = field_day.resolve("26.3", "fabric", mods, ["hammer"])
+        with zipfile.ZipFile(archive, "w") as z:
+            z.writestr("Field Day/world-recipe.json", json.dumps(recipe))
+            z.writestr("Field Day/level.dat", b"sample")
+        for areas in (["frenchies"], mods, None):
+            with self.assertRaisesRegex(ValueError, "stations"):
+                copy_world(archive, dest, "26.3", "fabric", mods, areas)
+            self.assertFalse(dest.exists())
+        copy_world(archive, dest, "26.3", "fabric", mods, ["hammer"])
+        self.assertTrue((dest / "level.dat").exists())
+
+    @unittest.skipUnless(shutil.which("pwsh"), "Requires PowerShell")
+    def test_resolver_checks_stations_across_cli_boundary(self):
+        archive = self.root / "archive.zip"
+        recipe = field_day.resolve("26.3", "fabric", ["hammer", "frenchies"], ["hammer"])
+        with zipfile.ZipFile(archive, "w") as z:
+            z.writestr("Field Day/world-recipe.json", json.dumps(recipe))
+            z.writestr("Field Day/level.dat", b"sample")
+        for area in ("frenchies", "hammer"):
+            command = (f"./Resolve-FieldDay.ps1 -Mods frenchies,hammer -Target 26.3 -Loader fabric "
+                       f"-Stations {area} -SourceWorld '{archive}' -Destination '{self.root / area}'")
+            result = subprocess.run(["pwsh", "-NoProfile", "-Command", command], cwd=field_day.WORKSPACE,
+                                    capture_output=True, text=True, timeout=20)
+            self.assertEqual(result.returncode == 0, area == "hammer", result.stderr)
+            self.assertEqual((self.root / area).exists(), area == "hammer")
 
     def test_practice_plots(self):
         for mod, block in [("hammer", "iron_ore"), ("builders_workshop", "white_wool"), ("florafauna", "water")]:
