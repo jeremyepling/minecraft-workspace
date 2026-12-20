@@ -180,6 +180,16 @@ def evidence_status(record, revisions, definition):
     return record["status"]
 
 
+def parity_tasks(targets):
+    return [f":{target}:{task}" for target in targets for task in ("test", "assemble", "compilePlaytestJava")]
+
+
+def scenario_inputs(contracts, name):
+    selected = [c for c in contracts if c["scenario"] == name]
+    keys = sorted({k for c in selected for k in c["projects"]}) or [name.removeprefix("build-")]
+    return keys, hashlib.sha256(json.dumps(selected, sort_keys=True).encode()).hexdigest()
+
+
 def checks(args, projects, contracts):
     target = args.target + "-" + args.loader
     for p in projects.values():
@@ -192,10 +202,8 @@ def checks(args, projects, contracts):
     for name in sorted(groups):
         if args.scenario and args.scenario != name:
             continue
-        selected = [c for c in contracts if c["scenario"] == name]
-        keys = sorted({k for c in selected for k in c["projects"]}) or [name.removeprefix("build-")]
+        keys, definition = scenario_inputs(contracts, name)
         revisions = {k: state[k] for k in keys}
-        definition = hashlib.sha256(json.dumps(selected, sort_keys=True).encode()).hexdigest()
         file = WORKSPACE / ".tmp/ecosystem" / target / (name + ".json")
         if args.action == "snapshot":
             if any(v.endswith("+dirty") for v in revisions.values()):
@@ -212,6 +220,11 @@ def checks(args, projects, contracts):
             temp = file.with_suffix(f".{os.getpid()}.tmp")
             temp.write_text(json.dumps(record))
             temp.replace(file)
+            try:
+                from workbench import record_check
+                record_check(target, record)
+            except Exception as exc:
+                print(f"Workbench history unavailable. Receipt saved at {file}: {exc}", file=sys.stderr)
         yield dict(check=name, status=evidence_status(record, revisions, definition),
                    completed=record and record["completed"])
     if args.scenario and args.scenario not in groups:
@@ -225,6 +238,7 @@ def main():
     parser.add_argument("action", choices=["matrix", "relationships", "impact", "health", "snapshot", "record"])
     parser.add_argument("--root", type=Path, default=WORKSPACE.parent)
     parser.add_argument("--checkout", type=Path)
+    parser.add_argument("--scope", choices=["Iterate", "Full"])
     parser.add_argument("--mod")
     parser.add_argument("--module")
     parser.add_argument("--target", default="26.3")
@@ -247,7 +261,11 @@ def main():
         issues = parity_issues(args.checkout, targets, supported_games())
         if issues:
             parser.error(", ".join(issues))
-        print(json.dumps(targets))
+        if args.scope == "Iterate":
+            if "26.3-fabric" not in targets:
+                parser.error("Missing integration target 26.3-fabric")
+            targets = ["26.3-fabric"]
+        print(json.dumps(dict(targets=targets, tasks=parity_tasks(targets)) if args.scope else targets))
         return
     describe(projects, contracts, args.root)
     if args.action in ("snapshot", "record") and not args.scenario:

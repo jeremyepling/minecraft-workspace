@@ -1,0 +1,104 @@
+"""Read-only MCP tools over newline-delimited JSON-RPC on local stdio."""
+from collections import Counter
+import json
+import sys
+
+import workbench as wb
+
+VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
+MOD = {"type": "string", "description": "Registered project key"}
+TOOLS = {
+    "minecraft_status": ("Current registered revisions and ecosystem evidence counts. Optional exact target.",
+                         {"target": {"type": "string"}}, []),
+    "minecraft_features": ("List feature worktrees and tracked decisions, optionally by project.",
+                           {"mod": MOD}, []),
+    "minecraft_plan": ("Plan main checkout parity and identify candidate integrations. Runs no checks.",
+                       {"mod": MOD, "scope": {"type": "string", "enum": ["Iterate", "Full"]}}, ["mod"]),
+    "minecraft_history": ("Recent local evidence or decisions. Reports are historical only. Page by offset.",
+                          {"kind": {"type": "string", "enum": ["jobs", "reports", "receipts", "decisions"]},
+                           "mod": MOD, "offset": {"type": "integer", "minimum": 0}}, ["kind"]),
+}
+
+
+def call(name, args):
+    if not isinstance(name, str) or name not in TOOLS:
+        raise ValueError("Unknown tool")
+    _, props, required = TOOLS[name]
+    if not isinstance(args, dict) or set(args) - props.keys() or set(required) - args.keys():
+        raise ValueError("Unexpected or missing tool arguments")
+    for key, value in args.items():
+        spec = props[key]
+        if spec["type"] == "integer":
+            if type(value) is not int or value < 0:
+                raise ValueError("Expected a non-negative offset")
+        elif not isinstance(value, str) or ("enum" in spec and value not in spec["enum"]):
+            raise ValueError("Invalid " + key)
+    mod = args.get("mod")
+    if name == "minecraft_plan":
+        return wb.plan(mod, args.get("scope", "Iterate"))
+    if name == "minecraft_history":
+        with wb.database(readonly=True) as con:
+            kind = args["kind"]
+            source = wb.history(con) if kind == "jobs" else wb.rows(con, {
+                "reports": "report", "receipts": "ecosystem", "decisions": "feature"}[kind])
+            matches = [r for r in source if mod is None or mod == r.get("mod") or mod in r.get("revisions", {})]
+            offset = args.get("offset", 0)
+            return dict(total=len(matches), items=matches[offset:offset + 20])
+    data = wb.snapshot()
+    if name == "minecraft_features":
+        return [r for r in data["features"] if mod is None or r["mod"] == mod]
+    checks = [r for r in data["matrix"] if "target" not in args or r["target"] == args["target"]]
+    if not checks:
+        raise ValueError("Unknown target, use a game-loader ID such as 26.3-fabric")
+    return dict(asOf=data["asOf"], revisions=data["revisions"], evidence=Counter(r["status"] for r in checks),
+                checks=checks if "target" in args else [], parityRuns=len(data["jobs"]),
+                historicalReports=len(data["reports"]))
+
+
+def dispatch(request, initialized):
+    if not isinstance(request, dict) or request.get("jsonrpc") != "2.0" or not isinstance(request.get("method"), str):
+        return {"id": None, "error": {"code": -32600, "message": "Invalid request"}}
+    if "id" not in request:
+        return None
+    method = request["method"]
+    params = request.get("params", {})
+    reply = {"id": request["id"]}
+    if not isinstance(params, dict):
+        reply["error"] = dict(code=-32602, message="Expected named parameters")
+    elif method == "initialize":
+        version = params.get("protocolVersion")
+        reply["result"] = dict(protocolVersion=version if version in VERSIONS else VERSIONS[0],
+                               capabilities={"tools": {"listChanged": False}},
+                               serverInfo=dict(name="minecraft-workbench", version="0.1.0"))
+    elif method == "ping":
+        reply["result"] = {}
+    elif not initialized:
+        reply["error"] = dict(code=-32002, message="Initialize first")
+    elif method == "tools/list":
+        reply["result"] = dict(tools=[
+            dict(name=k, description=d, annotations={"readOnlyHint": True, "openWorldHint": False},
+                 inputSchema=dict(type="object", properties=p, required=r, additionalProperties=False))
+            for k, (d, p, r) in TOOLS.items()])
+    elif method == "tools/call":
+        try:
+            data = call(params.get("name"), params.get("arguments", {}))
+            reply["result"] = dict(content=[dict(type="text", text=json.dumps(data))])
+        except Exception as exc:
+            reply["result"] = dict(isError=True, content=[dict(type="text", text=str(exc))])
+    else:
+        reply["error"] = dict(code=-32601, message="Method not found")
+    return reply
+
+
+def serve():
+    initialized = False
+    for line in sys.stdin.buffer:
+        try:
+            request = json.loads(line)
+            reply = dispatch(request, initialized)
+            if reply and "result" in reply and request["method"] == "initialize":
+                initialized = True
+        except (ValueError, RecursionError):
+            reply = dict(id=None, error=dict(code=-32700, message="Parse error"))
+        if reply:
+            print(json.dumps({"jsonrpc": "2.0", **reply}), flush=True)

@@ -1,0 +1,282 @@
+"""Local history for Minecraft checks. All paths are relative to the installed workspace."""
+import argparse
+import contextlib
+from datetime import datetime, timezone
+import hashlib
+import json
+from pathlib import Path
+import sqlite3
+import uuid
+import xml.etree.ElementTree as ET
+
+import ecosystem
+
+HOME = ecosystem.WORKSPACE
+DATA = HOME / ".workbench"
+DB = DATA / "history.sqlite3"
+STAGES = ("active", "decision", "review", "done")
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat()
+
+
+@contextlib.contextmanager
+def database(readonly=False):
+    if readonly:
+        con = sqlite3.connect(DB.as_uri() + "?mode=ro", uri=True, timeout=10)
+    else:
+        DATA.mkdir(exist_ok=True)
+        con = sqlite3.connect(DB, timeout=10)
+    con.row_factory = sqlite3.Row
+    with contextlib.closing(con), con:
+        if not readonly:
+            con.executescript("""
+                CREATE TABLE IF NOT EXISTS events (
+                    id TEXT PRIMARY KEY, kind TEXT NOT NULL, stamp TEXT NOT NULL,
+                    detail TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS chronology ON events(kind, stamp DESC);
+            """)
+        yield con
+
+
+def append(con, kind, stamp, detail, key=None):
+    payload = json.dumps(detail, sort_keys=True)
+    if key is None:
+        key = hashlib.sha256((kind + stamp + payload).encode()).hexdigest()
+    con.execute("INSERT INTO events VALUES (?,?,?,?) ON CONFLICT(id) DO NOTHING",
+                (key, kind, stamp, payload))
+
+
+def rows(con, kind):
+    for row in con.execute("SELECT * FROM events WHERE kind=? ORDER BY stamp DESC, rowid DESC", (kind,)):
+        yield dict(json.loads(row["detail"]), stamp=row["stamp"], id=row["id"])
+
+
+def catalog():
+    projects, contracts = ecosystem.registry(HOME / "ecosystem.json")
+    ecosystem.describe(projects, contracts, HOME.parent)
+    return projects, contracts
+
+
+def plan(mod, scope):
+    projects, contracts = catalog()
+    if projects.get(mod, {}).get("kind") != "mod" or scope not in ("Iterate", "Full"):
+        raise ValueError("Expected a standalone mod and Iterate or Full")
+    info = projects[mod]
+    folder = HOME.parent / info["checkout"]
+    issues = ecosystem.parity_issues(folder, info["targets"], ecosystem.supported_games())
+    if issues:
+        raise ValueError(", ".join(issues))
+    impact = ecosystem.impact(projects, contracts, mod, None)
+    targets = ["26.3-fabric"] if scope == "Iterate" else info["targets"]
+    return dict(mod=mod, scope=scope, targets=targets, partners=impact["partners"],
+                candidate_scenarios=impact["scenarios"], tasks=ecosystem.parity_tasks(targets),
+                gameplay="Select applicable server and client cases separately. This plan runs nothing.")
+
+
+def track(mod, branch, **fields):
+    projects, _ = catalog()
+    if mod not in projects or not branch.strip():
+        raise ValueError("Expected a registered project and branch")
+    with database() as con:
+        con.execute("BEGIN IMMEDIATE")
+        old = next((r for r in rows(con, "feature") if (r["mod"], r["branch"]) == (mod, branch)), {})
+        entry = dict(mod=mod, branch=branch, title=branch, scope="Unspecified", stage="active",
+                     acceptance="", note="", owner="")
+        if not (old.get("stage") == "done" and fields.get("stage") == "active"):
+            entry.update({k: old[k] for k in entry if k in old})
+        entry.update({k: v for k, v in fields.items() if v is not None})
+        append(con, "feature", now(), entry)
+    return entry
+
+
+def begin(checkout, scope, targets):
+    folder = Path(checkout).resolve()
+    mod_id = ecosystem.properties(folder / "gradle.properties")["mod_id"]
+    projects, _ = catalog()
+    mod = next(k for k, p in projects.items() if p.get("modId") == mod_id)
+    key = uuid.uuid4().hex
+    info = dict(mod=mod, checkout=str(folder), scope=scope, targets=targets,
+                branch=ecosystem.git(folder, "branch", "--show-current") or "(detached)",
+                revision=ecosystem.git(folder, "rev-parse", "HEAD"),
+                dirty=bool(ecosystem.git(folder, "status", "--porcelain")))
+    with database() as con:
+        append(con, "parity", now(), info, key)
+    return key
+
+
+def finish(key, outcome, counts):
+    with database() as con:
+        row = con.execute("SELECT detail FROM events WHERE id=? AND kind='parity'", (key,)).fetchone()
+        if not row:
+            raise ValueError("Unknown parity run")
+        start = json.loads(row[0])
+        folder = Path(start["checkout"])
+        changed = (ecosystem.git(folder, "rev-parse", "HEAD") != start["revision"]
+                   or bool(ecosystem.git(folder, "status", "--porcelain")))
+        if outcome == "PASS" and (set(counts) != set(start["targets"]) or
+                                  any(type(n) is not int or n <= 0 for n in counts.values())):
+            raise ValueError("Passing parity needs executed JUnit cases for each planned target")
+        append(con, "finish", now(), dict(outcome=outcome, changed=changed, counts=counts), "end-" + key)
+
+
+def record_check(target, record):
+    with database() as con:
+        append(con, "ecosystem", record["completed"], dict(record, target=target))
+
+
+def read_report(path, mod):
+    raw = path.read_bytes()
+    if len(raw) > 8_000_000 or b"<!DOCTYPE" in raw.upper() or b"\0" in raw:
+        raise ValueError("Expected a small UTF-8 test report without a DTD")
+    root = ET.fromstring(raw)
+    cases = list(root.iter("testcase"))
+    if not cases:
+        raise ValueError("No testcase elements")
+    def failed(case):
+        return case.find("failure") is not None or case.find("error") is not None
+    return dict(mod=mod, source=path.relative_to(HOME).as_posix(),
+                digest=hashlib.sha256(raw).hexdigest(), cases=len(cases),
+                skipped=sum(c.find("skipped") is not None for c in cases),
+                failures=[c.get("name", "(unnamed)") for c in cases if failed(c)])
+
+
+def ingest(projects):
+    issues = []
+    sources = {k: k for k, p in projects.items() if p["kind"] == "mod"}
+    sources["bubble-pops"] = "frenchies"
+    with database() as con:
+        for path in (HOME / ".tmp/ecosystem").glob("*/*.json"):
+            try:
+                record = json.loads(path.read_text(encoding="utf-8-sig"))
+                if (not isinstance(record, dict) or not isinstance(record.get("revisions"), dict)
+                        or not isinstance(record.get("check"), str) or record.get("status") not in ("PASS", "FAIL")
+                        or not isinstance(record.get("completed"), str) or "definition" not in record):
+                    raise ValueError("Incomplete receipt")
+                append(con, "ecosystem", record["completed"], dict(record, target=path.parent.name))
+            except (OSError, ValueError) as exc:
+                issues.append(f"{path.name} • {exc}")
+        for name, mod in sources.items():
+            for path in (HOME / "evidence" / name).rglob("*.xml"):
+                try:
+                    if path.stat().st_size > 8_000_000:
+                        raise ValueError("Report exceeds size limit")
+                    detail = read_report(path, mod)
+                    stamp = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat()
+                    append(con, "report", stamp, detail, detail["source"] + "#" + detail["digest"])
+                except (OSError, ValueError, ET.ParseError) as exc:
+                    issues.append(f"{path.name} • {exc}")
+    return issues
+
+
+def history(con):
+    ends = {r["id"][4:]: r for r in rows(con, "finish")}
+    for job in rows(con, "parity"):
+        end = ends.get(job["id"], {})
+        job.update(outcome=end.get("outcome", "OPEN"), counts=end.get("counts", {}),
+                   completed=end.get("stamp"), local=job["dirty"] or end.get("changed", False))
+        yield job
+
+
+def matrix(projects, contracts, states, receipts):
+    latest = {}
+    for row in receipts:
+        latest.setdefault((row["target"], row["check"]), row)
+    mods = [m for m, p in projects.items() if p["kind"] == "mod"]
+    groups = sorted({c["scenario"] for c in contracts} | {"build-" + m for m in mods})
+    for target in sorted({t for mod in mods for t in projects[mod]["targets"]}):
+        for name in groups:
+            keys, definition = ecosystem.scenario_inputs(contracts, name)
+            record = latest.get((target, name))
+            revisions = {k: states.get(k) for k in keys}
+            status = ecosystem.evidence_status(record, revisions, definition) if all(revisions.values()) else "UNKNOWN"
+            yield dict(target=target, check=name, mods=keys, status=status,
+                       completed=record and record["completed"])
+
+
+def snapshot():
+    projects, contracts = catalog()
+    states, branches = {}, []
+    for key, p in projects.items():
+        folder = HOME.parent / p["checkout"]
+        if not (folder / ".git").exists():
+            continue
+        if p["kind"] in ("mod", "fork"):
+            states.update(ecosystem.snapshot(HOME.parent, projects, [key]))
+        if p["kind"] == "mod":
+            for block in ecosystem.git(folder, "worktree", "list", "--porcelain").split("\n\n"):
+                info = dict(line.split(" ", 1) for line in block.splitlines() if " " in line)
+                ref = info.get("branch", "").removeprefix("refs/heads/")
+                if ref.startswith("feature/"):
+                    branches.append(dict(mod=key, branch=ref, checkout=info["worktree"], revision=info["HEAD"]))
+    with database(readonly=True) as con:
+        features = list(rows(con, "feature"))
+        checks = list(rows(con, "ecosystem"))
+        latest = {}
+        for feature in features:
+            latest.setdefault((feature["mod"], feature["branch"]), feature)
+        for item in branches:
+            entry = latest.setdefault((item["mod"], item["branch"]),
+                                      dict(title=item["branch"], stage="active", scope="Unspecified"))
+            latest[item["mod"], item["branch"]] = dict(entry, **item)
+        return dict(asOf=now(), revisions=states, features=list(latest.values()), decisions=features,
+                    jobs=list(history(con)), reports=list(rows(con, "report")), receipts=checks,
+                    matrix=list(matrix(projects, contracts, states, checks)))
+
+
+def dashboard():
+    projects, _ = catalog()
+    issues = ingest(projects)
+    data = snapshot()
+    data["warnings"] = issues
+    template = (HOME / "tools/workbench.html").read_text(encoding="utf-8")
+    payload = json.dumps(data, ensure_ascii=True).replace("<", "\\u003c")
+    output = DATA / "index.html"
+    tmp = DATA / (uuid.uuid4().hex + ".tmp")
+    tmp.write_text(template.replace("/*DATA*/", payload), encoding="utf-8")
+    tmp.replace(output)
+    return dict(path=str(output), warnings=issues, **{k: len(data[k]) for k in
+                ("features", "jobs", "reports", "receipts", "matrix")})
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="action", required=True)
+    for name in ("refresh", "status", "mcp"):
+        sub.add_parser(name)
+    feature = sub.add_parser("track")
+    feature.add_argument("mod")
+    feature.add_argument("branch")
+    for field in ("title", "note", "owner", "acceptance"):
+        feature.add_argument("--" + field)
+    feature.add_argument("--stage", choices=STAGES)
+    feature.add_argument("--scope", choices=("Iterate", "Full"))
+    preview = sub.add_parser("plan")
+    preview.add_argument("mod")
+    preview.add_argument("--scope", choices=("Iterate", "Full"), default="Iterate")
+    start = sub.add_parser("begin")
+    start.add_argument("checkout")
+    start.add_argument("scope", choices=("Iterate", "Full"))
+    start.add_argument("targets", nargs="+")
+    end = sub.add_parser("finish")
+    end.add_argument("key")
+    end.add_argument("outcome", choices=("PASS", "FAIL"))
+    end.add_argument("counts", type=json.loads)
+    args = vars(ap.parse_args())
+    action = args.pop("action")
+    if action == "mcp":
+        from workbench_mcp import serve
+        serve()
+    elif action == "begin":
+        print(begin(**args))
+    elif action == "finish":
+        finish(**args)
+    else:
+        func = {"refresh": dashboard, "track": track, "status": snapshot, "plan": plan}[action]
+        print(json.dumps(func(**args), indent=2))
+
+
+if __name__ == "__main__":
+    main()

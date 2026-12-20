@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Minecraft Workbench</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#1d302d;background:#f6f8f5;font:15px/1.5 system-ui,sans-serif}
+header{background:#122e29;color:#eff9ee;padding:22px 5%;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header svg{width:34px;color:#bcf49a}
+header b{font-size:20px;letter-spacing:-.6px}
+header span{margin-left:auto;color:#b4d0c3;font-size:13px}
+main{max-width:1250px;margin:auto;padding:32px 5%}
+nav,.controls,.line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+nav{border-bottom:1px solid #d8e0db;padding-bottom:14px}
+button,input,select{font:inherit;color:inherit;padding:8px 12px;border-radius:8px;border:1px solid #d8e0db;background:white;max-width:100%}
+button{cursor:pointer;background:transparent;border-color:transparent}
+button:hover{background:#e2ede6}
+button[aria-pressed=true]{background:#185746;color:#fff}
+h1{font-size:clamp(24px,4vw,34px);letter-spacing:-1px;line-height:1.15;margin:32px 0 10px}
+#hint,.meta,footer{color:#51645e;font-size:14px}
+.controls{margin:24px 0 16px}
+#count{margin-left:auto;font-variant-numeric:tabular-nums}
+#items{display:grid;gap:8px}
+#overview{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:12px;margin-top:20px}
+#overview:empty{display:none}
+#overview article{background:#fff;border:1px solid #dee5df;border-radius:10px;padding:16px}
+#overview small{display:block;font:13px/1.6 Consolas,monospace;color:#51645e;margin:4px 0 12px}
+#overview article div{font-size:13px;margin-top:6px}
+details,.empty{border:1px solid #dee5df;border-radius:10px;background:#fff;padding:15px 18px;overflow-wrap:anywhere}
+summary{cursor:pointer}
+summary::marker{color:#8a9e95}
+.line{display:inline-flex;width:calc(100% - 26px);vertical-align:middle}
+.line b{flex:1 1 240px;font-weight:600;min-width:0}
+.badge{background:#edf1ef;border-radius:6px;font-size:12px;padding:4px 8px;font-weight:600}
+.PASS,.done{background:#e2f5e7;color:#106440}
+.FAIL,.decision,.review{background:#ffebe1;color:#943917}
+.STALE,.OPEN,.UNKNOWN{background:#fff3cc;color:#815e03}
+.meta{padding:4px 0 0 20px}
+pre{font:13px/1.6 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f6f3;padding:14px;border-radius:6px}
+footer{margin-top:32px}code{overflow-wrap:anywhere}
+@media(max-width:640px){main{padding:15px}header span{width:100%}nav{gap:3px}button{padding:10px 8px}.line b{flex-basis:100%}.meta{padding-left:0}}
+</style>
+<header><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 6.5 12 1l10 5.5V17L12 23 2 17Z M2 6.5 12 12l10-5.5M12 12v11M7 4l10 5.4v5L12 17"/></svg>
+<b>Minecraft Workbench</b><span id="asof"></span></header>
+<main>
+<nav aria-label="Workspace views"></nav>
+<h1></h1><div id="hint"></div>
+<section id="overview" aria-label="Registered mods"></section>
+<div class="controls">
+<select id="project" aria-label="Project"><option value="">All projects</option></select>
+<input id="search" type="search" aria-label="Search records" placeholder="Find a target, case or branch" size="29">
+<span id="count" aria-live="polite"></span></div>
+<section id="items" aria-label="Records"></section>
+<footer>Local snapshot · Refresh from the workspace with <code>python -B tools/workbench.py refresh</code> and reload this page.</footer>
+</main>
+<script>
+const data = /*DATA*/;
+const get = s => document.querySelector(s);
+const text = (tag, value, cls='') => {
+  const el=document.createElement(tag);
+  el.textContent=value;
+  el.className=cls;
+  return el;
+};
+const date = stamp => new Date(stamp).toLocaleString();
+get('#asof').textContent='Snapshot  /  '+date(data.asOf);
+const project=get('#project'), search=get('#search');
+const names={'builders-workshop':'Builder’s Workshop',hammer:'Hammer',frenchies:'Frenchies',florafauna:'FloraFauna'};
+const mods = new Set([...Object.keys(data.revisions), ...data.features.map(x=>x.mod), ...data.reports.map(x=>x.mod)]);
+for (const mod of [...mods].sort()) project.add(new Option(mod,mod));
+const feature = f => [f.title,f.stage,[f.mod, f.scope, f.owner, f.note || f.acceptance || f.branch].filter(Boolean).join(' · '),
+  { ...f, history:data.decisions.filter(x=>x.mod===f.mod && x.branch===f.branch)}];
+const job = j => [j.mod+' / '+j.branch,j.outcome,
+  [j.scope, j.targets.length===1?j.targets[0]:j.targets.length+' targets',Object.values(j.counts).reduce((a,b)=>a+b,0)+' JUnit cases recorded',
+   j.local?'Local changes':j.revision.slice(0,8),date(j.stamp)].join(' · '),j];
+const check = r => [r.check,r.status,r.target+' · '+(r.completed?date(r.completed):'No recorded receipt'),
+  {...r, current:Object.fromEntries(r.mods.map(m=>[m,data.revisions[m]])),
+    history:data.receipts.filter(x=>x.target===r.target && x.check===r.check)}];
+const report = r => [r.source,'Archive',r.cases+' cases · '+r.skipped+' skipped · '+r.failures.length+' failures · '+date(r.stamp),r];
+const seen=new Set();
+const inbox=data.features.filter(f=>['decision','review'].includes(f.stage)).map(feature);
+for(const j of data.jobs){
+  const key=JSON.stringify([j.mod,j.branch,j.scope]);
+  if (!seen.has(key) && j.outcome!=='PASS') inbox.push(job(j));
+  seen.add(key);
+}
+inbox.push(...data.matrix.filter(r=>r.status==='FAIL').map(check));
+for(const w of data.warnings) inbox.push(['Import warning','UNKNOWN',w,{}]);
+const views=[
+ ['Inbox','Needs attention','Open decisions, review requests, latest failed or unfinished parity runs and current ecosystem failures.',inbox],
+ ['Features','Feature work','Registered feature worktrees and saved decisions. Expand a feature to inspect its history.',data.features.map(feature)],
+ ['Parity','Build history','JUnit, assembly and scripted client compilation. OPEN means no completion was recorded. Gameplay needs separate evidence.',data.jobs.map(job)],
+ ['Ecosystem','Integration evidence','Latest receipts compared with registered checkouts. STALE means the inputs changed. UNTESTED means no receipt, including cases that may be inapplicable.',data.matrix.map(check)],
+ ['Reports','Archived test reports','Historical XML by file and content. Counts include all test cases in each file. These reports cannot establish current revision coverage.',data.reports.map(report)]
+];
+let view=Number(location.hash.slice(1));
+if(!Number.isInteger(view)||!views[view]) view=0;
+function render(){
+ const [,title,hint,records]=views[view];
+ get('h1').textContent=title;
+ get('#hint').textContent=hint;
+ Array.from(get('nav').children).forEach((b,i)=>b.setAttribute('aria-pressed',i===view));
+ const q=search.value.toLowerCase().trim();
+ const overview=get('#overview');
+ overview.replaceChildren();
+ if(view===0 && !q) for(const [mod,title] of Object.entries(names)){
+   if(project.value && project.value!==mod) continue;
+   const revision=data.revisions[mod];
+   const latest=data.jobs.find(j=>j.mod===mod && j.revision===revision && !j.local && j.branch==='main');
+   const reports=data.reports.filter(r=>r.mod===mod);
+   const tile=document.createElement('article');
+   tile.append(text('b',title),text('small',revision?revision.slice(0,8)+(revision.endsWith('+dirty')?' · dirty':''):'Missing checkout'),
+      text('span',latest?latest.scope+' · '+latest.outcome:'No matching parity run','badge '+(latest?.outcome||'')),
+      text('div',reports.length+' archived XML reports'));
+   overview.append(tile);
+ }
+ const list=get('#items');
+ list.replaceChildren();
+ for(const [name,status,info,record] of records){
+   if(project.value && record.mod!==project.value && !record.mods?.includes(project.value)) continue;
+   if(q && !JSON.stringify([name,status,info,record]).toLowerCase().includes(q)) continue;
+   const block=document.createElement('details'), head=document.createElement('summary');
+   const line=text('span','','line');
+   line.append(text('b',name),text('span',status,'badge '+status));
+   head.append(line,text('div',info,'meta'));
+   block.append(head);
+   block.ontoggle=()=>{if(block.open && block.children.length===1) block.append(text('pre',JSON.stringify(record,null,2)))};
+   list.append(block);
+ }
+ get('#count').textContent=list.children.length+' of '+records.length;
+ if(!list.children.length) list.append(text('div',records.length?'No matching records.':view===0?'No pending items in the indexed records.':'No records yet.','empty'));
+}
+views.forEach(([label,,,records],i)=>{
+ const b=text('button',label+'  '+records.length);
+ b.onclick=()=>{view=i;location.hash=String(i);search.value='';render()};
+ get('nav').append(b);
+});
+window.onhashchange=()=>{if(views[Number(location.hash.slice(1))]){view=Number(location.hash.slice(1));render()}};
+project.onchange=search.oninput=render;
+render();
+</script></html>

@@ -1,5 +1,7 @@
 Read C:\code\minecraft\AGENTS.md for the shared project layout, parallel feature work, checks, and the requirement to push completed feature branches.
 
+Use [Workbench](docs/workbench.md) to look up earlier feature decisions and test history. For standalone features, record the agreed scope, acceptance check and unresolved player decisions with `python -B tools/workbench.py track` from the installed workspace. Keep the parent chat as coordinator. Refresh the dashboard for handoff. Historical reports alone cannot establish current coverage.
+
 ## Cross-repository context
 
 Use [Field Day test worlds](docs/test-worlds.md) for manual and save-based scripted checks of Frenchies, Hammer, Builder's Workshop and FloraFauna. Start each run from a fresh copy matching the exact Minecraft version, loader and loaded providers. Build missing baselines with [field_day.py](tools/playtest/field_day.py) and the shared recipe and owning mod's adapter. Keep recipes and checks current, preserve the baseline and leave generated saves outside Git. Keep isolated GameTests where required.

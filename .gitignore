@@ -5,3 +5,4 @@ __pycache__/
 .env.*
 /workspace/.tools/
 /workspace/.locks/
+/workspace/.workbench/

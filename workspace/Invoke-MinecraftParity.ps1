@@ -17,22 +17,26 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $path = (Resolve-Path -LiteralPath $Checkout).Path
-$result = & python -B "$PSScriptRoot/tools/ecosystem.py" matrix --checkout $path
+$result = & python -B "$PSScriptRoot/tools/ecosystem.py" matrix --checkout $path --scope $Scope
 if ($LASTEXITCODE) { throw "Invalid target matrix in $path" }
-$targets = @($result | ConvertFrom-Json)
+$matrix = $result | ConvertFrom-Json
+$targets = @($matrix.targets)
 if (!$targets.Count) { throw "No supported targets in $path" }
-if ($Scope -eq 'Iterate') {
-    if ('26.3-fabric' -notin $targets) { throw "Missing integration target 26.3-fabric in $path" }
-    $targets = @('26.3-fabric')
-}
-$parityTasks = foreach ($target in $targets) {
-    foreach ($task in 'test','assemble','compilePlaytestJava') { ":$($target):$task" }
-}
+$parityTasks = @($matrix.tasks)
 if ($Plan) { return $parityTasks }
 Write-Host "$Scope checks for $path ($($targets.Count) targets). Gameplay runs separately."
 $parityTasks += '--console=plain','--continue','-PskipPlaytestSync'
 if ($Offline) { $parityTasks += '--offline' }
-& "$PSScriptRoot/Invoke-MinecraftCheck.ps1" -Kind Build -Checkout $path -Run {
+$history = "$PSScriptRoot/tools/workbench.py"
+$counts = @{}
+$outcome = 'FAIL'
+$jobId = $null
+try {
+    $jobId = & python -B $history begin $path $Scope @targets
+    if ($LASTEXITCODE) { throw 'Cannot start parity history' }
+} catch { $jobId = $null; Write-Warning "Workbench unavailable. $_" }
+try {
+  & "$PSScriptRoot/Invoke-MinecraftCheck.ps1" -Kind Build -Checkout $path -Run {
     & .\gradlew.bat @parityTasks
     if ($LASTEXITCODE) { throw "Target verification failed in $path" }
     foreach ($target in $targets) {
@@ -46,7 +50,19 @@ if ($Offline) { $parityTasks += '--offline' }
             $skipped += [int]$suite.skipped
         }
         if ($total -le $skipped) { throw "$target ran no JUnit cases" }
+        $counts[$target] = $total - $skipped
         Write-Host "$target  JUnit $($total - $skipped) passed, $skipped skipped. Assembled and compiled scripted fixtures."
+    }
+  }
+  $outcome = 'PASS'
+} finally {
+    if ($jobId) {
+        $previousExit = $LASTEXITCODE
+        try {
+            & python -B $history finish $jobId $outcome ($counts | ConvertTo-Json -Compress)
+            if ($LASTEXITCODE) { throw 'Cannot finish parity history' }
+        } catch { Write-Warning "Workbench unavailable. $_" }
+        finally { $global:LASTEXITCODE = $previousExit }
     }
 }
 if ($Scope -eq 'Iterate') {

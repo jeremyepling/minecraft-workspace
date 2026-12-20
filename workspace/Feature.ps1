@@ -8,6 +8,15 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
+function Write-FeatureHistory([string]$Stage) {
+    if ($Mod -notin @('hammer','builders-workshop','frenchies','florafauna')) { return }
+    $previousExit = $LASTEXITCODE
+    try {
+        & python -B "$PSScriptRoot/tools/workbench.py" track $Mod $Branch --stage $Stage | Out-Null
+        if ($LASTEXITCODE) { throw "Could not record $Stage" }
+    } catch { Write-Warning "Workbench unavailable. $_" }
+    finally { $global:LASTEXITCODE = $previousExit }
+}
 $root = Split-Path $PSScriptRoot -Parent
 $project = Join-Path $root $Mod
 $main = Join-Path $project 'main'
@@ -31,6 +40,7 @@ if ($Action -eq 'Start') {
     if (!(Test-Path -LiteralPath "$folder/AGENTS.override.md")) {
         Copy-Item -LiteralPath "$PSScriptRoot/checkout-guide.txt" -Destination "$folder/AGENTS.override.md"
     }
+    Write-FeatureHistory active
     Write-Output $folder
     return
 }
@@ -132,4 +142,5 @@ GitAt $main update-ref -d $sourceRef $tip
 if (git -C $main config --local --name-only --get-regexp ('^branch\.' + [regex]::Escape($Branch) + '\.')) {
     GitAt $main config --local --remove-section "branch.$Branch"
 }
+Write-FeatureHistory done
 Write-Output "Retired merged branch $Branch"
