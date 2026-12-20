@@ -33,7 +33,7 @@ class QueueTest(unittest.TestCase):
                      "tools/workbench_release.py", "tools/workbench_watch.py",
                      "tools/workbench_marketing.py", "tools/workbench_showcase.py", "tools/workbench_dependencies.py",
                      "tools/workbench_queue.py", "tools/workbench_analysis.py", "tools/workbench_ownership.py", "tools/workbench_evidence.py",
-                     "tools/workbench_flow.py", "tools/ecosystem.py", "Invoke-MinecraftCheck.ps1",
+                     "tools/workbench_flow.py", "tools/workbench_metrics.py", "tools/ecosystem.py", "Invoke-MinecraftCheck.ps1",
                      "Invoke-MinecraftParity.ps1", "Invoke-WorkbenchJob.ps1",
                      "tools/playtest/sync_jar.py", "tools/playtest/world_recipe.py"]:
             destination = self.home / name

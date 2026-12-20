@@ -37,6 +37,13 @@ class RegressionCases(unittest.TestCase):
         self.control = dict(self.replay, outcome="PASS", revision="a"*40, historical=False, control=True,
                             sourceSha256=dict(hashes, **{"BrushRequests.java": "b"*64}))
 
+    def test_discover_only_unregistered_confirmed_cases(self):
+        rows = [dict(self.failure, id="original"), dict(self.replay, id="r"), dict(self.control, id="c")]
+        self.assertFalse(list(cases.candidates(rows[:2])))
+        self.assertEqual([r["control"] for r in cases.candidates(rows)], ["c"])
+        cases.promote(self.root, cases.confirmed("original", *rows))
+        self.assertFalse(list(cases.candidates(rows)))
+
     def test_reject_unconfirmed_or_unrelated_evidence(self):
         for index, change in [(0, dict(reductionComplete=False)), (0, dict(outcome="UNSTABLE")),
                               (1, dict(replayOf="other")), (1, dict(outcome="FAIL:different")),

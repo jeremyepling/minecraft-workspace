@@ -11,7 +11,15 @@ python -B tools/workbench.py watch --mod hammer --run --retry
 
 The preview reads local main checkouts and Workbench history. It creates no queue entries or files. Use --run for a daily check. Read each item's status and gaps in the returned JSON. The command reports individual blockers in that JSON and can continue with the other mods. Use --offline to pass Gradle's offline option to Full parity, multiplayer and endurance. Missing cached dependencies can block the run.
 
-The first run establishes a baseline for each standalone mod. Later runs compare all changes since the most recent completed suite, including any intervening patch commits. A failed attempt never advances this comparison point. An unchanged tree or changes confined to Markdown and reStructuredText at the root or under docs inherit the previous result and its gaps. The inherited field identifies the tested revision. On the first run the regression planner uses its normal main comparison for suggestions, and the watcher runs the whole suite even if the most recent commit only changed documentation.
+The first run establishes a baseline for each standalone mod. Later runs compare all changes since the most recent completed suite, including any intervening patch commits. A failed attempt never advances this comparison point. The preview lists ignored paths. A change confined to documentation, guide media, GitHub workflow YAML or the mod version inherits the previous result and its gaps. The inherited field identifies the tested revision. A first baseline still requires the whole suite.
+
+## Reusing checks
+
+The automatic watch looks for the latest clean passing parity run covering the requested targets. It compares Git trees with renames disabled, including deletions. Only root Markdown and reStructuredText, supported documentation and media under docs, and YAML directly in .github/workflows may differ between a parity receipt and the requested tree. Changed Gradle properties prevent cross-revision parity reuse. A newer failure, interrupted attempt, missing JUnit counts or conflicting pending job prevents reuse. The preview's `reuse` field names the source parity ID and commit. No new parity pass or release artifact is recorded.
+
+A restart also requires a matching main queue job with the exact build specification and intact 26.3 Fabric jar. Other gameplay steps still run. Explicit `--full` and `--retry` requests bypass automatic parity selection when scheduling a new attempt. The existing rule for a completed full watch on the same commit still applies.
+
+Installing a new [permanent regression](regression-cases.md) schedules its mod's exploration even on unchanged main. When only the cases changed, the watch reuses previous coverage and runs exploration alone. A case failure stops that mod before random inputs run. Its receipt is separate from seeded results.
 
 ## What triggers a long run
 
@@ -20,7 +28,7 @@ The scheduled task checks the committed local main revisions once daily. A previ
 | Change since the last completed run | Automatic work |
 | --- | --- |
 | Same revision | Return the prior attempt. Failed or interrupted attempts need inspection and explicit retry. |
-| Only documentation, guide media or a mod version increment | Record inheritance without a Gradle launch. No new release evidence is created. |
+| Only documentation, guide media, workflow YAML or a mod version increment | Record inheritance without a Gradle launch. No new release evidence is created. |
 | Ordinary source, texture or resource change | 26.3 Fabric JUnit, assembly and fixture compilation. Flag unmatched paths and unexecuted client cases for review. |
 | Controls, pickup, brush or transfer behavior | Add the matching generated-action check where registered. |
 | Ownership, saves, tool modes, storage or deliveries | Add applicable live multiplayer, station and two-player restarts, or Frenchies endurance. |
@@ -32,7 +40,7 @@ Only the watch uses this path selection. Full cross-version verification before 
 
 Independent mods can build together. Each mod follows the steps below.
 
-1. Full parity through a dedicated queue job for all declared targets. The guarded worker runs JUnit and packages the jars with profile sync disabled. Only this new job is dispatched.
+1. Reuse matching parity or dispatch a dedicated queue job for all declared targets. The guarded worker runs JUnit and packages the jars with profile sync disabled. Unrelated queue entries remain untouched.
 2. Sixteen deterministic production logic explorations starting at seed 20261220 with 128 actions each.
 3. Hammer, Builder's Workshop and FloraFauna run their two-player server GameTest on 26.3, then the station restart and two-player restart on private 26.3 Fabric saves using the queue artifact. The Workshop GameTest uses NeoForge.
 4. Frenchies uses its own two-player 1.21.1 NeoForge endurance restart for 1600 ticks in place of step 3.

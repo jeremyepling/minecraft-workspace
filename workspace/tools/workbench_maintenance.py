@@ -57,6 +57,23 @@ def suggestions(data):
             yield issue(2, "Prepare a pinned build", f"{len(missing)} targets lack a pass." if missing
                         else "No pinned 26.3 Fabric artifact.", CLI+f"queue add {mod} --scope {scope}")
 
+        latest_cases = {}
+        for row in data.get("sequenceCases", []):
+            if row["mod"] == mod and row["revision"] == revision and not row.get("dirty"):
+                latest_cases.setdefault(row["case"], row)
+        for row in latest_cases.values():
+            if row["outcome"] != "PASS":
+                yield issue(0, "Inspect permanent regression", row["case"] + " " + row["outcome"],
+                            CLI+f"explore {SCENARIOS[mod]} --steps 1", row["id"])
+        samples = [r for r in data["explorations"] if r["mod"] == mod]
+        if any(r.get("replayOf") for r in samples):
+            import workbench_cases
+            for match in workbench_cases.candidates(samples):
+                ids = [match[k] for k in ("failure", "replay", "control")]
+                if all(re.fullmatch("[0-9a-f]{32}", key) for key in ids):
+                    yield issue(3, "Save confirmed regression", match["case"],
+                                CLI+f"explore promote {ids[0]} --replay {ids[1]} --control {ids[2]} "
+                                    "--checkout ../workspace-config", ids[0])
         cases = [r for r in current("explorations") if not r.get("replayOf")]
         cleared = {r["replayOf"] for r in current("explorations") if r.get("control")
                    and r.get("replayOf") and r["outcome"] == "PASS"}

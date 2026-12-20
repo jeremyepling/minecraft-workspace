@@ -46,8 +46,19 @@ try {
 try {
   & "$PSScriptRoot/Invoke-MinecraftCheck.ps1" -Kind Build -Checkout $path -Run {
     if ($QueueId) { & python -B $queueWorker $QueueId start $workbenchLockMilliseconds }
+    $started = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
     & .\gradlew.bat @parityTasks
-    if ($LASTEXITCODE) { throw "Target verification failed in $path" }
+    $gradleExit = $LASTEXITCODE
+    if ($jobId) {
+        # Snapshot only newly written test reports under the same checkout lock.
+        try {
+            & python -B "$PSScriptRoot/tools/workbench_metrics.py" $jobId $started
+            if ($LASTEXITCODE) { Write-Warning "JUnit history was unavailable for $jobId" }
+        } catch {
+            Write-Warning "JUnit history was unavailable for $jobId. $_"
+        } finally { $global:LASTEXITCODE = $gradleExit }
+    }
+    if ($gradleExit) { throw "Target verification failed in $path" }
     foreach ($target in $targets) {
         $reports = Get-ChildItem -LiteralPath "versions/$target/build/test-results/test" -Filter 'TEST-*.xml'
         $total = 0

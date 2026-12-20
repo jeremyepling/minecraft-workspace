@@ -50,7 +50,9 @@ def steps(con, key):
     return [r for r in wb.rows(con, "handoff") if r["workflow"] == key]
 
 
-def submit(key, parity=None, offline=False):
+def submit(key, parity=None, offline=False, fresh=False):
+    if fresh and parity:
+        raise ValueError("Choose either a fresh run or a parity receipt")
     with wb.database(True) as con:
         work = lookup(con, "workflow", key)
     mod, branch, scope = (work[k] for k in ("mod", "branch", "scope"))
@@ -68,11 +70,10 @@ def submit(key, parity=None, offline=False):
         last = next((s for s in history if s["step"] == "submit"), None)
         if last and last["queueId"] and queue.lookup(con,last["queueId"])["state"] in queue.PENDING:
             raise ValueError("Wait for the active attempt or cancel queued work before resubmitting")
-        if parity:
-            job = next((j for j in wb.history(con) if j["id"] == parity), None)
-            if (not job or job["local"] or job["outcome"] != "PASS" or
-                    any(job[k] != spec[k] for k in ("mod","revision","scope","targets"))):
-                raise ValueError("Reuse requires a passing clean parity run with identical revision, mod, scope and targets")
+        job = None if fresh else queue.reusable_parity(con, spec)
+        if parity and (not job or job["id"] != parity):
+            raise ValueError("Reuse requires the latest passing clean parity run with identical revision, mod, scope and targets")
+        parity = job["id"] if job else None
         row = dict(workflow=key, step="submit", mod=mod, revision=spec["revision"], plan=plan,
                    parityId=parity, queueId=None if parity else queue.insert(con,spec))
         attempt = "submission-" + uuid.uuid4().hex
@@ -238,6 +239,7 @@ def commands(sub):
     submitter = modes.add_parser("submit")
     submitter.add_argument("key")
     submitter.add_argument("--parity")
+    submitter.add_argument("--fresh", action="store_true", help="Queue a fresh build even when a clean pass matches")
     submitter.add_argument("--offline",action="store_true")
     handoff = modes.add_parser("report")
     handoff.add_argument("key")

@@ -103,6 +103,54 @@ def assert_pinned(spec):
         raise ValueError("Build inputs changed. Enqueue a new attempt for the current checkout.")
 
 
+def reusable_parity(con, spec, equivalent=None, needs_jar=False):
+    """Latest clean attempt only. Handoffs require exact inputs. Watch can supply a tree comparison."""
+    if spec["dirty"]:
+        return None
+    mod, head = spec["mod"], spec["revision"]
+    def matches(row):
+        return row["revision"] == head or (equivalent and equivalent(row["revision"]))
+
+    requested = set(spec["targets"])
+    jobs = (r for r in wb.history(con) if r["mod"] == mod and not r["dirty"]
+            and requested.intersection(r["targets"]) and matches(r))
+    job = next(jobs, None)
+    if (not job or job["local"] or job["outcome"] != "PASS"
+            or not requested.issubset(job["targets"])
+            or (spec["scope"] == "Full" and job["scope"] != "Full")
+            or (not equivalent and (job["scope"], job["targets"]) != (spec["scope"], spec["targets"]))
+            or any(type(job["counts"].get(t)) is not int or job["counts"][t] <= 0 for t in requested)):
+        return None
+    # A command can finish JUnit and still fail while capturing the jars.
+    source = None
+    for row in wb.queue_rows(con):
+        queued = row["spec"]
+        if (row["kind"] != "parity" or row["mod"] != mod or queued["dirty"]
+                or row["state"] == "CANCELLED" or not requested.intersection(queued["targets"])):
+            continue
+        if row["id"] == job.get("queueId"):
+            source = row
+        if (row["state"] != "PASS" and (row["state"] in PENDING or
+                row.get("completed", row["queued"]) >= job["stamp"]) and matches(queued)):
+            return None
+    if job.get("queueId") and (not source or source["state"] != "PASS"):
+        return None
+    if needs_jar:
+        # Persistence receipts carry the actual source revision and branch.
+        if not source or source["spec"] != spec or job["revision"] != head:
+            return None
+        from playtest.sync_jar import digest
+        try:
+            jar = source["artifacts"]["26.3-fabric"]
+            version = ecosystem.properties(Path(spec["checkout"]) / "gradle.properties")["mod_version"]
+            if (jar["name"] != f"{spec['modId']}-26.3-fabric-{version}.jar"
+                    or digest(artifact_path(jar["sha512"])) != jar["sha512"]):
+                return None
+        except (ValueError, OSError, KeyError):
+            return None
+    return job
+
+
 def baseline(spec):
     return (wb.HOME / "manual-playtests/frenchies-field-day" /
             f"Base-{spec['target']}-{spec['modId']}.zip")

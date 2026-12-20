@@ -74,6 +74,8 @@ def confirmed(key, failure, replay, control):
             or any(action not in original for action in reduced)):
         raise ValueError("Expected a completed original reduction")
     adapter = ADAPTERS.get(scenario)
+    if failure["mod"] != (scenario if adapter else "builders-workshop"):
+        raise ValueError("Regression belongs to a different mod")
     fixture = adapter.MAIN.split(".")[-1] + ".java" if adapter else "BrushSequence.java"
     names = {Path(p).name for p in adapter.SOURCES} if adapter else {"BrushRequests.java", "PreviewRequests.java"}
     sources = failure["sourceSha256"]
@@ -97,6 +99,28 @@ def confirmed(key, failure, replay, control):
     return validate(dict(scenario=scenario, signature=failure["outcome"], actions=reduced,
                          fixtureSha256=sources[fixture], failedRevision=failure["revision"],
                          fixedRevision=control["revision"]))
+
+
+def candidates(rows):
+    """Match actual replay pairs and suppress fixtures already installed."""
+    from collections import defaultdict
+    linked = defaultdict(list)
+    for row in rows:
+        if row.get("replayOf"):
+            linked[row["replayOf"], row.get("control")].append(row)
+    known = {(case["scenario"], tuple(case["actions"])) for case in load(FILE)}
+    for row in rows:
+        key = row["id"]
+        for replay in linked.get((key, False), ()):
+            for control in linked.get((key, True), ()):
+                try:
+                    case = confirmed(key, row, replay, control)
+                except (ValueError, KeyError, TypeError):
+                    continue
+                identity = case["scenario"], tuple(case["actions"])
+                if identity not in known:
+                    known.add(identity)
+                    yield dict(case=case_name(case), failure=key, replay=replay["id"], control=control["id"])
 
 
 def promote(checkout, case):

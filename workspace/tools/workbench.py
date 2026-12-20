@@ -298,7 +298,7 @@ def snapshot():
                     baselines=regression.active(con),
                     jobs=jobs, queue=queue, reports=reports, receipts=checks,
                     explorations=explorations, restarts=restarts, timings=timings, visuals=visuals,
-                    multiplayer=multiplayer,
+                    multiplayer=multiplayer, sequenceCases=list(rows(con, "sequence-case")),
                     coverage=list(coverage(projects, states, jobs, restarts, explorations, timings, visuals, multiplayer)),
                     workflows=flow.workflows(con), knowledge=flow.knowledge(con),
                     triage=analysis.failures(jobs, queue, reports, list(rows(con, "comparison")), restarts, multiplayer),
@@ -309,11 +309,13 @@ def snapshot():
 
 def dashboard():
     import workbench_release as release
+    import workbench_metrics as metrics
     projects, _ = catalog()
     issues = ingest(projects)
     data = snapshot()
     review = release.gather(data, projects)
     data.update(releases=review["items"], dependencies=review["dependencies"])
+    data["efficiency"] = metrics.report()["items"]
     data["warnings"] = issues
     template = (HOME / "tools/workbench.html").read_text(encoding="utf-8")
     payload = json.dumps(data, ensure_ascii=True).replace("<", "\\u003c")
@@ -324,7 +326,7 @@ def dashboard():
     return dict(path=str(output), warnings=issues, **{k: len(data[k]) for k in
                 ("features", "jobs", "queue", "reports", "receipts", "matrix", "triage", "explorations",
                  "restarts", "timings", "visuals", "workflows", "knowledge", "multiplayer",
-                 "benchmarks", "baselines", "regressions", "maintenance", "releases", "dependencies")})
+                 "benchmarks", "baselines", "regressions", "maintenance", "releases", "dependencies", "efficiency")})
 
 
 def main():
@@ -351,7 +353,8 @@ def main():
     import workbench_dependencies
     import workbench_marketing
     import workbench_watch
-    for module in (workbench_release, workbench_dependencies, workbench_marketing, workbench_watch):
+    import workbench_metrics
+    for module in (workbench_release, workbench_dependencies, workbench_marketing, workbench_watch, workbench_metrics):
         module.register(sub, extra)
     sub.add_parser("queue", help="Schedule checks and inspect or recover attempts")
     sub.add_parser("explore", help="Explore and replay deterministic mod scenarios")

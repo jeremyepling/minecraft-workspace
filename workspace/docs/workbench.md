@@ -24,6 +24,21 @@ All four standalone mods share the registry, reporting, handoffs and save checks
 
 The queue delegates game launches to the guarded runners. Keep independent worlds for individual cases. Use a combined layout only for an explicit integration.
 
+## Factory efficiency
+
+Open **Efficiency** in the refreshed dashboard for the last 30 days. Filter by project and expand a mod to inspect repeat runs, mixed outcomes, costs and delivery times. The read-only `minecraft_metrics` tool accepts optional `mod` and `days` arguments. Use the CLI for the same view.
+
+```powershell
+python -B tools/workbench.py metrics
+python -B tools/workbench.py metrics --mod hammer --days 7
+```
+
+- **Build minutes** sum the elapsed time of finished local parity runs started in the window. This includes lock waits and concurrent builds can overlap. Direct and queued runs share one parity record. Repeat minutes count additional clean passes for an identical revision, scope and target set without an intervening completed failure. Review them before claiming savings.
+- **Reuse** counts completed watches that inherited coverage or reused parity, once per attempt, and feature submissions with a parity receipt. See [watch selection](regression-watch.md#reusing-checks).
+- **Inconsistent outcomes** identify checks to investigate. A mixed build may reflect an infrastructure failure. JUnit entries require the same named case and target to fail and later pass on a clean revision. Only fresh XML observed under the checkout lock contributes named tests. Older parity records retain build-level detail. Sequence, multiplayer and restart evidence are grouped separately. Use the receipt IDs to investigate.
+- **Lead time** starts at the first tracked feature event and ends at its first done event. Reopening a branch starts a new interval. Untracked ideas, features still in progress and release download dates are outside this measure.
+- **Agent cost** starts unknown. When an actual charge is available, run `python -B tools/workbench.py record-cost --mod hammer --agent $role --reference $receiptId --usd $amount`. Supply a unique, nonsecret reference and USD to six decimal places. Repeating the same receipt is safe. Conflicting charges are rejected. The local ledger excludes unreported costs and does not guess token prices.
+
 ## Maintenance
 
 Open **Dependencies** to compare current pins with cached upstream candidates. **Watch** records the headless checks run for each primary revision. **Releases** summarizes evidence and open decisions. **Marketing** audits README copy, guide links and showcase assets. See [release readiness](release-readiness.md) to export a candidate with a [player-facing draft](release-marketing.md). Only the explicit command or scheduled task runs checks.
@@ -104,6 +119,8 @@ The read-only `minecraft_regression_planner` role follows [the planning skill](.
 Path rules suggest candidate fixtures, source files, assertions and gaps. Inspect unmapped changes, registry contracts and target-specific conditions before choosing checks. Iterate covers 26.3 Fabric. Full lists declared targets. A class on disk does not prove that it runs on every target. Use isolated GameTests for controlled setup, standalone [worlds](test-worlds.md) for saved scenarios and the minimum needed stations for an integration. Neither the planner nor the triage reader runs tests.
 
 ### Sequence exploration
+
+Use [permanent regression cases](regression-cases.md) to turn a reduced failure with a matching failing replay and passing control into a tracked test. **Maintenance** finds these triples and offers the exact promotion command. Review the destination checkout before running it. **Explore** and `minecraft_history` with kind `sequenceCases` show the resulting case receipts.
 
 Workbench compiles the selected checkout's Java sources and a test harness in a private directory. It stores each action so replay does not depend on recreating a random stream. These checks exercise isolated rules. Use the owning mod's fixtures for in-world behavior, client gestures and multiplayer interactions.
 
@@ -302,7 +319,7 @@ python -B tools/workbench.py queue list
 python -B tools/workbench.py workflow show $work.id
 ```
 
-Submission pins the revision, stores the regression plan and queues parity. Inspect the shared queue before `queue run`, which dispatches all pending jobs. To reuse an existing clean passing result on the exact revision, mod, scope and targets pass `--parity <job-id>` at submission instead. The review and playtest can proceed independently when their outputs are isolated. Record each agent's actual findings with the submission ID.
+Submission pins the revision and stores the regression plan. It automatically reuses the latest clean pass on the exact revision, mod, scope and targets, or queues parity. Check `parityId` and `queueId` before dispatch. Use `--fresh` to request a new build or `--parity <job-id>` to require the matching receipt. Each submission still requires its own review and verification. Inspect the shared queue before `queue run`, which dispatches all pending jobs.
 
 ```powershell
 # Only when ownership review is requested. Substitute the actual decision and findings.

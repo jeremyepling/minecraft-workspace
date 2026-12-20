@@ -8,6 +8,8 @@ import workbench as wb
 VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 MOD = {"type": "string", "description": "Registered project key"}
 TOOLS = {
+    "minecraft_metrics": ("Read local build time, reuse, possible flakes, recorded costs and feature lead times.",
+                          {"mod": MOD, "days": {"type": "integer", "minimum": 1, "maximum": 3650}}, []),
     "minecraft_release": ("Inspect local release readiness and evidence for a standalone mod. Never publishes.",
                           {"mod": MOD}, ["mod"]),
     "minecraft_dependencies": ("Inspect cached dependency candidates for a standalone mod. No network.",
@@ -36,7 +38,7 @@ TOOLS = {
     "minecraft_history": ("Recent queue attempts, exploration sequences, local evidence or decisions. Reports are historical only. Page by offset.",
                           {"kind": {"type": "string", "enum": ["jobs", "queue", "reports", "receipts", "decisions", "explorations",
                                                              "restarts", "timings", "captures", "visuals", "multiplayer",
-                                                             "baselines", "benchmarks", "regressions"]},
+                                                             "baselines", "benchmarks", "regressions", "sequenceCases"]},
                            "mod": MOD, "offset": {"type": "integer", "minimum": 0}}, ["kind"]),
 }
 
@@ -55,6 +57,9 @@ def call(name, args):
         elif not isinstance(value, str) or ("enum" in spec and value not in spec["enum"]):
             raise ValueError("Invalid " + key)
     mod = args.get("mod")
+    if name == "minecraft_metrics":
+        import workbench_metrics
+        return workbench_metrics.report(**args)
     if name in ("minecraft_release", "minecraft_watch", "minecraft_dependencies", "minecraft_marketing"):
         projects = wb.ecosystem.registry(wb.HOME / "ecosystem.json")[0]
         if projects.get(mod, {}).get("kind") != "mod":
@@ -90,7 +95,7 @@ def call(name, args):
             kind = args["kind"]
             source = wb.queue_rows(con) if kind == "queue" else wb.history(con) if kind == "jobs" else wb.rows(con, {
                 "reports": "report", "receipts": "ecosystem", "decisions": "feature",
-                "explorations": "exploration", "restarts": "restart", "timings": "timing",
+                "explorations": "exploration", "sequenceCases": "sequence-case", "restarts": "restart", "timings": "timing",
                 "captures": "capture", "visuals": "visual", "multiplayer": "multiplayer",
                 "baselines": "baseline", "benchmarks": "benchmark", "regressions": "regression"}[kind])
             matches = [r for r in source if mod is None or mod == r.get("mod") or mod in r.get("revisions", {})]

@@ -27,6 +27,9 @@ h1{font-size:clamp(24px,4vw,34px);letter-spacing:-1px;line-height:1.15;margin:32
 #overview article{background:#fff;border:1px solid #dee5df;border-radius:10px;padding:16px}
 #overview small{display:block;font:13px/1.6 Consolas,monospace;color:#51645e;margin:4px 0 12px}
 #overview article div{font-size:13px;margin-top:6px}
+#overview strong{display:block;font-size:26px;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+.meter{height:7px;background:#e2ede6;border-radius:5px;overflow:hidden}
+.meter span{display:block;height:100%;background:#24715e}
 details,.empty{border:1px solid #dee5df;border-radius:10px;background:#fff;padding:15px 18px;overflow-wrap:anywhere}
 summary{cursor:pointer}
 summary::marker{color:#8a9e95}
@@ -151,7 +154,9 @@ const views=[
    data.triage.map(r=>[(names[r.mod]||r.mod)+' / '+(r.case||r.kind),r.classification,
      [r.revision?.slice(0,8)||'Revision unknown',r.target,r.next,date(r.stamp)].filter(Boolean).join(' · '),r])],
  ['Explore','Sequence exploration','Inspect each action list, source hashes and scenario scope. These runs exercise isolated Java logic. Historical failures are controls.',
-   data.explorations.map(exploration)],
+   [...data.sequenceCases.map(r=>[names[r.mod]+' / '+r.case,r.outcome.split(':')[0],
+     ['Saved regression',r.revision.slice(0,8),r.actions.join(' → '),date(r.stamp)].join(' · '),r]),
+    ...data.explorations.map(exploration)]],
  ['Restarts','Save and multiplayer checks','Each check reopens a private Field Day save. The player count separates station readbacks from ownership and recovery scenarios.',
    data.restarts.map(restart)],
  ['Comparisons','Visuals and performance','Expand a capture pair to inspect both frames. Timings compare 100-tick windows across two runs and exclude startup.',
@@ -191,7 +196,13 @@ const views=[
  ['Marketing','README and media','Expand a showcase to preview local drafts and find scene commands. Review flagged visuals against the changed files.',
    data.releases.flatMap(r=>{const m=r.gates.marketing||r.gates.inputs;return [
      [names[r.mod],m.status,[r.revision?.slice(0,8),r.gates.editorial?.review?.decision||'Awaiting review',m.reason].filter(Boolean).join(' · '),{...m,mod:r.mod}],
-     ...(m.items||[]).map(i=>[names[r.mod]+' / '+i.id,i.status,i.detail,{...i,mod:r.mod}])]})]
+     ...(m.items||[]).map(i=>[names[r.mod]+' / '+i.id,i.status,i.detail,{...i,mod:r.mod}])]})],
+ ['Efficiency','Factory efficiency · 30 days','Local parity minutes add across parallel runs. Repeat passes may be intentional. Mixed outcomes need investigation. Expand a mod for evidence IDs and delivery times.',
+   data.efficiency.map(r=>[names[r.mod],r.possibleFlakes.length?'REVIEW':'HISTORY',
+     [r.buildMinutes+' build min',r.repeatPasses+' repeat passes',r.reusedWatches.length+' watches with reuse',
+      r.reusedHandoffs.length+' handoffs with reuse',r.possibleFlakes.length+' inconsistent checks',
+      r.medianLeadMinutes==null?'No completed features':r.medianLeadMinutes.toFixed(1)+' min median to done',
+      r.costUsd==null?'Cost unknown':'$'+r.costUsd+' recorded'].join(' · '),r])]
 ];
 let view=Number(location.hash.slice(1));
 if(!Number.isInteger(view)||!views[view]) view=0;
@@ -203,6 +214,20 @@ function render(){
  const q=search.value.toLowerCase().trim();
  const overview=get('#overview');
  overview.replaceChildren();
+ if(views[view][0]==='Efficiency' && !q){
+   const rows=data.efficiency.filter(r=>!project.value||project.value===r.mod);
+   const sum=key=>rows.reduce((s,r)=>s+r[key],0);
+   const figures=[
+     ['Build time',sum('buildMinutes').toFixed(1)+' min',sum('builds')+' finished builds'],
+     ['Repeat passes',sum('repeatMinutes').toFixed(1)+' min',sum('repeatPasses')+' matching reruns'],
+     ['Checks to investigate',rows.reduce((s,r)=>s+r.possibleFlakes.length,0),'Mixed or unstable outcomes'],
+     ['Features completed',rows.reduce((s,r)=>s+r.deliveries.length,0),'First tracked to done']];
+   for(const [label,value,caption] of figures){
+     const tile=document.createElement('article');
+     tile.append(text('b',label),text('strong',value),text('div',caption,'meta'));
+     overview.append(tile);
+   }
+ }
  if(view===0 && !q) for(const [mod,title] of Object.entries(names)){
    if(project.value && project.value!==mod) continue;
    const revision=data.revisions[mod];
@@ -224,6 +249,13 @@ function render(){
    const line=text('span','','line');
    line.append(text('b',name),text('span',status,'badge '+status));
    head.append(line,text('div',info,'meta'));
+   if(views[view][0]==='Efficiency' && record.buildMinutes){
+     const meter=text('div','','meter'), fill=text('span','');
+     const pct=100*record.buildMinutes/Math.max(...data.efficiency.map(r=>r.buildMinutes));
+     fill.style.width=pct+'%';
+     meter.title='Build minutes relative to the busiest mod';
+     meter.append(fill);head.append(meter);
+   }
    block.append(head);
    block.ontoggle=()=>{
      if(!block.open || block.children.length!==1) return;

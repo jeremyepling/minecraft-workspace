@@ -98,6 +98,19 @@ class FlowTest(unittest.TestCase):
             flow.remember("frenchies","decision","Bad","Wrong project",self.key)
         with self.assertRaises(ValueError):
             mcp.call("minecraft_workflows",dict(command="submit"))
+
+    def test_auto_reuse_newer_failure_and_explicit_fresh(self):
+        def record(key, outcome):
+            with wb.database() as con:
+                wb.append(con,"parity",wb.now(),self.spec,key)
+                wb.append(con,"finish",wb.now(),dict(outcome=outcome,counts={"26.3-fabric":4}),"end-"+key)
+        record("clean", "PASS")
+        self.assertEqual(flow.submit(self.key)["parityId"], "clean")
+        record("later", "FAIL")
+        with self.assertRaises(ValueError):
+            flow.submit(self.key, "clean")
+        record("fixed", "PASS")
+        self.assertTrue(flow.submit(self.key, fresh=True)["queueId"])
         with self.assertRaises(ValueError):
             mcp.call("minecraft_recall",dict(offset=-1))
 

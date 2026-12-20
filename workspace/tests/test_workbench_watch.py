@@ -1,4 +1,6 @@
+import os
 import sys
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -90,6 +92,79 @@ class WatchTest(unittest.TestCase):
         self.assertEqual(new["base"], "a"*40)
         self.assertEqual(new["status"], "REVIEW")
         self.assertIn("incomplete attempt", new["gaps"][0])
+
+    def test_ci_inherits_and_promoted_cases_run_even_without_code_changes(self):
+        self.run_watch()
+        self.execute.reset_mock()
+        self.change("b", ".github/workflows/build.yml")
+        inherited = self.run_watch()
+        self.assertEqual(inherited["inherited"], "a"*40)
+        self.execute.assert_not_called()
+        with patch("workbench_explore.corpus_hash", return_value="new"):
+            self.assertEqual(watch.summary("hammer")["status"], "PENDING")
+            self.assertEqual(self.run_watch()["completed"], ["explore"])
+            self.assertEqual(self.run_watch()["status"], "PASS")
+            self.execute.assert_called_once()
+            self.change("c", ".github/actions/build/action.yml")
+            self.assertEqual(self.run_watch()["planned"], ["iterate"])
+        self.change("d", ".github/workflows/build.yml")
+        self.diff.return_value["unmapped"].append("versions/target.gradle")
+        self.assertEqual(self.run_watch()["planned"], watch.STEPS)
+
+    def test_equivalent_parity_reuses_only_build_never_gameplay_or_release_evidence(self):
+        self.run_watch()
+        self.execute.reset_mock()
+        root = Path(self.spec["checkout"])
+        self.enterContext(patch.dict(os.environ, {k:v for k,v in os.environ.items() if not k.startswith("GIT_")},
+                                     clear=True))
+        os.environ.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+        def git(*args):
+            return subprocess.check_output(["git", "-C", str(root), "-c", "user.name=Test", "-c",
+                "user.email=test@example.invalid", "-c", "commit.gpgSign=false", *args], text=True).strip()
+        git("init", "-q", "-b", "main")
+        (root / "Hammer.java").write_text("code")
+        git("add", ".")
+        git("commit", "-qm", "tested")
+        tested = git("rev-parse", "HEAD")
+        with wb.database() as con:
+            wb.append(con, "parity", wb.now(), dict(self.spec, revision=tested), "test")
+            wb.append(con, "finish", wb.now(), dict(outcome="PASS", counts={"26.3-fabric":5}), "end-test")
+        def commit(name):
+            (root / name).write_text("change")
+            git("add", ".")
+            git("commit", "-qm", "candidate")
+            self.change("b", "src/Controls.java")
+            self.spec["revision"] = self.diff.return_value["revision"] = git("rev-parse", "HEAD")
+        commit("README.md")
+        self.assertNotIn("reuse", watch.plan(self.spec, False, full=True))
+        self.assertNotIn("reuse", watch.plan(self.spec, True))
+        preview = watch.plan(self.spec, False)
+        self.assertTrue(preview["reuse"]["equivalent"])
+        self.assertEqual(preview["completed"], [])
+        self.assertEqual(self.run_watch()["evidence"]["iterate"]["parityId"], "test")
+        self.assertEqual([c.args[2] for c in self.execute.call_args_list], ["explore"])
+        with wb.database(True) as con:
+            self.assertEqual([r["revision"] for r in wb.history(con)], [tested])
+        commit("Hammer.java")
+        self.assertNotIn("reuse", watch.plan(self.spec, False))
+
+    def test_restart_needs_intact_cached_jar_even_when_revision_matches(self):
+        import hashlib
+        self.spec["modId"] = "hammer"
+        (Path(self.spec["checkout"]) / "gradle.properties").write_text("mod_version=1.2.3")
+        checksum = hashlib.sha512(b"jar").hexdigest()
+        file = queue.artifact_path(checksum)
+        file.parent.mkdir(parents=True)
+        file.write_bytes(b"jar")
+        with wb.database() as con:
+            key = queue.insert(con, self.spec)
+            queue.save(con, queue.lookup(con, key), "PASS", artifacts={"26.3-fabric":
+                       dict(name="hammer-26.3-fabric-1.2.3.jar", sha512=checksum)})
+            wb.append(con, "parity", wb.now(), dict(self.spec, queueId=key), "test")
+            wb.append(con, "finish", wb.now(), dict(outcome="PASS", counts={"26.3-fabric":1}), "end-test")
+        self.assertEqual(watch.plan(self.spec, False)["reuse"]["id"], key)
+        file.write_bytes(b"bad")
+        self.assertNotIn("reuse", watch.plan(self.spec, False))
 
     def test_lock_and_input_drift(self):
         wb.DATA.mkdir()

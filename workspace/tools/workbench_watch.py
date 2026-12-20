@@ -1,5 +1,6 @@
 """Revision watch for the installed standalone main checkouts. No shell command input."""
 import contextlib
+from functools import lru_cache
 from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
@@ -63,6 +64,11 @@ def summary(mod, revision=None):
             return empty(mod, revision, "BLOCKED", "Uncommitted changes in main")
         last = next(history(mod), None)
         if last and last["revision"] == revision:
+            if last.get("verified"):
+                from workbench_explore import corpus_hash
+                current = corpus_hash(SCENARIOS[mod])
+                if current and last.get("corpusHash") != current:
+                    return empty(mod, revision, "PENDING", "Regression cases changed")
             return last
         return empty(mod, revision, "PENDING" if last else "UNKNOWN")
     except ERRORS as exc:
@@ -73,6 +79,36 @@ def documentation(name):
     return ((name.endswith((".md", ".rst")) and "/" not in name)
             or (name.startswith("docs/") and name.lower().endswith(
                 (".md", ".rst", ".gif", ".png", ".jpg", ".jpeg", ".webp", ".mp4", ".webm"))))
+
+
+def workflow(name):
+    return bool(re.fullmatch(r"\.github/workflows/[^/]+\.ya?ml", name))
+
+
+def reuse_build(item, spec):
+    """Skip only the parity step. Compare tracked trees including deleted and renamed inputs."""
+    if not wb.DB.exists():
+        return
+    @lru_cache(None)
+    def equivalent(revision):
+        if not re.fullmatch("[0-9a-f]{40}", revision):
+            return False
+        try:
+            raw = subprocess.check_output(["git", "-C", spec["checkout"], "diff", "--no-ext-diff",
+                "--no-renames", "--name-only", "-z", revision, spec["revision"], "--"],
+                stderr=subprocess.DEVNULL)
+            paths = raw.decode("utf8").split("\0")
+            return all(not p or documentation(p) or workflow(p) for p in paths)
+        except (UnicodeError, subprocess.CalledProcessError):
+            return False
+
+    step = item["planned"][0]
+    requested = dict(spec, targets=item["targets"], scope=step.capitalize())
+    with wb.database(readonly=True) as con:
+        job = queue.reusable_parity(con, requested, equivalent, "station" in item["planned"])
+    if job:
+        item["reuse"] = dict(step=step, parityId=job["id"], revision=job["revision"],
+                             id=job.get("queueId") or job["id"], equivalent=job["revision"] != spec["revision"])
 
 
 def version_only(spec, base):
@@ -113,12 +149,15 @@ def select_steps(mod, paths):
 
 
 def plan(spec, retry, full=False):
+    from workbench_explore import corpus_hash
     mod, head = spec["mod"], spec["revision"]
+    corpus = corpus_hash(SCENARIOS[mod])
     rows = list(history(mod))
     last = rows[0] if rows else None
     verified = next((r for r in rows if r.get("verified")), None)
     if last and last["revision"] == head:
-        widen = full and last.get("verified") and "full" not in last.get("completed", [])
+        widen = last.get("verified") and ((full and "full" not in last.get("completed", []))
+                 or (corpus and last.get("corpusHash") != corpus))
         if not widen and (last.get("verified") or not retry):
             return last
     base = verified["revision"] if verified else None
@@ -135,13 +174,19 @@ def plan(spec, retry, full=False):
     previous = None
     if last and not last.get("verified"):
         previous = f"Review previous incomplete attempt {last['attempt']} on {last['revision']}."
-    paths = {p for p in paths if not documentation(p)}
+    item["corpusHash"] = corpus
+    needs_cases = corpus and (not verified or verified.get("corpusHash") != corpus)
+    item["ignoredPaths"] = sorted(p for p in paths if documentation(p) or workflow(p))
+    paths.difference_update(item["ignoredPaths"])
     if base and "gradle.properties" in paths and version_only(spec, base):
         paths.remove("gradle.properties")
+        item["ignoredPaths"].append("gradle.properties")
     if base and not paths and not full:
         # Preserve the coverage limits of the inherited result.
         item.update(inherited=verified.get("inherited", base), gaps=list(verified["gaps"]),
-                    reason="Documentation, media or patch number only", targets=[])
+                    reason="No local build inputs changed", targets=[])
+        if needs_cases:
+            item.update(planned=["explore"], reason="Regression cases changed")
         if previous:
             item["gaps"].append(previous)
         return item
@@ -150,8 +195,12 @@ def plan(spec, retry, full=False):
         item["reason"] = "Explicit full suite" if full else "Initial baseline"
     else:
         item["planned"], item["reason"] = select_steps(mod, paths)
+    if needs_cases and "explore" not in item["planned"]:
+        item["planned"].insert(1, "explore")
     if item["planned"][0] == "iterate":
         item["targets"] = ["26.3-fabric"]
+    if not full and not retry and not previous:
+        reuse_build(item, spec)
     item["gaps"] = list(diff["gaps"])
     item["recommendations"] = [dict(runner=c["runner"], fixture=c["fixture"], assertion=c.get("assertion", ""))
                                for c in diff["checks"]]
@@ -198,6 +247,8 @@ def receipts(item, step, start, log):
             raise ValueError(f"Mismatched {step} evidence")
         if step == "explore" and (row["seed"] != SEED + index or row["scenario"] != SCENARIOS[item["mod"]]):
             raise ValueError("Wrong exploration sequence")
+        if step == "explore" and item.get("corpusHash") != row.get("corpusHash"):
+            raise ValueError("Regression cases changed during exploration")
         if step == "endurance" and (row["scenario"] != "field-day-endurance" or row["ticks"] != 1600):
             raise ValueError("Wrong endurance fixture")
         if step == "multiplayer" and row["scenario"] != "server-gametest":
@@ -220,7 +271,8 @@ def execute(item, spec, step):
     detail = item["evidence"][step] = dict(log=str(path))
     with wb.database(readonly=True) as con:
         start = con.execute("SELECT coalesce(max(rowid),0) FROM events").fetchone()[0]
-    args = command(spec["mod"], step, item["evidence"][item["planned"][0]]["id"], spec["offline"])
+    source = item["evidence"].get(item["planned"][0], {}).get("id", "")
+    args = command(spec["mod"], step, source, spec["offline"])
     with path.open("xb") as out:
         subprocess.run(args, cwd=wb.HOME, check=True, stdout=out, stderr=subprocess.STDOUT,
                        stdin=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -243,6 +295,10 @@ def prepare(mod, run, retry, offline, full):
             spec = dict(spec, scope="Iterate", targets=item["targets"])
             queue.assert_pinned(spec)
         item.update(attempt=uuid.uuid4().hex, verified=False)
+        if item.get("reuse"):
+            step = item["reuse"]["step"]
+            item["evidence"][step] = item["reuse"]
+            item["completed"].append(step)
         save(item)
     except ERRORS as exc:
         return empty(mod, spec and spec["revision"], "BLOCKED", str(exc)), None
@@ -279,7 +335,8 @@ def watch(mod=None, run=False, retry=False, offline=False, full=False):
         if not owner:
             return dict(items=[empty(m, None, "BLOCKED", "Another watcher is active") for m in mods])
         plans = [prepare(m, run, retry, offline, full) for m in mods]
-        builds = [(r, s) for r, s in plans if s and r["planned"]]
+        builds = [(r, s) for r, s in plans if s and not r["completed"] and r["planned"]
+                  and r["planned"][0] in ("iterate", "full")]
         if len(builds) > 1:
             try:
                 jobs = queue.run(build=[s for r, s in builds])
