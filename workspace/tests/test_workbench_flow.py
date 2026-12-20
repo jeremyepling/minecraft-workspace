@@ -66,6 +66,26 @@ class FlowTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             flow.submit(key)
 
+    def test_full_feature_submission_checks_changes_and_rechecks_handoff(self):
+        branch = "feature/tools"
+        subprocess.check_call(["git", "-C", str(self.root), "switch", "-qc", branch])
+        self.spec["branch"] = branch
+        key = flow.start("hammer", branch, "Full", "Tool", "Can select a tool", "owner")["id"]
+        result = dict(revision=self.spec["revision"], passed=True, items=[])
+        with patch("workbench_changes.change", return_value=result) as change:
+            attempt = flow.submit(key, offline=True)
+            change.assert_called_once_with("hammer", branch, run=True, offline=True)
+            with wb.database() as con:
+                queue.save(con, queue.lookup(con, attempt["queueId"]), "PASS")
+            for step in ("review", "verify"):
+                flow.report(key, attempt["id"], step, "pass", "owner", "done")
+            self.assertEqual(flow.show(key)["status"], "HANDOFF")
+            change.return_value = dict(result, passed=False)
+            self.assertIn("integrations", flow.show(key)["next"])
+            change.assert_called_with("hammer", branch)
+            with self.assertRaises(ValueError):
+                flow.close(key, "Should not merge")
+
     def test_reuse_demands_same_revision_and_resets_attestations(self):
         with wb.database() as con:
             for key,changes in (("old",dict(revision="b"*40)),("dirty",dict(dirty=True)),("scope",dict(scope="Iterate")),

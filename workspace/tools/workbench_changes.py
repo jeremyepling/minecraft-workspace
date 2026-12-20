@@ -1,0 +1,211 @@
+"""Select integration checks for a committed feature and enforce them before fast-forward."""
+from contextlib import contextmanager
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+
+import ecosystem
+import workbench as wb
+import workbench_integrations as checks
+import workbench_queue as queue
+from workbench_watch import documentation, version_only, workflow
+
+
+def register(sub, extra):
+    cli = sub.add_parser("integration-change", help="Preview or check a feature against its local main")
+    cli.add_argument("mod")
+    cli.add_argument("--branch", required=True)
+    cli.add_argument("--run", action="store_true")
+    cli.add_argument("--offline", action="store_true")
+    extra["integration-change"] = change
+
+
+def runtime(matrix, target, suite):
+    """Compare only the pins and assertions consumed by this loader and suite."""
+    if matrix["schemaVersion"] != 1:
+        raise ValueError("Unknown provider matrix")
+    game, loader = target.rsplit("-", 1)
+    rows = matrix["versions"][matrix["aliases"].get(game, game)]
+    selected = {}
+    for name, row in rows.items():
+        pins = row.get(loader) or row.get("both")
+        if not pins:
+            continue
+        provider = matrix["providers"][name]
+        if suite.get("renderer"):
+            if name != suite["renderer"]:
+                continue
+        elif provider.get("clientOnly"):
+            continue
+        selected[name] = (pins, row.get("api"), provider)
+    return selected
+
+
+def version_input(mod, target, props, path):
+    game, loader = target.rsplit("-", 1)
+    directory, _, rest = path.removeprefix("versions/").partition("/")
+    if rest == "gradle.properties":
+        return directory == target
+    if mod == "frenchies":
+        shared = "26.3" if game.startswith("26.4.") else game
+        if rest.startswith("target/playtest/"):
+            return directory == shared + "-neoforge"
+        if rest.startswith("resources/"):
+            return directory == shared
+    if mod == "hammer" and rest.startswith("target/main/"):
+        shared = props.get("shared_target_version", game)
+        return directory in (shared, props.get("loader_target_version", shared) + "-" + loader)
+    return directory in (game, game + "-shared", target, props.get("shared_target"))
+
+
+def applies(path, target, suite, mod, props):
+    """Unknown shared inputs conservatively affect each suite involving this mod."""
+    loader = target.rsplit("-", 1)[1]
+    parts = path.split("/")
+    if documentation(path) or workflow(path) or path.startswith(("docs/", ".github/", "src/test/")):
+        return False
+    if path in (".gitignore", ".gitattributes", "LICENSE", "LICENSE.md"):
+        return False
+    if path.startswith("versions/"):
+        if not version_input(mod, target, props, path) or "/target/test/" in path:
+            return False
+        if "/target/playtest/" in path:
+            return suite["kind"] == ("lights" if mod == "frenchies" else "combined")
+    if path.startswith("src/"):
+        source = parts[1].lower()
+        if source.startswith(("fabric", "neoforge")) and not source.startswith(loader):
+            return False
+        if source in ("fabrictest", "neoforgetest", "lifecycle"):
+            return False
+        if "gametest" in source:
+            return suite["kind"] == "providers"
+        if "playtest" in source and (suite["kind"] == "providers" or
+                                     (mod == "frenchies" and suite["kind"] == "combined")):
+            return False
+    if path in ("fabric.gradle", "gradle/fabric.gradle", "neoforge.gradle", "gradle/neoforge.gradle"):
+        return parts[-1] == loader + ".gradle"
+    if parts[-1] == "MiningLightSodiumMixin.java":
+        return suite.get("renderer") == "sodium"
+    if mod == "frenchies" and ("MiningLight" in parts[-1] or parts[-1] in
+                              ("AdventureOutfitPlaytest.java", "test_mining_light.ps1")):
+        return suite["kind"] == "lights"
+    if path in ("scripts/test_integrations.ps1", "scripts/test_hammer.ps1"):
+        return suite["kind"] == "combined"
+    if path == "scripts/provider_matrix.py":
+        return suite["kind"] in ("lights", "providers")
+    if path == "scripts/test_dev_world.ps1":
+        return suite["kind"] == ("lights" if mod == "frenchies" else "combined")
+    if path.startswith("scripts/test_") and path.endswith(".py"):
+        return False
+    return True
+
+
+def affected(spec, base, contracts):
+    path = Path(spec["checkout"])
+    head, mod = spec["revision"], spec["mod"]
+    raw = subprocess.check_output(["git", "-C", path, "diff", "--no-renames", "--name-only", "-z", base, head, "--"])
+    changed = set(raw.decode("utf8").split("\0")) - {""}
+    if "gradle.properties" in changed and version_only(spec, base):
+        changed.remove("gradle.properties")
+    matrix = "gradle/providers.json"
+    pins = None
+    if matrix in changed:
+        changed.remove(matrix)
+        def manifest(ref):
+            return json.loads(ecosystem.git(path, "show", ref + ":" + matrix).lstrip("\ufeff"))
+        # Removing or corrupting the matrix must never silently drop required checks.
+        after = manifest(head)
+        policy = checks.read(wb.HOME / "ecosystem.json")
+        for target in spec["targets"]:
+            game, loader = target.rsplit("-", 1)
+            rows = after["versions"][after["aliases"].get(game, game)]
+            for name, row in rows.items():
+                for pin in row.get(loader) or row.get("both") or ():
+                    ecosystem.validate_runtime_pin(policy, target, name, pin)
+        before = manifest(base) if ecosystem.git(path, "ls-tree", base, "--", matrix) else None
+        pins = before, after
+    selected = set()
+    properties = {target: ecosystem.properties(path / "versions" / target / "gradle.properties")
+                  for target in spec["targets"]} if any(p.startswith("versions/") for p in changed) else {}
+    for name, suite in checks.suites().items():
+        if mod not in checks.participants(suite, contracts):
+            continue
+        for target in spec["targets"]:
+            if (any(applies(p, target, suite, mod, properties.get(target, {})) for p in changed)
+                    or (pins and suite["owner"] == mod and ("providers" in suite or "renderer" in suite)
+                        and (pins[0] is None or runtime(pins[0], target, suite) != runtime(pins[1], target, suite)))):
+                selected.add((name, target))
+    return selected
+
+
+def plan(mod, branch, offline=False):
+    if not branch.startswith("feature/"):
+        raise ValueError("Choose a committed feature branch")
+    projects, contracts = wb.catalog()
+    spec = queue.build_spec(mod, branch, "Full", offline)
+    base = queue.build_spec(mod, "main", "Full", offline)
+    if spec["dirty"] or base["dirty"]:
+        raise ValueError("Integration checks require a clean feature and main")
+    ancestor = ecosystem.git(spec["checkout"], "merge-base", base["revision"], spec["revision"])
+    if ancestor != base["revision"]:
+        raise ValueError("Integrate the latest main before checking this feature")
+    selected = affected(spec, ancestor, contracts)
+    specs = {mod: spec}
+    suites = checks.suites()
+    for name in sorted({name for name, _ in selected}):
+        for other in checks.participants(suites[name], contracts):
+            if other not in specs:
+                other_spec = queue.build_spec(other, "main", "Full", offline)
+                if other_spec["dirty"]:
+                    raise ValueError("Dirty integration companion: " + other)
+                specs[other] = other_spec
+    states = {}
+    for key, participant in specs.items():
+        projects[key].update(checkout=participant["checkout"], targets=participant["targets"])
+        states[key] = participant["revision"]
+    history = []
+    if selected and wb.DB.exists():
+        with wb.database(readonly=True) as con:
+            history = list(wb.rows(con, "integration"))
+    rows = [row for row in checks.report(states, projects, contracts, history)
+            if (row["suite"], row["target"]) in selected] if selected else []
+    if {(r["suite"], r["target"]) for r in rows} != selected:
+        raise ValueError("Incomplete integration plan")
+    return base, specs, contracts, rows
+
+
+def change(mod, branch, run=False, offline=False):
+    if run:
+        wb.DATA.mkdir(exist_ok=True)
+        lease = hashlib.sha256(branch.casefold().encode()).hexdigest()
+        with queue.exclusive(wb.DATA / f"integrations-{lease}.lock") as owner:
+            if not owner:
+                raise ValueError("Integration run already active for " + branch)
+            base, specs, contracts, rows = plan(mod, branch, offline)
+            for i, row in enumerate(rows):
+                if row["status"] in ("PENDING", "FAIL", "RUNNING"):
+                    rows[i] = checks.execute(row, {m: specs[m] for m in row["mods"]}, contracts, offline)
+            for spec in [base, *specs.values()]:
+                queue.assert_pinned(spec)
+    else:
+        base, specs, contracts, rows = plan(mod, branch, offline)
+    return dict(mod=mod, branch=branch, base=base["revision"], revision=specs[mod]["revision"],
+                passed=all(r["status"] in ("PASS", "UNAVAILABLE") for r in rows), items=rows)
+
+
+@contextmanager
+def verified_merge(repository, branch, before, after):
+    """Re-read receipts inside the serialized merge, without launching a client under a build lock."""
+    projects, _ = wb.catalog()
+    mod = next((m for m,p in projects.items() if p["kind"] == "mod" and p["repository"] == repository), None)
+    if not mod or (wb.HOME.parent / projects[mod]["checkout"]).resolve() != Path.cwd().resolve():
+        raise ValueError("Merge must use the registered main checkout")
+    wb.DATA.mkdir(exist_ok=True)
+    with queue.exclusive(wb.DATA / "integration-merge.lock") as owner:
+        if not owner:
+            raise ValueError("Another Workbench merge is in progress")
+        result = change(mod, branch)
+        if (result["base"], result["revision"]) != (before, after) or not result["passed"]:
+            raise ValueError("Affected integrations are missing, stale or unsuccessful. Run the Workbench preflight.")
+        yield

@@ -357,6 +357,8 @@ def main():
     import workbench_watch
     import workbench_metrics
     import workbench_integrations
+    import workbench_changes
+    workbench_changes.register(sub, extra)
     workbench_integrations.register(sub, extra)
     for module in (workbench_release, workbench_dependencies, workbench_marketing, workbench_watch, workbench_metrics):
         module.register(sub, extra)
@@ -397,6 +399,8 @@ def main():
                 "triage": analysis.triage, "compare": analysis.compare, "regress": analysis.regress}[action]
         result = func(**args)
         print(json.dumps(result, indent=2))
+        if action == "integration-change" and args["run"] and not result["passed"]:
+            raise SystemExit(1)
         if action == "integrations" and args["run"] and not (result["passed"] or result["skipped"]):
             raise SystemExit(1)
         if action == "restart" and result["outcome"] != "PASS":

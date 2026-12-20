@@ -64,6 +64,10 @@ try {
         if (!$jdk) { throw 'Set JAVA_HOME to JDK 25 for the profile build.' }
         $env:JAVA_HOME = $jdk.FullName
     }
+    if ($MergeFrom) {
+        # The integration runners acquire their own checkout locks. Run before locking main.
+        & "$PSScriptRoot/Invoke-WorkbenchIntegrations.ps1" -Mod $Mod -Branch $MergeFrom
+    }
     & "$PSScriptRoot/Invoke-MinecraftCheck.ps1" -Kind Build -Checkout $Checkout -Run {
         if ($MergeFrom) {
             & python -B "$PSScriptRoot/tools/versioning/bump_patch.py" --merge-local $project.repository $MergeFrom

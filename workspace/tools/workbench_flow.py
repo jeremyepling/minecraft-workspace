@@ -78,6 +78,13 @@ def submit(key, parity=None, offline=False, fresh=False):
                    parityId=parity, queueId=None if parity else queue.insert(con,spec))
         attempt = "submission-" + uuid.uuid4().hex
         wb.append(con,"handoff",wb.now(),row,attempt)
+    if scope == "Full" and branch.startswith("feature/"):
+        # Release the database write transaction before starting guarded integration runners.
+        import workbench_changes
+        result = workbench_changes.change(mod, branch, run=True, offline=offline)
+        if result["revision"] != spec["revision"] or not result["passed"]:
+            raise ValueError("Affected integrations failed or changed. Inspect Workbench evidence before handoff.")
+        row["integrations"] = len(result["items"])
     return dict(row, id=attempt)
 
 
@@ -160,6 +167,16 @@ def status(con, work):
         missing.insert(0, "minecraft_ecosystem_reviewer")
     if build != "PASS":
         missing.append("parity")
+    if work["scope"] == "Full" and work["branch"].startswith("feature/"):
+        import workbench_changes
+        try:
+            result = workbench_changes.change(work["mod"], work["branch"])
+            row["integrations"] = [{"suite": r["suite"], "target": r["target"], "status": r["status"]}
+                                   for r in result["items"]]
+            if result["revision"] != last["revision"] or not result["passed"]:
+                missing.append("integrations")
+        except workbench_changes.checks.ERRORS as exc:
+            return dict(row, status="BLOCKED", next=["coordinator"], reason=str(exc))
     if missing:
         return dict(row,status="CHECKS",next=missing)
     return dict(row,status="HANDOFF" if work["scope"]=="Full" else "ITERATED",next=["coordinator"])

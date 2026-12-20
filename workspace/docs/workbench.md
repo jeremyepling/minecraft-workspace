@@ -115,7 +115,20 @@ The preview starts nothing. Use `--branch` for the same registered branch of all
 
 The [registry](../ecosystem.json) and each owner's `gradle/providers.json` determine the server combinations. Workbench checks runtime coordinates against the official projects in `officialProviders` before starting Gradle. Verify the publisher and loader support before adding a project. Pin only official releases for that Minecraft version and loader. Leave unsupported cells empty. API-only entries never count as runtime coverage. Review new releases when refreshing pins. The CLI only runs the fixed repository adapters.
 
-Run `./Invoke-WorkbenchIntegrations.ps1 -Register` once to create the current user's daily Windows task at 03:00 local time. Supply `-At` to choose a different time during registration. The user must be logged in. The task catches up after missed starts, retries incomplete attempts, reuses current passes and refreshes the dashboard. This is separate from headless regression watch. Results and logs live under `.workbench/integrations`. A scheduled check never edits a branch or publishes a build. See [the decision](decisions/009-integration-checks.md).
+### Change-driven integration checks
+
+Full feature submissions and `Build-PlaytestMod.ps1 -MergeFrom` automatically run the affected checks. The daily Windows integration task has been removed. The 3 AM retrospective reads existing evidence only. Dashboard refreshes and dependency discovery do not start gameplay checks.
+
+```powershell
+python -B tools/workbench.py integration-change frenchies --branch feature/example
+./Invoke-WorkbenchIntegrations.ps1 -Mod frenchies -Branch feature/example
+```
+
+The first command previews the diff against local main. The second runs that selection, retrying incomplete checks and reusing matching passes. Start with a clean, committed feature containing the latest main. A combined check uses the feature for the changed mod and clean main checkouts for its companions. Changes confined to documentation or the patch number skip integrations. Loader and version files select their consumers, including shared adapters. Shared code with no narrower mapping selects all applicable suites for that mod.
+
+Changing an official runtime pin in `gradle/providers.json` selects its suite and affected loader and version pairs. For example a Fabric Sodium pin affects the corresponding Sodium lighting check. A candidate listed by `dependencies --refresh` becomes a test input when adopted in the owning repository. Provider server suites use a whole supported combination and its standalone control. No compatible official provider means no provider launch.
+
+Failures, missing evidence and changed participants block the Workbench handoff. The local merge helper verifies the selection and evidence again before moving main. This protects the workspace merge path. A raw Git command or a GitHub merge outside Workbench does not invoke the helper. Use the full matrix command above only for a deliberate audit. Results and logs live under `.workbench/integrations`. See [the decision](decisions/009-integration-checks.md).
 
 ### Failure triage
 

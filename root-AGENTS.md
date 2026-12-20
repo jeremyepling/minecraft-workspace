@@ -45,6 +45,8 @@ Use the current request, Jeremy's latest applicable answer, and the existing beh
 
 ## GitHub publishing
 
+For standalone features use [Workbench integration checks](workspace/docs/workbench.md#change-driven-integration-checks). Full feature submission and the local merge helper run only affected suites for committed mod and official dependency changes. Resolve failures and verify current evidence before merging. Use the merge helper even for dependency-only changes. Keep the nightly retrospective read-only.
+
 Jeremy authorizes pushes to his Minecraft repositories under `github.com/jeremyepling`, including his forks, without asking again. Always ask Jeremy before pushing to a repository owned by someone else or opening a pull request (including a draft) against someone else's repository, even when the source branch is in Jeremy's fork. Check the push destination or the pull request's base repository to determine ownership.
 
 For completed repository updates, commit the scoped changes after the applicable checks and push the feature branch to the verified Jeremy-owned remote before reporting completion. Verify that the remote branch contains the completed commit. For Builder's Workshop, Hammer, Frenchies and FloraFauna core, merge the completed change into `main` by default once focused local checks and the cross-version checks for changed features pass. Follow the project workflow, push the merge and verify the pushed commit on the remote. Leave unrelated branches alone. For other repositories, merge when Jeremy requests it. Explicit requests to pause for review, keep a branch separate or work locally take precedence. Report a failed push and the local commit so the work remains recoverable.

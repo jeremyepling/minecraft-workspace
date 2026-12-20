@@ -29,6 +29,7 @@ class QueueTest(unittest.TestCase):
         self.home = Path(temp.name) / "workspace"
         self.home.mkdir()
         for name in ["ecosystem.json", "worlds/field-day.json", "tools/workbench.py", "tools/workbench_integrations.py",
+                     "tools/workbench_changes.py",
                      "tools/workbench_regression.py", "tools/workbench_maintenance.py",
                      "tools/workbench_release.py", "tools/workbench_watch.py",
                      "tools/workbench_marketing.py", "tools/workbench_showcase.py", "tools/workbench_dependencies.py",

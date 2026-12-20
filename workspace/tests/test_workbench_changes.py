@@ -1,0 +1,206 @@
+"""Exercise Workbench's real Git comparison, receipts and local fast-forward in disposable repos."""
+import json
+import os
+import shutil
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import ecosystem
+import workbench as wb
+import workbench_changes as changes
+import workbench_integrations as checks
+from versioning import bump_patch
+
+
+def git(path, *args):
+    return ecosystem.git(path, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                         "-c", "commit.gpgsign=false", *args)
+
+
+def write(folder, name, text="value"):
+    file = folder / name
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(text, encoding="utf8")
+
+
+def commit(folder):
+    git(folder, "add", ".")
+    git(folder, "commit", "-qm", "test")
+    return git(folder, "rev-parse", "HEAD")
+
+
+class ChangeTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        home = self.root / "workspace"
+        data = home / ".workbench"
+        self.enterContext(patch.multiple(wb, HOME=home, DATA=data, DB=data / "db"))
+        self.enterContext(patch.dict(os.environ, {k:v for k,v in os.environ.items() if not k.startswith("GIT_")},
+                                     clear=True))
+        os.environ.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+        write(home, "ecosystem.json", (ROOT / "ecosystem.json").read_text(encoding="utf-8-sig"))
+        self.projects, self.contracts = wb.catalog()
+        self.branch = "feature/change"
+        self.feature = self.root / "candidate"
+        self.targets = [game+"-"+loader for game in ecosystem.supported_games() for loader in ("fabric","neoforge")]
+
+    def repo(self, mod):
+        project = self.projects[mod]
+        folder = self.root / project["checkout"]
+        folder.mkdir(parents=True)
+        git(folder, "init", "-qb", "main")
+        git(folder, "config", "user.name", "Test")
+        git(folder, "config", "user.email", "test@example.invalid")
+        write(folder, "gradle.properties", "mod_id=" + project["modId"] + "\nmod_version=0.0.1\n")
+        for target in self.targets:
+            write(folder, f"versions/{target}/gradle.properties", "minecraft_version="+target.rsplit("-",1)[0])
+        commit(folder)
+        return folder
+
+    def start(self, mod):
+        self.mod = mod
+        self.main = self.repo(mod)
+        self.before = git(self.main, "rev-parse", "HEAD")
+        git(self.main, "worktree", "add", "-qb", self.branch, str(self.feature))
+
+    def select(self):
+        spec = dict(mod=self.mod, targets=self.targets, revision=commit(self.feature), checkout=self.feature)
+        return changes.affected(spec, self.before, self.contracts)
+
+    def test_docs_version_and_unrelated_unit_tests_are_noops(self):
+        self.start("hammer")
+        write(self.feature, "README.md")
+        write(self.feature, "src/test/java/UnitTest.java")
+        write(self.feature, "gradle.properties", "mod_id=hammer\nmod_version=0.0.2\n")
+        commit(self.feature)
+        with patch.object(checks, "execute") as launch:
+            result = changes.change("hammer", self.branch, run=True)
+            self.assertTrue(result["passed"])
+            self.assertEqual(result["items"], [])
+            launch.assert_not_called()
+
+    @unittest.skipUnless(shutil.which("pwsh"), "Requires PowerShell 7")
+    def test_powershell_preflight_passes_docs_but_stops_on_missing_companions(self):
+        self.start("hammer")
+        for source in [*ROOT.glob("tools/workbench*.py"), ROOT / "tools/ecosystem.py",
+                       ROOT / "worlds/field-day.json", ROOT / "Invoke-WorkbenchIntegrations.ps1"]:
+            dest = wb.HOME / source.relative_to(ROOT)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, dest)
+        command = ["pwsh", "-NoProfile", "-NonInteractive", "-File", str(wb.HOME / "Invoke-WorkbenchIntegrations.ps1"),
+                   "-Mod", self.mod, "-Branch", self.branch]
+        write(self.feature, "docs/testing.md")
+        commit(self.feature)
+        passed = subprocess.run(command, capture_output=True, text=True)
+        self.assertEqual(passed.returncode, 0, passed.stderr)
+        write(self.feature, "src/main/java/Tool.java")
+        commit(self.feature)
+        blocked = subprocess.run(command, capture_output=True, text=True)
+        self.assertNotEqual(blocked.returncode, 0)
+        self.assertIn("blocked the merge", blocked.stderr)
+        self.assertEqual(git(self.main, "rev-parse", "HEAD"), self.before)
+
+    def test_pin_only_sodium_one_loader_and_waystones_both(self):
+        self.start("frenchies")
+        pins = dict(schemaVersion=1, aliases={}, providers={"sodium":{"clientOnly":True}, "waystones":{}},
+                    versions={game:{} for game in ecosystem.supported_games()})
+        pins["versions"]["26.3"] = dict(sodium={"fabric":["maven.modrinth:AANobbMI:id"]})
+        pins["versions"]["26.1.2"] = dict(waystones={"both":["maven.modrinth:LOpKHB2A:id"]})
+        write(self.feature, "gradle/providers.json", json.dumps(pins))
+        self.before = commit(self.feature)
+        pins["versions"]["26.3"]["sodium"]["fabric"][0] += "2"
+        write(self.feature, "gradle/providers.json", json.dumps(pins))
+        self.assertEqual(self.select(), {("mining-light-sodium","26.3-fabric")})
+        pins["versions"]["26.1.2"]["waystones"]["both"][0] += "2"
+        write(self.feature, "gradle/providers.json", json.dumps(pins))
+        self.assertEqual(self.select(), {("mining-light-sodium","26.3-fabric"),
+                                        ("frenchies-providers","26.1.2-fabric"),
+                                        ("frenchies-providers","26.1.2-neoforge")})
+        pins["versions"]["26.3"]["sodium"]["fabric"] = ["maven.modrinth:unofficial:id"]
+        write(self.feature, "gradle/providers.json", json.dumps(pins))
+        with self.assertRaisesRegex(ValueError, "Unrecognized distribution"):
+            self.select()
+
+    def test_loader_and_shared_adapters(self):
+        self.start("hammer")
+        write(self.feature, "versions/26.4.1-neoforge/gradle.properties",
+              "minecraft_version=26.4.1\nshared_target_version=26.3")
+        self.before = commit(self.feature)
+        write(self.feature, "versions/26.3-neoforge/target/main/java/X.java")
+        self.assertEqual(self.select(), {("companions","26.3-neoforge"),("companions","26.4.1-neoforge")})
+        write(self.feature, "src/fabric/java/Key.java")
+        self.assertEqual(len(self.select()), 6)
+        write(self.feature, "src/main/java/Tool.java")
+        self.assertEqual(len(self.select()), 8)
+
+    def test_companions_use_main_and_merge_requires_current_evidence(self):
+        self.start("hammer")
+        for name in ("florafauna", "builders-workshop", "frenchies"):
+            self.repo(name)
+        write(self.feature, "versions/26.3-fabric/target/main/java/Tool.java")
+        after = commit(self.feature)
+        git(self.main, "update-ref", "refs/remotes/origin/" + self.branch, after)
+        original = Path.cwd()
+        self.addCleanup(os.chdir, original)
+        os.chdir(self.main)
+        def merge():
+            bump_patch.merge_local(self.projects["hammer"]["repository"], self.branch)
+        def run(fail):
+            def command(row, paths, evidence, offline):
+                self.assertEqual(paths["hammer"], self.feature.resolve())
+                for m in ("florafauna", "builders-workshop", "frenchies"):
+                    self.assertEqual(paths[m], (self.root / m / "main").resolve())
+                return [sys.executable, "-c", "raise SystemExit(1)" if fail else
+                        "import pathlib,sys; pathlib.Path(sys.argv[1]).write_text(sys.argv[2])",
+                        str(evidence), json.dumps(dict(status="passed", minecraft="26.3", loader="fabric",
+                        scenarios={s:dict(status="passed", logs=[__file__], providers={k:"1" for k in row["loaded"]})
+                                   for s in row["required"]}))]
+            with patch.object(checks, "command", side_effect=command) as launch, \
+                    patch.object(checks, "java_environment", return_value=os.environ.copy()):
+                result = changes.change(self.mod, self.branch, run=True)
+                self.assertEqual(len(result["items"]), 1)
+                launch.assert_called_once()
+                return result
+        with self.assertRaisesRegex(ValueError, "Affected integrations"):
+            merge()
+        self.assertFalse(run(True)["passed"])
+        with self.assertRaisesRegex(ValueError, "Affected integrations"):
+            merge()
+        self.assertEqual(git(self.main, "rev-parse", "HEAD"), self.before)
+        passed = run(False)
+        self.assertTrue(passed["passed"])
+        with patch.object(checks, "execute") as launch:
+            self.assertTrue(changes.change(self.mod, self.branch, run=True)["passed"])
+            launch.assert_not_called()
+        Path(passed["items"][0]["evidence"]).write_text("changed")
+        with self.assertRaisesRegex(ValueError, "Affected integrations"):
+            merge()
+        self.assertTrue(run(False)["passed"])
+        companion = self.root / "frenchies/main"
+        write(companion, "src/main/java/Companion.java")
+        commit(companion)
+        with self.assertRaisesRegex(ValueError, "Affected integrations"):
+            merge()
+        self.assertEqual(git(self.main, "rev-parse", "HEAD"), self.before)
+        self.assertTrue(run(False)["passed"])
+        merge()
+        self.assertEqual(git(self.main, "rev-parse", "HEAD^"), after)
+
+    def test_unavailable_slot_does_not_launch(self):
+        self.start("builders-workshop")
+        pins = dict(schemaVersion=1, aliases={}, providers={}, versions={g:{} for g in ecosystem.supported_games()})
+        write(self.feature, "gradle/providers.json", json.dumps(pins))
+        write(self.feature, "src/gametest/java/Fixture.java")
+        commit(self.feature)
+        with patch.object(checks, "execute") as launch:
+            result = changes.change(self.mod, self.branch, run=True)
+            self.assertFalse(result["passed"])
+            self.assertEqual(sum(r["status"]=="UNAVAILABLE" for r in result["items"]), 2)
+            self.assertEqual(sum(r["status"]=="BLOCKED" for r in result["items"]), 6)
+            launch.assert_not_called()

@@ -9,7 +9,7 @@ For the four standalone mods, follow [Main patch and local builds](../../docs/re
 
 Keep Jeremy's mouse free during automated tests. Start with headless checks. For rendering, use `workspace/Invoke-MinecraftCheck.ps1 -Kind ScriptedClient` with in-game input and framebuffer capture. A visible check uses `-Kind Client` with capture still disabled. Only add `-RequireMouseCapture` for the specific step that needs real mouse capture. If protected rendering fails, use an isolated display or report the gap. Never retry with capture merely to get a test running.
 
-Use the existing daily Workbench schedule in Jeremy's controller chat for the four standalone mods. Inspect [dependency candidates](C:/code/minecraft/workspace/docs/dependency-watch.md) and [automatic regression results](C:/code/minecraft/workspace/docs/regression-watch.md) alongside patch inventory. Keep proposed dependency changes separate from approved patch transitions. For an actual release follow minecraft-release-readiness and minecraft-release-marketing.
+Use [change-driven Workbench checks](../../docs/workbench.md#change-driven-integration-checks) for the four standalone mods. Inspect [dependency candidates](C:/code/minecraft/workspace/docs/dependency-watch.md) and [regression results](C:/code/minecraft/workspace/docs/regression-watch.md) alongside patch inventory. Keep proposed dependency changes separate from approved patch transitions. For an actual release follow minecraft-release-readiness and minecraft-release-marketing.
 
 ### Inventory and patch retirement
 

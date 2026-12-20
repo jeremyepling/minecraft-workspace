@@ -82,6 +82,8 @@ def wide_check(record=False, now=None):
 
 def merge_local(repository, branch):
     """Fast-forward a verified local feature, committing the patch before packaging."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from workbench_changes import verified_merge
     if git("branch", "--show-current").strip() != b"main" or git("status", "--porcelain"):
         raise ValueError("Expected a clean main checkout")
     if not branch.startswith("feature/"):
@@ -92,7 +94,10 @@ def merge_local(repository, branch):
         raise ValueError("Publish the tested feature branch first")
     git("merge-base", "--is-ancestor", before, after)
     bump = eligible(dict(before=before, after=after, ref="refs/heads/main"), repository)
-    git("merge", "--ff-only", after)
+    with verified_merge(repository, branch, before, after):
+        if git("status", "--porcelain") or git("rev-parse", "HEAD").decode().strip() != before:
+            raise ValueError("Main changed during the integration check")
+        git("merge", "--ff-only", after)
     if bump:
         updated = increment(Path(PROPERTIES).read_bytes())
         git("commit", "-m", "Bump patch to " + updated, "-m", "Minecraft-Patch-For: " + after,

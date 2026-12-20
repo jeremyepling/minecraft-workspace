@@ -3,7 +3,9 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch as mock_patch
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools" / "versioning"))
 import bump_patch as patch
 
@@ -70,7 +72,8 @@ class PatchTest(unittest.TestCase):
         self.assertEqual(patch.git("show", "FETCH_HEAD:src/main/file"), b"3")
         self.assertEqual(patch.git("rev-list", "--count", "main..FETCH_HEAD").strip(), b"2")
 
-    def test_local_merge_before_build(self):
+    @mock_patch("workbench_changes.verified_merge")
+    def test_local_merge_before_build(self, verify):
         before = patch.git("rev-parse", "HEAD").decode().strip()
         for name, expected in [("build.gradle", 10), ("README.md", 10)]:
             branch = "feature/" + name
@@ -80,6 +83,7 @@ class PatchTest(unittest.TestCase):
             patch.git("push", "-q", "origin", branch)
             patch.git("switch", "-q", "main")
             patch.merge_local(self.repo, branch)
+            verify.assert_called_with(self.repo, branch, before, patch.git("rev-parse", branch).decode().strip())
             self.assertEqual(patch.version(Path(patch.PROPERTIES).read_bytes()), (0, 0, expected))
             self.assertEqual(patch.git("status", "--porcelain"), b"")
             after = patch.git("rev-parse", "HEAD").decode().strip()

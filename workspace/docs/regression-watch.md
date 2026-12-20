@@ -1,6 +1,6 @@
 # Regression watch
 
-The separate [Workbench integration task](workbench.md#integration-checks) runs the full provider and companion matrix, including protected clients. Consult its results alongside the headless watch.
+Workbench runs [affected provider and companion checks](workbench.md#change-driven-integration-checks) on Full feature submission and before local merges. Consult their results alongside the headless watch.
 
 Run these commands from the installed workspace with PowerShell 7, Python, the Gradle toolchains and a configured Field Day runtime. Put JDK 25 java and javac on the scheduled account's PATH. The multiplayer wrapper checks JAVA_HOME and then searches PATH for JDK 25.
 
@@ -25,7 +25,7 @@ Installing a new [permanent regression](regression-cases.md) schedules its mod's
 
 ## What triggers a long run
 
-The scheduled task checks the committed local main revisions once daily. A preview lists planned checks, the reason and any coverage gaps. Editing a file, viewing the dashboard or refreshing metadata does not launch tests. Hosted GitHub push and pull request workflows are independent.
+The headless watch checks committed local main revisions when explicitly invoked. A preview lists planned checks, the reason and any coverage gaps. Editing a file, viewing the dashboard or refreshing metadata does not launch tests. Hosted GitHub push and pull request workflows are independent.
 
 | Change since the last completed run | Automatic work |
 | --- | --- |

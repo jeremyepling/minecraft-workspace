@@ -1,5 +1,7 @@
 # Workbench integration checks
 
+Run [affected integration checks](../workbench.md#change-driven-integration-checks) when a standalone feature is submitted for Full verification or reaches the workspace merge helper. Adopted dependency changes enter through the same path. Keep nightly review read-only. Before fast-forwarding, recheck the selected suites, official pins, clean participant revisions and evidence hashes. A stale pass cannot authorize a merge.
+
 The [ecosystem registry](../../ecosystem.json) selects owners. The [runner](../../tools/workbench_integrations.py) expands all supported Minecraft lines across both loaders. Each repository owns provider coordinates, applicable combinations and gameplay assertions. Use only distributions published by the official project. A community port cannot fill an unsupported slot. Compile-only API fallbacks are excluded.
 
 A clean check identifies the runtime, completes its assertions and supplies fresh evidence. Workbench retains failed attempts. Passes are reusable only for identical inputs and a matching report. When a companion changes, rerun the combined check.

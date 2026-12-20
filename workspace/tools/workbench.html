@@ -196,7 +196,7 @@ const views=[
        'development' in i ? (i.tested ? [i.tested.current?'Current':'Historical',i.tested.revision.slice(0,8),
          date(i.tested.stamp),i.tested.check].join(' · ') : 'No successful runtime recorded') :
        [i.scope,i.installed,i.candidate?'Candidate '+i.candidate:null,i.reason].filter(Boolean).join(' · '),{...i,mod:r.mod}])])],
- ['Integrations','Integration coverage','Standalone mods remain installable on every supported target. Unavailable integrations stay hidden and are skipped. Expand for loaded versions, assertions, revisions and evidence.',
+ ['Integrations','Integration coverage','Coverage for current main revisions. Pending rows do not schedule tests. Full feature submissions and local merges check affected integrations. See Workflows for feature results. Unavailable integrations stay hidden and are skipped.',
    data.integrations.map(r=>[[r.suite,r.target].join(' / '),r.status,
      [r.reason || Object.keys(r.providers || r.pins || {}).join(', '),r.hidden?.length && 'Hidden without support – '+r.hidden.join(', '),r.stamp && date(r.stamp)].filter(Boolean).join(' · '),r])],
  ['Watch','Automatic regressions','Checks on primary revisions. Inspect completed steps, gaps and log paths before requesting a retry.',
