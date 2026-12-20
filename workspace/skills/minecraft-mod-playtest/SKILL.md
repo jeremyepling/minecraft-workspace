@@ -25,6 +25,8 @@ For a reconstruction training capture, verify the requested shapes and block sta
 
 For [Frenchies restart verification](C:/code/minecraft/workspace/docs/workbench.md#save-and-multiplayer-checks), run Invoke-WorkbenchEndurance.ps1 from the installed workspace. It acquires the headless lock itself. Verify the two results and runtime pins. Use [matched comparisons](C:/code/minecraft/workspace/docs/workbench.md#visual-and-performance-comparisons) for existing captures or equivalent timing runs. Return receipt IDs and any gaps to the coordinator.
 
+For [standalone save checks](C:/code/minecraft/workspace/docs/workbench.md#save-and-multiplayer-checks), use `./Invoke-WorkbenchPersistence.ps1 -SourceId <passing-queue-id>` with the clean 26.3 Fabric artifact. It takes the isolated headless lock. Check the exact revision, both server logs, and the Hammer settings, Workshop brush preset or FloraFauna anchor link. Keep player actions, upgrades and multiplayer claims separate from these console checks.
+
 ### Private Windows client startup
 
 If an isolated 26.3 Fabric client repeatedly exits with `0xC0000005` during resource loading without a HotSpot report, preserve the original log. A Win64 Python fixture using a private desktop can opt into `workspace/tools/playtest/client_trace.py`. This changes startup timing and reports unhandled native exceptions. Keep the hidden ScriptedClient guard and the same jar, save isolation and assertions. Do not apply tracing to a player's game, Gradle daemon or ordinary headless checks.

@@ -4,6 +4,8 @@ Use [Workbench](docs/workbench.md) to look up earlier feature decisions and test
 
 ## Cross-repository context
 
+Inspect the Workbench Coverage view or `minecraft_status` before reusing check results. Use [independent persistence checks](docs/workbench.md#save-and-multiplayer-checks) for 26.3 Fabric Hammer mode and charge, Workshop Paintbrush presets and FloraFauna Storage Anchor links. Keep Frenchies multiplayer checks separate. A zero-player storage check leaves the owning gameplay and multiplayer paths unverified.
+
 For multi-agent features, use [feature handoffs](docs/workbench.md#feature-handoffs) to pin review and verification to a committed revision. Search [engineering knowledge](docs/workbench.md#engineering-knowledge) for prior decisions, then record verified lessons with a source ID. Use [the restart runner](docs/workbench.md#save-and-multiplayer-checks) for Frenchies Field Day endurance and [matched comparisons](docs/workbench.md#visual-and-performance-comparisons) for saved captures and server timings.
 
 For interrupted Paintbrush requests use [sequence exploration](docs/workbench.md#sequence-exploration). Keep the first failure, replay the reduced actions against a control and give new confirmed regressions to the owning mod's scenario author. Report isolated request checks separately from client gameplay.

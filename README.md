@@ -1,5 +1,7 @@
 # Minecraft workspace configuration
 
+The [Workbench coverage view and save checks](workspace/docs/workbench.md#save-and-multiplayer-checks) track the four standalone mods separately. Each run reopens a private save and preserves its evidence.
+
 Workbench now supports [multiplayer restarts](workspace/docs/workbench.md#save-and-multiplayer-checks), [visual and timing comparisons](workspace/docs/workbench.md#visual-and-performance-comparisons), [feature handoffs](workspace/docs/workbench.md#feature-handoffs) and [engineering knowledge](workspace/docs/workbench.md#engineering-knowledge) across local chats.
 
 [Workbench sequence exploration](workspace/docs/workbench.md#sequence-exploration) generates interrupted Paintbrush requests, reduces reproducible failures and replays them against a control.

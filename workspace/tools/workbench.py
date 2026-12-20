@@ -213,6 +213,40 @@ def matrix(projects, contracts, states, receipts):
                        completed=record and record["completed"])
 
 
+def coverage(projects, states, jobs, restarts, explorations, timings, visuals):
+    """Evidence for the primary checkout. A clean branch result counts only at the same commit."""
+    for mod, project in projects.items():
+        if project["kind"] != "mod":
+            continue
+        revision = states.get(mod)
+
+        def current(row):
+            return bool(revision and row.get("revision") == revision and not revision.endswith("+dirty")
+                        and not row.get("local") and not row.get("dirty"))
+
+        builds = {}
+        for job in jobs:
+            if job["mod"] == mod and current(job):
+                for target in job["targets"]:
+                    builds.setdefault(target, job["outcome"])
+        runs = [r for r in restarts if r["mod"] == mod]
+        matched = [r for r in runs if current(r)]
+        results = {r["outcome"] for r in matched}
+        status = "STALE" if runs else "UNTESTED"
+        if results:
+            status = "MIXED" if len(results) > 1 else next(iter(results))
+        yield dict(mod=mod, revision=revision, targets=project["targets"], builds=builds,
+                   restartStatus=status, restartTargets=sorted({r["target"] for r in matched}),
+                   restartPasses=sum(r["outcome"] == "PASS" for r in matched),
+                   restartFailures=sum(r["outcome"] == "FAIL" for r in matched),
+                   restartIds=[r["id"] for r in matched],
+                   multiplayer=any(r["players"] >= 2 and r["outcome"] == "PASS" for r in matched),
+                   explorationRuns=sum(r["mod"] == mod and current(r) and not r.get("historical")
+                                       for r in explorations),
+                   timingPairs=sum(r["mod"] == mod and r["revisions"][-1] == revision for r in timings),
+                   archivedVisualPairs=sum(r["mod"] == mod for r in visuals))
+
+
 def snapshot():
     import workbench_analysis as analysis
     import workbench_flow as flow
@@ -242,11 +276,12 @@ def snapshot():
             latest[item["mod"], item["branch"]] = dict(entry, **item)
         jobs, queue, reports = list(history(con)), list(queue_rows(con)), list(rows(con, "report"))
         restarts = list(rows(con, "restart"))
+        explorations = list(rows(con, "exploration"))
+        timings, visuals = list(rows(con, "timing")), list(rows(con, "visual"))
         return dict(asOf=now(), revisions=states, features=list(latest.values()), decisions=features,
                     jobs=jobs, queue=queue, reports=reports, receipts=checks,
-                    explorations=list(rows(con, "exploration")),
-                    restarts=restarts, timings=list(rows(con, "timing")),
-                    visuals=list(rows(con, "visual")),
+                    explorations=explorations, restarts=restarts, timings=timings, visuals=visuals,
+                    coverage=list(coverage(projects, states, jobs, restarts, explorations, timings, visuals)),
                     workflows=flow.workflows(con), knowledge=flow.knowledge(con),
                     triage=analysis.failures(jobs, queue, reports, list(rows(con, "comparison")), restarts),
                     matrix=list(matrix(projects, contracts, states, checks)))

@@ -35,7 +35,7 @@ summary::marker{color:#8a9e95}
 .badge{background:#edf1ef;border-radius:6px;font-size:12px;padding:4px 8px;font-weight:600}
 .PASS,.done,.HANDOFF,.ITERATED,.CLOSED,.MATCH{background:#e2f5e7;color:#106440}
 .FAIL,.UNSTABLE,.INTERRUPTED,.BLOCKED,.decision,.review{background:#ffebe1;color:#943917}
-.STALE,.OPEN,.UNKNOWN,.WAITING,.QUEUED{background:#fff3cc;color:#815e03}
+.STALE,.OPEN,.UNKNOWN,.WAITING,.QUEUED,.MIXED,.UNTESTED{background:#fff3cc;color:#815e03}
 .RUNNING{background:#dfeff9;color:#195780}
 .CHANGED{background:#fff3cc;color:#815e03}
 .frames{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px;margin-top:18px}
@@ -116,7 +116,9 @@ inbox.push(...data.explorations.filter(r=>!r.historical && !r.replayOf && r.outc
 for(const w of data.warnings) inbox.push(['Import warning','UNKNOWN',w,{}]);
 const handoffs=data.workflows.map(w=>[w.title,w.status,[names[w.mod],w.branch,w.scope,w.owner,w.acceptance,...w.next].join(' · '),w]);
 inbox.push(...handoffs.filter(([,state])=>['BLOCKED','STALE','HANDOFF'].includes(state)));
-const restart = r => ['Frenchies '+r.baselineVersion+' → '+r.loaded.frenchies,r.outcome,
+const restart = r => r.scenario==='field-day-station'
+  ? [r.title,r.outcome,[r.target,r.loaded[r.modId],r.revision.slice(0,8),r.failure || 'Saved and reopened · '+r.assertions.join(', '),date(r.stamp)].join(' · '),r]
+  : ['Frenchies '+r.baselineVersion+' → '+r.loaded.frenchies+(r.scenario==='field-day-catchup'?' · Catch-up control':''),r.outcome,
   [r.target,r.players+' players','Saved during batch '+r.phases[0].perRoute,
    r.failure || r.phases[1].perRoute+' delivered per route',date(r.stamp)].join(' · '),r];
 inbox.push(...data.restarts.filter(r=>r.outcome==='FAIL').map(restart));
@@ -132,7 +134,7 @@ const views=[
      [r.revision?.slice(0,8)||'Revision unknown',r.target,r.next,date(r.stamp)].filter(Boolean).join(' · '),r])],
  ['Explore','Sequence exploration','Inspect the exact actions, implementation and fixture revisions. Historical failures are controls. These runs test shared Java logic only.',
    data.explorations.map(exploration)],
- ['Restarts','Save and multiplayer checks','Private Frenchies worlds. Both launches must pass using the same providers and saved teams.',
+ ['Restarts','Save and multiplayer checks','Each check reopens its own private Field Day save. Station checks inspect stored state. Frenchies also verifies two players, dog identities and cargo.',
    data.restarts.map(restart)],
  ['Comparisons','Visuals and performance','Expand a capture pair to inspect both frames. Timings compare 100-tick windows across two runs and exclude startup.',
    [...data.visuals.map(r=>[r.scene,r.status,r.target+' · '+r.changed.toLocaleString()+' of '+r.pixels.toLocaleString()+' pixels changed ('+r.percent+'%)',r]),
@@ -140,7 +142,13 @@ const views=[
  ['Workflows','Feature handoffs','Inspect assigned roles, revision, scope, queued checks and review notes. Handoff leaves publication with the coordinator.',
    handoffs],
  ['Knowledge','Engineering history','Search decisions, reviewed failures and engineering notes across chats. Open a result for its source and revision.',
-   data.knowledge.map(n=>[n.title,n.archived?'ARCHIVED':n.category,[names[n.mod],n.note||n.acceptance,date(n.stamp)].join(' · '),n])]
+   data.knowledge.map(n=>[n.title,n.archived?'ARCHIVED':n.category,[names[n.mod],n.note||n.acceptance,date(n.stamp)].join(' · '),n])],
+ ['Coverage','Coverage by mod','Badges summarize restart checks on the primary checkout. MIXED keeps both passes and failures visible. Build counts include JUnit and assembly. Visual comparisons are historical.',
+   data.coverage.map(r=>[names[r.mod]+' / '+(r.revision?.slice(0,8)||'Missing checkout'),r.restartStatus,
+     [Object.values(r.builds).filter(x=>x==='PASS').length+'/'+r.targets.length+' builds passed',
+      'Restarts '+r.restartPasses+' passed, '+r.restartFailures+' failed',...r.restartTargets,
+      r.multiplayer?'Multiplayer pass':'No multiplayer pass',r.explorationRuns+' exploration runs',
+      r.timingPairs+' timing pairs',r.archivedVisualPairs+' archived visual comparisons'].join(' · '),r])]
 ];
 let view=Number(location.hash.slice(1));
 if(!Number.isInteger(view)||!views[view]) view=0;

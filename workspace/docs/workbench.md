@@ -4,7 +4,7 @@ Workbench keeps feature decisions and test history on the development PC. Jeremy
 
 ## Roadmap
 
-The pilot covers Builder's Workshop and Frenchies, with the same registry and reporting across all four standalone mods. Keep the first delivery in this repository so the installer can deploy it alongside the existing runners. Consider a separate UI repository when independent deployment is useful.
+All four standalone mods share the registry, reporting, handoffs and save checks. Specialized scenarios vary by mod. Keep the first delivery in this repository so the installer can deploy it alongside the existing runners. Consider a separate UI repository when independent deployment is useful.
 
 | Phase | Delivery | Acceptance check |
 | --- | --- | --- |
@@ -14,7 +14,7 @@ The pilot covers Builder's Workshop and Frenchies, with the same registry and re
 | 4. Scheduling | First version available. Persistent queue, checkout scheduling, hash-verified artifacts, private worlds and explicit retries | Run two independent checks concurrently, serialize a conflicting writer and recover from an interrupted job. |
 | 5. Triage and planning | First version available. [Failure history and regression plans](#failure-triage), two read-only roles and reviewed comparisons | Reproduce a saved failure, distinguish a broken fixture from broken gameplay and link the assertion to the original revision. |
 | 6. Exploration | First version available. [Generate, reduce and replay](#sequence-exploration) interruptible Paintbrush requests | Replay a short deterministic counterexample and add it to the owning mod's suite. |
-| 7. Persistence and multiplayer | First version available. [Frenchies restart evidence](#save-and-multiplayer-checks) | Load a disposable copy on a newer mod build, restart and prove identity, ownership and item conservation. Never alter the archive. |
+| 7. Persistence and multiplayer | [Independent save checks](#save-and-multiplayer-checks) for four mods. Multiplayer and mod upgrades use Frenchies. | Reopen a private save without rerunning setup. Verify the exact state and keep the closed archive unchanged. |
 | 8. Visuals and performance | First version available. [Matched captures and workload histories](#visual-and-performance-comparisons) | Detect a known visual change and compare timing distributions under equivalent conditions. |
 | 11. Feature orchestration | First version available. [Feature handoffs](#feature-handoffs) for the four standalone mods | Coordinate worktree, regression plan, build, verification and review. A changed revision invalidates open handoffs. |
 | 12. Engineering knowledge | First version available. [Cross-chat recall](#engineering-knowledge) | Link a decision to durable evidence and retrieve it from a new process. Preserve earlier decisions when replacing a note. |
@@ -127,6 +127,33 @@ To add an adapter, keep the action vocabulary, legal transitions and preconditio
 
 ### Save and multiplayer checks
 
+Use **Coverage** for an overview of each primary checkout. Its badge summarizes restart evidence for that revision. MIXED preserves a failure alongside later successes. STALE indicates that only another revision has evidence. Expand a row for targets, exact restart IDs and latest per-target build results. A changed or dirty primary checkout cannot inherit a pass. Feature-branch evidence stays in **Restarts** until the primary checkout reaches that same revision. The read-only `minecraft_status` tool returns this overview in `coverage`. Its target filter applies to ecosystem checks. Coverage always lists the full matrix.
+
+#### Hammer, Builder’s Workshop and FloraFauna
+
+Use a clean Workbench parity job containing 26.3 Fabric. Run the following in the installed workspace with a JDK 25 on PATH and JAVA_HOME pointing to that JDK. The local Fabric template under `manual-playtests/frenchies-field-day/fabric` must be configured with an accepted EULA, one Fabric Loader, the matching server and Fabric API. The historical directory name is shared. Each run has its own mod, station, server files and world.
+
+```powershell
+$job = python -B tools/workbench.py queue add hammer --scope Iterate --offline
+python -B tools/workbench.py queue list
+# Inspect pending jobs first. This dispatches the entire pending queue.
+python -B tools/workbench.py queue run
+./Invoke-WorkbenchPersistence.ps1 -SourceId $job
+python -B tools/workbench.py refresh
+```
+
+Use `builders-workshop` or `florafauna` in place of `hammer`. Reuse an existing passing queue ID to repeat a check on identical jar bytes. The runner verifies the jar digest and the loaded versions of the mod, Minecraft, Java, Fabric Loader and Fabric API. It uses [the shared builder](test-worlds.md) to cache a closed baseline specific to the runtime, jars, generator and recipe. A changed archive fails validation. Every attempt copies that baseline once. The first server checks the untouched station, seeds unique state through console commands, reads it back and saves. The second opens that same save, then reads the same state without reseeding. Private files and logs stay under `.workbench/restarts/<run-id>`. The first launch or readback error stops the case. Failed server phases appear in Triage.
+
+| Mod | Observed after restart | Still needs gameplay coverage |
+| --- | --- | --- |
+| Hammer | Resonant Hammer with a unique name, 5×5 mining mode, favorite, charge 17 and count one | Wheel input, mining and thrown-tool recovery |
+| Builder’s Workshop | Paintbrush preset with a unique seed and the expected serialized paint settings | Applying the restored preset, structural history and multiplayer undo after restart |
+| FloraFauna | Storage Anchor with its original UUID and a single manual link to the station barrel | Player linking, item routing and recovery after restart |
+
+These are zero-player, same-build checks. They do not establish upgrade compatibility, a multiplayer result or a performance baseline. The three cases have no other game or loader coverage through this runner. Visual comparisons accept matched evidence from all four projects. Automated action exploration currently supplies the Workshop Paintbrush case.
+
+#### Frenchies
+
 From the installed workspace use JDK 25 and a clean Frenchies main checkout. The pilot requires the closed Frenchies Field Day `Base-1.21.1.zip` with the approved Create jar, backpacks and other pinned providers. Leave the archive unchanged. The mod version can advance on the private copy. Minecraft stays on 1.21.1 NeoForge.
 
 ```powershell
@@ -135,6 +162,8 @@ python -B tools/workbench.py refresh
 ```
 
 Omit `-Offline` if Gradle needs dependencies. The wrapper checks the original archive digest and clean revision, obtains the checkout lock, and runs [the Frenchies server fixture](https://github.com/jeremyepling/frenchies/blob/main/docs/testing.md#field-day-endurance). The first server saves cargo in flight. A second server opens that same private save. Two embedded Survival players have separate dog teams and delivery lanes. The mod verifies owner permissions, dog identities, equipment, cargo conservation and explicit resume behavior. Repeat runs always create new private copies.
+
+Choose a registered Frenchies feature checkout with `-Branch feature/restart-catchup` when testing the catch-up fixture. On revisions that include it, add `-ExerciseCatchUp` to force a departure during reopening. A passing control requires saved custody, a matching follower UUID returning within 200 ticks and a completed delivery run. Workbench keeps the control separate from ordinary endurance timings. A transient count of three live dogs alone cannot prove loss or recovery.
 
 **Restarts** requires distinct team files, the saved batch count, matching runtime and provider versions, and the copied recipe. A PASS requires both passing server results and complete timing samples. When the second server reports a failed assertion confirmed in its log, the importer records FAIL, returns a nonzero exit code and surfaces it in Inbox and Triage. Earlier launch errors and incomplete evidence stop the runner without a receipt. Only passing restarts qualify for timing comparisons. Preserve the run directory under the checkout's `versions/1.21.1-neoforge/.tmp/cargo-multiplayer/` with its results. The local database retains summaries, hashes and timing series. To import an already verified run from the same checkout, use `python -B tools/workbench.py restart <run-id> --ticks 1600 --revision <recorded-sha> --archive-sha512 <pre-run-digest> --host <machine>`. Use the values recorded before launch. An import relies on the operator's attribution.
 
@@ -213,7 +242,7 @@ The server uses local standard input and output. It needs no listening port, acc
 
 | Tool | Inputs and result |
 | --- | --- |
-| `minecraft_status` | Optional `target` such as `26.3-fabric`. Reads checkout revisions and evidence counts. A selected target includes the individual checks. |
+| `minecraft_status` | Optional `target` such as `26.3-fabric`. Reads checkout revisions, per-mod coverage and evidence counts. A selected target includes the individual ecosystem checks. |
 | `minecraft_features` | Optional `mod`. Returns saved decisions and discovered feature worktrees. |
 | `minecraft_triage` | Optional `mod` and zero-based `offset`. Returns up to twenty historical failures including reviewed comparisons. |
 | `minecraft_regression_plan` | Required `mod`. Optional `branch`, full SHA `base` and `scope`. Returns changed paths, proposed checks, contracts and gaps. |

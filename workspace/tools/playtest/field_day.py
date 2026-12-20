@@ -7,7 +7,10 @@ import sys
 import tomllib
 import zipfile
 
-import world_recipe
+if __package__:
+    from . import world_recipe
+else:
+    import world_recipe
 
 WORKSPACE = Path(__file__).resolve().parents[2]
 LAYOUT = WORKSPACE / "worlds/field-day.json"

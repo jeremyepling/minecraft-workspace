@@ -62,9 +62,12 @@ def failures(jobs, queue, reports, comparisons, restarts=()):
     result = []
     for run in restarts:
         if run["outcome"] == "FAIL":
+            station = run.get("scenario") == "field-day-station"
             result.append(dict(kind="restart", mod=run["mod"], id=run["id"], stamp=run["stamp"],
                                revision=run["revision"], target=run["target"], case=run["failure"],
-                               classification="assertion", next="Inspect saved teams and the phase 2 log."))
+                               classification="station" if station else "assertion",
+                               next=(f"Inspect {run['path']}/phase-{run['failurePhase']}.log" if station
+                                     else "Inspect saved teams and the phase 2 log.")))
     linked = {j["id"] for j in queue}
     for job in queue:
         if job["state"] not in ("FAIL", "INTERRUPTED", "BLOCKED"):

@@ -119,9 +119,25 @@ def verify_restart(folder, recipe, version, ticks):
         raise ValueError("Saved batch and restored deliveries disagree")
     files = teams + [folder / f"phase-{i}.{suffix}" for i in (1, 2) for suffix in ("log", "csv", "result")]
     result = dict(loaded=loaded, phases=phases, hashes={p.name: digest(p) for p in files})
+    exercise = folder / "exercise-catch-up"
+    if exercise.is_file():
+        result["hashes"][exercise.name] = digest(exercise)
+        result["catchUpControl"] = True
+        if len(phases) == 2:
+            result["reunion"] = reunion(text)
     if len(phases) < 2:
         return dict(result, outcome="FAIL", failurePhase=2, failure=failure)
     return dict(result, outcome="PASS")
+
+
+def reunion(log):
+    """Match the live reunion to the very same follower and bounded absence."""
+    arrival = re.search(r"Field Day exercised catch-up reunion ([0-9a-f-]{36}) at tick (\d+)", log)
+    departures = re.findall(r"Field Day catch-up would fail previous check: Unexpected owned dog count 3 "
+                            r"at tick (\d+) dog=([0-9a-f-]{36})", log[:arrival.start()] if arrival else "")
+    if not departures or departures[-1][1] != arrival[1] or not 0 < int(arrival[2]) - int(departures[-1][0]) <= 200:
+        raise ValueError("Expected a verified catch-up and bounded reunion of the same follower")
+    return dict(follower=arrival[1], absentTick=int(departures[-1][0]), returnedTick=int(arrival[2]))
 
 
 def restart(run, branch, revision, archive_sha512, ticks, host):
@@ -147,7 +163,8 @@ def restart(run, branch, revision, archive_sha512, ticks, host):
     queue.assert_pinned(spec)
     return record("restart", dict(mod="frenchies", target=TARGET, run=run, revision=revision, branch=branch,
                   host=host.strip().casefold(), ticks=ticks, archiveSha512=archive_sha512.lower(), baselineVersion=original[1],
-                  scenario="field-day-endurance", players=2, **evidence), run)
+                  scenario="field-day-catchup" if evidence.get("catchUpControl") else "field-day-endurance",
+                  players=2, **evidence), run)
 
 
 def distribution(values):
@@ -162,6 +179,8 @@ def timing(before, after):
     a, b = pair
     if any(r["outcome"] != "PASS" or len(r["phases"]) != 2 for r in pair):
         raise ValueError("Timing requires two passing restarts")
+    if any(r.get("scenario") == "field-day-station" for r in pair):
+        raise ValueError("Station readbacks do not measure tick timings")
     if a["run"] == b["run"] or any(a[k] != b[k] for k in ("host", "scenario", "target", "ticks", "archiveSha512")):
         raise ValueError("Use distinct runs with matching machine, target, archive and duration")
     if any(a["loaded"][k] != b["loaded"][k] for k in a["loaded"] if k != "frenchies"):
