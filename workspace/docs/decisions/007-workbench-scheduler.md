@@ -1,0 +1,17 @@
+# 007. Schedule local checks around existing locks
+
+## Context
+
+Parity writes Gradle outputs in the owning checkout. A different feature worktree can build at the same time. Private consumers of an already assembled jar can also overlap. A shared save, mutable jar or overlapping writer can invalidate the result.
+
+## Decision
+
+[Workbench](../workbench.md#scheduling-checks) stores queue attempts in the same local SQLite database as its history. One foreground dispatcher admits eligible jobs in submission order. It reserves each writer's Git administration directory, so aliases for the same registered checkout share a resource. A blocked writer does not block unrelated work. The [check launcher](../../Invoke-MinecraftCheck.ps1) remains the authority for checkout and interactive desktop locks, including callers outside the queue.
+
+The [parity runner](../../Invoke-MinecraftParity.ps1) verifies pinned inputs under lock and publishes content-addressed copies before releasing it. Consumers depend on one successful attempt and verify a private copy against its complete SHA-512. Field Day preparation also verifies the baseline hash, target, loader and standalone mod set. Cached objects and baselines are never opened as writable game files.
+
+Each worker holds its own exclusive lease through completion. Recovery uses that lease instead of a timeout or a reusable process ID. A retry has a new ID and directory, retains the original attempt and does not automatically replay dependent work. The CLI controls dispatch. Codex MCP and the dashboard remain read-only.
+
+## Consequences
+
+An old result stays inspectable after a retry. A pending attempt whose inputs have changed requires fresh planning. Operators retain local artifacts and logs. The queue does not own gameplay, a desktop session, CI or publication. New job kinds need explicit resource declarations and tests for overlap, isolation and interruption. See the [architecture map](../../ARCHITECTURE.md) and [regressions](../../tests/test_workbench_queue.py).

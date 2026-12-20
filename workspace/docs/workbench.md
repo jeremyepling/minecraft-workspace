@@ -1,6 +1,6 @@
 # Minecraft Workbench
 
-Workbench keeps feature decisions and test history on the development PC. Jeremy's Codex chat coordinates development. The workspace scripts own checkouts, build locks, client protection, verification and publishing. Workbench can plan work and display evidence. It has no release authority.
+Workbench keeps feature decisions and test history on the development PC. Jeremy's Codex chat coordinates development. The local [queue](#scheduling-checks) dispatches parity builds, jar verification and private Field Day preparation. The workspace scripts own checkouts, build locks, client protection, verification and publishing. Workbench has no release authority.
 
 ## Roadmap
 
@@ -11,14 +11,14 @@ The pilot covers Builder's Workshop and Frenchies, with the same registry and re
 | 1. Local history | First version available. SQLite event history, feature decisions, parity runs, ecosystem receipts and XML archive | Restart the tool, reimport evidence twice and retain both a failed run and its successful retry without duplicating files. |
 | 2. Codex integration | First version available. Read-only local MCP tools for status, features, plans and history | Compare both plan scopes with the parity runner. Reject arbitrary commands and paths. |
 | 3. Decision inbox | First version available. Searchable local snapshot with five views | Filter by project, inspect decisions, review older failures and distinguish missing evidence from stale evidence. |
-| 4. Scheduling | Proposed. Measure wait time, isolate immutable inputs and schedule around existing checkout and desktop locks | Run two independent checks concurrently, serialize a conflicting writer and recover from an interrupted job. |
+| 4. Scheduling | First version available. Persistent queue, checkout scheduling, hash-verified artifacts, private worlds and explicit retries | Run two independent checks concurrently, serialize a conflicting writer and recover from an interrupted job. |
 | 5. Triage and planning | Proposed. Failure triage and regression planning roles | Reproduce a saved failure, distinguish a broken fixture from broken gameplay and link the assertion to the original revision. |
 | 6. Exploration | Proposed. Generalize Frenchies' seeded interruptions and minimize failing sequences | Replay a short deterministic counterexample and add it to the owning mod's suite. |
 | 7. Persistence and multiplayer | Proposed. Versioned save fixtures and independent players | Upgrade a disposable copy, restart and prove identity, ownership and item conservation. Never alter the archive. |
 | 8. Visuals and performance | Proposed. Matched captures and workload histories | Detect a known visual change and compare timing distributions under equivalent conditions. |
 | 9. Additional execution hosts | Conditional on measurements. Compare model cost, machine time and successful delivery | Demonstrate a measurable improvement without weakening any verification or publication checks. |
 
-Next, collect actual time to first playable build, lock wait, retries and manual interventions. Add per-case receipts from GameTest and scripted clients, explicit applicability for optional providers, and handling for interrupted jobs before automating scheduling. Keep agents for diagnosis, design and review. Leave deterministic work to scripts.
+Next, use the queue's wait and run measurements to prioritize triage. Add per-case receipts from GameTest and scripted clients and explicit applicability for optional providers before scheduling game launches. Keep agents for diagnosis, design and review. Leave deterministic work to scripts.
 
 ## Install and inspect
 
@@ -32,6 +32,31 @@ python -B tools/workbench.py plan frenchies --scope Full
 ```
 
 Open `.workbench/index.html` locally. The page is a snapshot. Refresh the index after changes and reload the page. Drop `-RegisterCodex` to initialize only the local data and dashboard. The project registration creates the parent Minecraft folder's `.codex/config.toml` only if absent. Existing settings are preserved. If the file already contains other settings, the script prints the section for review. In a new trusted Minecraft session, check `codex mcp get minecraft_workbench` from the project root. Remove just the named section to disconnect.
+
+### Scheduling checks
+
+Run from the installed workspace in PowerShell 7 with Python 3.11+, Git and JDK 25. Use the appropriate branch from `git worktree list`. The default is main and Iterate (26.3 Fabric). This example queues two independent builds. The Workshop world and Frenchies jar check start as soon as their respective builds pass. The world requires a matching closed standalone Field Day archive.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+$workshop = python -B tools/workbench.py queue add builders-workshop
+$dogs = python -B tools/workbench.py queue add frenchies
+python -B tools/workbench.py queue prepare $workshop
+python -B tools/workbench.py queue verify $dogs
+python -B tools/workbench.py queue list
+try { python -B tools/workbench.py queue run }
+finally { python -B tools/workbench.py refresh }
+```
+
+Open the **Queue** tab. Expand a row to see the full ID, input revision, output directory and log path. Queue time starts at submission, including time before dispatch. Lock wait measures acquisition inside the guarded launcher. Run time covers the worker's execution after validation. The dashboard is a snapshot. Use `queue list` or `minecraft_history` with kind `queue` for live status.
+
+- **Build.** Use `queue add hammer --branch feature/example --scope Iterate --offline` for a registered local feature with cached dependencies. Use `--scope Full` only for the agreed wider pass. The scheduler pins branch, checkout, HEAD and a digest of local edits. It rechecks them under the checkout lock and again before caching outputs. If the inputs changed, enqueue a new build. Dirty results remain local iteration.
+- **Reuse.** Pass a build ID to `verify` or `prepare`, even after the original checkout is retired. Add `--target 26.4.1-neoforge` for another target included in that build. Workbench stages a private jar, checks its full SHA-512, mod identity and ZIP integrity, and for `prepare` copies the matching standalone [Field Day](test-worlds.md) archive. Baseline bytes are pinned at submission. Each job owns its own `.workbench/runs/<id>/game` directory. A prepared save has no gameplay verdict. Runtime providers still need verification.
+- **Dispatch.** `queue run` drains the local queue including new arrivals, exits when idle and returns nonzero for failed, blocked or interrupted attempts observed in that pass. One dispatcher admits independent work in submission order without a fixed worker quota. Waiting builds reserve their Git worktree against other scheduled writers. Existing direct runs still use the same [checkout locks](../Invoke-MinecraftCheck.ps1). Only private artifact consumers use isolated mode. No queued action launches a game, acquires desktop input, installs a profile or publishes. Keep client and GameTest launches in their existing protected runners.
+- **Recover.** `queue cancel <id>` cancels queued work only. After an interruption, `queue recover` checks active attempts without dispatching. Live workers hold an exclusive file through completion, even when the dispatcher exits. A missing worker becomes INTERRUPTED. The next `run` also performs this check. Inspect the log and ensure no orphaned build is still writing before retrying. `queue retry <id>` queues a fresh attempt with the same inputs for a failed or interrupted job. To retry a blocked consumer use `queue retry <child-id> --source <new-build-id>` with the same pinned build inputs. A retry never overwrites earlier evidence.
+
+The queue database, logs, artifact cache and generated worlds are local. Preserve the database and referenced artifacts together. There is no automatic pruning. Never modify cache files. The CLI accepts a fixed set of operations, with no arbitrary command execution through MCP. See [the scheduling decision](decisions/007-workbench-scheduler.md).
 
 ### Features
 
@@ -61,7 +86,7 @@ The server uses local standard input and output. It needs no listening port, acc
 | `minecraft_status` | Optional `target` such as `26.3-fabric`. Reads checkout revisions and evidence counts. A selected target includes the individual checks. |
 | `minecraft_features` | Optional `mod`. Returns saved decisions and discovered feature worktrees. |
 | `minecraft_plan` | Required `mod` and optional `scope` of Iterate or Full. Reads registered main targets and potential partners. Use the actual feature checkout for execution. |
-| `minecraft_history` | Required `kind` of jobs, receipts, reports or decisions. Optional `mod` and zero-based `offset`. Returns up to twenty records. |
+| `minecraft_history` | Required `kind` of queue, jobs, receipts, reports or decisions. Optional `mod` and zero-based `offset`. Returns up to twenty records. |
 
 The MCP tools query existing history. The refresh command ingests archived files. Recording failures never convert a failed verification to a pass. Keep explicit gameplay checks, mouse protection, profile policy, version handling and human release decisions in their existing workflows.
 

@@ -6,6 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 import sqlite3
+import sys
 import uuid
 import xml.etree.ElementTree as ET
 
@@ -37,6 +38,9 @@ def database(readonly=False):
                     detail TEXT NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS chronology ON events(kind, stamp DESC);
+                CREATE TABLE IF NOT EXISTS queue (
+                    id TEXT PRIMARY KEY, state TEXT NOT NULL, detail TEXT NOT NULL
+                );
             """)
         yield con
 
@@ -92,13 +96,13 @@ def track(mod, branch, **fields):
     return entry
 
 
-def begin(checkout, scope, targets):
+def begin(checkout, scope, targets, queue_id=None):
     folder = Path(checkout).resolve()
     mod_id = ecosystem.properties(folder / "gradle.properties")["mod_id"]
     projects, _ = catalog()
     mod = next(k for k, p in projects.items() if p.get("modId") == mod_id)
     key = uuid.uuid4().hex
-    info = dict(mod=mod, checkout=str(folder), scope=scope, targets=targets,
+    info = dict(mod=mod, checkout=str(folder), scope=scope, targets=targets, queueId=queue_id,
                 branch=ecosystem.git(folder, "branch", "--show-current") or "(detached)",
                 revision=ecosystem.git(folder, "rev-parse", "HEAD"),
                 dirty=bool(ecosystem.git(folder, "status", "--porcelain")))
@@ -171,6 +175,13 @@ def ingest(projects):
     return issues
 
 
+def queue_rows(con):
+    # An existing database may be queried by the read-only server before its first upgrade.
+    if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='queue'").fetchone():
+        for row in con.execute("SELECT * FROM queue ORDER BY rowid DESC"):
+            yield dict(json.loads(row["detail"]), id=row["id"], state=row["state"])
+
+
 def history(con):
     ends = {r["id"][4:]: r for r in rows(con, "finish")}
     for job in rows(con, "parity"):
@@ -222,7 +233,8 @@ def snapshot():
                                       dict(title=item["branch"], stage="active", scope="Unspecified"))
             latest[item["mod"], item["branch"]] = dict(entry, **item)
         return dict(asOf=now(), revisions=states, features=list(latest.values()), decisions=features,
-                    jobs=list(history(con)), reports=list(rows(con, "report")), receipts=checks,
+                    jobs=list(history(con)), queue=list(queue_rows(con)),
+                    reports=list(rows(con, "report")), receipts=checks,
                     matrix=list(matrix(projects, contracts, states, checks)))
 
 
@@ -238,12 +250,16 @@ def dashboard():
     tmp.write_text(template.replace("/*DATA*/", payload), encoding="utf-8")
     tmp.replace(output)
     return dict(path=str(output), warnings=issues, **{k: len(data[k]) for k in
-                ("features", "jobs", "reports", "receipts", "matrix")})
+                ("features", "jobs", "queue", "reports", "receipts", "matrix")})
 
 
 def main():
+    if sys.argv[1:2] == ["queue"]:
+        import workbench_queue
+        return workbench_queue.main(sys.argv[2:])
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="action", required=True)
+    sub.add_parser("queue", help="Schedule checks and inspect or recover attempts")
     for name in ("refresh", "status", "mcp"):
         sub.add_parser(name)
     feature = sub.add_parser("track")
@@ -260,6 +276,7 @@ def main():
     start.add_argument("checkout")
     start.add_argument("scope", choices=("Iterate", "Full"))
     start.add_argument("targets", nargs="+")
+    start.add_argument("--queue-id")
     end = sub.add_parser("finish")
     end.add_argument("key")
     end.add_argument("outcome", choices=("PASS", "FAIL"))

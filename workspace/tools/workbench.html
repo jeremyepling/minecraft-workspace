@@ -34,8 +34,9 @@ summary::marker{color:#8a9e95}
 .line b{flex:1 1 240px;font-weight:600;min-width:0}
 .badge{background:#edf1ef;border-radius:6px;font-size:12px;padding:4px 8px;font-weight:600}
 .PASS,.done{background:#e2f5e7;color:#106440}
-.FAIL,.decision,.review{background:#ffebe1;color:#943917}
-.STALE,.OPEN,.UNKNOWN{background:#fff3cc;color:#815e03}
+.FAIL,.INTERRUPTED,.BLOCKED,.decision,.review{background:#ffebe1;color:#943917}
+.STALE,.OPEN,.UNKNOWN,.WAITING,.QUEUED{background:#fff3cc;color:#815e03}
+.RUNNING{background:#dfeff9;color:#195780}
 .meta{padding:4px 0 0 20px}
 pre{font:13px/1.6 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f6f3;padding:14px;border-radius:6px}
 footer{margin-top:32px}code{overflow-wrap:anywhere}
@@ -80,19 +81,35 @@ const check = r => [r.check,r.status,r.target+' · '+(r.completed?date(r.complet
 const report = r => [r.source,'Archive',r.cases+' cases · '+r.skipped+' skipped · '+r.failures.length+' failures · '+date(r.stamp),r];
 const seen=new Set();
 const inbox=data.features.filter(f=>['decision','review'].includes(f.stage)).map(feature);
+const scheduled = r => {
+  const spec=r.spec;
+  const info=[r.id.slice(0,8),spec.branch||spec.target,spec.revision.slice(0,8)+(spec.dirty?' local':''),date(r.queued)];
+  if(r.queueSeconds!=null) info.push('Queued '+r.queueSeconds+' s');
+  if(r.lockSeconds!=null) info.push('Lock wait '+r.lockSeconds+' s');
+  if(r.elapsedSeconds!=null) info.push('Run '+r.elapsedSeconds+' s');
+  if(r.retryOf) info.push('Retry of '+r.retryOf.slice(0,8));
+  if(spec.source) info.push('From '+spec.source.slice(0,8));
+  if(r.reason) info.push(r.reason);
+  return [(names[r.mod]||r.mod)+' / '+({parity:spec.scope+' build',prepare:'Field Day copy',verify:'Jar check'})[r.kind],
+          r.state,info.join(' · '),r];
+};
+const retried=new Set(data.queue.filter(r=>r.state!=='CANCELLED').map(r=>r.retryOf));
+const queuedIds=new Set(data.queue.map(r=>r.id));
+inbox.push(...data.queue.filter(r=>['INTERRUPTED','FAIL','BLOCKED'].includes(r.state)&&!retried.has(r.id)).map(scheduled));
 for(const j of data.jobs){
   const key=JSON.stringify([j.mod,j.branch,j.scope]);
-  if (!seen.has(key) && j.outcome!=='PASS') inbox.push(job(j));
+  if (!seen.has(key) && j.outcome!=='PASS' && !queuedIds.has(j.queueId)) inbox.push(job(j));
   seen.add(key);
 }
 inbox.push(...data.matrix.filter(r=>r.status==='FAIL').map(check));
 for(const w of data.warnings) inbox.push(['Import warning','UNKNOWN',w,{}]);
 const views=[
- ['Inbox','Needs attention','Open decisions, review requests, latest failed or unfinished parity runs and current ecosystem failures.',inbox],
+ ['Inbox','Needs attention','Open decisions, review requests, unresolved queue attempts, parity runs and current ecosystem failures.',inbox],
  ['Features','Feature work','Registered feature worktrees and saved decisions. Expand a feature to inspect its history.',data.features.map(feature)],
  ['Parity','Build history','JUnit, assembly and scripted client compilation. OPEN means no completion was recorded. Gameplay needs separate evidence.',data.jobs.map(job)],
  ['Ecosystem','Integration evidence','Latest receipts compared with registered checkouts. STALE means the inputs changed. UNTESTED means no receipt, including cases that may be inapplicable.',data.matrix.map(check)],
- ['Reports','Archived test reports','Historical XML by file and content. Counts include all test cases in each file. These reports cannot establish current revision coverage.',data.reports.map(report)]
+ ['Reports','Archived test reports','Historical XML by file and content. Counts include all test cases in each file. These reports cannot establish current revision coverage.',data.reports.map(report)],
+ ['Queue','Scheduler','Expand an attempt for its full ID, input revision, dependencies and log path. Preparing a world does not run gameplay.',data.queue.map(scheduled)]
 ];
 let view=Number(location.hash.slice(1));
 if(!Number.isInteger(view)||!views[view]) view=0;

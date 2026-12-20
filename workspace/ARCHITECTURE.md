@@ -1,6 +1,6 @@
 # Minecraft project map
 
-[Workbench](docs/workbench.md) indexes feature decisions, parity runs and saved evidence locally. The owning test runners still decide whether a check passed.
+[Workbench](docs/workbench.md) indexes feature decisions, parity runs and saved evidence locally. Its [scheduler](docs/decisions/007-workbench-scheduler.md) dispatches independent checks through the existing locks. The owning test runners still decide whether a check passed.
 
 Use [Field Day](docs/test-worlds.md) to rebuild and copy version-specific manual and scripted playtest worlds from the shared recipe.
 

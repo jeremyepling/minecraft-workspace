@@ -4,6 +4,8 @@ Use [Workbench](docs/workbench.md) to look up earlier feature decisions and test
 
 ## Cross-repository context
 
+For batches of independent standalone parity checks and reusable jar or Field Day preparation, use the [Workbench queue](docs/workbench.md#scheduling-checks) from the installed workspace. Inspect pending work before draining the shared queue, use the assigned branch and scope, and keep direct gameplay launches in their protected runners. Review failed or interrupted attempts before retrying.
+
 Use [Field Day test worlds](docs/test-worlds.md) for manual and save-based scripted checks of Frenchies, Hammer, Builder's Workshop and FloraFauna. Start each run from a fresh copy matching the exact Minecraft version, loader and loaded providers. Build missing baselines with [field_day.py](tools/playtest/field_day.py) and the shared recipe and owning mod's adapter. Keep recipes and checks current, preserve the baseline and leave generated saves outside Git. Keep isolated GameTests where required.
 
 Read the [architecture map](ARCHITECTURE.md). For shared changes use [minecraft-ecosystem](skills/minecraft-ecosystem/SKILL.md) to find affected projects and [minecraft-architecture](skills/minecraft-architecture/SKILL.md) for design decisions. Keep [the registry](ecosystem.json), both sides of a contract and its tests together. Use minecraft_ecosystem_reviewer for a requested cross-repository architecture review. Follow [the evidence workflow](docs/testing.md) for revision-specific checks.

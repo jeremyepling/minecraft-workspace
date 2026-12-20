@@ -1,0 +1,395 @@
+"""Durable local queue for Workbench. Only the foreground CLI dispatches jobs."""
+import argparse
+import contextlib
+from datetime import datetime
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import time
+import uuid
+import zipfile
+
+import ecosystem
+import workbench as wb
+
+ACTIVE = {"WAITING", "RUNNING"}
+PENDING = ACTIVE | {"QUEUED"}
+
+
+def seconds(start, end):
+    return round(max(0, (datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds()), 3)
+
+
+def job_dir(key):
+    if not re.fullmatch("[a-f0-9]{32}", key):
+        raise ValueError("Invalid job ID")
+    return wb.DATA / "runs" / key
+
+
+def lookup(con, key):
+    job_dir(key)
+    row = con.execute("SELECT * FROM queue WHERE id=?", (key,)).fetchone()
+    if row is None:
+        raise ValueError("Unknown queue ID")
+    return dict(json.loads(row["detail"]), state=row["state"], id=key)
+
+
+def save(con, job, state, **details):
+    payload = {k: v for k, v in job.items() if k not in ("id", "state")}
+    payload.update(details)
+    updated = con.execute("UPDATE queue SET state=?,detail=? WHERE id=? AND state=?",
+                          (state, json.dumps(payload), job["id"], job["state"]))
+    if updated.rowcount != 1:
+        raise ValueError("Job changed during transition")
+
+
+def insert(con, spec, retry=None):
+    key = uuid.uuid4().hex
+    detail = dict(spec=spec, mod=spec["mod"], kind=spec["kind"], queued=wb.now(),
+                  retryOf=retry, log=str(job_dir(key) / "run.log"))
+    con.execute("INSERT INTO queue VALUES (?, 'QUEUED', ?)", (key, json.dumps(detail)))
+    return key
+
+
+def build_spec(mod, branch, scope, offline):
+    projects, _ = wb.catalog()
+    project = projects.get(mod)
+    if not project or project["kind"] != "mod":
+        raise ValueError("Expected a registered standalone mod")
+    main = wb.HOME.parent / project["checkout"]
+    entries = ecosystem.git(main, "-c", "core.quotePath=false", "worktree", "list", "--porcelain")
+    for entry in entries.split("\n\n"):
+        lines = entry.splitlines()
+        if "branch refs/heads/" + branch in lines:
+            path = Path(lines[0].removeprefix("worktree ")).resolve(strict=True)
+            break
+    else:
+        raise ValueError(f"No registered worktree for {mod} on {branch}")
+    if ecosystem.properties(path / "gradle.properties")["mod_id"] != project["modId"]:
+        raise ValueError("Worktree declares the wrong mod ID")
+    targets = ecosystem.declared_targets(path)
+    issues = ecosystem.parity_issues(path, targets, ecosystem.supported_games())
+    if issues:
+        raise ValueError(", ".join(issues))
+    if scope == "Iterate":
+        targets = ["26.3-fabric"]
+    revision = ecosystem.git(path, "rev-parse", "HEAD")
+    # Include local iteration edits without retaining their contents in the queue.
+    dirty = None
+    if ecosystem.git(path, "status", "--porcelain"):
+        def git_bytes(*args):
+            return subprocess.check_output(["git", "-C", str(path), *args])
+        h = hashlib.sha256(git_bytes("diff", "--no-ext-diff", "--binary", "HEAD", "--"))
+        for name in git_bytes("ls-files", "--others", "--exclude-standard", "-z").split(b"\0"):
+            if name:
+                h.update(name + b"\0")
+                with (path / os.fsdecode(name)).open("rb") as f:
+                    h.update(hashlib.file_digest(f, "sha256").digest())
+        dirty = h.hexdigest()
+    admin = ecosystem.git(path, "rev-parse", "--absolute-git-dir").lower()
+    return dict(mod=mod, modId=project["modId"], kind="parity", scope=scope, branch=branch,
+                checkout=str(path), revision=revision, dirty=dirty, targets=targets, offline=offline,
+                resources=["checkout:" + admin])
+
+
+def assert_pinned(spec):
+    current = build_spec(spec["mod"], spec["branch"], spec["scope"], spec["offline"])
+    if current != spec:
+        raise ValueError("Build inputs changed. Enqueue a new attempt for the current checkout.")
+
+
+def baseline(spec):
+    return (wb.HOME / "manual-playtests/frenchies-field-day" /
+            f"Base-{spec['target']}-{spec['modId']}.zip")
+
+
+def consumer(source, kind, target):
+    parent = source["spec"]
+    if parent["kind"] != "parity" or target not in parent["targets"]:
+        raise ValueError("Choose a parity job containing the requested target")
+    spec = dict(kind=kind, mod=parent["mod"], modId=parent["modId"], target=target,
+                revision=parent["revision"], dirty=parent["dirty"], source=source["id"], resources=[])
+    if kind == "prepare":
+        from playtest.sync_jar import digest
+        spec["baseline"] = digest(baseline(spec))
+    return spec
+
+
+def retry(con, job, source):
+    spec = job["spec"]
+    if job["state"] == "BLOCKED":
+        if not source:
+            raise ValueError("Retry the build first, then supply its new ID with --source")
+        replacement = lookup(con, source)
+        if replacement["spec"] != lookup(con, spec["source"])["spec"]:
+            raise ValueError("Replacement must have the same pinned build inputs")
+        spec = dict(spec, source=source)
+    elif job["state"] not in ("FAIL", "INTERRUPTED") or source:
+        raise ValueError("Retry a failed or interrupted attempt, or rebind a blocked consumer")
+    return insert(con, spec, retry=job["id"])
+
+
+def artifact_path(checksum):
+    # Keep paths short under Windows temp roots. Always verify the complete SHA-512.
+    if not re.fullmatch("[a-f0-9]{128}", checksum):
+        raise ValueError("Invalid artifact digest")
+    return wb.DATA / "artifacts" / (checksum[:48] + ".jar")
+
+
+def store_artifacts(spec):
+    """Called inside the writer's guarded section, after every JUnit suite passes."""
+    from playtest.sync_jar import digest, mod_ids
+    assert_pinned(spec)
+    root = Path(spec["checkout"])
+    version = ecosystem.properties(root / "gradle.properties")["mod_version"]
+    artifacts = {}
+    cache = wb.DATA / "artifacts"
+    cache.mkdir(parents=True, exist_ok=True)
+    for target in spec["targets"]:
+        name = f"{spec['modId']}-{target}-{version}.jar"
+        if Path(name).name != name:
+            raise ValueError("Invalid jar filename")
+        source = root / "versions" / target / "build/libs" / name
+        if mod_ids(source, target.rsplit("-", 1)[1]) != {spec["modId"]}:
+            raise ValueError(f"Unexpected mod in {name}")
+        checksum = digest(source)
+        dest = artifact_path(checksum)
+        if not dest.exists():
+            temporary = cache / (uuid.uuid4().hex + ".tmp")
+            try:
+                shutil.copyfile(source, temporary)
+                if digest(temporary) != checksum:
+                    raise ValueError("Build output changed while copying")
+                try:
+                    if os.name == "nt":
+                        temporary.rename(dest)  # Atomic, fails if the destination already exists.
+                    else:
+                        os.link(temporary, dest)
+                except FileExistsError:
+                    pass  # Another checkout published the same bytes.
+            finally:
+                temporary.unlink(missing_ok=True)
+        if digest(dest) != checksum:
+            raise ValueError(f"Damaged cached artifact {dest}")
+        artifacts[target] = dict(name=name, sha512=checksum)
+    return artifacts
+
+
+def materialize(job, source):
+    from playtest.sync_jar import digest, mod_ids
+    from playtest.world_recipe import copy_world
+    spec = job["spec"]
+    if source["state"] != "PASS":
+        raise ValueError("Source build did not pass")
+    target = spec["target"]
+    jar = source["artifacts"][target]
+    game, loader = target.rsplit("-", 1)
+    run = job_dir(job["id"]) / "game"
+    mods = run / "mods"
+    mods.mkdir(parents=True, exist_ok=False)
+    private = mods / jar["name"]
+    shutil.copyfile(artifact_path(jar["sha512"]), private)
+    if digest(private) != jar["sha512"] or mod_ids(private, loader) != {spec["modId"]}:
+        raise ValueError("Artifact hash or mod ID mismatch")
+    with zipfile.ZipFile(private) as archive:
+        if archive.testzip() is not None:
+            raise ValueError("Invalid jar contents")
+    if spec["kind"] == "prepare":
+        local = run.parent / "baseline.zip"
+        shutil.copyfile(baseline(spec), local)
+        if digest(local) != spec["baseline"]:
+            raise ValueError("Field Day baseline changed after enqueue")
+        copy_world(local, run / "saves/Field Day", game, loader, [spec["modId"]])
+    return dict(gameDir=str(run), sha512=jar["sha512"])
+
+
+def complete(con, job, state, reason=None):
+    end = wb.now()
+    duration = seconds(job["started"], end) if job.get("started") else None
+    save(con, job, state, completed=end, elapsedSeconds=duration, reason=reason)
+    if state == "INTERRUPTED":
+        for parity in wb.rows(con, "parity"):
+            if parity.get("queueId") == job["id"]:
+                wb.append(con, "finish", end, dict(outcome=state, changed=True, counts={}), "end-" + parity["id"])
+
+
+def worker(key, action, lock_ms=0):
+    """Transitions called by the worker that holds this attempt's exclusive file."""
+    with wb.database() as con:
+        job = lookup(con, key)
+        spec = job["spec"]
+        if action == "load" and job["state"] == "WAITING":
+            return spec
+        if action == "start" and job["state"] == "WAITING":
+            if spec["kind"] == "parity":
+                assert_pinned(spec)
+            save(con, job, "RUNNING", started=wb.now(), lockSeconds=lock_ms / 1000)
+        elif action == "capture" and job["state"] == "RUNNING":
+            save(con, job, "RUNNING", artifacts=store_artifacts(spec))
+        elif action == "copy" and job["state"] == "RUNNING":
+            save(con, job, "RUNNING", **materialize(job, lookup(con, spec["source"])))
+        elif action == "pass" and job["state"] == "RUNNING" and ("artifacts" in job or "gameDir" in job):
+            complete(con, job, "PASS")
+        elif action == "fail" and job["state"] in ACTIVE:
+            complete(con, job, "FAIL", "See run.log")
+        else:
+            raise ValueError(f"Unexpected {action} for {job['state']}")
+
+
+@contextlib.contextmanager
+def exclusive(path):
+    """Nonblocking. On Windows a live PowerShell worker denies even opening its lease."""
+    try:
+        stream = path.open("a+b")
+    except PermissionError:
+        yield False
+        return
+    with stream:
+        try:
+            if os.name == "nt":
+                import msvcrt
+                stream.seek(0)
+                msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except (PermissionError, BlockingIOError):
+            yield False
+            return
+        yield True
+
+
+def recover(con, job):
+    directory = job_dir(job["id"])
+    directory.mkdir(parents=True, exist_ok=True)
+    with exclusive(directory / "worker.lock") as free:
+        if free:
+            complete(con, job, "INTERRUPTED", "Worker exited without a completion. Check the log before retrying.")
+        return free
+
+
+def admit(con, owned, recover_only=False):
+    """One atomic pass in submission order. A blocked writer never holds up an unrelated checkout."""
+    con.execute("BEGIN IMMEDIATE")
+    jobs = [dict(json.loads(r["detail"]), id=r["id"], state=r["state"]) for r in con.execute(
+        "SELECT * FROM queue WHERE state IN ('WAITING','RUNNING','QUEUED') ORDER BY rowid")]
+    busy, launch, interrupted, blocked = set(), [], [], []
+    for j in jobs:
+        if j["state"] in ACTIVE:
+            if j["id"] not in owned and recover(con, j):
+                interrupted.append(j["id"])
+            else:
+                busy.update(j["spec"]["resources"])
+    if not recover_only:
+        for j in jobs:
+            if j["state"] != "QUEUED":
+                continue
+            spec = j["spec"]
+            parent = spec.get("source")
+            parent_state = lookup(con, parent)["state"] if parent else "PASS"
+            if parent_state != "PASS":
+                if parent_state not in PENDING:
+                    complete(con, j, "BLOCKED", f"Build {parent} ended {parent_state}")
+                    blocked.append(j["id"])
+                continue
+            if busy.intersection(spec["resources"]):
+                continue
+            busy.update(spec["resources"])
+            stamp = wb.now()
+            save(con, j, "WAITING", dispatched=stamp, queueSeconds=seconds(j["queued"], stamp))
+            launch.append(j["id"])
+    return launch, interrupted, blocked
+
+
+def run(recover_only=False):
+    wb.DATA.mkdir(exist_ok=True)
+    with exclusive(wb.DATA / "dispatch.lock") as owner:
+        if not owner:
+            raise ValueError("A dispatcher is already running")
+        processes, watched = {}, set()
+        while True:
+            processes = {k: p for k, p in processes.items() if p.poll() is None}
+            with wb.database() as con:
+                launch, interrupted, blocked = admit(con, processes, recover_only)
+                pending = {r[0] for r in con.execute(
+                    "SELECT id FROM queue WHERE state IN ('WAITING','RUNNING','QUEUED')")}
+            if recover_only:
+                return {"interrupted": interrupted}
+            watched.update(pending)
+            watched.update(interrupted)
+            watched.update(blocked)
+            for key in launch:
+                directory = job_dir(key)
+                try:
+                    directory.mkdir(parents=True, exist_ok=True)
+                    with (directory / "run.log").open("xb") as log:
+                        processes[key] = subprocess.Popen(
+                            ["pwsh", "-NoProfile", "-NonInteractive", "-File",
+                             str(wb.HOME / "Invoke-WorkbenchJob.ps1"), "-Id", key],
+                            stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                except OSError as exc:
+                    with wb.database() as con:
+                        complete(con, lookup(con, key), "FAIL", f"Could not start worker. {exc}")
+            if not pending and not processes:
+                break
+            time.sleep(0.3)
+        with wb.database(readonly=True) as con:
+            return {k: lookup(con, k)["state"] for k in sorted(watched)}
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(prog="workbench.py queue")
+    sub = parser.add_subparsers(dest="command", required=True)
+    add = sub.add_parser("add", help="Queue a pinned parity build")
+    add.add_argument("mod")
+    add.add_argument("--branch", default="main")
+    add.add_argument("--scope", choices=("Iterate", "Full"), default="Iterate")
+    add.add_argument("--offline", action="store_true")
+    for name in ("verify", "prepare", "retry", "cancel"):
+        action = sub.add_parser(name)
+        action.add_argument("id")
+        if name in ("verify", "prepare"):
+            action.add_argument("--target", default="26.3-fabric")
+        if name == "retry":
+            action.add_argument("--source", help="Replacement build ID for a blocked consumer")
+    for name in ("list", "run", "recover"):
+        sub.add_parser(name)
+    args = parser.parse_args(argv)
+    try:
+        if args.command in ("run", "recover"):
+            result = run(args.command == "recover")
+        else:
+            with wb.database() as con:
+                if args.command == "list":
+                    result = list(wb.queue_rows(con))
+                elif args.command == "add":
+                    result = insert(con, build_spec(args.mod, args.branch, args.scope, args.offline))
+                else:
+                    job = lookup(con, args.id)
+                    if args.command == "cancel":
+                        if job["state"] != "QUEUED":
+                            raise ValueError("Only queued jobs can be cancelled")
+                        complete(con, job, "CANCELLED")
+                        result = args.id
+                    elif args.command == "retry":
+                        result = retry(con, job, args.source)
+                    else:
+                        result = insert(con, consumer(job, args.command, args.target))
+        print(result if isinstance(result, str) else json.dumps(result, indent=2))
+        if args.command == "run" and any(state != "PASS" for state in result.values()):
+            raise SystemExit(1)
+    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+        parser.error(str(exc))
+
+
+if __name__ == "__main__":
+    # Internal worker command. The public CLI never accepts arbitrary programs.
+    result = worker(sys.argv[1], sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 0)
+    if result is not None:
+        print(json.dumps(result))

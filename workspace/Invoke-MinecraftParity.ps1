@@ -13,7 +13,8 @@ param(
     [Parameter(Mandatory)][string]$Checkout,
     [ValidateSet('Iterate','Full')][string]$Scope = 'Full',
     [switch]$Plan,
-    [switch]$Offline
+    [switch]$Offline,
+    [ValidatePattern('^[a-f0-9]{32}$')][string]$QueueId
 )
 $ErrorActionPreference = 'Stop'
 $path = (Resolve-Path -LiteralPath $Checkout).Path
@@ -28,15 +29,23 @@ Write-Host "$Scope checks for $path ($($targets.Count) targets). Gameplay runs s
 $parityTasks += '--console=plain','--continue','-PskipPlaytestSync'
 if ($Offline) { $parityTasks += '--offline' }
 $history = "$PSScriptRoot/tools/workbench.py"
+$queueWorker = "$PSScriptRoot/tools/workbench_queue.py"
+$queueArgs = @()
+if ($QueueId) { $queueArgs = @('--queue-id', $QueueId) }
 $counts = @{}
 $outcome = 'FAIL'
 $jobId = $null
 try {
-    $jobId = & python -B $history begin $path $Scope @targets
+    $jobId = & python -B $history begin $path $Scope @targets @queueArgs
     if ($LASTEXITCODE) { throw 'Cannot start parity history' }
-} catch { $jobId = $null; Write-Warning "Workbench unavailable. $_" }
+} catch {
+    if ($QueueId) { throw }
+    $jobId = $null
+    Write-Warning "Workbench unavailable. $_"
+}
 try {
   & "$PSScriptRoot/Invoke-MinecraftCheck.ps1" -Kind Build -Checkout $path -Run {
+    if ($QueueId) { & python -B $queueWorker $QueueId start $workbenchLockMilliseconds }
     & .\gradlew.bat @parityTasks
     if ($LASTEXITCODE) { throw "Target verification failed in $path" }
     foreach ($target in $targets) {
@@ -53,6 +62,7 @@ try {
         $counts[$target] = $total - $skipped
         Write-Host "$target  JUnit $($total - $skipped) passed, $skipped skipped. Assembled and compiled scripted fixtures."
     }
+    if ($QueueId) { & python -B $queueWorker $QueueId capture }
   }
   $outcome = 'PASS'
 } finally {
@@ -61,7 +71,10 @@ try {
         try {
             & python -B $history finish $jobId $outcome ($counts | ConvertTo-Json -Compress)
             if ($LASTEXITCODE) { throw 'Cannot finish parity history' }
-        } catch { Write-Warning "Workbench unavailable. $_" }
+        } catch {
+            if ($QueueId) { throw }
+            Write-Warning "Workbench unavailable. $_"
+        }
         finally { $global:LASTEXITCODE = $previousExit }
     }
 }

@@ -14,8 +14,8 @@ TOOLS = {
                            {"mod": MOD}, []),
     "minecraft_plan": ("Plan main checkout parity and identify candidate integrations. Runs no checks.",
                        {"mod": MOD, "scope": {"type": "string", "enum": ["Iterate", "Full"]}}, ["mod"]),
-    "minecraft_history": ("Recent local evidence or decisions. Reports are historical only. Page by offset.",
-                          {"kind": {"type": "string", "enum": ["jobs", "reports", "receipts", "decisions"]},
+    "minecraft_history": ("Recent queue attempts, local evidence or decisions. Reports are historical only. Page by offset.",
+                          {"kind": {"type": "string", "enum": ["jobs", "queue", "reports", "receipts", "decisions"]},
                            "mod": MOD, "offset": {"type": "integer", "minimum": 0}}, ["kind"]),
 }
 
@@ -39,7 +39,7 @@ def call(name, args):
     if name == "minecraft_history":
         with wb.database(readonly=True) as con:
             kind = args["kind"]
-            source = wb.history(con) if kind == "jobs" else wb.rows(con, {
+            source = wb.queue_rows(con) if kind == "queue" else wb.history(con) if kind == "jobs" else wb.rows(con, {
                 "reports": "report", "receipts": "ecosystem", "decisions": "feature"}[kind])
             matches = [r for r in source if mod is None or mod == r.get("mod") or mod in r.get("revisions", {})]
             offset = args.get("offset", 0)
@@ -52,7 +52,7 @@ def call(name, args):
         raise ValueError("Unknown target, use a game-loader ID such as 26.3-fabric")
     return dict(asOf=data["asOf"], revisions=data["revisions"], evidence=Counter(r["status"] for r in checks),
                 checks=checks if "target" in args else [], parityRuns=len(data["jobs"]),
-                historicalReports=len(data["reports"]))
+                queue=Counter(r["state"] for r in data["queue"]), historicalReports=len(data["reports"]))
 
 
 def dispatch(request, initialized):

@@ -30,6 +30,7 @@ function Open-Slot($name) {
     }
 }
 $waiting = $false
+$lockTimer = [Diagnostics.Stopwatch]::StartNew()
 while ($true) {
     $held = [Collections.Generic.List[IO.FileStream]]::new()
     try {
@@ -39,6 +40,7 @@ while ($true) {
             $held.Add($lock)
         }
         if ($held.Count -eq $required.Count) {
+            $workbenchLockMilliseconds = $lockTimer.ElapsedMilliseconds
             Push-Location -LiteralPath $Checkout[0]
             $previousInput = $env:MINECRAFT_PLAYTEST_INPUT
             $previousOptions = $env:JAVA_TOOL_OPTIONS

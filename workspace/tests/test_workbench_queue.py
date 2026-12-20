@@ -1,0 +1,250 @@
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+import zipfile
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest.mock import patch
+
+WORKSPACE = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(WORKSPACE / "tools"))
+import workbench as wb
+import workbench_queue as queue
+import workbench_mcp as mcp
+from playtest.sync_jar import digest
+
+TARGET = "26.3-fabric"
+
+
+class QueueTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.home = Path(temp.name) / "workspace"
+        self.home.mkdir()
+        for name in ["ecosystem.json", "worlds/field-day.json", "tools/workbench.py",
+                     "tools/workbench_queue.py", "tools/ecosystem.py", "Invoke-MinecraftCheck.ps1",
+                     "Invoke-MinecraftParity.ps1", "Invoke-WorkbenchJob.ps1",
+                     "tools/playtest/sync_jar.py", "tools/playtest/world_recipe.py"]:
+            destination = self.home / name
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(WORKSPACE / name, destination)
+        data = self.home / ".workbench"
+        self.enterContext(patch.multiple(wb, HOME=self.home, DATA=data, DB=data / "history.sqlite3"))
+        self.build = dict(kind="parity", mod="hammer", modId="hammer", revision="abc", dirty=None,
+                          targets=[TARGET], resources=["checkout:hammer"])
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        self.env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+
+    def put(self, **fields):
+        with wb.database() as con:
+            return queue.insert(con, dict(self.build, **fields))
+
+    def get(self, key):
+        with wb.database(True) as con:
+            return queue.lookup(con, key)
+
+    def step(self, *active):
+        with wb.database() as con:
+            return queue.admit(con, set(active))
+
+    def command(self, *args):
+        output = io.StringIO()
+        with redirect_stdout(output):
+            queue.main(list(args))
+        return output.getvalue().strip()
+
+    def test_independent_work_bypasses_waiting_writer_and_desktop(self):
+        first = self.put()
+        second = self.put()
+        other = self.put(resources=["checkout:frenchies"])
+        client = self.put(resources=["checkout:workshop", "client"])
+        visible = self.put(resources=["client"])
+        isolated = self.put(resources=[])
+        self.assertEqual(self.step()[0], [first, other, client, isolated])
+        self.assertEqual(self.get(second)["state"], "QUEUED")
+        self.assertEqual(self.get(visible)["state"], "QUEUED")
+        queue.worker(first, "fail")
+        self.assertEqual(self.step(client, other, isolated)[0], [second])
+        self.assertEqual(self.get(visible)["state"], "QUEUED")
+        queue.worker(client, "fail")
+        self.assertEqual(self.step(second, other, isolated)[0], [visible])
+
+    def test_failed_dependency_and_cancel_never_launch(self):
+        parent = self.put()
+        child = self.command("verify", parent)
+        cancelled = self.put()
+        self.command("cancel", cancelled)
+        self.assertEqual(self.step()[0], [parent])
+        queue.worker(parent, "fail")
+        self.assertEqual(self.step(), ([], [], [child]))
+        self.assertEqual(self.get(child)["state"], "BLOCKED")
+        self.assertEqual(self.get(cancelled)["state"], "CANCELLED")
+        self.assertEqual(mcp.call("minecraft_history", {"kind": "queue", "mod": "hammer"})["total"], 3)
+        replacement = self.command("retry", parent)
+        rebound = self.command("retry", child, "--source", replacement)
+        self.assertEqual(self.get(rebound)["spec"]["source"], replacement)
+        self.assertEqual(self.get(rebound)["retryOf"], child)
+        wrong = self.put(revision="changed")
+        with wb.database() as con, self.assertRaises(ValueError):
+            queue.retry(con, self.get(child), wrong)
+        with self.assertRaises(ValueError):
+            mcp.call("minecraft_history", {"kind": "queue", "command": "run"})
+
+    def test_interrupted_attempt_closes_only_matching_open_parity(self):
+        key = self.put()
+        self.step()
+        with wb.database() as con:
+            for queue_id in (key, None):
+                wb.append(con, "parity", wb.now(), dict(queueId=queue_id, dirty=False))
+        self.assertEqual(queue.run(recover_only=True)["interrupted"], [key])
+        self.assertEqual(queue.run(recover_only=True)["interrupted"], [])
+        with wb.database(True) as con:
+            self.assertEqual({r["queueId"]: r["outcome"] for r in wb.history(con)},
+                             {key: "INTERRUPTED", None: "OPEN"})
+        retry = self.command("retry", key)
+        self.assertNotEqual(retry, key)
+        self.assertEqual(self.get(retry)["retryOf"], key)
+        self.assertEqual(self.get(retry)["state"], "QUEUED")
+        self.assertEqual(self.get(key)["state"], "INTERRUPTED")
+        with self.assertRaises(ValueError):
+            queue.worker(key, "load")
+
+    @unittest.skipUnless(shutil.which("pwsh"), "PowerShell required")
+    def test_recovery_respects_worker_lease_until_process_exit(self):
+        key = self.put()
+        self.step()
+        directory = queue.job_dir(key)
+        directory.mkdir(parents=True)
+        script = """
+        $ErrorActionPreference = 'Stop'
+        $f = [IO.File]::Open("$pwd/worker.lock",'OpenOrCreate','ReadWrite','None')
+        try {
+            [IO.File]::WriteAllText("$pwd/ready",'')
+            while (!(Test-Path ./exit)) { Start-Sleep -Milliseconds 50 }
+        } finally { $f.Dispose() }
+        """
+        process = subprocess.Popen(["pwsh", "-NoProfile", "-Command", script], cwd=directory)
+        try:
+            deadline = time.monotonic() + 15
+            while not (directory / "ready").exists() and time.monotonic() < deadline:
+                self.assertIsNone(process.poll())
+                time.sleep(.05)
+            self.assertTrue((directory / "ready").exists())
+            self.assertEqual(queue.run(True)["interrupted"], [])
+            self.assertEqual(self.get(key)["state"], "WAITING")
+        finally:
+            (directory / "exit").touch()
+            process.wait(timeout=10)
+        self.assertEqual(queue.run(True)["interrupted"], [key])
+
+    def test_artifacts_and_saves_are_pinned_and_private(self):
+        build = self.home / "checkout"
+        libs = build / "versions" / TARGET / "build/libs"
+        libs.mkdir(parents=True)
+        (build / "gradle.properties").write_text("mod_version=1")
+        source = libs / "hammer-26.3-fabric-1.jar"
+        with zipfile.ZipFile(source, "w") as jar:
+            jar.writestr("fabric.mod.json", '{"id":"hammer","version":"1"}')
+        self.build["checkout"] = str(build)
+        with patch.object(queue, "assert_pinned"):
+            artifacts = queue.store_artifacts(self.build)
+            self.assertEqual(queue.store_artifacts(self.build), artifacts)
+        cached = queue.artifact_path(digest(source))
+        source.write_bytes(b"later build")
+        parent = dict(id="a"*32, spec=self.build, state="PASS", artifacts=artifacts)
+        archive = queue.baseline(dict(target=TARGET, modId="hammer"))
+        archive.parent.mkdir(parents=True)
+        with zipfile.ZipFile(archive, "w") as world:
+            world.writestr("Field/level.dat", b"initial")
+            world.writestr("Field/world-recipe.json", json.dumps(dict(
+                name="Field", minecraft="26.3", loader="fabric", mods=["hammer"], schemaVersion=1)))
+        spec = queue.consumer(parent, "prepare", TARGET)
+        def prepare(letter):
+            result = queue.materialize(dict(id=letter*32, spec=spec), parent)
+            return Path(result["gameDir"])
+        one = prepare("b")
+        (one / "saves/Field Day/level.dat").write_bytes(b"mutated")
+        (one / "mods" / source.name).write_bytes(b"changed")
+        two = prepare("c")
+        self.assertEqual((two / "saves/Field Day/level.dat").read_bytes(), b"initial")
+        self.assertEqual(digest(two / "mods" / source.name), digest(cached))
+        archive.write_bytes(b"replacement")
+        with self.assertRaisesRegex(ValueError, "baseline changed"):
+            prepare("d")
+        cached.write_bytes(b"corrupt")
+        with self.assertRaisesRegex(ValueError, "hash"):
+            prepare("e")
+        with self.assertRaises(ValueError):
+            queue.consumer(parent, "verify", "26.3-neoforge")
+
+    def test_input_drift_and_registration(self):
+        root = self.home.parent / "hammer/main"
+        root.mkdir(parents=True)
+        (root / "gradle.properties").write_text("mod_id=hammer\nmod_version=1")
+        for game in wb.ecosystem.supported_games():
+            for loader in ("fabric", "neoforge"):
+                folder = root / "versions" / f"{game}-{loader}"
+                folder.mkdir(parents=True)
+                (folder / "gradle.properties").write_text("minecraft_version=" + game)
+        def git(*args):
+            subprocess.run(["git", *args], cwd=root, env=self.env, check=True)
+        git("init", "-q", "-b", "main")
+        git("add", ".")
+        git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+            "commit", "--no-gpg-sign", "-qm", "fixture")
+        with patch.dict(os.environ, self.env, clear=True):
+            spec = queue.build_spec("hammer", "main", "Iterate", True)
+            queue.assert_pinned(spec)
+            with self.assertRaises(ValueError):
+                queue.build_spec("hammer", "feature/missing", "Full", True)
+            (root / "draft").write_text("abc")
+            with self.assertRaises(ValueError):
+                queue.assert_pinned(spec)
+            dirty = queue.build_spec("hammer", "main", "Iterate", True)
+            (root / "draft").write_text("xyz")
+            with self.assertRaises(ValueError):
+                queue.assert_pinned(dirty)
+
+    def test_empty_queue_and_single_dispatcher(self):
+        self.assertEqual(queue.run(), {})
+        with queue.exclusive(wb.DATA / "dispatch.lock") as held:
+            self.assertTrue(held)
+            with self.assertRaisesRegex(ValueError, "dispatcher"):
+                queue.run()
+
+    @unittest.skipUnless(shutil.which("pwsh"), "PowerShell required")
+    def test_real_worker_retries_interrupted_copy_in_fresh_directory(self):
+        parent = self.put()
+        jar = self.home / "hammer-26.3-fabric-1.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            archive.writestr("fabric.mod.json", '{"id":"hammer","version":"1"}')
+        cached = queue.artifact_path(digest(jar))
+        cached.parent.mkdir()
+        shutil.copyfile(jar, cached)
+        with wb.database() as con:
+            queue.save(con, queue.lookup(con, parent), "PASS",
+                       artifacts={TARGET: dict(name=jar.name, sha512=digest(jar))})
+        old = self.command("verify", parent)
+        self.step()
+        queue.worker(old, "start", 40)
+        partial = queue.job_dir(old) / "game/mods"
+        partial.mkdir(parents=True)
+        (partial / "partial").write_text("preserved")
+        self.assertEqual(queue.run(True)["interrupted"], [old])
+        new = self.command("retry", old)
+        result = queue.run()
+        self.assertEqual(result, {new: "PASS"}, Path(self.get(new)["log"]).read_text(errors="replace"))
+        self.assertEqual(self.get(old)["lockSeconds"], .04)
+        self.assertEqual((partial / "partial").read_text(), "preserved")
+        self.assertEqual(digest(Path(self.get(new)["gameDir"]) / "mods" / jar.name), digest(jar))
+        cached.write_bytes(b"corrupt")
+        failure = self.command("verify", parent)
+        self.assertEqual(queue.run(), {failure: "FAIL"})
+        self.assertIn("hash or mod ID mismatch", Path(self.get(failure)["log"]).read_text(errors="replace"))

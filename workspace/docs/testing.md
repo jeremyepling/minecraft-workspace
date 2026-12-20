@@ -2,6 +2,8 @@
 
 Use [Workbench](workbench.md) to keep a local history of parity runs, ecosystem results and archived reports. Run `python -B tools/workbench.py refresh` from the installed workspace to refresh the dashboard.
 
+Use the [queue](workbench.md#scheduling-checks) to overlap independent builds, check cached jars and prepare private standalone Field Day saves. Run the actual gameplay scenario separately.
+
 Use [Field Day](test-worlds.md) to rebuild and copy version-specific manual and scripted playtest worlds from the shared recipe.
 
 Use **26.3 Fabric** for fast integration. Run a focused test or use `./Invoke-MinecraftParity.ps1 -Checkout <feature-checkout> -Scope Iterate` for a single-target build. Every standalone mod feature, control, UI change and fix must ship on every supported Minecraft version and both loaders. Keep behavior and regression cases shared. Isolate API, data format and optional provider differences in adapters. Before merging a feature, run `./Invoke-MinecraftParity.ps1 -Checkout <feature-checkout> -Scope Full` from the workspace for each affected mod. Verify the changed gameplay path on applicable targets and report missing fixtures separately. A successful build alone does not verify gameplay. Never wait for GitHub Actions, including Main patch, before merging, packaging, starting another change or reporting completion. Verify pushes by remote commit. Report CI failures with the repository, commit, failed job and run link, then leave fixes for Jeremy to request.

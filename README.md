@@ -1,6 +1,6 @@
 # Minecraft workspace configuration
 
-[Minecraft Workbench and roadmap](workspace/docs/workbench.md) covers the local feature inbox, check history, dashboard and read-only Codex tools.
+[Minecraft Workbench and roadmap](workspace/docs/workbench.md) covers the [local scheduler](workspace/docs/workbench.md#scheduling-checks), feature inbox, check history, dashboard and read-only Codex tools.
 
 Use [Field Day](workspace/docs/test-worlds.md) to rebuild and copy version-specific manual and scripted playtest worlds from the shared recipe.
 
