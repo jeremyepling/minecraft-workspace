@@ -1,0 +1,14 @@
+name: Check the merged tree
+description: Find successful full pull request checks for the exact tree pushed to main.
+outputs:
+  verified:
+    description: True only when the same workflow already verified the merged tree.
+    value: ${{ steps.scope.outputs.verified }}
+runs:
+  using: composite
+  steps:
+    - id: scope
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: python3 -I "$GITHUB_ACTION_PATH/merged_tree.py"

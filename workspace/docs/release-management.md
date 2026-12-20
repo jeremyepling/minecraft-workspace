@@ -22,6 +22,16 @@ At release, take superseded targets out of Stonecutter, CI, publishing, parity a
 
 The deadline is one calendar month after that first successor's UTC release time, clamped to the last day of a shorter month. A later release cannot extend it. For example, 26.4 left the matrix with 26.4.1 on December 17, 2026 at 14:36:40 UTC. Its retained files expire January 17, 2027 at 14:36:40 UTC.
 
+## GitHub checks
+
+Hammer, Frenchies, FloraFauna and Builder's Workshop run their hosted matrices on main and numbered Minecraft branches, on pull requests, and on manual dispatch. The existing tag and manual release workflows keep their own behavior. Ordinary feature pushes use local verification until a PR opens or the change lands on main. Select **Run workflow** on the desired branch to request an earlier hosted build.
+
+Changes confined to root Markdown, root reStructuredText or `docs/` skip automatic checks and the main patch job. Mixed changes still qualify. On a PR the filter considers the whole PR diff. A documentation update to a PR that already includes code can still qualify.
+
+On main, the [merge check](../tools/ci_scope/merged_tree.py) looks for a successful full PR run of the same workflow from this repository. Its run name identifies the tested GitHub merge commit. The commit's parents must be the previous main and the PR head, and its tree must equal the tree that landed. The job summary links to the original artifacts. Direct pushes, changed inputs, fork PRs, draft runs, failed checks, missing metadata and manual reruns get fresh checks. Frenchies checks the build and optional integrations independently. Main patch versioning remains separate.
+
+Keep the action pinned to a published workspace SHA across all five matrix workflows. Run `python -B -m unittest discover -s workspace/tests -p test_ci_scope.py` in the configuration checkout when changing the check. Validate caller YAML with actionlint.
+
 ## Main patch and local builds
 
 After the [version checks](testing.md) and feature publication for a standalone mod, run `./Build-PlaytestMod.ps1 builders-workshop -MergeFrom feature/example` from the installed workspace with the actual mod and branch. This fast-forwards clean main, increments the patch locally for shipped changes and builds and installs 26.3 Fabric. Push main with the patch in the same push, then verify the remote. For a retry after the merge, omit `-MergeFrom`. Relay an optional wider-test reminder once when printed. That reminder covers additional gameplay suites beyond the checks required for the changed feature. After a successful requested multi-version gameplay pass, run `python -B ../../workspace/tools/versioning/bump_patch.py --record-wide-check` from the mod's main checkout.
