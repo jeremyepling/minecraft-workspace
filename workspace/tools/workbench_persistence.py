@@ -8,7 +8,7 @@ import shutil
 import uuid
 import zipfile
 
-from playtest import field_day, persistence_cases, world_recipe
+from playtest import field_day, persistence_cases, two_player, world_recipe
 import workbench as wb
 import workbench_queue as queue
 from workbench_evidence import digest, record
@@ -17,12 +17,13 @@ TARGET = "26.3-fabric"
 MODS = {"hammer": "hammer", "builders-workshop": "builders_workshop", "florafauna": "florafauna"}
 
 
-def pinned(source):
+def pinned(source, *, benchmark=False):
     spec = source["spec"]
+    allowed = {**MODS, "frenchies": "frenchies"} if benchmark else MODS
     if (source["state"] != "PASS" or spec["kind"] != "parity" or spec["dirty"]
-            or spec["mod"] not in MODS or spec["modId"] != MODS[spec["mod"]]
+            or spec["mod"] not in allowed or spec["modId"] != allowed[spec["mod"]]
             or TARGET not in source.get("artifacts", {})):
-        raise ValueError("Choose a clean passing 26.3 Fabric parity job for Hammer, Workshop or FloraFauna")
+        raise ValueError("Choose a clean passing 26.3 Fabric parity job for a supported mod")
     jar = source["artifacts"][TARGET]
     if not re.fullmatch(spec["modId"] + r"-26\.3-fabric-\d+\.\d+\.\d+\.jar", jar["name"]):
         raise ValueError("Unexpected build filename")
@@ -58,12 +59,14 @@ def hashes(server):
     return {p.name: digest(p, "sha512") for p in (server / "mods").glob("*.jar")}
 
 
-def baseline(server, mod_id, expected, jars):
+def baseline(server, mod_id, expected, jars, checkout=None):
     # The legacy local archives predate station and jar hashes. Cache a verified
     # standalone archive per runtime, jar pair and kit definition instead.
     inputs = dict(loaded=expected, jars=jars, layout=digest(field_day.LAYOUT),
                   generator=digest(Path(field_day.__file__)), exporter=digest(Path(world_recipe.__file__)),
                   server=digest(server / "server.jar"), launcher=digest(server / "fabric-server-launch.jar"))
+    if checkout:
+        inputs["adapter"] = adapter_digest(checkout)
     key = hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
     cache = wb.DATA / "baselines" / mod_id
     cache.mkdir(parents=True, exist_ok=True)
@@ -72,7 +75,7 @@ def baseline(server, mod_id, expected, jars):
         staging = server.parent / "export"
         staging.mkdir()
         temporary = staging / "baseline.zip"
-        field_day.build(server, temporary, "26.3", "fabric", "java", None,
+        field_day.build(server, temporary, "26.3", "fabric", "java", checkout,
                         work_dir=server.parent, selected=[mod_id])
         (staging / "sha512").write_text(digest(temporary, "sha512"))
         # A nonempty cache directory cannot be overwritten by a concurrent builder.
@@ -84,6 +87,13 @@ def baseline(server, mod_id, expected, jars):
     if digest(archive, "sha512") != (archive.parent / "sha512").read_text():
         raise ValueError("Cached Field Day baseline was modified")
     return archive
+
+
+def adapter_digest(checkout):
+    scripts = checkout / "scripts"
+    files = [scripts / "provider_matrix.py", *sorted((scripts / "field_day").rglob("*"))]
+    return {p.relative_to(scripts).as_posix(): digest(p) for p in files
+            if p.is_file() and "__pycache__" not in p.parts}
 
 
 def runtime_check(log, expected):
@@ -112,13 +122,13 @@ def exercise(server, recipe, scenario, number, token, state):
     world_recipe.run_server(server, "java", dict(recipe, functions=[], checks={}), setup, lambda *_: None)
 
 
-def run(source):
+def run(source, two_players=False):
     with wb.database(readonly=True) as con:
         job = queue.lookup(con, source)
     spec, jar = pinned(job)
     token = uuid.uuid4().hex
     mod, mod_id = spec["mod"], spec["modId"]
-    scenario = persistence_cases.case(mod, token)
+    scenario = two_player.CASES[mod] if two_players else persistence_cases.case(mod, token)
     root = wb.DATA / "restarts" / token
     server = root / "server"
     server.mkdir(parents=True)
@@ -135,17 +145,29 @@ def run(source):
             or recipe.get("stations") != [mod_id] or set(recipe["mods"]) != {mod_id, "fabric-api"}):
         raise ValueError("Stale Field Day baseline")
     (server / "server.properties").write_text(world_recipe.server_properties(recipe), encoding="utf8")
+    if two_players:
+        # Install the probe only on the disposable copy, never during baseline generation.
+        fixture = two_player.build(server, mod)
+        expected = dict(expected, workbench_probe=two_player.VERSION)
+        jars = hashes(server)
+    else:
+        fixture = digest(Path(persistence_cases.__file__))
     data = dict(mod=mod, modId=mod_id, target=TARGET, source=source, run=token,
-                revision=spec["revision"], branch=spec["branch"], players=0, scenario="field-day-station",
+                revision=spec["revision"], branch=spec["branch"], players=2 if two_players else 0,
+                scenario="field-day-two-player" if two_players else "field-day-station",
                 title=scenario["title"], assertions=list(scenario["checks"]), phases=[], loaded=expected,
-                archiveSha512=before, jars=jars, fixture=digest(Path(persistence_cases.__file__)),
+                archiveSha512=before, jars=jars, fixture=fixture,
                 path=root.relative_to(wb.HOME).as_posix())
     for number in (1, 2):
         state = {"at": "startup"}
         log = root / f"phase-{number}.log"
         try:
             try:
-                exercise(server, recipe, scenario, number, token, state)
+                details = {}
+                if two_players:
+                    details = two_player.exercise(server, recipe, scenario, number, token, state)
+                else:
+                    exercise(server, recipe, scenario, number, token, state)
             finally:
                 latest = server / "logs/latest.log"
                 if latest.is_file():
@@ -154,7 +176,7 @@ def run(source):
             runtime_check(log.read_text(encoding="utf8", errors="replace"), expected)
             if hashes(server) != jars or digest(archive, "sha512") != before:
                 raise ValueError("Runtime or archive changed")
-            data["phases"].append(dict(phase=number, log=digest(log), level=digest(world / "level.dat")))
+            data["phases"].append(dict(phase=number, log=digest(log), level=digest(world / "level.dat"), **details))
         except Exception as exc:
             failure = f"Phase {number} failed at {state['at']}"
             record("restart", dict(data, outcome="FAIL", failure=failure, failurePhase=number,
@@ -166,4 +188,6 @@ def run(source):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", help="Passing Workbench parity queue ID")
-    print(json.dumps(run(parser.parse_args().source), indent=2))
+    parser.add_argument("--two-players", action="store_true", help="Run two embedded Survival players across a restart")
+    args = parser.parse_args()
+    print(json.dumps(run(args.source, args.two_players), indent=2))

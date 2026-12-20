@@ -24,7 +24,8 @@ class WorkbenchTest(unittest.TestCase):
         (self.home / "tools").mkdir(parents=True)
         for path in ["ecosystem.json", "tools/workbench.html", "tools/workbench.py",
                      "tools/workbench_mcp.py", "tools/workbench_analysis.py", "tools/workbench_queue.py",
-                     "tools/workbench_evidence.py", "tools/workbench_flow.py",
+                     "tools/workbench_evidence.py", "tools/workbench_flow.py", "tools/workbench_regression.py",
+                     "tools/workbench_maintenance.py",
                      "tools/ecosystem.py", "worlds/field-day.json"]:
             (self.home / path).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(WORKSPACE / path, self.home / path)

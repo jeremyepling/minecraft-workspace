@@ -14,15 +14,21 @@ All four standalone mods share the registry, reporting, handoffs and save checks
 | 4. Scheduling | First version available. Persistent queue, checkout scheduling, hash-verified artifacts, private worlds and explicit retries | Run two independent checks concurrently, serialize a conflicting writer and recover from an interrupted job. |
 | 5. Triage and planning | First version available. [Failure history and regression plans](#failure-triage), two read-only roles and reviewed comparisons | Reproduce a saved failure, distinguish a broken fixture from broken gameplay and link the assertion to the original revision. |
 | 6. Exploration | [Generate, reduce and replay](#sequence-exploration) action sequences for all four standalone mods | Replay a short deterministic counterexample and add it to the owning mod's suite. |
-| 7. Persistence and multiplayer | [Independent save checks](#save-and-multiplayer-checks) and [two-player cases](#two-player-gametests). Frenchies combines both in one scenario. | Reopen a private save without rerunning setup. Verify the exact state and keep the closed archive unchanged. |
-| 8. Visuals and performance | First version available. [Matched captures and workload histories](#visual-and-performance-comparisons) | Detect a known visual change and compare timing distributions under equivalent conditions. |
+| 7. Persistence and multiplayer | Independent [two-player restarts](two-player.md) for all four mods and [single-session cases](#two-player-gametests) | Reopen a private save without rerunning setup. Verify the exact state and keep the closed archive unchanged. |
+| 8. Visuals and performance | [Approved visual references and server benchmarks](#regression-baselines) | Detect a known visual change and compare repeated measurements under equivalent conditions. |
 | 11. Feature orchestration | First version available. [Feature handoffs](#feature-handoffs) for the four standalone mods | Coordinate worktree, regression plan, build, verification and review. A changed revision invalidates open handoffs. |
 | 12. Engineering knowledge | First version available. [Cross-chat recall](#engineering-knowledge) | Link a decision to durable evidence and retrieve it from a new process. Preserve earlier decisions when replacing a note. |
 | 9. Additional execution hosts | Conditional on measurements. Compare model cost, machine time and successful delivery | Demonstrate a measurable improvement without weakening any verification or publication checks. |
-| 10. Autonomous maintenance | Proposed. Track upstream game, loader and provider changes | Identify a version change, scope affected targets and validate an update in isolation. |
+| 10. Autonomous maintenance | [Local recommendations](#maintenance) available. Upstream dependency tracking remains planned. | Identify missing checks and prioritize failures on the current revisions. |
 | 13. Interactive dashboard | Proposed. Interactive controls for the existing snapshot | Show a preview of an authorized action, record who initiated it and display its result. |
 
-The delivery order prioritizes 7, 8, 11 and 12 before additional execution hosts. The queue still delegates game launches to the guarded runners. Before automating those launches, extend case receipts and provider applicability beyond the first restart fixture.
+The queue delegates game launches to the guarded runners. Keep independent worlds for individual cases. Use a combined layout only for an explicit integration.
+
+## Maintenance
+
+Run `python -B tools/workbench.py maintenance` from the installed workspace, optionally with `--mod hammer`. The dashboard's **Maintenance** tab and Codex tool `minecraft_maintenance` derive the same ranked plan on every refresh or request. Each recommendation carries the primary revision, reason and, when available, an evidence ID and a command. Inspect the checkout and pending queue before running a recommendation.
+
+Failures and unresolved comparisons come first. Missing builds, two-player restarts, generated actions, live GameTests, independent station checks and baseline gaps follow. A dirty checkout prompts inspection. Pending builds appear once. A different revision must earn its own results. These suggestions cover the registered scenarios. They do not establish full gameplay coverage across loaders. Planning has no scheduling, retry or publishing side effects.
 
 ## Install and inspect
 
@@ -162,6 +168,8 @@ Use `builders-workshop` or `florafauna` in place of `hammer`. Reuse an existing 
 
 These are zero-player, same-build checks. They do not establish upgrade compatibility, a multiplayer result or a performance baseline. The three cases have no other game or loader coverage through this runner. Visual comparisons accept matched evidence from all four projects.
 
+Use `./Invoke-WorkbenchPersistence.ps1 -SourceId $job -TwoPlayers` to exercise [two embedded players across a restart](two-player.md). Hammer and Workshop exchange tools, reopen in reverse order and change one restored tool. FloraFauna checks a Husk before owner login and verifies refusal and one successful recovery. Each case runs on its own 26.3 Fabric save. Frenchies uses its [separate endurance case](#frenchies).
+
 #### Two-player GameTests
 
 Run these from the installed workspace with a clean main checkout. Each wrapper acquires its own headless checkout lock, so independent mods can run concurrently. Use `-Offline` when dependencies are cached.
@@ -197,6 +205,39 @@ Omit `-Offline` if Gradle needs dependencies. The wrapper checks the original ar
 Add `-ExerciseCatchUp` on Frenchies main to force a departure during reopening. Use `-Branch feature/example` to check a registered worktree containing the fixture. A passing control requires saved custody, a matching follower UUID returning within 200 ticks and a completed delivery run. Workbench keeps the control separate from ordinary endurance timings. A transient count of three live dogs alone cannot prove loss or recovery.
 
 **Restarts** requires distinct team files, the saved batch count, matching runtime and provider versions, and the copied recipe. A PASS requires both passing server results and complete timing samples. When the second server reports a failed assertion confirmed in its log, the importer records FAIL, returns a nonzero exit code and surfaces it in Inbox and Triage. Earlier launch errors and incomplete evidence stop the runner without a receipt. Only passing restarts qualify for timing comparisons. Preserve the run directory under the checkout's `versions/1.21.1-neoforge/.tmp/cargo-multiplayer/` with its results. The local database retains summaries, hashes and timing series. To import an already verified run from the same checkout, use `python -B tools/workbench.py restart <run-id> --ticks 1600 --revision <recorded-sha> --archive-sha512 <pre-run-digest> --host <machine>`. Use the values recorded before launch. An import relies on the operator's attribution.
+
+### Regression baselines
+
+References are local decisions. Review the first input and approve its evidence ID. Each new matching capture or completed benchmark automatically produces a comparison. **Baselines** shows active references. **Regressions** keeps earlier comparisons, including those made against retired references. A REVIEW calls for inspection. It cannot fail a release or silently become the new baseline.
+
+#### Visual checks
+
+Use a guarded scripted client's PNG. Supply the same scene and setup on subsequent runs. Include camera, render settings, resolution, resource packs and pose. Use the clean commit recorded at capture time. Omit `--revision` for historical evidence of unknown origin. The supplied commit is an operator attribution. A check without it never closes a current revision gap.
+
+```powershell
+$capture = python -B tools/workbench.py capture hammer 26.3-fabric $relativePng --label open --scene mining --setup $setup --revision $commit | ConvertFrom-Json
+python -B tools/workbench.py baseline approve $capture.id --note "Reviewed open wheel in Field Day" --tolerance 8 --max-pixels 0
+./Save-PlaytestEvidence.ps1 -Mod hammer -Scenario wheel -Label repeat -Path $newPng -Target 26.3-fabric -Scene mining -Setup $setup -Revision $newCommit
+```
+
+The first path is relative to `evidence/hammer`. The helper archives the next PNG and reports the comparison while still returning the archived path. Without visual parameters it only archives. Optionally restrict approval with `--region X Y WIDTH HEIGHT`. A pixel counts if any channel exceeds tolerance. More than the budget triggers REVIEW. Different scenes, setups, loaders or mods need separate references. A size mismatch gives INCOMPATIBLE. A repeated import of the reference cannot earn a pass.
+
+#### Server benchmarks
+
+Use JDK 25 with `java` and `jstat` on PATH, permission to read the child JVM counters, and a clean passing queue job with a 26.3 Fabric jar. The local Fabric server template must be configured as for [save checks](#save-and-multiplayer-checks). Run one benchmark at a time on a quiet host. Use the first ID printed by the wrapper to review the samples under **Benchmarks**.
+
+```powershell
+./Invoke-WorkbenchBenchmark.ps1 -SourceId $job
+python -B tools/workbench.py baseline approve $benchmarkId --note "Local Field Day measurement" --percent 25
+./Invoke-WorkbenchBenchmark.ps1 -SourceId $candidateJob
+python -B tools/workbench.py refresh
+```
+
+Each run uses a fresh, isolated station and zero players. The three tool and automation stations use their configured persistence state. Frenchies uses its Open Yard and checks the agility hurdle. The server warms up for two 500-tick sprints, then records ten more. Each sample includes mean milliseconds per tick from sprint throughput, used Java heap in MiB from `jstat -gc`, and wall time to acknowledge `save-all flush`. The last metric includes console scheduling and disk work. The comparison uses the median of each series. This workload excludes player actions, rendering and network latency.
+
+The default advisory budget is an increase greater than both 25% and a noise floor of 0.05 ms per tick, 32 MiB used heap or 10 ms per flush. The host, JDK, workload, providers and recipe must match. Inspect raw samples and repeat alerts. Garbage collection timing can change heap readings even with identical jars and saves. A single comparison cannot diagnose a leak. For an active courier workload use the separate Frenchies timing comparison below.
+
+Use `python -B tools/workbench.py baseline list` to inspect current policy and `baseline check <evidence-id>` to compare an existing input. Approving another reference for the same setup requires `--replace <baseline-id>`. Use `baseline retire <baseline-id> --note "Reason"` to stop checking one setup. Approval and retirement retain history.
 
 ### Visual and performance comparisons
 
@@ -278,7 +319,8 @@ The server uses local standard input and output. It needs no listening port, acc
 | `minecraft_triage` | Optional `mod` and zero-based `offset`. Returns up to twenty historical failures including reviewed comparisons. |
 | `minecraft_regression_plan` | Required `mod`. Optional `branch`, full SHA `base` and `scope`. Returns changed paths, proposed checks, contracts and gaps. |
 | `minecraft_plan` | Required `mod` and optional `scope` of Iterate or Full. Reads registered main targets and potential partners. Use the actual feature checkout for execution. |
-| `minecraft_history` | Required `kind` of queue, jobs, receipts, reports, explorations, restarts, multiplayer, timings, captures, visuals or decisions. Optional `mod` and zero-based `offset`. Returns up to twenty records. |
+| `minecraft_history` | Required `kind` of queue, jobs, receipts, reports, explorations, restarts, multiplayer, timings, captures, visuals, baselines, benchmarks, regressions or decisions. Optional `mod` and zero-based `offset`. Returns up to twenty records. |
+| `minecraft_maintenance` | Optional `mod`. Returns the recommended next check and the ranked list of open gaps. |
 | `minecraft_workflows` | Optional `mod` or `key`. Returns assignments, pinned plans, report history and pending roles. |
 | `minecraft_recall` | Optional `mod`, `query` and zero-based `offset`. Searches current notes, prior decisions and reviewed comparisons. |
 

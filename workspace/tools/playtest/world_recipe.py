@@ -35,7 +35,7 @@ def server_properties(recipe):
         f"level-name={name}", "generator-settings=" + json.dumps(terrain, separators=(",", ":")), "",
     ])
 
-def run_server(server, java, recipe, setup, verify):
+def run_server(server, java, recipe, setup, verify, *, observe=None):
     version = recipe["loaderVersion"]
     args_name = "win_args.txt" if os.name == "nt" else "unix_args.txt"
     args_file = f"libraries/net/neoforged/neoforge/{version}/{args_name}"
@@ -72,7 +72,7 @@ def run_server(server, java, recipe, setup, verify):
             if "ERROR]" in line and "Yggdrasil" not in line:
                 print(line, flush=True)
             if marker in line:
-                return
+                return line
         raise TimeoutError("Timed out waiting for " + marker)
 
     def probe(command, marker):
@@ -96,6 +96,8 @@ def run_server(server, java, recipe, setup, verify):
         for label, condition in recipe.get("checks", {}).items():
             probe("execute " + condition, label)
         verify(send, probe, recipe)
+        if observe:
+            observe(process.pid, send, wait_for)
         for dim in ["overworld", "the_nether", "the_end"]:
             send(f"execute in minecraft:{dim} run forceload remove all")
         send("save-all flush")

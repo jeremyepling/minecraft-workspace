@@ -3,6 +3,8 @@ name: minecraft-regression-planning
 description: Map a Minecraft change to focused regression checks, affected versions, loader and provider combinations, and missing fixtures before running tests.
 ---
 
+Use `minecraft_maintenance` to prioritize [revision-specific gaps](C:/code/minecraft/workspace/docs/workbench.md#maintenance). Include the relevant [two-player restart](C:/code/minecraft/workspace/docs/two-player.md) for changes affecting exchanged tools or Husk recovery. For performance or rendering, check the active reference and compare matching workloads or scenes.
+
 Use the assigned checkout guide, [testing workflow](C:/code/minecraft/workspace/docs/testing.md) and [world selection](C:/code/minecraft/workspace/docs/test-worlds.md). Read the agreed scope and observable result first. Consult `minecraft_workflows` for the pinned submission and `minecraft_recall` for earlier decisions and failure assertions. Check the current implementation before relying on prior evidence.
 
 1. Use `minecraft_regression_plan` or `python -B tools/workbench.py regress hammer --branch feature/example` from the installed workspace. Verify the base, revision and local edits. Inspect the actual diff, especially deletions and unmapped paths. Path matches are suggestions. Check `minecraft_status` coverage and propose [standalone restart checks](C:/code/minecraft/workspace/docs/workbench.md#save-and-multiplayer-checks) for Hammer mining mode, Paintbrush presets and Storage Anchor links. Include a player interaction test if the change affects how state is created or consumed.

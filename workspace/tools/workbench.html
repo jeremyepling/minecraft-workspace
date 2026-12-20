@@ -37,7 +37,7 @@ summary::marker{color:#8a9e95}
 .FAIL,.UNSTABLE,.INTERRUPTED,.BLOCKED,.decision,.review{background:#ffebe1;color:#943917}
 .STALE,.OPEN,.UNKNOWN,.WAITING,.QUEUED,.MIXED,.UNTESTED{background:#fff3cc;color:#815e03}
 .RUNNING{background:#dfeff9;color:#195780}
-.CHANGED{background:#fff3cc;color:#815e03}
+.CHANGED,.REVIEW,.INCOMPATIBLE,.NEXT{background:#fff3cc;color:#815e03}
 .frames{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px;margin-top:18px}
 .frames figure{margin:0}.frames img{width:100%;border-radius:6px;display:block}
 .frames figcaption{font-size:14px;margin:5px 0;color:#51645e}
@@ -116,8 +116,8 @@ inbox.push(...data.explorations.filter(r=>!r.historical && !r.replayOf && r.outc
 for(const w of data.warnings) inbox.push(['Import warning','UNKNOWN',w,{}]);
 const handoffs=data.workflows.map(w=>[w.title,w.status,[names[w.mod],w.branch,w.scope,w.owner,w.acceptance,...w.next].join(' · '),w]);
 inbox.push(...handoffs.filter(([,state])=>['BLOCKED','STALE','HANDOFF'].includes(state)));
-const restart = r => r.scenario==='field-day-station'
-  ? [r.title,r.outcome,[r.target,r.loaded[r.modId],r.revision.slice(0,8),r.failure || 'Saved and reopened · '+r.assertions.join(', '),date(r.stamp)].join(' · '),r]
+const restart = r => r.mod!=='frenchies'
+  ? [r.title,r.outcome,[r.target,r.players+' players',r.loaded[r.modId],r.revision.slice(0,8),r.failure || 'Saved and reopened · '+r.assertions.join(', '),date(r.stamp)].join(' · '),r]
   : ['Frenchies '+r.baselineVersion+' → '+r.loaded.frenchies+(r.scenario==='field-day-catchup'?' · Catch-up control':''),r.outcome,
   [r.target,r.players+' players','Saved during batch '+r.phases[0].perRoute,
    r.failure || r.phases[1].perRoute+' delivered per route',date(r.stamp)].join(' · '),r];
@@ -130,6 +130,16 @@ for(const r of data.multiplayer){
   if(!multiplayerSeen.has(key) && r.outcome==='FAIL') inbox.push(twoPlayer(r));
   multiplayerSeen.add(key);
 }
+const advice=data.maintenance.map((r,i)=>[names[r.mod]+' / '+r.title,r.priority===0?'REVIEW':i===0?'NEXT':'OPEN',
+  [r.revision?.slice(0,8),r.reason,r.command].filter(Boolean).join(' · '),r]);
+inbox.push(...advice.filter(([,state])=>state==='REVIEW'));
+const comparisons = data.regressions.map(r=>{
+  const frames=data.visuals.find(v=>v.id===r.comparison)?.frames;
+  const summary=r.reason || (r.metrics ? Object.entries(r.metrics).map(([key,m])=>
+    key+' '+m.percent+'%'+(m.exceeded?' ↑':'')).join(' · ') : r.changed+' pixels changed · budget '+r.policy.maxPixels);
+  const context=r.sameJar && r.sameWorld?'Identical jar and world':null;
+  return [names[r.mod]+' / '+r.kind,r.status,[r.target,r.revision?.slice(0,8)||'Revision unknown',summary,context,date(r.stamp)].filter(Boolean).join(' · '),{...r,frames}];
+});
 const views=[
  ['Inbox','Needs attention','Open decisions, review requests, unresolved queue attempts, parity runs and current ecosystem failures.',inbox],
  ['Features','Feature work','Registered feature worktrees and saved decisions. Expand a feature to inspect its history.',data.features.map(feature)],
@@ -142,7 +152,7 @@ const views=[
      [r.revision?.slice(0,8)||'Revision unknown',r.target,r.next,date(r.stamp)].filter(Boolean).join(' · '),r])],
  ['Explore','Sequence exploration','Inspect each action list, source hashes and scenario scope. These runs exercise isolated Java logic. Historical failures are controls.',
    data.explorations.map(exploration)],
- ['Restarts','Save and multiplayer checks','Each check reopens its own private Field Day save. Station checks inspect stored state. Frenchies also verifies two players, dog identities and cargo.',
+ ['Restarts','Save and multiplayer checks','Each check reopens a private Field Day save. The player count separates station readbacks from ownership and recovery scenarios.',
    data.restarts.map(restart)],
  ['Comparisons','Visuals and performance','Expand a capture pair to inspect both frames. Timings compare 100-tick windows across two runs and exclude startup.',
    [...data.visuals.map(r=>[r.scene,r.status,r.target+' · '+r.changed.toLocaleString()+' of '+r.pixels.toLocaleString()+' pixels changed ('+r.percent+'%)',r]),
@@ -159,7 +169,15 @@ const views=[
       ['Two-player GameTest',r.twoPlayerTarget,r.twoPlayerGameTest].filter(Boolean).join(' '),r.explorationRuns+' exploration runs',
       r.timingPairs+' timing pairs',r.archivedVisualPairs+' archived visual comparisons'].join(' · '),r])],
  ['Multiplayer','Two-player GameTests','Two server-side players in one 26.3 session. Workshop uses NeoForge. Hammer and FloraFauna use Fabric. See Restarts for Frenchies checks that stop and reopen the server.',
-   data.multiplayer.map(twoPlayer)]
+   data.multiplayer.map(twoPlayer)],
+ ['Maintenance','Recommended checks','Current primary revisions only. Failures come first. Expand a recommendation for its source. Commands run from the installed workspace and never launch automatically.',advice],
+ ['Regressions','Baseline comparisons','Review changed frames and metrics above budget. Incompatible measurements cannot establish a pass. Expand a comparison to inspect the evidence.',comparisons],
+ ['Baselines','Active references','Each reference remains fixed until explicitly replaced or retired. Expand for its evidence ID and thresholds.',
+   data.baselines.map(r=>[names[r.mod]+' / '+r.group[3],r.group[0],[r.target,r.note,date(r.stamp)].join(' · '),r])],
+ ['Benchmarks','Station performance','Medians of ten server sprints following warmup. Heap samples show JVM usage. Save latency includes command handling and disk flush.',
+   data.benchmarks.map(r=>[names[r.mod]+' / '+r.revision.slice(0,8),'TIMING',[r.target,
+     r.metrics.tickMs.toFixed(4)+' ms per tick',r.metrics.heapMiB.toFixed(1)+' MiB used',
+     r.metrics.flushMs.toFixed(1)+' ms save',date(r.stamp)].join(' · '),r])]
 ];
 let view=Number(location.hash.slice(1));
 if(!Number.isInteger(view)||!views[view]) view=0;
@@ -179,7 +197,8 @@ function render(){
    const tile=document.createElement('article');
    tile.append(text('b',title),text('small',revision?revision.slice(0,8)+(revision.endsWith('+dirty')?' · dirty':''):'Missing checkout'),
       text('span',latest?latest.scope+' · '+latest.outcome:'No matching parity run','badge '+(latest?.outcome||'')),
-      text('div',reports.length+' archived XML reports'));
+      text('div',reports.length+' archived XML reports'),
+      text('div',data.maintenance.find(r=>r.mod===mod)?.title||'No pending recommendations'));
    overview.append(tile);
  }
  const list=get('#items');

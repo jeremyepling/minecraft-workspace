@@ -1,0 +1,126 @@
+"""Rank actionable gaps from the current primary revisions without dispatching work."""
+import re
+
+import workbench as wb
+
+SCENARIOS = {"builders-workshop": "brush", "hammer": "hammer", "frenchies": "frenchies",
+             "florafauna": "florafauna"}
+CLI = "python -B tools/workbench.py "
+TARGET = "26.3-fabric"
+
+
+def suggestions(data):
+    for coverage in data["coverage"]:
+        mod, revision = coverage["mod"], coverage["revision"]
+        if mod not in SCENARIOS:
+            continue
+
+        def issue(priority, title, reason, command=None, source=None):
+            return dict(mod=mod, revision=revision, priority=priority, title=title, reason=reason,
+                        command=command, source=source)
+
+        if not revision or revision.endswith("+dirty"):
+            yield issue(0, "Check the primary checkout", "No clean revision to verify.")
+            continue
+
+        def current(kind):
+            return [r for r in data[kind] if r["mod"] == mod and r.get("revision") == revision
+                    and not r.get("dirty") and not r.get("historical")]
+
+        builds = coverage["builds"]
+        jobs = [q for q in data["queue"] if q["mod"] == mod and q["kind"] == "parity"
+                and q["spec"]["revision"] == revision and not q["spec"]["dirty"]]
+        pending = next((q for q in jobs if q["state"] in ("QUEUED", "RUNNING", "WAITING")), None)
+        source = next((q["id"] for q in jobs if q["state"] == "PASS" and TARGET in q.get("artifacts", {})
+                       and re.fullmatch("[0-9a-f]{32}", q["id"])), None)
+        missing = [t for t in coverage["targets"] if builds.get(t) != "PASS"]
+        if pending:
+            yield issue(1, "Parity already scheduled", pending["state"], CLI+"queue list", pending["id"])
+        elif "FAIL" in builds.values() or (jobs and jobs[0]["state"] in ("FAIL", "INTERRUPTED")):
+            yield issue(0, "Inspect failed parity", "Review the latest attempt before retrying.",
+                        CLI+"triage --mod "+mod, jobs[0]["id"] if jobs else None)
+        elif missing or not source:
+            scope = "Full" if missing else "Iterate"
+            yield issue(2, "Prepare a pinned build", f"{len(missing)} targets lack a pass." if missing
+                        else "No pinned 26.3 Fabric artifact.", CLI+f"queue add {mod} --scope {scope}")
+
+        cases = [r for r in current("explorations") if not r.get("replayOf")]
+        cleared = {r["replayOf"] for r in current("explorations") if r.get("control")
+                   and r.get("replayOf") and r["outcome"] == "PASS"}
+        failed = next((r for r in cases if r["outcome"] != "PASS" and r["id"] not in cleared), None)
+        if failed:
+                key = failed["id"]
+                replay = CLI+"explore replay "+key if re.fullmatch("[0-9a-f]{32}", key) else None
+                yield issue(0, "Replay the failing sequence", failed["outcome"], replay, key)
+        elif not cases:
+            yield issue(4, "Explore generated actions", "No generated sequences for this revision.",
+                        CLI+f"explore {SCENARIOS[mod]} --seed 20261220 --steps 128 --runs 16")
+
+        frenchies = mod == "frenchies"
+        if not frenchies and coverage["twoPlayerGameTest"] != "PASS":
+            if coverage["twoPlayerGameTest"] == "FAIL":
+                yield issue(0, "Inspect multiplayer failure", "Check selection and server log.",
+                            CLI+"triage --mod "+mod, coverage["twoPlayerIds"][0])
+            else:
+                yield issue(4, "Exercise two players", "No current single-session GameTest.",
+                            "./Invoke-WorkbenchMultiplayer.ps1 -Mod "+mod)
+        restarts = current("restarts")
+        latest = {}
+        for row in restarts:
+            latest.setdefault(row["scenario"], row)
+        for row in latest.values():
+            if row["outcome"] == "FAIL":
+                yield issue(0, "Inspect failed restart", row["failure"], CLI+"triage --mod "+mod, row["id"])
+        if not any(r["players"] >= 2 for r in latest.values()):
+            if frenchies:
+                yield issue(3, "Verify two-player restart", "Check both teams and cargo.",
+                            "./Invoke-WorkbenchEndurance.ps1 -Ticks 1600")
+            elif source:
+                yield issue(3, "Verify two-player restart", "Check ownership in a reopened world.",
+                            f"./Invoke-WorkbenchPersistence.ps1 -SourceId {source} -TwoPlayers", source)
+        if not frenchies and "field-day-station" not in latest and source:
+            yield issue(5, "Verify station persistence", "Check the independent zero-player case.",
+                        f"./Invoke-WorkbenchPersistence.ps1 -SourceId {source}", source)
+
+        measurements = current("benchmarks")
+        if source and not measurements:
+            yield issue(5, "Measure station performance", "No benchmark for this revision.",
+                        f"./Invoke-WorkbenchBenchmark.ps1 -SourceId {source}", source)
+        for kind, name in [("capture", "visual"), ("benchmark", "performance")]:
+            refs = [r for r in data["baselines"] if r["mod"] == mod and r["group"][0] == kind]
+            if not refs:
+                if kind == "capture" or measurements:
+                    yield issue(6, "Select a "+name+" reference", "Review the input before approving it.",
+                                source=measurements[0]["id"] if kind == "benchmark" else None)
+            for ref in refs:
+                result = next((r for r in current("regressions") if r["baseline"] == ref["id"]), None)
+                if result and result["status"] != "PASS":
+                    reason = result.get("reason", result["status"])
+                    if result.get("metrics"):
+                        exceeded = [k for k,v in result["metrics"].items() if v["exceeded"]]
+                        reason = ", ".join(exceeded) + " exceeded budget."
+                        if result.get("sameJar") and result.get("sameWorld"):
+                            reason += " Same jar and world. Check run variability."
+                    yield issue(0, "Review "+name+" comparison", reason, source=result["id"])
+                elif not result and kind == "capture":
+                    yield issue(5, "Capture "+ref["group"][3], "Repeat setup " + ref["group"][4],
+                                source=ref["id"])
+                elif not result and measurements:
+                    key = measurements[0]["id"]
+                    if key == ref["source"] and source:
+                        yield issue(5, "Repeat the reference workload", "Use an independent server process.",
+                                    f"./Invoke-WorkbenchBenchmark.ps1 -SourceId {source}", source)
+                    elif key != ref["source"]:
+                        yield issue(5, "Compare performance", "Check the current measurement.",
+                                    CLI+"baseline check "+key, key)
+
+
+def rank(data):
+    return sorted(suggestions(data), key=lambda r: (r["priority"], r["mod"], r["title"]))
+
+
+def plan(mod=None):
+    if mod and mod not in SCENARIOS:
+        raise ValueError("Unknown standalone mod")
+    items = [r for r in wb.snapshot()["maintenance"] if mod is None or r["mod"] == mod]
+    return dict(next=items[0] if items else None, items=items)

@@ -3,6 +3,8 @@ name: minecraft-mod-playtest
 description: Verify gameplay for FloraFauna, Hammer, Frenchies, Wands, Powah, and their integrations with headless checks by default. Use a game window or desktop input only when required.
 ---
 
+For [two-player restart checks](C:/code/minecraft/workspace/docs/two-player.md), use the pinned 26.3 Fabric queue job and `-TwoPlayers` for Hammer, Workshop or FloraFauna. Frenchies uses its own 1.21.1 NeoForge endurance case. For [regression comparisons](C:/code/minecraft/workspace/docs/workbench.md#regression-baselines), record the exact setup and revision when archiving a scripted PNG. Compare matched station benchmarks on a quiet machine. Preserve a flagged measurement and its reference.
+
 For manual and save-based scripted checks of Frenchies, Hammer, Builder's Workshop and FloraFauna, prefer a fresh copy of the closed Field Day baseline. Verify the exact Minecraft version, loader and loaded providers. Build missing targets from the shared recipe using `C:/code/minecraft/workspace/tools/playtest/field_day.py`. Keep isolated GameTests for cases that need them. Follow [the Field Day workflow](C:/code/minecraft/workspace/docs/test-worlds.md).
 
 For a toolkit change, use the minecraft-toolkit skill to verify the actual pin and packaged classes. Record whether the tested run used a local override. A shared wheel test should exercise both tools on the same binding.

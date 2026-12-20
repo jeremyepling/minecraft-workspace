@@ -252,6 +252,8 @@ def coverage(projects, states, jobs, restarts, explorations, timings, visuals, m
 
 
 def snapshot():
+    import workbench_regression as regression
+    import workbench_maintenance as maintenance
     import workbench_analysis as analysis
     import workbench_flow as flow
     projects, contracts = catalog()
@@ -283,7 +285,15 @@ def snapshot():
         multiplayer = list(rows(con, "multiplayer"))
         explorations = list(rows(con, "exploration"))
         timings, visuals = list(rows(con, "timing")), list(rows(con, "visual"))
-        return dict(asOf=now(), revisions=states, features=list(latest.values()), decisions=features,
+        benchmarks = {r["id"]: r for r in rows(con, "benchmark")}
+        comparisons = list(rows(con, "regression"))
+        for item in comparisons:
+            if item["kind"] == "benchmark":
+                a, b = (benchmarks[key] for key in (item["source"], item["candidate"]))
+                item.update(sameJar=a["jar"] == b["jar"], sameWorld=a["archiveSha512"] == b["archiveSha512"])
+        data = dict(asOf=now(), revisions=states, features=list(latest.values()), decisions=features,
+                    benchmarks=list(benchmarks.values()), regressions=comparisons,
+                    baselines=regression.active(con),
                     jobs=jobs, queue=queue, reports=reports, receipts=checks,
                     explorations=explorations, restarts=restarts, timings=timings, visuals=visuals,
                     multiplayer=multiplayer,
@@ -291,6 +301,8 @@ def snapshot():
                     workflows=flow.workflows(con), knowledge=flow.knowledge(con),
                     triage=analysis.failures(jobs, queue, reports, list(rows(con, "comparison")), restarts, multiplayer),
                     matrix=list(matrix(projects, contracts, states, checks)))
+        data["maintenance"] = maintenance.rank(data)
+        return data
 
 
 def dashboard():
@@ -306,7 +318,8 @@ def dashboard():
     tmp.replace(output)
     return dict(path=str(output), warnings=issues, **{k: len(data[k]) for k in
                 ("features", "jobs", "queue", "reports", "receipts", "matrix", "triage", "explorations",
-                 "restarts", "timings", "visuals", "workflows", "knowledge", "multiplayer")})
+                 "restarts", "timings", "visuals", "workflows", "knowledge", "multiplayer",
+                 "benchmarks", "baselines", "regressions", "maintenance")})
 
 
 def main():
@@ -322,6 +335,11 @@ def main():
     analysis.commands(sub)
     import workbench_evidence as evidence
     extra = evidence.commands(sub)
+    import workbench_regression as regression
+    extra.update(regression.commands(sub))
+    import workbench_maintenance as maintenance
+    sub.add_parser("maintenance", help="Recommend checks without launching jobs").add_argument("--mod")
+    extra["maintenance"] = maintenance.plan
     import workbench_flow as flow
     extra.update(flow.commands(sub))
     sub.add_parser("queue", help="Schedule checks and inspect or recover attempts")

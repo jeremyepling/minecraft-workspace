@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import workbench as wb
 import workbench_analysis as analysis
 import workbench_evidence as ev
+import workbench_regression as regression
 
 
 class EvidenceTest(unittest.TestCase):
@@ -158,6 +159,21 @@ sys.exit(0 if sys.argv[2] == "1600" else 1)
                 ev.capture("hammer","26.3-fabric","wheel","test","bad","../../issued")
         self.assertEqual(ev.visual(a,b)["changed"],1)
         self.assertEqual(ev.visual(a,b,[0,0,1,1])["status"],"MATCH")
+        self.assertEqual(regression.evaluate(a)["status"], "UNCONFIGURED")
+        reference = regression.reference(a, "known scene")
+        self.assertEqual(regression.evaluate(a)["status"], "REFERENCE")
+        self.assertEqual(regression.evaluate(c)["status"], "UNCONFIGURED")
+        self.assertEqual(regression.evaluate(b)["status"], "REVIEW")
+        with self.assertRaises(ValueError):
+            regression.reference(b, "no silent promotion")
+        with patch.object(wb, "catalog", return_value=({"hammer":dict(kind="mod",targets=["26.3-fabric"])}, [])):
+            replacement = regression.reference(a, "Ignore the second pixel", [0,0,1,1], replace=reference["id"])
+            shot = regression.capture_and_check(mod="hammer",target="26.3-fabric",scene="wheel",setup="fixed",
+                                                label="new",source="two.png",revision="e"*40)
+            self.assertEqual(shot["evaluation"]["status"], "PASS")
+            self.assertEqual(shot["evaluation"]["revision"], "e"*40)
+            regression.retire(replacement["id"], "Camera changed")
+            self.assertEqual(regression.evaluate(b)["status"], "UNCONFIGURED")
         with self.assertRaises(ValueError):
             ev.visual(a,c)
         for file in (wb.DATA/"frames").glob("*.png"):

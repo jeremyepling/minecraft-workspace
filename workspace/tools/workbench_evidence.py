@@ -179,7 +179,7 @@ def timing(before, after):
     a, b = pair
     if any(r["outcome"] != "PASS" or len(r["phases"]) != 2 for r in pair):
         raise ValueError("Timing requires two passing restarts")
-    if any(r.get("scenario") == "field-day-station" for r in pair):
+    if any(r.get("scenario") in ("field-day-station", "field-day-two-player") for r in pair):
         raise ValueError("Station readbacks do not measure tick timings")
     if a["run"] == b["run"] or any(a[k] != b[k] for k in ("host", "scenario", "target", "ticks", "archiveSha512")):
         raise ValueError("Use distinct runs with matching machine, target, archive and duration")
@@ -199,10 +199,12 @@ def timing(before, after):
                   workload=a["scenario"], metric="100-tick window means (ms), startup excluded"))
 
 
-def capture(mod, target, scene, setup, label, source):
+def capture(mod, target, scene, setup, label, source, revision=None):
     project = wb.catalog()[0].get(mod)
     if not project or project["kind"] != "mod" or target not in project["targets"]:
         raise ValueError("Expected a registered mod and target")
+    if revision is not None and not re.fullmatch(r"[a-f0-9]{40}", revision):
+        raise ValueError("Use the full source commit from the capture or omit --revision")
     if not all(s.strip() for s in (scene, setup, label)):
         raise ValueError("Identify the scene, camera and rendering setup, and source")
     root = (wb.HOME / "evidence" / mod).resolve()
@@ -225,7 +227,8 @@ def capture(mod, target, scene, setup, label, source):
     if digest(output) != checksum:
         raise ValueError("Capture changed during import or stored copy is corrupt")
     return record("capture", dict(mod=mod, target=target, scene=scene, setup=setup, label=label, sha256=checksum,
-                                  source=path.relative_to(root).as_posix(), width=width, height=height))
+                                  source=path.relative_to(root).as_posix(), width=width, height=height,
+                                  **({"revision": revision} if revision else {})))
 
 
 def visual(before, after, region=None, tolerance=8):
@@ -265,6 +268,7 @@ def commands(sub):
     c.add_argument("mod")
     c.add_argument("target")
     c.add_argument("source")
+    c.add_argument("--revision", help="Operator-supplied source commit, if known")
     for flag in ("scene", "setup", "label"):
         c.add_argument("--" + flag, required=True)
     for name in ("timing", "visual"):

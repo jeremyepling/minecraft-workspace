@@ -67,7 +67,7 @@ def failures(jobs, queue, reports, comparisons, restarts=(), multiplayer=()):
                                classification=run["failure"], next=f"Inspect {run['path']}/gradle.log"))
     for run in restarts:
         if run["outcome"] == "FAIL":
-            station = run.get("scenario") == "field-day-station"
+            station = run.get("scenario") in ("field-day-station", "field-day-two-player")
             result.append(dict(kind="restart", mod=run["mod"], id=run["id"], stamp=run["stamp"],
                                revision=run["revision"], target=run["target"], case=run["failure"],
                                classification="station" if station else "assertion",
