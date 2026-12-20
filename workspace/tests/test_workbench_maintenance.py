@@ -1,3 +1,4 @@
+import hashlib
 from pathlib import Path
 import sys
 import tempfile
@@ -58,6 +59,16 @@ class BenchmarkTest(unittest.TestCase):
             measurements = bench.measure(1, commands.append, wait)
         self.assertEqual([m["tickMs"] for m in measurements], [0.5]*10)
         self.assertEqual(commands.count("save-all flush"), 12)
+
+    def test_line_endings_require_both_exact_local_hashes(self):
+        path = wb.HOME / "worlds/field-day.json"
+        lf = path.read_bytes().replace(b"\r\n", b"\n")
+        a, b = [dict(recipe=hashlib.sha256(content).hexdigest(), host="pc")
+                for content in (lf, lf.replace(b"\n", b"\r\n"))]
+        self.assertTrue(regression.matched_workload(a, b))
+        self.assertFalse(regression.matched_workload(a, dict(b, host="other")))
+        self.assertFalse(regression.matched_workload(a, dict(b, recipe="c"*64)))
+        self.assertFalse(regression.matched_workload(a, dict(b, java="changed")))
 
 
 class MaintenanceTest(unittest.TestCase):

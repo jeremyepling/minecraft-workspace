@@ -222,6 +222,27 @@ python -B tools/workbench.py baseline approve $capture.id --note "Reviewed open 
 
 The first path is relative to `evidence/hammer`. The helper archives the next PNG and reports the comparison while still returning the archived path. Without visual parameters it only archives. Optionally restrict approval with `--region X Y WIDTH HEIGHT`. A pixel counts if any channel exceeds tolerance. More than the budget triggers REVIEW. Different scenes, setups, loaders or mods need separate references. A size mismatch gives INCOMPATIBLE. A repeated import of the reference cannot earn a pass.
 
+#### Repeat the 26.3 Fabric visual cases
+
+Choose a fresh world for each client. Run the owning script under `Invoke-MinecraftCheck.ps1 -Kind ScriptedClient` from the installed workspace. Check the hidden guard message, scenario success and exact clean revision. Use the same rendering configuration. Archive the same frame with a distinct run label. Use `baseline list` for the exact scene, setup string and region. The table lists the initial cases. Local references can change after review.
+
+| Mod | Script in the main checkout | Frame to compare |
+| --- | --- | --- |
+| Hammer | `./scripts/test_hammer.ps1 -Scenario radial -Target 26.3 -Loader fabric` | Both Tempest Hammer wheels with V remapped at 960×540 |
+| Frenchies | `./scripts/test_dev_world.ps1 -Scenario ownermenu -Target 26.3 -Loader fabric` | Pip sitting with the fawn coat, daytime owner menu at 1600×900 |
+| FloraFauna | `./scripts/test_dev_world.ps1 -Scenario barrier -DevMods none -Target 26.3 -Loader fabric` | First-person view of the barrier at 1600×900. Keep the crosshair and target block centered. |
+| Builder’s Workshop | `./scripts/test_brush.ps1 -MaterialPreviewOnly -Target 26.3 -Loader Fabric` | Brush Studio 5×4 Mallet wall, slot 2, default shader and scale at 1280×720 |
+
+Example for recording an independent repeat using the active local metadata
+
+```powershell
+$refs = python -B tools/workbench.py baseline list | ConvertFrom-Json
+$ref = $refs | Where-Object { $_.mod -eq 'hammer' -and $_.target -eq '26.3-fabric' -and $_.group[3] -eq 'Hammer wheels' }
+./Save-PlaytestEvidence.ps1 -Mod hammer -Scenario workbench-visual -Label $runLabel -Path $png -Target $ref.target -Scene $ref.group[3] -Setup $ref.group[4] -Revision $commit
+```
+
+Only reuse the setup string after confirming it matches the new run. A different camera or display configuration needs its own reference.
+
 #### Server benchmarks
 
 Use JDK 25 with `java` and `jstat` on PATH, permission to read the child JVM counters, and a clean passing queue job with a 26.3 Fabric jar. The local Fabric server template must be configured as for [save checks](#save-and-multiplayer-checks). Run one benchmark at a time on a quiet host. Use the first ID printed by the wrapper to review the samples under **Benchmarks**.

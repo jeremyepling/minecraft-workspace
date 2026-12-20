@@ -1,4 +1,5 @@
 """Explicit reference selection. Never promote an observed change automatically."""
+import hashlib
 import math
 import uuid
 
@@ -81,12 +82,36 @@ def validate_metrics(row):
         raise ValueError("Invalid performance metrics")
 
 
+def matched_workload(left, right):
+    if left == right:
+        return True
+    # Git for Windows can check out identical tracked text with either line ending.
+    # Accept a difference only when both hashes can be reproduced from local bytes.
+    files = {"recipe": "worlds/field-day.json", "generator": "tools/playtest/field_day.py",
+             "adapter": "tools/playtest/persistence_cases.py"}
+    if left.keys() != right.keys():
+        return False
+    for key in left:
+        if left[key] == right[key]:
+            continue
+        if key not in files or not isinstance(left[key], str) or not isinstance(right[key], str):
+            return False
+        path = wb.HOME / files[key]
+        if not path.is_file():
+            return False
+        lf = path.read_bytes().replace(b"\r\n", b"\n")
+        if {left[key], right[key]} != {hashlib.sha256(raw).hexdigest() for raw in
+                                       (lf, lf.replace(b"\n", b"\r\n"))}:
+            return False
+    return True
+
+
 def compare_metrics(a, b, policy):
     validate_metrics(a)
     validate_metrics(b)
     if a["run"] == b["run"]:
         raise ValueError("Record an independent benchmark")
-    if a["setup"] != b["setup"]:
+    if not matched_workload(a["setup"], b["setup"]):
         return dict(status="INCOMPATIBLE", reason="Host, runtime, providers or workload changed")
     changes = {}
     for name, before in a["metrics"].items():
