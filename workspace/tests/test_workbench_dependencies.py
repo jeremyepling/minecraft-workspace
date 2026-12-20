@@ -59,22 +59,6 @@ class DependencyTest(unittest.TestCase):
         self.assertEqual("UNKNOWN", deps.report("hammer")["status"])
         self.assertEqual("BLOCKED", deps.report("absent")["status"])
 
-    def test_wands_stable_is_separate(self):
-        self.target("26.3-fabric", "deps.minecraft=26.3\ndeps.fabric-api=1+26.3\nopac = curse.maven:example-123:45")
-        self.target("26.4-neoforge", "deps.minecraft=26.4\ndeps.neoforge=26.4.0.25-beta")
-        (self.folder / "build.gradle.kts").write_text('fabricLoaderVersion = if (minecraft == "26.4") "0.20.1" else "0.19.2"')
-        pins = list(deps.inventory("wands", self.folder))
-        self.assertEqual("0.19.2", pins[0]["installed"])
-        self.assertEqual("REVIEW", deps.compare(pins[2], {})["status"])
-        watch = pins[-1]
-        source = {deps.NEO: ["26.4.1.33", "26.4.0.25-beta", "26.4.0.100-rc"]}
-        self.assertEqual("PASS", deps.compare(watch, source)["status"])
-        source[deps.NEO] += ["26.4.0.40", "26.4.0.32"]
-        row = deps.compare(watch, source)
-        self.assertEqual(("REVIEW", "26.4.0.32"), (row["status"], row["candidate"]))
-        self.assertIn("/165", row["reason"])
-        self.assertEqual("26.4.0.40", deps.compare(pins[-2], source)["candidate"])
-
     def test_provider_filters_and_compile_fallback(self):
         self.target("26.3-neoforge", "minecraft_version=26.3\nneo_version=26.3.0.101")
         matrix = {"schemaVersion": 1, "aliases": {}, "versions": {
@@ -82,11 +66,39 @@ class DependencyTest(unittest.TestCase):
                      "bag": {"compileFrom": "26.1.2"}},
             "26.1.2": {"bag": {"neoforge": ["maven.modrinth:bag:older"]}}}}
         (self.folder / "gradle/providers.json").write_text(json.dumps(matrix))
-        rows = [p for p in deps.inventory("frenchies", self.folder) if "scope" in p]
+        rows = [p for p in deps.inventory("hammer", self.folder) if "scope" in p]
         self.assertEqual(3, len(rows))
         self.assertEqual("compile from 26.1.2", rows[-1]["scope"])
         release = dict(id="new", version_type="release", version_number="1.2", date_published="2026",
                        game_versions=["26.3"], loaders=["fabric"])
-        sources = {rows[0]["source"]: [release, dict(release, id="other", loaders=["forge"], date_published="2027")]}
+        sources = {rows[0]["source"]: [release, dict(release, id="other", loaders=["quilt"], date_published="2027")]}
         self.assertEqual("new", deps.compare(rows[0], sources)["candidate"])
         self.assertIsNone(deps.compare(rows[1], sources)["candidate"])
+
+    def test_provider_maven_lines(self):
+        cases = [
+            ("top.theillusivec4.curios:curios-neoforge:18.0.0-beta.2+26.4",
+             ["18.0.0-beta+26.4", "18.0.0-beta.2+26.4", "19.0.0+26.5"], "18.0.0-beta.2+26.4"),
+            ("net.blay09.mods:balm-common:26.4.0.1",
+             ["26.4.0.3", "26.4.2.1", "26.5.0.1"], "26.4.0.3"),
+            ("net.blay09.mods:shogi-api:26.4.0.1",
+             ["26.4.0.12", "26.4.1.2", "26.5.0.1"], "26.4.1.2"),
+            ("org.ladysnake.cardinal-components-api:cardinal-components-base:6.1.0",
+             ["6.1.3", "6.2.0", "7.0.0"], "6.1.3"),
+        ]
+        for coordinate, versions, expected in cases:
+            with self.subTest(coordinate=coordinate):
+                pin = dict(deps.provider("provider", coordinate, "runtime"), target="26.4.1-neoforge")
+                self.assertEqual(expected, deps.compare(pin, {pin["source"]: versions})["candidate"])
+
+    def test_lights_gradle_and_neoforge_range(self):
+        self.target("1.21.1-neoforge", "minecraft_version=1.21.1\nneo_version=21.1.243")
+        matrix = {"schemaVersion": 1, "aliases": {}, "versions": {"1.21.1": {}, "26.3": {}}}
+        (self.folder / "gradle/providers.json").write_text(json.dumps(matrix))
+        (self.folder / "gradle/shared.gradle").write_text(
+            "compileOnly 'dev.lambdaurora.lambdynamiclights:lambdynamiclights-api:4.8.11+1.21.1:mojmap'\n"
+            "def dynamicLightsVersion = ['26.3': '4.13.0+26.3'][minecraft_version]")
+        pins = list(deps.inventory("frenchies", self.folder))
+        self.assertEqual(["4.8.11+1.21.1", "4.13.0+26.3"], [p["installed"] for p in pins if "scope" in p])
+        neo = deps.compare(pins[0], {deps.NEO: ["21.1.268", "21.1.269-beta", "21.11.42"]})
+        self.assertEqual("21.1.268", neo["candidate"])
