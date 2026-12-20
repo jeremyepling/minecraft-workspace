@@ -21,7 +21,9 @@ class FieldDayTests(unittest.TestCase):
 
     def test_matrix(self):
         self.assertEqual("native", field_day.resolve("1.21.1", "neoforge", {"create", "frenchies"})["create"])
-        for version, loader in [("26.1.2", "neoforge"), ("26.3", "neoforge"), ("26.3", "fabric"), ("26.4", "neoforge"), ("26.4.1", "neoforge")]:
+        with self.assertRaisesRegex(ValueError, "Unsupported Field Day target"):
+            field_day.resolve("26.4", "fabric", {"hammer"})
+        for version, loader in [("26.1.2", "neoforge"), ("26.3", "neoforge"), ("26.3", "fabric"), ("26.4.1", "neoforge")]:
             with self.assertRaises(ValueError):
                 field_day.resolve(version, loader, {"create", "hammer"})
             kit = field_day.resolve(version, loader, {"hammer"})

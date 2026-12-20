@@ -28,6 +28,8 @@ The queue delegates game launches to the guarded runners. Keep independent world
 
 Run `python -B tools/workbench.py maintenance` from the installed workspace, optionally with `--mod hammer`. The dashboard's **Maintenance** tab and Codex tool `minecraft_maintenance` derive the same ranked plan on every refresh or request. Each recommendation carries the primary revision, reason and, when available, an evidence ID and a command. Inspect the checkout and pending queue before running a recommendation.
 
+Maintenance reads each mod's local retirement records and flags [expired Minecraft targets](release-management.md#minecraft-patch-support). Confirm the deadline against Mojang with the inventory command before cleanup.
+
 Failures and unresolved comparisons come first. Missing builds, two-player restarts, generated actions, live GameTests, independent station checks and baseline gaps follow. A dirty checkout prompts inspection. Pending builds appear once. A different revision must earn its own results. These suggestions cover the registered scenarios. They do not establish full gameplay coverage across loaders. Planning has no scheduling, retry or publishing side effects.
 
 ## Install and inspect

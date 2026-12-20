@@ -2,6 +2,24 @@
 
 Use [release inventory](../skills/minecraft-release-maintenance/SKILL.md) to compare supported targets. Run the affected build matrix, verify standalone startup, then exercise each affected relation. Verify pins against the actual toolkit commit first. Publish that commit before a consumer references it. For a staged integration, keep the optional protocol compatible during the interval between merges.
 
+## Minecraft patch support
+
+Run the [maintenance inventory](../skills/minecraft-release-maintenance/SKILL.md) from the installed workspace.
+
+```powershell
+$inventory = './skills/minecraft-release-maintenance/scripts/Get-ReleaseInventory.ps1'
+$plan = & $inventory -PolicyOnly | ConvertFrom-Json
+$plan.repositories | Select-Object mod, buildTargets, patchActions
+# After preparing and committing both replacement loaders in an isolated feature worktree
+& $inventory -ApplyCheckout ../hammer/worktrees/latest-patch
+```
+
+For each maintained modern major.minor line, build only the greatest numeric patch marked `release` in [Mojang's manifest](https://piston-meta.mojang.com/mc/game/version_manifest_v2.json). A two-part release has patch zero. Snapshots, pre-releases and release candidates never retire a stable target. The pre-year-numbered 1.21.1 compatibility line stays pinned. This policy governs Minecraft targets independently of the mod version increment below.
+
+At release, take superseded targets out of Stonecutter, CI, publishing, parity and test-world selection. The script moves tracked target inputs into `retired-targets/<game>/` outside the build and records the first stable successor and its release time. Run the same command on a clean feature worktree when the record expires. It checks the record against Mojang again and deletes only the retired tracked inputs. Review, verify and publish the diff each time. The script never commits, removes branches, edits profiles or migrates saves.
+
+The deadline is one calendar month after that first successor's UTC release time, clamped to the last day of a shorter month. A later release cannot extend it. For example, 26.4 left the matrix with 26.4.1 on December 17, 2026 at 14:36:40 UTC. Its retained files expire January 17, 2027 at 14:36:40 UTC.
+
 ## Main patch and local builds
 
 After the [version checks](testing.md) and feature publication for a standalone mod, run `./Build-PlaytestMod.ps1 builders-workshop -MergeFrom feature/example` from the installed workspace with the actual mod and branch. This fast-forwards clean main, increments the patch locally for shipped changes and builds and installs 26.3 Fabric. Push main with the patch in the same push, then verify the remote. For a retry after the merge, omit `-MergeFrom`. Relay an optional wider-test reminder once when printed. That reminder covers additional gameplay suites beyond the checks required for the changed feature. After a successful requested multi-version gameplay pass, run `python -B ../../workspace/tools/versioning/bump_patch.py --record-wide-check` from the mod's main checkout.

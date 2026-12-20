@@ -1,4 +1,6 @@
 """Rank actionable gaps from the current primary revisions without dispatching work."""
+from datetime import datetime, timezone
+import json
 import re
 
 import workbench as wb
@@ -22,6 +24,17 @@ def suggestions(data):
         if not revision or revision.endswith("+dirty"):
             yield issue(0, "Check the primary checkout", "No clean revision to verify.")
             continue
+
+        for path in (wb.HOME.parent / mod / "main/retired-targets").glob("*/retirement.json"):
+            try:
+                info = json.loads(path.read_text(encoding="utf8"))
+                due = datetime.fromisoformat(info["removeAfter"])
+                if due <= datetime.now(timezone.utc):
+                    yield issue(2, "Remove retired Minecraft "+path.parent.name,
+                                "The replacement has been released for a calendar month.",
+                                "./skills/minecraft-release-maintenance/scripts/Get-ReleaseInventory.ps1 -PolicyOnly")
+            except (ValueError, TypeError, KeyError, OSError):
+                yield issue(0, "Inspect patch retirement record", str(path.relative_to(wb.HOME.parent)))
 
         def current(kind):
             return [r for r in data[kind] if r["mod"] == mod and r.get("revision") == revision

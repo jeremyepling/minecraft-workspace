@@ -14,7 +14,7 @@ Use Python 3.11+ and a configured dedicated server with an accepted EULA, librar
 | --- | --- | --- | --- |
 | 1.21.1 | 21 | Official Create, exercise wheel, cargo route and train | No Create |
 | 26.1.2 and 26.3 | 25 | No Create | No Create |
-| 26.4 and 26.4.1 | 25 | No Create | No Create |
+| 26.4.1 | 25 | No Create | No Create |
 
 This matrix describes the adapters implemented here. Only claim gameplay coverage for a combination actually run. Without Create the workshop is omitted. Waystones needs Balm and Sophisticated Backpacks needs Sophisticated Core. Farmer's Delight is optional. The loader validates actual jar compatibility. The runner checks IDs, duplicate mods and station contents. Check logs for loaded providers and compare world-recipe.json inside the archive with the intended client before use.
 

@@ -54,6 +54,13 @@ def parity_issues(directory, targets, games):
     issues = []
     expected = {f"{game}-{loader}" for game in games for loader in ("fabric", "neoforge")}
     actual = set(targets)
+    lines = {}
+    for game in games:
+        match = re.fullmatch(r"(\d+\.\d+)(?:\.\d+)?", game)
+        if match and match[1] in lines:
+            issues.append(f"multiple stable patches for {match[1]}: {lines[match[1]]}, {game}")
+        if match:
+            lines[match[1]] = game
     for target in sorted(expected - actual):
         issues.append(f"missing {target}")
     for target in sorted(actual - expected):
@@ -62,6 +69,9 @@ def parity_issues(directory, targets, games):
         props = properties(directory / "versions" / target / "gradle.properties")
         if props.get("minecraft_version") != target.rsplit("-", 1)[0]:
             issues.append(f"wrong minecraft_version in {target}")
+        for field in ("shared_target", "shared_target_version", "loader_target_version"):
+            if field in props and (directory / "retired-targets" / props[field].split("-")[0] / "retirement.json").is_file():
+                issues.append(f"{target} still references retired {field}={props[field]}")
     for name in ("mod-ci", "mod-publishing"):
         manifest = directory / ".github" / f"{name}.json"
         if not manifest.exists():
