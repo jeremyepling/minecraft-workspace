@@ -1,5 +1,7 @@
 # Coordinated releases
 
+Start a standalone release with the [Workbench readiness report](release-readiness.md) and [README and marketing workflow](release-marketing.md). Keep the previous shipped revision and proposed candidate separate from automatic local patch increments.
+
 Use [release inventory](../skills/minecraft-release-maintenance/SKILL.md) to compare supported targets. Run the affected build matrix, verify standalone startup, then exercise each affected relation. Verify pins against the actual toolkit commit first. Publish that commit before a consumer references it. For a staged integration, keep the optional protocol compatible during the interval between merges.
 
 ## Minecraft patch support

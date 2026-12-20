@@ -266,6 +266,8 @@ def save(result):
 
 
 def dependencies(mod=None, refresh=False):
+    if mod is not None and mod not in projects():
+        raise ValueError("Expected a registered standalone mod")
     names = [mod] if mod else projects()
     if not refresh:
         return [report(name) for name in names]

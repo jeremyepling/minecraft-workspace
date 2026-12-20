@@ -22,7 +22,8 @@ class WatchTest(unittest.TestCase):
         self.spec = dict(mod="hammer", checkout=str(path), revision="a"*40, targets=["26.3-fabric"],
                          kind="parity", resources=["checkout:hammer"], branch="main", dirty=None, scope="Full",
                          offline=False)
-        self.build = self.enterContext(patch.object(queue, "build_spec", return_value=self.spec))
+        self.build = self.enterContext(patch.object(queue, "build_spec",
+            side_effect=lambda mod, branch, scope, offline: dict(self.spec, scope=scope, offline=offline)))
         self.diff = self.enterContext(patch.object(watch.analysis, "regress"))
         self.change("a", "src/Mining.java")
         self.execute = self.enterContext(patch.object(watch, "execute"))
@@ -51,7 +52,29 @@ class WatchTest(unittest.TestCase):
         self.diff.return_value["checks"].append(dict(runner="ScriptedClient", fixture="Controls", triggers=[]))
         self.assertEqual(self.run_watch()["status"], "REVIEW")
         self.assertEqual(self.diff.call_args.kwargs["base"], "b"*40)
-        self.assertEqual(self.execute.call_count, 2*len(watch.STEPS))
+        self.assertEqual(self.execute.call_count, len(watch.STEPS)+2)
+        self.assertEqual(self.run_watch()["planned"], ["iterate","explore"])
+        self.assertEqual(self.run_watch(full=True)["completed"], watch.STEPS)
+        self.assertEqual(self.execute.call_count, 2*len(watch.STEPS)+2)
+
+    def test_select_only_relevant_headless_checks(self):
+        for mod, path, expected in [
+                ("hammer","src/main/resources/assets/hammer/textures/item/hammer.png", ["iterate"]),
+                ("frenchies","src/main/java/Courier.java", ["iterate","endurance"]),
+                ("florafauna","src/main/java/StorageAnchor.java", ["iterate","explore","station","two-player"]),
+                ("builders-workshop","src/main/java/UndoJournal.java", ["iterate","multiplayer"]),
+                ("hammer","versions/26.4.1-neoforge/gradle.properties", watch.STEPS),
+                ("frenchies","gradle/providers.json", watch.FRENCHIES)]:
+            self.assertEqual(watch.select_steps(mod,{path})[0],expected)
+        self.run_watch()
+        self.change("b","docs/media/play.gif")
+        self.assertEqual(self.run_watch()["planned"],[])
+        self.change("c","gradle.properties")
+        with patch.object(watch,"version_only",return_value=True):
+            self.assertEqual(self.run_watch()["planned"],[])
+        self.change("d","gradle.properties")
+        with patch.object(watch,"version_only",return_value=False):
+            self.assertEqual(self.run_watch()["planned"],watch.STEPS)
 
     def test_failed_attempt_never_advances(self):
         self.run_watch()
@@ -97,8 +120,24 @@ class WatchTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "scheduled"):
             queue.run(build=self.spec)
 
+    def test_batch_maps_results_by_insertion_order_and_isolates_failure(self):
+        def prepared(mod, *args):
+            spec = dict(self.spec, mod=mod, resources=["checkout:"+mod])
+            item = watch.empty(mod,spec["revision"],"PENDING")
+            item["planned"] = ["full","explore"]
+            return item,spec
+
+        jobs = {k*32:"FAIL" if k=="c" else "PASS" for k in "dcba"}
+        with patch.object(watch, "prepare", side_effect=prepared), patch.object(queue, "assert_pinned"), \
+                patch.object(queue, "run", return_value=jobs):
+            items = watch.watch(run=True)["items"]
+        self.assertEqual([i["evidence"]["full"]["id"] for i in items], list(jobs))
+        self.assertEqual([i["status"] for i in items], ["PASS","BLOCKED","PASS","PASS"])
+        self.assertFalse(items[1]["completed"])
+        self.assertEqual(self.execute.call_count, 3)
+
     def test_wrong_source_and_stale_receipt(self):
-        item = dict(mod="hammer", revision="a"*40, evidence={"full": {"id": "x"}})
+        item = dict(mod="hammer", revision="a"*40, planned=["iterate"], evidence={"iterate": {"id": "x"}})
         row = dict(mod="hammer", revision="a"*40, source="x", branch="main", outcome="PASS",
                    scenario="field-day-two-player")
         with wb.database() as con:

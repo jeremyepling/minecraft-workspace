@@ -1,5 +1,7 @@
 # Minecraft workspace configuration
 
+[Standalone release readiness](workspace/docs/release-readiness.md) combines [dependency tracking](workspace/docs/dependency-watch.md), [automatic regression checks](workspace/docs/regression-watch.md) and [release marketing](workspace/docs/release-marketing.md). The [release editor](workspace/agents/minecraft_release_editor.toml) drafts player-facing copy and the [release reviewer](workspace/agents/minecraft_release_reviewer.toml) checks evidence and remaining gaps.
+
 The [Workbench coverage view and save checks](workspace/docs/workbench.md#save-and-multiplayer-checks) track the four standalone mods separately. Each run reopens a private save and preserves its evidence.
 
 Workbench now supports [multiplayer restarts](workspace/docs/workbench.md#save-and-multiplayer-checks), [visual and timing comparisons](workspace/docs/workbench.md#visual-and-performance-comparisons), [feature handoffs](workspace/docs/workbench.md#feature-handoffs) and [engineering knowledge](workspace/docs/workbench.md#engineering-knowledge) across local chats.
@@ -90,6 +92,8 @@ The installer manages tracked paths and leaves other local files alone. Global p
 | [Mod compatibility](workspace/skills/minecraft-mod-compatibility/SKILL.md) | Verify an interaction on specified Minecraft, loader, and provider releases. |
 | [Mod playtest](workspace/skills/minecraft-mod-playtest/SKILL.md) | Verify gameplay using the smallest headless or scripted check that can establish the result. |
 | [Mod review](workspace/skills/minecraft-mod-review/SKILL.md) | Review gameplay, progression, or integration changes for regressions. |
+| [Release readiness](workspace/skills/minecraft-release-readiness/SKILL.md) | Inspect a pinned standalone release and its open checks. |
+| [Release marketing](workspace/skills/minecraft-release-marketing/SKILL.md) | Prepare README, release copy, gameplay clips and guide updates. |
 | [Model iteration](workspace/skills/minecraft-model-iteration/SKILL.md) | Iterate on Frenchie outfits and carriers or Hammer item models and textures. |
 | [Playtest profile](workspace/skills/minecraft-playtest-profile/SKILL.md) | Package and verify local builds in the installed 26.1.2 Fabric and NeoForge profiles. Manage settings and refresh versioned pack exports. |
 | [Release maintenance](workspace/skills/minecraft-release-maintenance/SKILL.md) | Verify version coverage and releases for the four standalone mods. |

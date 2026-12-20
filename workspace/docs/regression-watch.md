@@ -5,6 +5,7 @@ Run these commands from the installed workspace with PowerShell 7, Python, the G
 ```powershell
 python -B tools/workbench.py watch
 python -B tools/workbench.py watch --run --offline
+python -B tools/workbench.py watch --mod hammer --full --run
 python -B tools/workbench.py watch --mod hammer --run --retry
 ```
 
@@ -12,7 +13,24 @@ The preview reads local main checkouts and Workbench history. It creates no queu
 
 The first run establishes a baseline for each standalone mod. Later runs compare all changes since the most recent completed suite, including any intervening patch commits. A failed attempt never advances this comparison point. An unchanged tree or changes confined to Markdown and reStructuredText at the root or under docs inherit the previous result and its gaps. The inherited field identifies the tested revision. On the first run the regression planner uses its normal main comparison for suggestions, and the watcher runs the whole suite even if the most recent commit only changed documentation.
 
-For code or build changes the watcher uses these checks in order.
+## What triggers a long run
+
+The scheduled task checks the committed local main revisions once daily. A preview lists planned checks, the reason and any coverage gaps. Editing a file, viewing the dashboard or refreshing metadata does not launch tests. Hosted GitHub push and pull request workflows are independent.
+
+| Change since the last completed run | Automatic work |
+| --- | --- |
+| Same revision | Return the prior attempt. Failed or interrupted attempts need inspection and explicit retry. |
+| Only documentation, guide media or a mod version increment | Record inheritance without a Gradle launch. No new release evidence is created. |
+| Ordinary source, texture or resource change | 26.3 Fabric JUnit, assembly and fixture compilation. Flag unmatched paths and unexecuted client cases for review. |
+| Controls, pickup, brush or transfer behavior | Add the matching generated-action check where registered. |
+| Ownership, saves, tool modes, storage or deliveries | Add applicable live multiplayer, station and two-player restarts, or Frenchies endurance. |
+| Initial baseline, Gradle, target, provider or NeoForge-specific inputs, or explicit `--full` | Use the full suite below. A completed full attempt at the same revision is reused. |
+
+Only the watch uses this path selection. Full cross-version verification before merging a standalone gameplay change remains required. See [release readiness](release-readiness.md) for the stricter release evidence. After a failure, inspect its log and use `--retry` for the affected mod. Include `--full` when retrying an explicitly widened suite.
+
+## Full suite
+
+Independent mods can build together. Each mod follows the steps below.
 
 1. Full parity through a dedicated queue job for all declared targets. The guarded worker runs JUnit and packages the jars with profile sync disabled. Only this new job is dispatched.
 2. Sixteen deterministic production logic explorations starting at seed 20261220 with 128 actions each.

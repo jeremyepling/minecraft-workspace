@@ -10,7 +10,7 @@ MOD = {"type": "string", "description": "Registered project key"}
 TOOLS = {
     "minecraft_release": ("Inspect local release readiness and evidence for a standalone mod. Never publishes.",
                           {"mod": MOD}, ["mod"]),
-    "minecraft_dependencies": ("Inspect cached dependency candidates for a standalone mod or Wands. No network.",
+    "minecraft_dependencies": ("Inspect cached dependency candidates for a standalone mod. No network.",
                                {"mod": MOD}, ["mod"]),
     "minecraft_watch": ("Show the last automatic regression result for the current primary revision.",
                         {"mod": MOD}, ["mod"]),
@@ -57,7 +57,7 @@ def call(name, args):
     mod = args.get("mod")
     if name in ("minecraft_release", "minecraft_watch", "minecraft_dependencies", "minecraft_marketing"):
         projects = wb.ecosystem.registry(wb.HOME / "ecosystem.json")[0]
-        if projects.get(mod, {}).get("kind") != "mod" and not (name == "minecraft_dependencies" and mod == "wands"):
+        if projects.get(mod, {}).get("kind") != "mod":
             raise ValueError("Unknown project for this report")
     if name == "minecraft_release":
         import workbench_release

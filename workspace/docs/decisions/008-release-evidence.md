@@ -1,0 +1,9 @@
+# 008. Keep standalone release evidence separate from publishing
+
+The four standalone mods have different provider combinations and different gameplay probes. A successful compile cannot establish player behavior or support an unobserved marketing claim.
+
+The [dependency watch](../dependency-watch.md) refreshes local candidates on explicit request. [Regression watch](../regression-watch.md) compares committed main changes with the last completed attempt and dispatches only its own jobs through the [existing scheduler](007-workbench-scheduler.md). It records the source revision, planned checks, gaps and receipt IDs. Matching completed runs are reused. A documentation-only change may inherit a previous watch result, while release checks require the candidate's own evidence.
+
+[Release readiness](../release-readiness.md) joins the current revision, immutable jars, observations, registered standalone contracts and committed [marketing inputs](../release-marketing.md). Workbench records decisions separately from raw findings. A mismatched revision, changed candidate set or different watch attempt invalidates the respective decision. The owner remains responsible for the real release and any external communication.
+
+The dashboard and MCP are read-only. The local CLI and scheduled controller own execution. New dependencies, media publication and upstream forks remain outside the patch-retirement authorization.

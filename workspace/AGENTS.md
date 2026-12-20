@@ -4,6 +4,8 @@ Use [Workbench](docs/workbench.md) to look up earlier feature decisions and test
 
 ## Cross-repository context
 
+For standalone release preparation use [release readiness](skills/minecraft-release-readiness/SKILL.md) and [release marketing](skills/minecraft-release-marketing/SKILL.md). Inspect scheduled results before dispatching overlapping checks. The installed CLI provides the same reports if the current chat has an older MCP tool list.
+
 Use `minecraft_maintenance` or `python -B tools/workbench.py maintenance` for [recommended checks](docs/workbench.md#maintenance). For ownership across a server restart use the [two-player fixtures](docs/two-player.md). Keep each station independent. Use [reviewed reference captures and station benchmarks](docs/workbench.md#regression-baselines) for visual and performance changes. Repeat a performance alert under matched conditions before attributing it to a code change.
 
 Inspect the Workbench Coverage view or `minecraft_status` before reusing check results. Use [independent persistence checks](docs/workbench.md#save-and-multiplayer-checks) for 26.3 Fabric Hammer mode and charge, Workshop Paintbrush presets and FloraFauna Storage Anchor links. Keep Frenchies multiplayer checks separate. A zero-player storage check leaves the owning gameplay and multiplayer paths unverified.

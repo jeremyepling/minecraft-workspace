@@ -19,12 +19,14 @@ All four standalone mods share the registry, reporting, handoffs and save checks
 | 11. Feature orchestration | First version available. [Feature handoffs](#feature-handoffs) for the four standalone mods | Coordinate worktree, regression plan, build, verification and review. A changed revision invalidates open handoffs. |
 | 12. Engineering knowledge | First version available. [Cross-chat recall](#engineering-knowledge) | Link a decision to durable evidence and retrieve it from a new process. Preserve earlier decisions when replacing a note. |
 | 9. Additional execution hosts | Conditional on measurements. Compare model cost, machine time and successful delivery | Demonstrate a measurable improvement without weakening any verification or publication checks. |
-| 10. Autonomous maintenance | [Local recommendations](#maintenance) available. Upstream dependency tracking remains planned. | Identify missing checks and prioritize failures on the current revisions. |
+| 10. Autonomous maintenance | [Dependency monitoring](dependency-watch.md), [automatic regressions](regression-watch.md) and [release readiness](release-readiness.md) available. | Identify changed pins and revisions, execute applicable checks and review player-facing materials. |
 | 13. Interactive dashboard | Proposed. Interactive controls for the existing snapshot | Show a preview of an authorized action, record who initiated it and display its result. |
 
 The queue delegates game launches to the guarded runners. Keep independent worlds for individual cases. Use a combined layout only for an explicit integration.
 
 ## Maintenance
+
+Open **Dependencies** to compare current pins with cached upstream candidates. **Watch** records the headless checks run for each primary revision. **Releases** summarizes evidence and open decisions. **Marketing** audits README copy, guide links and showcase assets. See [release readiness](release-readiness.md) to export a candidate with a [player-facing draft](release-marketing.md). Only the explicit command or scheduled task runs checks.
 
 Run `python -B tools/workbench.py maintenance` from the installed workspace, optionally with `--mod hammer`. The dashboard's **Maintenance** tab and Codex tool `minecraft_maintenance` derive the same ranked plan on every refresh or request. Each recommendation carries the primary revision, reason and, when available, an evidence ID and a command. Inspect the checkout and pending queue before running a recommendation.
 
@@ -344,6 +346,10 @@ The server uses local standard input and output. It needs no listening port, acc
 | `minecraft_plan` | Required `mod` and optional `scope` of Iterate or Full. Reads registered main targets and potential partners. Use the actual feature checkout for execution. |
 | `minecraft_history` | Required `kind` of queue, jobs, receipts, reports, explorations, restarts, multiplayer, timings, captures, visuals, baselines, benchmarks, regressions or decisions. Optional `mod` and zero-based `offset`. Returns up to twenty records. |
 | `minecraft_maintenance` | Optional `mod`. Returns the recommended next check and the ranked list of open gaps. |
+| `minecraft_dependencies` | Required `mod`. Current pins and locally cached comparisons. |
+| `minecraft_watch` | Required `mod`. Latest matching scheduled run, evidence and gaps. |
+| `minecraft_release` | Required `mod`. Release decision, individual checks and evidence. |
+| `minecraft_marketing` | Required `mod`. Committed README structure, links, guides, installation and media. |
 | `minecraft_workflows` | Optional `mod` or `key`. Returns assignments, pinned plans, report history and pending roles. |
 | `minecraft_recall` | Optional `mod`, `query` and zero-based `offset`. Searches current notes, prior decisions and reviewed comparisons. |
 

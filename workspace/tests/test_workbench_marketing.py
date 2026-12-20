@@ -1,4 +1,5 @@
 import argparse
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -36,6 +37,9 @@ Minecraft 26.3 Fabric and NeoForge.
 
 class MarketingTest(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch.dict(os.environ, {k: v for k, v in os.environ.items()
+                                                 if not k.startswith("GIT_")}, clear=True))
+        os.environ.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)

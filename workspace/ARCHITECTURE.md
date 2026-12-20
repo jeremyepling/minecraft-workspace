@@ -1,5 +1,7 @@
 # Minecraft project map
 
+The [release report](docs/release-readiness.md) joins [dependency findings](docs/dependency-watch.md), [scheduled checks](docs/regression-watch.md), committed [player-facing materials](docs/release-marketing.md) and existing evidence for the four standalone mods. The [execution boundary](docs/decisions/008-release-evidence.md) keeps remote lookups and local test execution separate from read-only reports and publication.
+
 [Maintenance](docs/workbench.md#maintenance) ranks gaps on clean primary revisions. [Visual and performance references](docs/workbench.md#regression-baselines) are local decisions with explicit replacement history. Guarded runners record the evidence. The dashboard and MCP expose recommendations without running them. [Two-player adapters](docs/two-player.md) are compiled only for disposable 26.3 Fabric servers. The mod jars and closed worlds remain unmodified.
 
 [Generated actions](docs/workbench.md#sequence-exploration) compare production Java logic with independent expectations. Each adapter identifies the source files it compiles and the limits of its checks. [Two-player GameTests](docs/workbench.md#two-player-gametests) exercise server interactions separately, with a named selector and a fresh XML report from the owning mod.

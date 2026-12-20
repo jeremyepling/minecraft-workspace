@@ -8,7 +8,7 @@ python -B tools/workbench.py dependencies --refresh
 python -B tools/workbench.py dependencies --mod frenchies --refresh
 ```
 
-The watch lists each active target in the four standalone main checkouts. It reads target Gradle properties, Fabric Loader defaults in Gradle scripts, the LambDynamicLights API and the Frenchies provider matrix. An installed value is the configured build pin. Check the loaded jars separately before claiming [runtime compatibility](compatibility.md). No command edits a checkout, installs jars or contacts upstream maintainers.
+The watch lists each active target in the four standalone main checkouts. It reads target Gradle properties, Fabric Loader defaults in Gradle scripts, the LambDynamicLights API and the Frenchies provider matrix. An installed value is the configured build pin. Check the loaded jars separately before claiming [runtime compatibility](compatibility.md). The [release report](release-readiness.md) includes these findings. No command edits a checkout, installs jars or contacts upstream maintainers.
 
 Each refresh shares requests across targets, with five workers, a 10-second socket timeout and a 12 MB response limit. Each clean checkout gets an atomic JSON report under `.workbench/dependencies/`. Cached comparisons expire after 24 hours or a change to the revision or pin inventory. Rerun with `--refresh` to retry a failed feed.
 

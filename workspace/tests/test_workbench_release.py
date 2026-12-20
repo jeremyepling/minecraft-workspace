@@ -1,0 +1,139 @@
+import hashlib
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import workbench as wb
+import workbench_mcp as mcp
+import workbench_release as release
+
+REV = "a" * 40
+TARGET = "26.3-fabric"
+
+
+class ReadinessTest(unittest.TestCase):
+    def setUp(self):
+        temp = self.enterContext(tempfile.TemporaryDirectory())
+        local = Path(temp)
+        self.enterContext(patch.multiple(wb, DATA=local, DB=local / "history.sqlite3"))
+        self.coverage = dict(mod="hammer", revision=REV, targets=[TARGET], builds={TARGET: "PASS"},
+                             twoPlayerGameTest="PASS", twoPlayerIds=["live"], twoPlayerTarget=TARGET,
+                             explorationRuns=3)
+        self.data = dict(restarts=[dict(id="restart", mod="hammer", revision=REV, target=TARGET,
+                                       scenario="field-day-two-player", players=2, outcome="PASS")],
+                         maintenance=[], matrix=[dict(mods=["hammer"], check="companions", target=TARGET, status="PASS")])
+        self.review = dict(decision="approved", mod="hammer", revision=REV)
+
+    def result(self, **overrides):
+        gates = {name: dict(status="PASS", revision=REV) for name in ("watch","dependencies","artifacts")}
+        gates["marketing"] = dict(status="REVIEW", revision=REV)
+        return release.evaluate(self.data, self.coverage, dict(gates, **overrides), self.review)
+
+    def test_new_evidence_required(self):
+        self.data["matrix"].append(dict(mods=["hammer","wands"], check="building-tools",target=TARGET,status="FAIL"))
+        self.assertEqual(self.result()["status"], "READY")
+        self.review["revision"] = "b"*40
+        self.assertEqual(set(self.result()["pending"]), {"editorial","marketing"})
+        self.assertIn("watch", self.result(watch=dict(status="PASS", revision="c"*40))["pending"])
+        self.assertIn("dependencies", self.result(dependencies=dict(status="UNKNOWN", revision=REV))["pending"])
+
+    def test_approval_does_not_clear_failure_or_missing_compatibility(self):
+        self.data["matrix"][0]["status"] = "STALE"
+        self.assertIn("compatibility", self.result()["pending"])
+        self.data["matrix"][0]["status"] = "FAIL"
+        self.data["restarts"].insert(0, dict(self.data["restarts"][0], outcome="FAIL", id="bad"))
+        self.coverage["builds"].clear()
+        self.data["maintenance"].append(dict(mod="hammer", priority=0))
+        result = self.result(marketing=dict(revision=REV, status="BLOCKED"))
+        self.assertEqual(set(result["blocked"]), {"builds","alerts","compatibility","gameplay","marketing"})
+        self.assertEqual(result["gates"]["gameplay"]["failures"], ["bad"])
+
+    def test_frenchies_needs_two_players_but_not_live_case(self):
+        self.coverage.update(mod="frenchies",twoPlayerGameTest="UNTESTED")
+        row = self.data["restarts"][0]
+        row.update(mod="frenchies",players=0)
+        self.assertIn("gameplay", self.result()["pending"])
+        row["players"] = 2
+        self.assertEqual(self.result()["gates"]["gameplay"]["status"],"PASS")
+        row["revision"] = "stale"
+        self.assertIn("gameplay", self.result()["pending"])
+
+    def test_jar_identity_content_and_latest_job(self):
+        project = dict(targets=[TARGET],modId="hammer")
+        work = wb.DATA / "jar.zip"
+        with zipfile.ZipFile(work, "w") as jar:
+            jar.writestr("fabric.mod.json",json.dumps(dict(id="hammer",version="1.0")))
+        sha = hashlib.sha512(work.read_bytes()).hexdigest()
+        dest = release.artifact_path(sha)
+        dest.parent.mkdir()
+        work.rename(dest)
+        spec = dict(scope="Full", dirty=None, revision=REV)
+        jar = dict(sha512=sha, name="hammer-26.3-fabric-1.0.jar")
+        job = dict(kind="parity", mod="hammer", id="source", spec=spec, state="PASS", artifacts={TARGET:jar})
+        self.data["queue"] = [job]
+
+        def check():
+            return release.artifacts(self.data,project,"hammer",REV,"1.0")["status"]
+        self.assertEqual(check(),"PASS")
+        self.data["queue"].insert(0,dict(job,state="FAIL"))
+        self.assertEqual(check(),"BLOCKED")
+        self.data["queue"].pop(0)
+        jar["name"] = "stale.jar"
+        self.assertEqual(check(),"BLOCKED")
+        jar["name"] = "hammer-26.3-fabric-1.0.jar"
+        dest.write_bytes(b"changed")
+        self.assertEqual(check(),"BLOCKED")
+
+    def test_review_history_requires_pinned_input(self):
+        with patch.object(release, "require_clean") as clean:
+            for decision in ("approved","changes"):
+                release.editorial("hammer", REV, decision, "Reviewer", "Checked the footage")
+            clean.assert_called_with(unittest.mock.ANY, "hammer", REV)
+        with wb.database(True) as con:
+            self.assertEqual([r["decision"] for r in wb.rows(con,"editorial")], ["changes","approved"])
+        for revision in ("HEAD","", REV+"+dirty"):
+            with self.assertRaises(ValueError):
+                release.editorial("hammer",revision,"approved","Reviewer","Invalid input")
+        with self.assertRaises(ValueError):
+            release.editorial("hammer", REV,"approved"," ","no owner")
+
+    def test_mcp_has_no_launch_or_approval_path(self):
+        for tool in ("minecraft_release","minecraft_marketing","minecraft_dependencies","minecraft_watch"):
+            self.assertIn(tool, mcp.TOOLS)
+            for extra in ("run","export","refresh","checkout","reviewer"):
+                with self.assertRaises(ValueError):
+                    mcp.call(tool,dict(mod="hammer", **{extra:True}))
+            with self.assertRaises(ValueError):
+                mcp.call(tool,dict(mod="../hammer"))
+            with self.assertRaises(ValueError):
+                mcp.call(tool,dict(mod="wands"))
+        self.assertNotIn("minecraft_release_review",mcp.TOOLS)
+
+    def test_changed_candidate_or_failure_invalidates_review(self):
+        gate = dict(mod="hammer",revision=REV,status="REVIEW",items=[{"candidate":"1.2.3"}])
+        key = release.reviewed_gate("dependencies",gate,[])["reviewKey"]
+        reviews = [dict(self.review, area="dependencies",evidence=key)]
+        self.assertEqual(release.reviewed_gate("dependencies",dict(gate,checked_at="today"),reviews)["status"],"PASS")
+        gate["items"][0]["candidate"] = "1.2.4"
+        self.assertEqual(release.reviewed_gate("dependencies",gate,reviews)["status"],"REVIEW")
+        self.assertEqual(release.reviewed_gate("dependencies",dict(gate,status="BLOCKED"),reviews)["status"],"BLOCKED")
+        self.assertNotIn("reviewKey",release.reviewed_gate("watch",gate,reviews))
+
+    def test_export_is_local_and_repeatable(self):
+        item = dict(mod="hammer",revision=REV, status="REVIEW")
+        def write(mod,output,base=None):
+            output.write_text("Draft")
+            return dict(output=str(output), revision=REV)
+        with patch.object(release,"require_clean"), patch("workbench_marketing.packet",side_effect=write):
+            first = Path(release.export_packet(item,{}))
+            second = Path(release.export_packet(item,{}))
+        self.assertNotEqual(first, second)
+        self.assertTrue(first.is_relative_to(wb.DATA))
+        self.assertEqual(json.loads((first/"readiness.json").read_text())["revision"],REV)
+        self.assertEqual((first/"marketing.md").read_text(),"Draft")

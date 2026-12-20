@@ -9,7 +9,7 @@ For the four standalone mods, follow [Main patch and local builds](../../docs/re
 
 Keep Jeremy's mouse free during automated tests. Start with headless checks. For rendering, use `workspace/Invoke-MinecraftCheck.ps1 -Kind ScriptedClient` with in-game input and framebuffer capture. A visible check uses `-Kind Client` with capture still disabled. Only add `-RequireMouseCapture` for the specific step that needs real mouse capture. If protected rendering fails, use an isolated display or report the gap. Never retry with capture merely to get a test running.
 
-Run from Jeremy's controller chat in C:\code\minecraft. Run main integration Thursdays at 9 a.m. Eastern. Run release maintenance Thursdays and Saturdays at 8 p.m. Eastern.
+Use the existing daily Workbench schedule in Jeremy's controller chat for the four standalone mods. Inspect [dependency candidates](C:/code/minecraft/workspace/docs/dependency-watch.md) and [automatic regression results](C:/code/minecraft/workspace/docs/regression-watch.md) alongside patch inventory. Keep proposed dependency changes separate from approved patch transitions. For an actual release follow minecraft-release-readiness and minecraft-release-marketing.
 
 ### Inventory and patch retirement
 
@@ -20,11 +20,11 @@ Run `scripts/Get-ReleaseInventory.ps1 -PolicyOnly` before integration or release
 3. Run `scripts/Get-ReleaseInventory.ps1 -ApplyCheckout <clean-feature-checkout>` in each affected repository. This retires tracked Stonecutter inputs and prunes CI and publishing entries. Check settings, version aliases, loader predicates, providers, scripts and docs. Update the shared Field Day recipe, parity guidance and test fixtures in workspace-config. Install and check the shared changes. Verify only the current matrix.
 4. For inactive records with state `remove`, run the same apply command on a fresh feature worktree. The [calendar-month cutoff](../../docs/release-management.md#minecraft-patch-support) uses the first stable successor's releaseTime. Confirm the diff removes only expired inputs. Preserve saves, profiles, generated outputs, history and published artifacts. Verify and publish. Recheck inventory against main after either operation.
 
-### Thursday morning main integration
+### Main integration when requested
 
 Fetch the latest main and active preview tips. Preserve pending changes. Integrate new main commits into active previews, keeping loader pins and version-specific adaptations. Reuse verified evidence for unchanged inputs. Record tested targets, revisions, blockers and evidence for the evening run. Leave new port discovery and dependency upgrades for that run.
 
-### Evening release maintenance
+### Release maintenance when requested
 
 Run `scripts/Get-ReleaseInventory.ps1` for official release and loader candidates. Check each artifact's declared game range and, for previews, the source port's actual game version before selecting a build. Use Fabric Meta, Fabric API and NeoForge Maven metadata. When NeoForge has only a source port, compare its revision with the last build before rebuilding. Distinguish unavailable loaders from mod regressions.
 
@@ -33,7 +33,7 @@ Start future lines on their first public snapshot. Keep the latest feasible prev
 ### Fix, retest and publish in either run
 
 - When a merge, build or test fails, diagnose the failure, fix the in-scope cause, and rerun the affected checks. Repeat until the changes are verified or a concrete blocker requires upstream work or user input. After the final fix, rerun the applicable integration checks against the revisions you will push.
-- Continue independent branches and loaders through verification and push when another target is blocked. Verify the published tips. Report what shipped, what was tested and the exact remaining blocker. The Thursday morning report is the handoff for that evening's port run.
+- Continue independent branches and loaders through verification and push when another target is blocked. Verify the published tips. Report what shipped, what was tested and the exact remaining blocker.
 
 ### Route model effort
 

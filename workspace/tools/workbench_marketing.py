@@ -78,7 +78,7 @@ def git(checkout, *args):
     result = subprocess.run(["git", "-C", str(checkout), *args], capture_output=True, timeout=20)
     if result.returncode:
         raise ValueError(result.stderr.decode("utf-8", errors="replace").strip())
-    return result.stdout.decode("utf-8-sig")
+    return result.stdout.decode("utf-8-sig").replace("\r\n", "\n")
 
 
 def markdown(content):

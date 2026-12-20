@@ -281,7 +281,7 @@ def admit(con, owned, recover_only=False, only=None):
     busy, launch, interrupted, blocked = set(), [], [], []
     for j in jobs:
         if j["state"] in ACTIVE:
-            if only and j["id"] != only:
+            if only and j["id"] not in only:
                 busy.update(j["spec"]["resources"])
             elif j["id"] not in owned and recover(con, j):
                 interrupted.append(j["id"])
@@ -289,7 +289,7 @@ def admit(con, owned, recover_only=False, only=None):
                 busy.update(j["spec"]["resources"])
     if not recover_only:
         for j in jobs:
-            if j["state"] != "QUEUED" or (only and j["id"] != only):
+            if j["state"] != "QUEUED" or (only and j["id"] not in only):
                 continue
             spec = j["spec"]
             parent = spec.get("source")
@@ -315,17 +315,20 @@ def run(recover_only=False, *, build=None):
             raise ValueError("A dispatcher is already running")
         only = None
         if build is not None:
-            # Reserve one clean main build under the dispatcher lock. Never
+            # Reserve only the requested clean main builds under the dispatcher lock. Never
             # recover, launch or wait for another user's queue entries.
-            if recover_only or build["branch"] != "main" or build["dirty"]:
+            builds = [build] if isinstance(build, dict) else list(build)
+            if recover_only or not builds or any(b["branch"] != "main" or b["dirty"] for b in builds):
                 raise ValueError("Expected a clean main build")
-            assert_pinned(build)
+            for spec in builds:
+                assert_pinned(spec)
             with wb.database() as con:
                 con.execute("BEGIN IMMEDIATE")
-                if any(j["state"] in PENDING and set(build["resources"]).intersection(j["spec"]["resources"])
+                resources = {r for spec in builds for r in spec["resources"]}
+                if any(j["state"] in PENDING and resources.intersection(j["spec"]["resources"])
                        for j in wb.queue_rows(con)):
                     raise ValueError("Another job is scheduled for this checkout")
-                only = insert(con, build)
+                only = [insert(con, spec) for spec in builds]
         processes, watched = {}, set()
         while True:
             processes = {k: p for k, p in processes.items() if p.poll() is None}
@@ -334,7 +337,7 @@ def run(recover_only=False, *, build=None):
                 pending = {r[0] for r in con.execute(
                     "SELECT id FROM queue WHERE state IN ('WAITING','RUNNING','QUEUED')")}
             if only:
-                pending.intersection_update({only})
+                pending.intersection_update(only)
             if recover_only:
                 return {"interrupted": interrupted}
             watched.update(pending)
@@ -357,7 +360,7 @@ def run(recover_only=False, *, build=None):
                 break
             time.sleep(0.3)
         with wb.database(readonly=True) as con:
-            return {k: lookup(con, k)["state"] for k in sorted(watched)}
+            return {k: lookup(con, k)["state"] for k in (only or sorted(watched))}
 
 
 def main(argv):

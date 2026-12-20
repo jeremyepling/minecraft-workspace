@@ -1,0 +1,13 @@
+---
+name: minecraft-release-readiness
+description: Assess whether a Hammer, Frenchies, FloraFauna or Builder’s Workshop revision is ready for release. Use to prepare a candidate packet or review evidence before publishing.
+---
+
+From C:/code/minecraft/workspace run `python -B tools/workbench.py release --mod hammer` with the actual project, or use `minecraft_release`. Confirm the primary revision matches the intended candidate. Use the [release report guide](C:/code/minecraft/workspace/docs/release-readiness.md) for the evidence rules.
+
+- Check the version, all supported game and loader targets, latest clean parity, jar names and digests. A changed tree or missing artifact requires fresh evidence. Inspect current CI failures independently when assessing a public release.
+- Review the [watch](C:/code/minecraft/workspace/docs/regression-watch.md) log, generated cases, live interactions and restarts. Check the original acceptance case and each applicable provider, client and cross-mod scenario separately. A representative success leaves the other target rows open. Give the coordinator a precise uncovered assertion, target and fixture.
+- Inspect the [dependency watch](C:/code/minecraft/workspace/docs/dependency-watch.md). Distinguish proposed versions from installed pins and verified runtime combinations. Use minecraft-release-maintenance for a supported release transition.
+- Prepare the README, change notes and media with minecraft-release-marketing. Use `release --mod hammer --export` for a local copy when requested. Ask the release editor for player-facing work and the release reviewer for an independent assessment when appropriate.
+
+Report the decision with specific blockers, review items and the local packet path if generated. Keep release publication with the coordinator under the owning project's workflow. A generated packet, editorial review or READY report conveys no publishing permission.

@@ -1,5 +1,6 @@
 """Revision watch for the installed standalone main checkouts. No shell command input."""
 import contextlib
+from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import re
@@ -25,6 +26,7 @@ def register(sub, extra):
     cli.add_argument("--mod", choices=sorted(SCENARIOS))
     cli.add_argument("--run", action="store_true")
     cli.add_argument("--offline", action="store_true", help="Use the Gradle dependency cache")
+    cli.add_argument("--full", action="store_true", help="Request the entire release suite instead of change selection")
     cli.add_argument("--retry", action="store_true", help="Retry a blocked or interrupted attempt")
     extra["watch"] = watch
 
@@ -68,17 +70,56 @@ def summary(mod, revision=None):
 
 
 def documentation(name):
-    return (name.endswith((".md", ".rst")) and
-            ("/" not in name or name.startswith("docs/")))
+    return ((name.endswith((".md", ".rst")) and "/" not in name)
+            or (name.startswith("docs/") and name.lower().endswith(
+                (".md", ".rst", ".gif", ".png", ".jpg", ".jpeg", ".webp", ".mp4", ".webm"))))
 
 
-def plan(spec, retry):
+def version_only(spec, base):
+    """Ignore the release workflow's patch bump only if all other properties are identical."""
+    def without_version(ref):
+        value = wb.ecosystem.git(Path(spec["checkout"]), "show", ref + ":gradle.properties")
+        return re.sub(r"(?m)^mod_version\s*=\s*\d+\.\d+\.\d+$", "mod_version", value)
+    return without_version(base) == without_version(spec["revision"])
+
+
+def select_steps(mod, paths):
+    """Choose the smallest available guarded runner for each affected behavior."""
+    all_steps = FRENCHIES if mod == "frenchies" else STEPS
+    if any(p.startswith(("versions/", "gradle/", "src/neoforge/", "src/transfer/")) or
+           p.endswith((".gradle", ".gradle.kts")) or p in ("gradle.properties", "gradlew", "gradlew.bat")
+           for p in paths):
+        return all_steps, "Build, target, provider or loader inputs changed"
+    names = "\n".join(paths).lower()
+    steps = ["iterate"]
+    if re.search({"hammer": "gesture|wheel|input|control|charge",
+                  "builders-workshop": "brush|preview|paint|stroke",
+                  "frenchies": "pickup|fetch|defer",
+                  "florafauna": "transaction|transfer|storage"}[mod], names):
+        steps.append("explore")
+    persistent = re.search("save|persist|reload|serializ|codec|component|owner|inventory|recover|restart", names)
+    if mod == "frenchies":
+        if persistent or re.search("courier|mail|parcel|deliver|create|cargo|team", names):
+            steps.append("endurance")
+    else:
+        shared = re.search("multiplayer|player|conflict|journal|history|undo|chamber|menu|mode", names)
+        station = re.search({"hammer": "mode|charge|hammeritem", "builders-workshop": "brush|preset",
+                             "florafauna": "storage|anchor|husk"}[mod], names)
+        if persistent or shared:
+            steps.append("multiplayer")
+        if persistent or station:
+            steps.extend(["station","two-player"])
+    return steps, "26.3 Fabric plus matching headless cases"
+
+
+def plan(spec, retry, full=False):
     mod, head = spec["mod"], spec["revision"]
     rows = list(history(mod))
     last = rows[0] if rows else None
     verified = next((r for r in rows if r.get("verified")), None)
     if last and last["revision"] == head:
-        if last.get("verified") or not retry:
+        widen = full and last.get("verified") and "full" not in last.get("completed", [])
+        if not widen and (last.get("verified") or not retry):
             return last
     base = verified["revision"] if verified else None
     diff = analysis.regress(mod, base=base, scope="Full")
@@ -94,13 +135,23 @@ def plan(spec, retry):
     previous = None
     if last and not last.get("verified"):
         previous = f"Review previous incomplete attempt {last['attempt']} on {last['revision']}."
-    if base and all(map(documentation, paths)):
+    paths = {p for p in paths if not documentation(p)}
+    if base and "gradle.properties" in paths and version_only(spec, base):
+        paths.remove("gradle.properties")
+    if base and not paths and not full:
         # Preserve the coverage limits of the inherited result.
-        item.update(inherited=verified.get("inherited", base), gaps=list(verified["gaps"]))
+        item.update(inherited=verified.get("inherited", base), gaps=list(verified["gaps"]),
+                    reason="Documentation, media or patch number only", targets=[])
         if previous:
             item["gaps"].append(previous)
         return item
-    item["planned"] = FRENCHIES if mod == "frenchies" else STEPS
+    if full or not base:
+        item["planned"] = FRENCHIES if mod == "frenchies" else STEPS
+        item["reason"] = "Explicit full suite" if full else "Initial baseline"
+    else:
+        item["planned"], item["reason"] = select_steps(mod, paths)
+    if item["planned"][0] == "iterate":
+        item["targets"] = ["26.3-fabric"]
     item["gaps"] = list(diff["gaps"])
     if previous:
         item["gaps"].append(previous)
@@ -147,25 +198,25 @@ def receipts(item, step, start, log):
             raise ValueError("Wrong endurance fixture")
         if step == "multiplayer" and row["scenario"] != "server-gametest":
             raise ValueError("Wrong multiplayer fixture")
-        if step in ("station", "two-player") and (row["source"] != item["evidence"]["full"]["id"]
+        if step in ("station", "two-player") and (row["source"] != item["evidence"][item["planned"][0]]["id"]
                                                  or row["scenario"] != "field-day-" + step):
             raise ValueError("Wrong restart source or scenario")
     return [r["id"] for r in records]
 
 
 def execute(item, spec, step):
-    if step == "full":
+    if step in ("full", "iterate"):
         ((key, state),) = queue.run(build=spec).items()
         item["evidence"][step] = dict(id=key, log=str(queue.job_dir(key) / "run.log"))
         if state != "PASS":
-            raise ValueError(f"Full parity {state}")
+            raise ValueError(f"{step} parity {state}")
         return
     path = wb.DATA / "watch" / item["attempt"] / (step + ".log")
     path.parent.mkdir(exist_ok=True, parents=True)
     detail = item["evidence"][step] = dict(log=str(path))
     with wb.database(readonly=True) as con:
         start = con.execute("SELECT coalesce(max(rowid),0) FROM events").fetchone()[0]
-    args = command(spec["mod"], step, item["evidence"]["full"]["id"], spec["offline"])
+    args = command(spec["mod"], step, item["evidence"][item["planned"][0]]["id"], spec["offline"])
     with path.open("xb") as out:
         subprocess.run(args, cwd=wb.HOME, check=True, stdout=out, stderr=subprocess.STDOUT,
                        stdin=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -177,19 +228,29 @@ def save(item):
         wb.append(con, "watch", wb.now(), item)
 
 
-def inspect(mod, run, retry, offline):
+def prepare(mod, run, retry, offline, full):
     spec = None
     try:
         spec = primary(mod, offline)
-        item = plan(spec, retry)
+        item = plan(spec, retry, full)
         if not run or item.get("attempt"):
-            return item
+            return item, None
+        if item["planned"][:1] == ["iterate"]:
+            spec = dict(spec, scope="Iterate", targets=item["targets"])
+            queue.assert_pinned(spec)
         item.update(attempt=uuid.uuid4().hex, verified=False)
         save(item)
     except ERRORS as exc:
-        return empty(mod, spec and spec["revision"], "BLOCKED", str(exc))
+        return empty(mod, spec and spec["revision"], "BLOCKED", str(exc)), None
+    return item, spec
+
+
+def execute_plan(pair):
+    item, spec = pair
+    if spec is None:
+        return item
     try:
-        for step in item["planned"]:
+        for step in item["planned"][len(item["completed"]):]:
             queue.assert_pinned(spec)
             execute(item, spec, step)
             queue.assert_pinned(spec)
@@ -204,7 +265,7 @@ def inspect(mod, run, retry, offline):
     return item
 
 
-def watch(mod=None, run=False, retry=False, offline=False):
+def watch(mod=None, run=False, retry=False, offline=False, full=False):
     if mod is not None and mod not in SCENARIOS:
         raise ValueError("Expected a standalone mod")
     mods = [mod] if mod else sorted(SCENARIOS)
@@ -213,4 +274,25 @@ def watch(mod=None, run=False, retry=False, offline=False):
     with (queue.exclusive(wb.DATA / "watch.lock") if run else contextlib.nullcontext(True)) as owner:
         if not owner:
             return dict(items=[empty(m, None, "BLOCKED", "Another watcher is active") for m in mods])
-        return dict(items=[inspect(m, run, retry, offline) for m in mods])
+        plans = [prepare(m, run, retry, offline, full) for m in mods]
+        builds = [(r, s) for r, s in plans if s and r["planned"]]
+        if len(builds) > 1:
+            try:
+                jobs = queue.run(build=[s for r, s in builds])
+                for (item, _), (key, state) in zip(builds, jobs.items(), strict=True):
+                    step = item["planned"][0]
+                    item["evidence"][step] = dict(id=key, log=str(queue.job_dir(key) / "run.log"))
+                    if state == "PASS":
+                        item["completed"].append(step)
+                    else:
+                        item.update(status="BLOCKED")
+                        item["gaps"].append(f"{step} parity {state}")
+                    save(item)
+            except ERRORS as exc:
+                for item, _ in builds:
+                    item.update(status="BLOCKED")
+                    item["gaps"].append(str(exc))
+                    save(item)
+        with ThreadPoolExecutor(max_workers=len(mods)) as pool:
+            return dict(items=list(pool.map(execute_plan, [(r, None if r["status"] == "BLOCKED" else s)
+                                                          for r, s in plans])))

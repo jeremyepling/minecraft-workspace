@@ -1,4 +1,5 @@
 """Local release evidence for the registered standalone mods. Never publishes or starts a build."""
+import hashlib
 import json
 import re
 import subprocess
@@ -14,11 +15,14 @@ def register(sub, extra):
     release = sub.add_parser("release", help="Check release evidence and optionally write a local review packet")
     release.add_argument("--mod")
     release.add_argument("--export", action="store_true")
+    release.add_argument("--base", help="Previous shipped revision for a single mod export")
     release.add_argument("--strict", action="store_true", help="Exit nonzero unless all selected projects are ready")
-    review = sub.add_parser("release-review", help="Record the editorial decision for an exact clean revision")
+    review = sub.add_parser("release-review", help="Record a review for an exact clean revision")
     review.add_argument("mod")
     review.add_argument("revision")
     review.add_argument("decision", choices=("approved", "changes"))
+    review.add_argument("--area", choices=("editorial","dependencies","watch"), default="editorial")
+    review.add_argument("--evidence", help="Review key from the dependency or watch report")
     for field in ("reviewer", "note"):
         review.add_argument("--"+field, required=True)
     extra.update({"release": report, "release-review": editorial})
@@ -41,15 +45,33 @@ def require_clean(project, mod, revision):
         raise ValueError("Select the current clean primary revision")
 
 
-def editorial(mod, revision, decision, reviewer, note):
+def editorial(mod, revision, decision, reviewer, note, area="editorial", evidence=None):
     project = standalone(wb.catalog()[0], mod)[mod]
     if decision not in ("approved", "changes") or not reviewer.strip() or not note.strip():
         raise ValueError("Record the reviewer and the reason for the editorial decision")
     require_clean(project, mod, revision)
     record = dict(mod=mod, revision=revision, decision=decision, reviewer=reviewer.strip(), note=note.strip())
+    if area != "editorial":
+        gate = report(mod)["items"][0]["gates"].get(area, {})
+        if area not in ("dependencies","watch") or not evidence or gate.get("reviewKey") != evidence:
+            raise ValueError("Review the current findings and supply the matching review key")
+        record.update(area=area, evidence=evidence)
+        require_clean(project, mod, revision)
     with wb.database() as con:
-        wb.append(con, "editorial", wb.now(), record)
+        wb.append(con, "editorial" if area == "editorial" else "release-review", wb.now(), record)
     return record
+
+
+def reviewed_gate(area, gate, reviews):
+    if gate.get("status") != "REVIEW" or (area == "watch" and not gate.get("verified")):
+        return gate
+    # A new candidate or a different attempt needs a new assessment. A cache renewal alone does not.
+    payload = {k:v for k,v in gate.items() if k != "checked_at"}
+    key = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+    decision = next((r for r in reviews if r.get("area") == area and r["evidence"] == key
+                     and r["revision"] == gate["revision"] and r["mod"] == gate["mod"]), None)
+    return dict(gate, reviewKey=key, review=decision, auditStatus="REVIEW",
+                status="PASS" if decision and decision["decision"] == "approved" else "REVIEW")
 
 
 def artifacts(data, project, mod, revision, version):
@@ -112,7 +134,8 @@ def evaluate(data, coverage, gates, review):
                              liveTarget=coverage["twoPlayerTarget"], liveEvidence=coverage["twoPlayerIds"][:1],
                              explorations=coverage["explorationRuns"])
     gates["alerts"] = dict(status="BLOCKED" if alerts else "PASS", items=alerts)
-    related = [r for r in data["matrix"] if mod in r["mods"] and not r["check"].startswith("build-")
+    related = [r for r in data["matrix"] if mod in r["mods"] and "wands" not in r["mods"]
+               and not r["check"].startswith("build-")
                and r["target"] in targets]
     missing = sorted({r["check"] for r in related} - {r["check"] for r in related if r["status"] == "PASS"})
     failed = any(r["status"] == "FAIL" for r in related)
@@ -140,7 +163,7 @@ def inspect(data, project, coverage, reviews, dependency):
     import workbench_watch as watch
     mod, rev = coverage["mod"], coverage["revision"]
     root = wb.HOME.parent / project["checkout"]
-    review = next((r for r in reviews if r["mod"] == mod and r["revision"] == rev), None)
+    review = next((r for r in reviews if "area" not in r and r["mod"] == mod and r["revision"] == rev), None)
     gates = {"dependencies": dependency}
     try:
         require_clean(project, mod, rev)
@@ -151,6 +174,8 @@ def inspect(data, project, coverage, reviews, dependency):
         gates["artifacts"] = artifacts(data, project, mod, rev, version)
         gates["watch"] = watch.summary(mod, rev)
         gates["marketing"] = marketing.report(mod)
+        for area in ("dependencies","watch"):
+            gates[area] = reviewed_gate(area, gates[area], reviews)
         require_clean(project, mod, rev)
     except (KeyError, OSError, ValueError, subprocess.CalledProcessError) as exc:
         return dict(mod=mod, revision=rev, status="BLOCKED", blocked=["inputs"], pending=[],
@@ -165,44 +190,46 @@ def gather(data, projects, mod=None):
     import workbench_dependencies as deps
     selected = standalone(projects, mod)
     dependency = {}
-    for name in list(selected) + (["wands"] if not mod and "wands" in projects else []):
+    for name in selected:
         try:
             dependency[name] = deps.report(name, data["revisions"].get(name))
         except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as exc:
             dependency[name] = dict(mod=name, status="UNKNOWN", reason=str(exc)[:500], items=[])
     with wb.database(readonly=True) as con:
-        reviews = list(wb.rows(con, "editorial"))
+        reviews = list(wb.rows(con, "editorial")) + list(wb.rows(con, "release-review"))
     items = [inspect(data, selected[c["mod"]], c, reviews, dependency[c["mod"]])
              for c in data["coverage"] if c["mod"] in selected]
     return dict(asOf=data["asOf"], items=items, dependencies=list(dependency.values()))
 
 
-def export_packet(item, project):
+def export_packet(item, project, base=None):
     import workbench_marketing as marketing
     mod, revision = item["mod"], item["revision"]
     require_clean(project, mod, revision)
-    directory = wb.DATA / "releases" / mod / revision / uuid.uuid4().hex
+    directory = wb.DATA / "releases" / mod / revision / uuid.uuid4().hex[:12]
     directory.mkdir(parents=True)
-    draft = marketing.packet(mod, output=directory / "marketing.md")
+    draft = marketing.packet(mod, base=base, output=directory / "marketing.md")
     if draft["revision"] != revision or not draft.get("output"):
         raise ValueError(f"Could not prepare marketing copy for {mod} at this revision")
     require_clean(project, mod, revision)
     path = directory / "readiness.json"
-    tmp = directory / (uuid.uuid4().hex + ".tmp")
+    tmp = directory / "report.tmp"
     tmp.write_text(json.dumps(dict(item, generated=wb.now()), indent=2)+"\n", encoding="utf8")
     tmp.replace(path)
     return str(directory)
 
 
-def report(mod=None, export=False, strict=False):
+def report(mod=None, export=False, strict=False, base=None):
+    if base and not (export and mod):
+        raise ValueError("Choose one mod and --export when specifying a release base")
     projects, _ = wb.catalog()
     result = gather(wb.snapshot(), projects, mod)
     if export:
         for item in result["items"]:
             if "inputs" not in item["blocked"]:
-                item["packet"] = export_packet(item, projects[item["mod"]])
+                item["packet"] = export_packet(item, projects[item["mod"]], base)
     result["ready"] = bool(result["items"]) and all(r["status"] == "READY" for r in result["items"])
     result["strict"] = strict
-    # Dependency details are already in the individual gates. The fork has no standalone release gate.
-    result["dependencies"] = [r for r in result["dependencies"] if r["mod"] == "wands"]
+    # Dependency details are already in the individual gates.
+    del result["dependencies"]
     return result
