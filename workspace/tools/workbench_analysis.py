@@ -58,8 +58,13 @@ def hint(job):
     return "unknown", "Inspect the first failure in the captured log and verify the runtime."
 
 
-def failures(jobs, queue, reports, comparisons):
+def failures(jobs, queue, reports, comparisons, restarts=()):
     result = []
+    for run in restarts:
+        if run["outcome"] == "FAIL":
+            result.append(dict(kind="restart", mod=run["mod"], id=run["id"], stamp=run["stamp"],
+                               revision=run["revision"], target=run["target"], case=run["failure"],
+                               classification="assertion", next="Inspect saved teams and the phase 2 log."))
     linked = {j["id"] for j in queue}
     for job in queue:
         if job["state"] not in ("FAIL", "INTERRUPTED", "BLOCKED"):
@@ -92,7 +97,7 @@ def triage(mod=None, offset=0):
         raise ValueError("Expected a non-negative offset")
     with wb.database(readonly=True) as con:
         items = failures(wb.history(con), list(wb.queue_rows(con)), wb.rows(con, "report"),
-                         list(wb.rows(con, "comparison")))
+                         list(wb.rows(con, "comparison")), wb.rows(con, "restart"))
     matches = [r for r in items if mod is None or mod == r["mod"]]
     return dict(total=len(matches), items=matches[offset:offset+20])
 

@@ -1,0 +1,250 @@
+"""Local coordinator handoffs. No model calls, profile changes or publication."""
+import json
+from pathlib import Path
+import re
+import subprocess
+import uuid
+
+import workbench as wb
+import workbench_analysis as analysis
+import workbench_queue as queue
+from workbench_evidence import lookup
+
+ROLES = {
+    "implementation": "Implement the acceptance case in the assigned checkout and commit the scoped change.",
+    "minecraft_regression_planner": "Review changed paths, provider applicability and gaps in the proposed checks.",
+    "minecraft_scenario_author": "Own missing fixtures. Agree on the distinguishing assertion with the reviewer.",
+    "minecraft_mod_reviewer": "Check the pinned diff for regressions and plausible false passes.",
+    "minecraft_playtester": "Verify the acceptance case. Return named checks, target evidence and explicit gaps.",
+    "coordinator": "Resolve decisions, check evidence and follow the owning repository's publication policy.",
+}
+
+
+def required(*values):
+    if not all(v.strip() for v in values):
+        raise ValueError("Supply nonempty acceptance, owner and evidence text")
+
+
+def start(mod, branch, scope, title, acceptance, owner, create=False):
+    required(title, acceptance, owner)
+    if mod not in analysis.RULES or not re.fullmatch(r"main|feature/[a-z0-9][a-z0-9.-]*", branch):
+        raise ValueError("Use a standalone mod and main or feature/name")
+    if create:
+        if branch == "main":
+            raise ValueError("Choose a new feature name")
+        subprocess.run(["pwsh", "-NoProfile", "-File", str(wb.HOME / "Feature.ps1"), "Start", mod,
+                        branch.split("/")[1]], cwd=wb.HOME, check=True, stdout=subprocess.PIPE)
+    spec = queue.build_spec(mod, branch, scope, False)
+    key = "flow-" + uuid.uuid4().hex
+    work = dict(mod=mod, branch=branch, title=title, acceptance=acceptance, owner=owner, scope=scope,
+                checkout=spec["checkout"], initialRevision=spec["revision"], targets=spec["targets"], roles=ROLES)
+    with wb.database() as con:
+        wb.append(con, "workflow", wb.now(), work, key)
+    return dict(work, id=key, status="IMPLEMENT", context=recall(mod=mod)["items"][:5])
+
+
+def steps(con, key):
+    return [r for r in wb.rows(con, "handoff") if r["workflow"] == key]
+
+
+def submit(key, parity=None, offline=False):
+    with wb.database(True) as con:
+        work = lookup(con, "workflow", key)
+    mod, branch, scope = (work[k] for k in ("mod", "branch", "scope"))
+    spec = queue.build_spec(mod, branch, scope, offline)
+    if spec["dirty"] or spec["checkout"] != work["checkout"]:
+        raise ValueError("Commit the change in the assigned worktree before submitting it")
+    base = work["initialRevision"] if work["initialRevision"] != spec["revision"] else None
+    plan = analysis.regress(mod, branch, base, scope)
+    queue.assert_pinned(spec)
+    with wb.database() as con:
+        con.execute("BEGIN IMMEDIATE")
+        history = steps(con,key)
+        if any(s["step"] == "close" for s in history):
+            raise ValueError("This workflow is closed")
+        last = next((s for s in history if s["step"] == "submit"), None)
+        if last and last["queueId"] and queue.lookup(con,last["queueId"])["state"] in queue.PENDING:
+            raise ValueError("Wait for the active attempt or cancel queued work before resubmitting")
+        if parity:
+            job = next((j for j in wb.history(con) if j["id"] == parity), None)
+            if (not job or job["local"] or job["outcome"] != "PASS" or
+                    any(job[k] != spec[k] for k in ("mod","revision","scope","targets"))):
+                raise ValueError("Reuse requires a passing clean parity run with identical revision, mod, scope and targets")
+        row = dict(workflow=key, step="submit", mod=mod, revision=spec["revision"], plan=plan,
+                   parityId=parity, queueId=None if parity else queue.insert(con,spec))
+        attempt = "submission-" + uuid.uuid4().hex
+        wb.append(con,"handoff",wb.now(),row,attempt)
+    return dict(row, id=attempt)
+
+
+def current(work, revision):
+    path = Path(work["checkout"])
+    if not (path/".git").exists():
+        return False
+    try:
+        return (wb.ecosystem.git(path,"branch","--show-current") == work["branch"]
+                and wb.ecosystem.git(path,"rev-parse","HEAD") == revision
+                and not wb.ecosystem.git(path,"status","--porcelain"))
+    except (OSError, subprocess.CalledProcessError):
+        return False
+
+
+def report(key, submission, step, result, owner, note):
+    required(owner,note)
+    with wb.database() as con:
+        con.execute("BEGIN IMMEDIATE")
+        work = lookup(con,"workflow",key)
+        history = steps(con,key)
+        if any(s["step"] == "close" for s in history):
+            raise ValueError("This workflow is closed")
+        last = next((s for s in history if s["step"] == "submit"), None)
+        if not last or last["id"] != submission or not current(work,last["revision"]):
+            raise ValueError("The submission changed or is stale. Recheck the current revision.")
+        row = dict(workflow=key, submission=submission, step=step, result=result, owner=owner,
+                   note=note, mod=work["mod"], revision=last["revision"])
+        wb.append(con,"handoff",wb.now(),row)
+    return row
+
+
+def close(key, note):
+    required(note)
+    with wb.database() as con:
+        con.execute("BEGIN IMMEDIATE")
+        work = dict(lookup(con,"workflow",key), id=key)
+        state = status(con,work)
+        if state["status"] not in ("HANDOFF","ITERATED"):
+            raise ValueError("Resolve outstanding checks and handoffs first")
+        row = dict(workflow=key, step="close", submission=state["submission"], revision=state["revision"],
+                   mod=work["mod"], owner=work["owner"], note=note)
+        wb.append(con,"handoff",wb.now(),row)
+    return row
+
+
+def status(con, work):
+    history = steps(con,work["id"])
+    last = next((r for r in history if r["step"] == "submit"), None)
+    row = dict(work, history=history, status="IMPLEMENT", next=["implementation","minecraft_regression_planner"])
+    if not last:
+        return row
+    row.update(revision=last["revision"], submission=last["id"])
+    if history[0]["step"] == "close":
+        return dict(row,status="CLOSED",next=[])
+    build = queue.lookup(con,last["queueId"])["state"] if last["queueId"] else "PASS"
+    row["build"] = build
+    checks = {}
+    for step in history:
+        if step.get("submission") == last["id"]:
+            checks.setdefault(step["step"],step["result"])
+    row["checks"] = checks
+    if not current(work,last["revision"]):
+        return dict(row,status="STALE",next=["coordinator"])
+    if build not in queue.PENDING | {"PASS"} or "blocked" in checks.values():
+        return dict(row,status="BLOCKED",next=["coordinator","minecraft_failure_triage"])
+    missing = [role for step,role in (("review","minecraft_mod_reviewer"),("verify","minecraft_playtester"))
+               if checks.get(step) != "pass"]
+    if build != "PASS":
+        missing.append("parity")
+    if missing:
+        return dict(row,status="CHECKS",next=missing)
+    return dict(row,status="HANDOFF" if work["scope"]=="Full" else "ITERATED",next=["coordinator"])
+
+
+def workflows(con, mod=None, key=None):
+    return [status(con,w) for w in wb.rows(con,"workflow")
+            if (mod is None or w["mod"]==mod) and (key is None or w["id"]==key)]
+
+
+def show(key):
+    with wb.database(True) as con:
+        lookup(con,"workflow",key)
+        return workflows(con,key=key)[0]
+
+
+def remember(mod, category, title, note, source, replaces=None):
+    required(title,note)
+    if mod not in analysis.RULES:
+        raise ValueError("Choose a registered standalone mod")
+    with wb.database() as con:
+        con.execute("BEGIN IMMEDIATE")
+        event = con.execute("SELECT kind,detail FROM events WHERE id=?", (source,)).fetchone()
+        if not event:
+            raise ValueError("Link an existing event ID")
+        detail = json.loads(event["detail"])
+        if detail.get("mod") != mod or event["kind"] not in ("comparison","feature","exploration","restart",
+                                                             "visual","timing","handoff","workflow","report","parity"):
+            raise ValueError("Choose evidence for the same mod")
+        if replaces:
+            prior = lookup(con,"knowledge",replaces)
+            if prior["mod"] != mod or any(n.get("replaces")==replaces for n in wb.rows(con,"knowledge")):
+                raise ValueError("Replace the current note for the same mod")
+        entry = dict(mod=mod,category=category,title=title,note=note,source=source,sourceKind=event["kind"],
+                     revision=detail.get("revision"),replaces=replaces)
+        key = "note-" + uuid.uuid4().hex
+        wb.append(con,"knowledge",wb.now(),entry,key)
+    return dict(entry,id=key)
+
+
+def knowledge(con):
+    notes = list(wb.rows(con,"knowledge"))
+    older = {n["replaces"] for n in notes}
+    rows = [dict(n,archived=n["id"] in older) for n in notes]
+    for f in wb.rows(con,"feature"):
+        if f.get("note") or f.get("acceptance"):
+            rows.append(dict(f,category="feature",archived=False))
+    for c in wb.rows(con,"comparison"):
+        rows.append(dict(c,category="comparison",title=c["case"],note=c["assertion"],archived=False))
+    return sorted(rows,key=lambda r:r["stamp"],reverse=True)
+
+
+def recall(query="", mod=None, offset=0, archived=False):
+    if offset < 0:
+        raise ValueError("Use a non-negative offset")
+    with wb.database(True) as con:
+        records = knowledge(con)
+    words = query.casefold().split()
+    results = [n for n in records if (not mod or n["mod"]==mod) and (archived or not n["archived"])
+               and all(w in json.dumps(n,ensure_ascii=False).casefold() for w in words)]
+    return dict(total=len(results),items=results[offset:offset+20])
+
+
+def commands(sub):
+    flow = sub.add_parser("workflow")
+    modes = flow.add_subparsers(dest="operation",required=True)
+    new = modes.add_parser("start")
+    new.add_argument("mod")
+    new.add_argument("branch")
+    for flag in ("title","acceptance","owner"):
+        new.add_argument("--"+flag,required=True)
+    new.add_argument("--scope",choices=("Iterate","Full"),required=True)
+    new.add_argument("--create",action="store_true")
+    submitter = modes.add_parser("submit")
+    submitter.add_argument("key")
+    submitter.add_argument("--parity")
+    submitter.add_argument("--offline",action="store_true")
+    handoff = modes.add_parser("report")
+    handoff.add_argument("key")
+    handoff.add_argument("submission")
+    handoff.add_argument("step",choices=("review","verify"))
+    handoff.add_argument("result",choices=("pass","blocked"))
+    handoff.add_argument("--owner",required=True)
+    handoff.add_argument("--note",required=True)
+    modes.add_parser("show").add_argument("key")
+    done = modes.add_parser("close")
+    done.add_argument("key")
+    done.add_argument("--note",required=True)
+    note = sub.add_parser("remember")
+    note.add_argument("mod")
+    note.add_argument("category",choices=("decision","regression","approach","pitfall"))
+    for flag in ("title","note","source"):
+        note.add_argument("--"+flag,required=True)
+    note.add_argument("--replaces")
+    read = sub.add_parser("recall")
+    read.add_argument("query",nargs="?",default="")
+    read.add_argument("--mod")
+    read.add_argument("--archived",action="store_true")
+    read.add_argument("--offset",type=int,default=0)
+    return {"workflow":dispatch,"remember":remember,"recall":recall}
+
+
+def dispatch(operation,**args):
+    return {"start":start,"submit":submit,"report":report,"show":show,"close":close}[operation](**args)

@@ -1,5 +1,7 @@
 # Minecraft project map
 
+Workbench stores [handoffs and engineering notes](docs/workbench.md#feature-handoffs) in the local history database shared by Minecraft chats on this PC. The CLI records work. Codex reads through MCP and assigns people or agents. The existing checkout locks and release owners retain execution and publishing authority. [Evidence adapters](docs/workbench.md#save-and-multiplayer-checks) validate server receipts and compare captures without modifying production jars or baseline worlds.
+
 [Workbench](docs/workbench.md) indexes feature decisions, parity runs and saved evidence locally. Its [scheduler](docs/decisions/007-workbench-scheduler.md) dispatches independent checks through the existing locks. The owning test runners still decide whether a check passed.
 
 Use [Field Day](docs/test-worlds.md) to generate independent worlds. The recipe separates the loaded mods from the selected test areas. [Triage and planning](docs/workbench.md#failure-triage) associate reviewed comparisons with archived failures and suggest checks without dispatching them.

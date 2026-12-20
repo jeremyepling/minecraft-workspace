@@ -29,7 +29,8 @@ class QueueTest(unittest.TestCase):
         self.home = Path(temp.name) / "workspace"
         self.home.mkdir()
         for name in ["ecosystem.json", "worlds/field-day.json", "tools/workbench.py",
-                     "tools/workbench_queue.py", "tools/workbench_analysis.py", "tools/ecosystem.py", "Invoke-MinecraftCheck.ps1",
+                     "tools/workbench_queue.py", "tools/workbench_analysis.py", "tools/workbench_evidence.py",
+                     "tools/workbench_flow.py", "tools/ecosystem.py", "Invoke-MinecraftCheck.ps1",
                      "Invoke-MinecraftParity.ps1", "Invoke-WorkbenchJob.ps1",
                      "tools/playtest/sync_jar.py", "tools/playtest/world_recipe.py"]:
             destination = self.home / name

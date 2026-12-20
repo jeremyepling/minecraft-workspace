@@ -215,6 +215,7 @@ def matrix(projects, contracts, states, receipts):
 
 def snapshot():
     import workbench_analysis as analysis
+    import workbench_flow as flow
     projects, contracts = catalog()
     states, branches = {}, []
     for key, p in projects.items():
@@ -240,10 +241,14 @@ def snapshot():
                                       dict(title=item["branch"], stage="active", scope="Unspecified"))
             latest[item["mod"], item["branch"]] = dict(entry, **item)
         jobs, queue, reports = list(history(con)), list(queue_rows(con)), list(rows(con, "report"))
+        restarts = list(rows(con, "restart"))
         return dict(asOf=now(), revisions=states, features=list(latest.values()), decisions=features,
                     jobs=jobs, queue=queue, reports=reports, receipts=checks,
                     explorations=list(rows(con, "exploration")),
-                    triage=analysis.failures(jobs, queue, reports, list(rows(con, "comparison"))),
+                    restarts=restarts, timings=list(rows(con, "timing")),
+                    visuals=list(rows(con, "visual")),
+                    workflows=flow.workflows(con), knowledge=flow.knowledge(con),
+                    triage=analysis.failures(jobs, queue, reports, list(rows(con, "comparison")), restarts),
                     matrix=list(matrix(projects, contracts, states, checks)))
 
 
@@ -259,7 +264,8 @@ def dashboard():
     tmp.write_text(template.replace("/*DATA*/", payload), encoding="utf-8")
     tmp.replace(output)
     return dict(path=str(output), warnings=issues, **{k: len(data[k]) for k in
-                ("features", "jobs", "queue", "reports", "receipts", "matrix", "triage", "explorations")})
+                ("features", "jobs", "queue", "reports", "receipts", "matrix", "triage", "explorations",
+                 "restarts", "timings", "visuals", "workflows", "knowledge")})
 
 
 def main():
@@ -273,6 +279,10 @@ def main():
     sub = ap.add_subparsers(dest="action", required=True)
     import workbench_analysis as analysis
     analysis.commands(sub)
+    import workbench_evidence as evidence
+    extra = evidence.commands(sub)
+    import workbench_flow as flow
+    extra.update(flow.commands(sub))
     sub.add_parser("queue", help="Schedule checks and inspect or recover attempts")
     sub.add_parser("explore", help="Explore and replay deterministic mod scenarios")
     for name in ("refresh", "status", "mcp"):
@@ -306,9 +316,12 @@ def main():
     elif action == "finish":
         finish(**args)
     else:
-        func = {"refresh": dashboard, "track": track, "status": snapshot, "plan": plan,
+        func = {**extra, "refresh": dashboard, "track": track, "status": snapshot, "plan": plan,
                 "triage": analysis.triage, "compare": analysis.compare, "regress": analysis.regress}[action]
-        print(json.dumps(func(**args), indent=2))
+        result = func(**args)
+        print(json.dumps(result, indent=2))
+        if action == "restart" and result["outcome"] != "PASS":
+            raise SystemExit(1)
 
 
 if __name__ == "__main__":

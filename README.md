@@ -1,5 +1,7 @@
 # Minecraft workspace configuration
 
+Workbench now supports [multiplayer restarts](workspace/docs/workbench.md#save-and-multiplayer-checks), [visual and timing comparisons](workspace/docs/workbench.md#visual-and-performance-comparisons), [feature handoffs](workspace/docs/workbench.md#feature-handoffs) and [engineering knowledge](workspace/docs/workbench.md#engineering-knowledge) across local chats.
+
 [Workbench sequence exploration](workspace/docs/workbench.md#sequence-exploration) generates interrupted Paintbrush requests, reduces reproducible failures and replays them against a control.
 
 [Minecraft Workbench and roadmap](workspace/docs/workbench.md) covers the [local scheduler](workspace/docs/workbench.md#scheduling-checks), feature inbox, check history, dashboard and read-only Codex tools.

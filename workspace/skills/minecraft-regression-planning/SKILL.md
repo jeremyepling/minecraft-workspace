@@ -3,7 +3,7 @@ name: minecraft-regression-planning
 description: Map a Minecraft change to focused regression checks, affected versions, loader and provider combinations, and missing fixtures before running tests.
 ---
 
-Use the assigned checkout guide, [testing workflow](C:/code/minecraft/workspace/docs/testing.md) and [world selection](C:/code/minecraft/workspace/docs/test-worlds.md). Read the agreed scope and observable result first.
+Use the assigned checkout guide, [testing workflow](C:/code/minecraft/workspace/docs/testing.md) and [world selection](C:/code/minecraft/workspace/docs/test-worlds.md). Read the agreed scope and observable result first. Consult `minecraft_workflows` for the pinned submission and `minecraft_recall` for earlier decisions and failure assertions. Check the current implementation before relying on prior evidence.
 
 1. Use `minecraft_regression_plan` or `python -B tools/workbench.py regress hammer --branch feature/example` from the installed workspace. Verify the base, revision and local edits. Inspect the actual diff, especially deletions and unmapped paths. Path matches are suggestions.
 2. For each behavior give the smallest test that could fail on the original implementation. Name preconditions, player action, expected state, one negative control and the exact class or registered selector. Check the source and runner before promising coverage. Request a scenario author for a gap.

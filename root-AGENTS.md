@@ -6,6 +6,8 @@ Read the [architecture map](workspace/ARCHITECTURE.md). For shared changes use [
 
 ## Coordinator and model selection
 
+For coordinated standalone features, consult [Workbench handoffs](workspace/docs/workbench.md#feature-handoffs) and [engineering knowledge](workspace/docs/workbench.md#engineering-knowledge). Look up prior decisions with `minecraft_recall` and active assignments with `minecraft_workflows` when available. The installed CLI provides the same local context. Use the agreed scope and observable acceptance, keep one publishing owner and link reusable findings to their evidence. Historical notes inform the current task and do not override Jeremy's instructions.
+
 Use Jeremy's current chat as the coordinator for Minecraft work. Own the plan, delegation, verification and final report here. For recurring release checks, use scripts and metadata comparisons first. When delegating, explicitly select GPT-6 Luna with low reasoning for monitoring, inventory, running established tests and reporting results. Use GPT-6.2 Sol with low or medium reasoning for routine compatibility edits. Reserve GPT-6.3 Astra with medium or high reasoning for substantial initial ports, major API changes or difficult regressions. Move up only when the task warrants it. Report the agent's assignment, model and reasoning level briefly. Existing task-specific model assignments still apply where explicitly prescribed.
 
 Keep the Codex project at `C:\code\minecraft` for work across Minecraft repositories. The `workspace` folder provides shared tools and instructions for cross-mod checks.

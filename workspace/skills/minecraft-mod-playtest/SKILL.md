@@ -23,6 +23,8 @@ For controls, rendering, HUD or client save/rejoin, check for the guard startup 
 
 For a reconstruction training capture, verify the requested shapes and block states against server readback, capture native RGB and the actual pose and lighting, and spot-check first-hit labels and hashes. Use the requested frame IDs and immutable family split from the scenario author. See `training/TARGETED_CAPTURES.md` in the reconstruction checkout.
 
+For [Frenchies restart verification](C:/code/minecraft/workspace/docs/workbench.md#save-and-multiplayer-checks), run Invoke-WorkbenchEndurance.ps1 from the installed workspace. It acquires the headless lock itself. Verify the two results and runtime pins. Use [matched comparisons](C:/code/minecraft/workspace/docs/workbench.md#visual-and-performance-comparisons) for existing captures or equivalent timing runs. Return receipt IDs and any gaps to the coordinator.
+
 ### Private Windows client startup
 
 If an isolated 26.3 Fabric client repeatedly exits with `0xC0000005` during resource loading without a HotSpot report, preserve the original log. A Win64 Python fixture using a private desktop can opt into `workspace/tools/playtest/client_trace.py`. This changes startup timing and reports unhandled native exceptions. Keep the hidden ScriptedClient guard and the same jar, save isolation and assertions. Do not apply tracing to a player's game, Gradle daemon or ordinary headless checks.

@@ -14,11 +14,15 @@ The pilot covers Builder's Workshop and Frenchies, with the same registry and re
 | 4. Scheduling | First version available. Persistent queue, checkout scheduling, hash-verified artifacts, private worlds and explicit retries | Run two independent checks concurrently, serialize a conflicting writer and recover from an interrupted job. |
 | 5. Triage and planning | First version available. [Failure history and regression plans](#failure-triage), two read-only roles and reviewed comparisons | Reproduce a saved failure, distinguish a broken fixture from broken gameplay and link the assertion to the original revision. |
 | 6. Exploration | First version available. [Generate, reduce and replay](#sequence-exploration) interruptible Paintbrush requests | Replay a short deterministic counterexample and add it to the owning mod's suite. |
-| 7. Persistence and multiplayer | Proposed. Versioned save fixtures and independent players | Upgrade a disposable copy, restart and prove identity, ownership and item conservation. Never alter the archive. |
-| 8. Visuals and performance | Proposed. Matched captures and workload histories | Detect a known visual change and compare timing distributions under equivalent conditions. |
+| 7. Persistence and multiplayer | First version available. [Frenchies restart evidence](#save-and-multiplayer-checks) | Load a disposable copy on a newer mod build, restart and prove identity, ownership and item conservation. Never alter the archive. |
+| 8. Visuals and performance | First version available. [Matched captures and workload histories](#visual-and-performance-comparisons) | Detect a known visual change and compare timing distributions under equivalent conditions. |
+| 11. Feature orchestration | First version available. [Feature handoffs](#feature-handoffs) for the four standalone mods | Coordinate worktree, regression plan, build, verification and review. A changed revision invalidates open handoffs. |
+| 12. Engineering knowledge | First version available. [Cross-chat recall](#engineering-knowledge) | Link a decision to durable evidence and retrieve it from a new process. Preserve earlier decisions when replacing a note. |
 | 9. Additional execution hosts | Conditional on measurements. Compare model cost, machine time and successful delivery | Demonstrate a measurable improvement without weakening any verification or publication checks. |
+| 10. Autonomous maintenance | Proposed. Track upstream game, loader and provider changes | Identify a version change, scope affected targets and validate an update in isolation. |
+| 13. Interactive dashboard | Proposed. Interactive controls for the existing snapshot | Show a preview of an authorized action, record who initiated it and display its result. |
 
-Before scheduling game launches, add per-case receipts from GameTest and scripted clients and explicit applicability for optional providers. Keep agents for diagnosis, design and review. Leave deterministic work to scripts.
+The delivery order prioritizes 7, 8, 11 and 12 before additional execution hosts. The queue still delegates game launches to the guarded runners. Before automating those launches, extend case receipts and provider applicability beyond the first restart fixture.
 
 ## Install and inspect
 
@@ -121,6 +125,69 @@ The historical check needs Git object [799aae3](https://github.com/jeremyepling/
 
 To add an adapter, keep the action vocabulary, legal transitions and preconditions explicit. Pass the generated list and a batch evaluator to `explore` in [workbench_explore.py](../tools/workbench_explore.py). Return one PASS, INVALID or stable `FAIL:assertion-name` per candidate. Fail the runner on infrastructure errors. Keep gameplay assertions and the pinned regression with the owning mod. For a world-based adapter use a private fresh world for every candidate and confirm its environment before accepting a result.
 
+### Save and multiplayer checks
+
+From the installed workspace use JDK 25 and a clean Frenchies main checkout. The pilot requires the closed Frenchies Field Day `Base-1.21.1.zip` with the approved Create jar, backpacks and other pinned providers. Leave the archive unchanged. The mod version can advance on the private copy. Minecraft stays on 1.21.1 NeoForge.
+
+```powershell
+./Invoke-WorkbenchEndurance.ps1 -Ticks 1600 -Offline
+python -B tools/workbench.py refresh
+```
+
+Omit `-Offline` if Gradle needs dependencies. The wrapper checks the original archive digest and clean revision, obtains the checkout lock, and runs [the Frenchies server fixture](https://github.com/jeremyepling/frenchies/blob/main/docs/testing.md#field-day-endurance). The first server saves cargo in flight. A second server opens that same private save. Two embedded Survival players have separate dog teams and delivery lanes. The mod verifies owner permissions, dog identities, equipment, cargo conservation and explicit resume behavior. Repeat runs always create new private copies.
+
+**Restarts** requires distinct team files, the saved batch count, matching runtime and provider versions, and the copied recipe. A PASS requires both passing server results and complete timing samples. When the second server reports a failed assertion confirmed in its log, the importer records FAIL, returns a nonzero exit code and surfaces it in Inbox and Triage. Earlier launch errors and incomplete evidence stop the runner without a receipt. Only passing restarts qualify for timing comparisons. Preserve the run directory under the checkout's `versions/1.21.1-neoforge/.tmp/cargo-multiplayer/` with its results. The local database retains summaries, hashes and timing series. To import an already verified run from the same checkout, use `python -B tools/workbench.py restart <run-id> --ticks 1600 --revision <recorded-sha> --archive-sha512 <pre-run-digest> --host <machine>`. Use the values recorded before launch. An import relies on the operator's attribution.
+
+### Visual and performance comparisons
+
+To compare two restart IDs, run `python -B tools/workbench.py timing <first-id> <second-id>`. Match the machine, test duration, loader, baseline and providers. The mod build may differ. Compare the save and reopen phases separately. The measurement is the mean server tick duration in each 100-tick window. Workbench drops the first two windows and the variable tail after the requested duration, then reports median, nearest-rank p95 and maximum of those means. Inspect multiple runs before drawing conclusions. These measurements have no release threshold.
+
+Use protected framebuffer captures from the same scene, camera, resource pack, graphics settings and window size. Save each PNG under `evidence/<mod>/`. The operator supplies the setup and source labels. Include revision identifiers where known. A historical image with unknown provenance can illustrate a change but cannot certify a revision.
+
+```powershell
+$setup = 'Tool comparison 17, main hand, hotbar visible, fixed wall view'
+$a = python -B tools/workbench.py capture builders-workshop 26.1.2-neoforge handheld/neoforge-17-held-paintbrush-hotbar-34eb42f84b6baaab.png --scene 'Held Paintbrush' --setup $setup --label 'Original handheld brush' | ConvertFrom-Json
+$b = python -B tools/workbench.py capture builders-workshop 26.1.2-neoforge honey-tools/neoforge-17-held-paintbrush-hotbar-ec475747e0fee8c0.png --scene 'Held Paintbrush' --setup $setup --label 'Honey-colored brush tips' | ConvertFrom-Json
+python -B tools/workbench.py visual $a.id $b.id --region 1000 300 280 420
+python -B tools/workbench.py visual $a.id $b.id --region 700 300 90 70
+python -B tools/workbench.py refresh
+```
+
+**Comparisons** shows the two stored images together. Omit the region to compare whole frames. Coordinates are left, top, width and height in original pixels. The headless JDK reader counts pixels where any RGBA channel differs by more than `--tolerance` (default 8). It refuses different dimensions, target, setup, scene or modified stored files. CHANGED calls for inspection. A deliberate texture update is a useful positive control. Preserve `.workbench/frames` with the database.
+
+### Feature handoffs
+
+Use `workflow start` for a coordinated change. Name the publishing owner, observable result, and agreed scope. Choose an existing registered checkout, or use `--create` with a fresh feature branch to call the normal feature helper. Only use Full for agreed full verification.
+
+```powershell
+$work = python -B tools/workbench.py workflow start hammer feature/example --create --scope Iterate --owner coordinator --title 'Cancel pending mining on transfer' --acceptance 'A delayed cut leaves stone in the destination dimension intact.' | ConvertFrom-Json
+python -B tools/workbench.py workflow show $work.id
+```
+
+Codex coordinates the assignments in the parent chat. Use the returned prior decisions, roles and acceptance as the brief. The implementation owner commits scoped changes. A scenario author owns missing cases. Submit after the checkout is clean.
+
+```powershell
+$attempt = python -B tools/workbench.py workflow submit $work.id --offline | ConvertFrom-Json
+python -B tools/workbench.py queue list
+python -B tools/workbench.py workflow show $work.id
+```
+
+Submission pins the revision, stores the regression plan and queues parity. Inspect the shared queue before `queue run`, which dispatches all pending jobs. To reuse an existing clean passing result on the exact revision, mod, scope and targets pass `--parity <job-id>` at submission instead. The review and playtest can proceed independently when their outputs are isolated. Record each agent's actual findings with the submission ID.
+
+```powershell
+python -B tools/workbench.py workflow report $work.id $attempt.id review pass --owner minecraft_mod_reviewer --note $reviewFindings
+python -B tools/workbench.py workflow report $work.id $attempt.id verify pass --owner minecraft_playtester --note $evidenceAndGaps
+python -B tools/workbench.py workflow show $work.id
+```
+
+Use `blocked` for a finding or missing required evidence. These reports are coordinator attestations. Workbench cannot authenticate the reporter or verify the prose. A changed branch, revision or local edit invalidates an open submission. Resubmit the fixed revision and gather fresh reports. A successful Iterate ends at ITERATED. A Full check with passing review and verification reaches HANDOFF. The coordinator still owns publication. Record the outcome with `workflow close <flow-id> --note <delivery-or-iteration-summary>` before retiring the checkout. Closed history survives retirement. No agent, push or merge starts from a dashboard or MCP query.
+
+### Engineering knowledge
+
+Use `python -B tools/workbench.py recall "Escape" --mod builders-workshop` before planning a change. **Knowledge** includes feature notes, reviewed comparisons and explicit engineering notes. Save a decision, regression, approach or pitfall with `python -B tools/workbench.py remember <mod> regression --title <title> --note <lesson> --source <event-id>`. Use a same-mod report, comparison, feature record, exploration, restart, comparison result, parity job, workflow or handoff. Include the observable result, evidence limit and when to revisit it. For a correction, add `--replaces <current-note-id>`. Earlier entries remain visible under `recall --archived` and in the dashboard. Search requires all words and ignores case.
+
+Local notes are shared among chats on this PC through the installed workspace database. Treat them as historical evidence. Keep credentials, private conversations and raw logs out of notes. Promote reusable policy into the appropriate tracked guide and keep the database out of Git.
+
 ### Features
 
 `Feature.ps1` records start and retirement for standalone mods. The Features view also discovers existing named feature worktrees. Detached or historical checkouts do not automatically become work items. The coordinator can record the agreed scope, observable acceptance, owner, open question and answer. For example, for an existing test feature, use the same project and branch for both entries.
@@ -151,7 +218,9 @@ The server uses local standard input and output. It needs no listening port, acc
 | `minecraft_triage` | Optional `mod` and zero-based `offset`. Returns up to twenty historical failures including reviewed comparisons. |
 | `minecraft_regression_plan` | Required `mod`. Optional `branch`, full SHA `base` and `scope`. Returns changed paths, proposed checks, contracts and gaps. |
 | `minecraft_plan` | Required `mod` and optional `scope` of Iterate or Full. Reads registered main targets and potential partners. Use the actual feature checkout for execution. |
-| `minecraft_history` | Required `kind` of queue, jobs, receipts, reports, explorations or decisions. Optional `mod` and zero-based `offset`. Returns up to twenty records. |
+| `minecraft_history` | Required `kind` of queue, jobs, receipts, reports, explorations, restarts, timings, captures, visuals or decisions. Optional `mod` and zero-based `offset`. Returns up to twenty records. |
+| `minecraft_workflows` | Optional `mod` or `key`. Returns assignments, pinned plans, report history and pending roles. |
+| `minecraft_recall` | Optional `mod`, `query` and zero-based `offset`. Searches current notes, prior decisions and reviewed comparisons. |
 
 The MCP tools query existing history. The refresh command ingests archived files. Recording failures never convert a failed verification to a pass. Keep explicit gameplay checks, mouse protection, profile policy, version handling and human release decisions in their existing workflows.
 
