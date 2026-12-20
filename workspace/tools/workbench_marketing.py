@@ -9,6 +9,7 @@ from urllib.parse import quote, unquote, urlsplit
 
 import ecosystem
 import workbench as wb
+import workbench_showcase as showcase
 
 PROFILES = {
     "hammer": {
@@ -149,9 +150,9 @@ def inspect_readme(readme, files, read, projects, mod):
     after_bullets = (h1.end() if h1 else 0) + bullets[-1].end() if bullets else lead_end
     before_bullets = re.split(r"^[-*+]\s+", opening, maxsplit=1, flags=re.M)[0]
     intro = any(line.strip() and not line.lstrip().startswith(("![", "<")) for line in before_bullets.splitlines())
-    count_ok = len(bullets) == 4
+    count_ok = bool(bullets)
     items = [item("opening", "PASS" if h1 and intro and count_ok and sections else "REVIEW",
-                  f"Found {len(bullets)} opening bullets. Put a descriptive intro and four distinct player benefits before feature sections.")]
+                  f"Found {len(bullets)} opening bullets. Lead with an overview and distinct player benefits. There is no bullet limit.")]
     guides = set()
     problems = []
     media = []
@@ -207,14 +208,16 @@ def inspect_readme(readme, files, read, projects, mod):
     items.append(item("standalone", "REVIEW" if sibling_links or sibling_mentions else "PASS",
                       "Review cross-promotion in the README. Recognized sibling names and links are listed here.",
                       dict(links=sibling_links, mentions=sibling_mentions)))
-    hero = [m for m in media if m["embedded"] and m["placement"] == "after benefits" and m["kind"] == "loop candidate"]
-    feature_media = [m for m in media if m["placement"] == "feature section" and m["kind"] == "loop candidate"]
+    end = sections[1].start() if len(sections) > 1 else len(content)
+    lead = {link for offset, link, embedded, _ in links(content) if embedded and after_bullets <= offset < end}
+    hero = next((m["source"] for m in media if m["source"] in lead), None)
+    feature_media = [m for m in media if m["embedded"] and m["placement"] == "feature section" and m["source"] != hero]
     missing_alt = [m["source"] for m in media if m["embedded"] and not (m["alt"] or "").strip()]
-    items.append(item("media", "REVIEW", f"Found {len(hero)} loop candidates after the benefits and {len(feature_media)} feature loop references. "
-                      "Review one hero after the bullets, 5–8 second feature loops, purposeful alt text and host playback.",
-                      dict(missingAlt=sorted(set(missing_alt)), references=media)))
+    items.append(item("media", "REVIEW", f"Lead visual · {hero or 'missing'}. Found {len(feature_media)} other feature visuals. "
+                      "Review the lead still or clip, alt text and playback.",
+                      dict(hero=hero, missingAlt=sorted(set(missing_alt)), references=media)))
     if mod == "frenchies":
-        missing_intro = [name for name in PROVIDERS if not provider_present(before_bullets, name)]
+        missing_intro = [name for name in PROVIDERS if not provider_present(opening, name)]
         optional_section = None
         for index, section in enumerate(sections):
             end = sections[index + 1].start() if index + 1 < len(sections) else len(content)
@@ -260,6 +263,9 @@ def load(mod, checkout=None):
         readme = read("README.md")
         checks, result["guides"] = inspect_readme(readme, files, read, projects, mod)
         items.extend(checks)
+        media = next(c["evidence"] for c in checks if c["id"] == "media")
+        result["showcase"] = showcase.inventory(result, media, files, git)
+        items.append(item("showcase", "REVIEW", result["showcase"]["summary"], result["showcase"]))
         result["targets"] = sorted(match[1] for path in files
                                    if (match := re.fullmatch(r"versions/([^/]+-(?:fabric|neoforge))/gradle\.properties", path)))
         install = re.search(r"^##\s+Installation\s*\n(.*?)(?=^##\s|\Z)", markdown(readme), re.M | re.S | re.I)
@@ -361,9 +367,9 @@ def draft(result, readme, files, read, base=None):
         lines += ["Current opening to revise against the release range.", ""]
         lines.extend(f"> {line}" for line in opening.splitlines())
         lines.append("")
-    lines += ["- Describe the first recognizable player experience in the opening paragraph. Keep four distinct benefit bullets.",
+    lines += ["- Describe the first recognizable player experience. Give each distinct benefit a bullet, with no fixed count.",
               "- Replace a benefit bullet only when the release changes what the player can do. Use named tools, actions or moments.",
-              "- Put the hero loop directly after the four benefits. Work each feature clip into the section that explains its player outcome.",
+              "- Lead with a still or clip after the benefits or in the first feature story. Show each action beside its player outcome.",
               "- Link the relevant guide for controls, recipes, prerequisites and technical setup."]
     if mod == "frenchies":
         lines += ["- Mention Sophisticated Backpacks, Farmer’s Delight and Create in the opening. Keep the detailed optional integrations near the bottom and link their loader and version guidance.",
@@ -373,7 +379,7 @@ def draft(result, readme, files, read, base=None):
     lines += ["", "## Gameplay shot list", "", project["direction"], "",
               "Capture real gameplay from the stated revision. Target 5–8 seconds per loop. Write alt text describing the action and result.", ""]
     for index, (title, action, anchor) in enumerate(project["shots"]):
-        placement = "Hero after benefits" if index == 0 else "Feature section"
+        placement = "Possible lead" if index == 0 else "Feature section"
         lines.append(f"- **{placement} · {title}.** {action} [Guide]({source}{GUIDE}#{anchor})")
     if mod == "frenchies":
         lines.append(f"- **Gallery · Optional integrations.** Capture one recognizable outcome per provider on a supported target. [Compatibility guide]({source}docs/optional-integrations.md)")
@@ -381,6 +387,15 @@ def draft(result, readme, files, read, base=None):
               "- Record the source revision, Minecraft target, loader, providers, scene and local evidence path for each new shot.",
               "- Verify that the setup and result match the copy. Preview each loop through its cut point and check alt text and playback on each intended page.",
               "- Confirm the clip is from the shipped version or label the earlier version. Review each use before posting.", ""]
+    inventory = result["showcase"]
+    lines += [inventory["summary"], ""]
+    for scene in inventory["scenes"]:
+        lines.append(f"- {scene['description']} · `{scene['command']}`")
+    for asset in inventory["assets"]:
+        lines.append(f"- {asset['status']} · `{asset['path']}` · {asset['reason']}")
+    for take in inventory["takes"]:
+        lines.append(f"- Saved take `{take['take']}` · {take['scene']} · {take['revision'] or 'historical'} · {take['lastMs']} ms")
+    lines.append("")
     captures = capture_records(mod, revision)
     if captures:
         lines += ["Workbench captures registered against the selected revision. Review the scene and file before using it.", ""]
@@ -407,12 +422,15 @@ def packet(mod, base=None, output=None, checkout=None):
 
 
 def marketing(mode, **args):
+    if mode in ("scenes", "takes", "record", "import", "render"):
+        return showcase.run(mode, **args)
     return (report if mode == "audit" else packet)(**args)
 
 
 def register(sub, extra):
     family = sub.add_parser("marketing", help="Audit a README and prepare a local marketing draft")
     commands = family.add_subparsers(dest="mode", required=True)
+    showcase.register(commands)
     for mode in ("audit", "packet"):
         command = commands.add_parser(mode)
         command.add_argument("mod", choices=PROFILES)

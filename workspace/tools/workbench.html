@@ -188,7 +188,7 @@ const views=[
  ['Watch','Automatic regressions','Checks on primary revisions. Inspect completed steps, gaps and log paths before requesting a retry.',
    data.releases.map(r=>{const w=r.gates.watch||r.gates.inputs;return [names[r.mod],w.status,
      [r.revision?.slice(0,8),...(w.completed||[]),...(w.gaps||[]),w.reason].filter(Boolean).join(' · '),{...w,mod:r.mod}]})],
- ['Marketing','README and media','Review the player-facing story, feature clips and linked guides. Editorial review applies to one revision.',
+ ['Marketing','README and media','Expand a showcase to preview local drafts and find scene commands. Review flagged visuals against the changed files.',
    data.releases.flatMap(r=>{const m=r.gates.marketing||r.gates.inputs;return [
      [names[r.mod],m.status,[r.revision?.slice(0,8),r.gates.editorial?.review?.decision||'Awaiting review',m.reason].filter(Boolean).join(' · '),{...m,mod:r.mod}],
      ...(m.items||[]).map(i=>[names[r.mod]+' / '+i.id,i.status,i.detail,{...i,mod:r.mod}])]})]
@@ -232,6 +232,25 @@ function render(){
        row.append(text('b',key),text('span',g.status,'badge '+g.status));
        block.append(row);
        if(g.reason) block.append(text('div',g.reason,'meta'));
+     }
+     if(record.id==='showcase' && record.evidence){
+       const gallery=text('div','','frames');
+       for(const asset of record.evidence.assets){
+         if(asset.kind!=='draft' || !/^showcase\/drafts\/[0-9a-f]{32}\/preview\.(png|gif)$/.test(asset.path)) continue;
+         const img=document.createElement('img'),figure=document.createElement('figure');
+         img.alt=asset.scene;img.src=asset.path;
+         figure.append(img,text('figcaption',asset.scene+' · '+(asset.base?.slice(0,8)||'Historical')+' · '+asset.reason));
+         gallery.append(figure);
+       }
+       if(gallery.childElementCount) block.append(gallery);
+       for(const take of record.evidence.takes||[]){
+         if(!/^[a-f0-9]{32}$/.test(take.take)) continue;
+         const seconds=take.lastMs/1000;
+         const label=[take.scene,take.phase,take.revision?.slice(0,8)||'Historical',seconds.toFixed(1)+' s'].filter(Boolean).join(' · ');
+         block.append(text('div',label,'meta'),text('pre','python -B tools/workbench.py marketing render '+take.take+
+           ' --start 0 '+(seconds>=1?'--duration '+Math.min(6,Math.floor(seconds)):'--still')));
+       }
+       for(const s of record.evidence.scenes) block.append(text('b',s.description),text('pre',s.command));
      }
      if(Array.isArray(record.frames)){
        const pair=text('div','','frames');
