@@ -1,5 +1,7 @@
 # Minecraft workspace configuration
 
+[Workbench sequence exploration](workspace/docs/workbench.md#sequence-exploration) generates interrupted Paintbrush requests, reduces reproducible failures and replays them against a control.
+
 [Minecraft Workbench and roadmap](workspace/docs/workbench.md) covers the [local scheduler](workspace/docs/workbench.md#scheduling-checks), feature inbox, check history, dashboard and read-only Codex tools.
 
 Use [failure triage and regression planning](workspace/docs/workbench.md#failure-triage) to investigate failed cases and choose focused checks. [Field Day](workspace/docs/test-worlds.md) builds independent worlds from a shared recipe with separate selections for loaded mods and test areas.

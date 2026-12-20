@@ -242,6 +242,7 @@ def snapshot():
         jobs, queue, reports = list(history(con)), list(queue_rows(con)), list(rows(con, "report"))
         return dict(asOf=now(), revisions=states, features=list(latest.values()), decisions=features,
                     jobs=jobs, queue=queue, reports=reports, receipts=checks,
+                    explorations=list(rows(con, "exploration")),
                     triage=analysis.failures(jobs, queue, reports, list(rows(con, "comparison"))),
                     matrix=list(matrix(projects, contracts, states, checks)))
 
@@ -258,10 +259,13 @@ def dashboard():
     tmp.write_text(template.replace("/*DATA*/", payload), encoding="utf-8")
     tmp.replace(output)
     return dict(path=str(output), warnings=issues, **{k: len(data[k]) for k in
-                ("features", "jobs", "queue", "reports", "receipts", "matrix", "triage")})
+                ("features", "jobs", "queue", "reports", "receipts", "matrix", "triage", "explorations")})
 
 
 def main():
+    if sys.argv[1:2] == ["explore"]:
+        import workbench_explore
+        raise SystemExit(workbench_explore.main(sys.argv[2:]))
     if sys.argv[1:2] == ["queue"]:
         import workbench_queue
         return workbench_queue.main(sys.argv[2:])
@@ -270,6 +274,7 @@ def main():
     import workbench_analysis as analysis
     analysis.commands(sub)
     sub.add_parser("queue", help="Schedule checks and inspect or recover attempts")
+    sub.add_parser("explore", help="Explore and replay deterministic mod scenarios")
     for name in ("refresh", "status", "mcp"):
         sub.add_parser(name)
     feature = sub.add_parser("track")

@@ -4,6 +4,8 @@ Use [Workbench](docs/workbench.md) to look up earlier feature decisions and test
 
 ## Cross-repository context
 
+For interrupted Paintbrush requests use [sequence exploration](docs/workbench.md#sequence-exploration). Keep the first failure, replay the reduced actions against a control and give new confirmed regressions to the owning mod's scenario author. Report isolated request checks separately from client gameplay.
+
 Use [failure triage and regression planning](docs/workbench.md#failure-triage) for failed checks and test selection. Prefer a standalone world per scenario. For integrations specify the needed stations separately from the loaded mods.
 
 For batches of independent standalone parity checks and reusable jar or Field Day preparation, use the [Workbench queue](docs/workbench.md#scheduling-checks) from the installed workspace. Inspect pending work before draining the shared queue, use the assigned branch and scope, and keep direct gameplay launches in their protected runners. Review failed or interrupted attempts before retrying.

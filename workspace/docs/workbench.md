@@ -13,7 +13,7 @@ The pilot covers Builder's Workshop and Frenchies, with the same registry and re
 | 3. Decision inbox | First version available. Searchable local snapshot with five views | Filter by project, inspect decisions, review older failures and distinguish missing evidence from stale evidence. |
 | 4. Scheduling | First version available. Persistent queue, checkout scheduling, hash-verified artifacts, private worlds and explicit retries | Run two independent checks concurrently, serialize a conflicting writer and recover from an interrupted job. |
 | 5. Triage and planning | First version available. [Failure history and regression plans](#failure-triage), two read-only roles and reviewed comparisons | Reproduce a saved failure, distinguish a broken fixture from broken gameplay and link the assertion to the original revision. |
-| 6. Exploration | Proposed. Generalize Frenchies' seeded interruptions and minimize failing sequences | Replay a short deterministic counterexample and add it to the owning mod's suite. |
+| 6. Exploration | First version available. [Generate, reduce and replay](#sequence-exploration) interruptible Paintbrush requests | Replay a short deterministic counterexample and add it to the owning mod's suite. |
 | 7. Persistence and multiplayer | Proposed. Versioned save fixtures and independent players | Upgrade a disposable copy, restart and prove identity, ownership and item conservation. Never alter the archive. |
 | 8. Visuals and performance | Proposed. Matched captures and workload histories | Detect a known visual change and compare timing distributions under equivalent conditions. |
 | 9. Additional execution hosts | Conditional on measurements. Compare model cost, machine time and successful delivery | Demonstrate a measurable improvement without weakening any verification or publication checks. |
@@ -89,6 +89,38 @@ The read-only `minecraft_regression_planner` role follows [the planning skill](.
 
 Path rules suggest candidate fixtures, source files, assertions and gaps. Inspect unmapped changes, registry contracts and target-specific conditions before choosing checks. Iterate covers 26.3 Fabric. Full lists declared targets. A class on disk does not prove that it runs on every target. Use isolated GameTests for controlled setup, standalone [worlds](test-worlds.md) for saved scenarios and the minimum needed stations for an integration. Neither the planner nor the triage reader runs tests.
 
+### Sequence exploration
+
+The first adapter exercises Builder's Workshop Paintbrush requests. It follows the seeded interruption approach from [Frenchies](https://github.com/jeremyepling/frenchies/blob/main/docs/testing.md#lifecycle-regression-runs). Workbench stores each action so replay does not depend on recreating a random stream. Frenchies still uses its existing in-world lifecycle runner. Its timing and pathfinding can vary.
+
+Run the following in the installed workspace with JDK 25 and a trusted Workshop checkout containing [BrushSequence](https://github.com/jeremyepling/builders-workshop/blob/main/src/test/java/net/j40climb/mallet/client/BrushSequence.java). Use `--branch feature/example` to select a registered checkout. The default is local main.
+
+```powershell
+python -B tools/workbench.py explore brush --seed 20261220 --steps 64 --runs 8
+python -B tools/workbench.py refresh
+```
+
+Each seed generates legal Use, accept, deny, Escape, delayed acknowledgement and reset events from a separate model. Each candidate starts with a fresh request tracker. Workbench copies only the two request classes and the mod-owned test into a temporary directory for compilation. It executes Java from that checkout. No Minecraft client, server, save or profile is involved. Use the guarded Brush Studio runner to verify actual controls or rendering.
+
+**Reproduce the historical failure.** The first two commands that exercise the old behavior below intentionally return exit code 1. Run them individually in PowerShell with native exit errors disabled for these expected failures. Copy the first output's `id` to `$id` or open **Explore** in the refreshed dashboard.
+
+```powershell
+$failure = python -B tools/workbench.py explore brush --historical --seed 20261220 --steps 64 | ConvertFrom-Json
+$id = $failure.id
+python -B tools/workbench.py explore replay $id
+python -B tools/workbench.py explore replay $id --control
+python -B tools/workbench.py refresh
+```
+
+The historical check needs Git object [799aae3](https://github.com/jeremyepling/builders-workshop/commit/799aae34662d103d0732408bda23219b6530cb96). It uses those original request classes and adapts just the temporary fixture's Escape call to `begin`, the entry point used before `close` existed. The recorded method identifies this difference. The short failure is `USE,ACCEPT,ESCAPE,USE`. The request tracker blocks the final Use while the previous cancellation is still in flight. The current implementation allows it. [BrushSequenceTest](https://github.com/jeremyepling/builders-workshop/blob/main/src/test/java/net/j40climb/mallet/client/BrushSequenceTest.java) includes the four actions, a late reply and retry controls.
+
+- Choose 1–256 steps and 1–32 consecutive seeds per invocation. Stop at the first failure or unstable observation. Exit 0 means pass, 1 means failure or instability, and 2 means rejected input or execution error.
+- Workbench checks the same named failure twice. It tries removing chunks, then individual actions. Invalid prerequisites and different failures never count. A successful reduction has no single removable action preserving the failure. A 2,048-candidate budget can leave a partial reduction. Two independent replays check the shortened result. Inconsistent results are marked UNSTABLE. Investigate them before promoting a case.
+- Replay uses the reduced sequence by default. Add `--full` for the original. A source digest mismatch stops normal replay. A control deliberately allows changed production code and requires the same test source. Restore the original files for an exact replay of a retired or dirty checkout. Check the recorded JDK and input revisions. Every replay gets its own local row linked by `replayOf`.
+- The read-only `minecraft_history` tool exposes `kind=explorations`. The dashboard keeps historical controls separate from current failures. Record a newly reproduced sequence as a named test in the owning suite, then verify the test on the failing and corrected implementations.
+
+To add an adapter, keep the action vocabulary, legal transitions and preconditions explicit. Pass the generated list and a batch evaluator to `explore` in [workbench_explore.py](../tools/workbench_explore.py). Return one PASS, INVALID or stable `FAIL:assertion-name` per candidate. Fail the runner on infrastructure errors. Keep gameplay assertions and the pinned regression with the owning mod. For a world-based adapter use a private fresh world for every candidate and confirm its environment before accepting a result.
+
 ### Features
 
 `Feature.ps1` records start and retirement for standalone mods. The Features view also discovers existing named feature worktrees. Detached or historical checkouts do not automatically become work items. The coordinator can record the agreed scope, observable acceptance, owner, open question and answer. For example, for an existing test feature, use the same project and branch for both entries.
@@ -119,7 +151,7 @@ The server uses local standard input and output. It needs no listening port, acc
 | `minecraft_triage` | Optional `mod` and zero-based `offset`. Returns up to twenty historical failures including reviewed comparisons. |
 | `minecraft_regression_plan` | Required `mod`. Optional `branch`, full SHA `base` and `scope`. Returns changed paths, proposed checks, contracts and gaps. |
 | `minecraft_plan` | Required `mod` and optional `scope` of Iterate or Full. Reads registered main targets and potential partners. Use the actual feature checkout for execution. |
-| `minecraft_history` | Required `kind` of queue, jobs, receipts, reports or decisions. Optional `mod` and zero-based `offset`. Returns up to twenty records. |
+| `minecraft_history` | Required `kind` of queue, jobs, receipts, reports, explorations or decisions. Optional `mod` and zero-based `offset`. Returns up to twenty records. |
 
 The MCP tools query existing history. The refresh command ingests archived files. Recording failures never convert a failed verification to a pass. Keep explicit gameplay checks, mouse protection, profile policy, version handling and human release decisions in their existing workflows.
 

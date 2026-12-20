@@ -159,6 +159,8 @@ RULES = {
          "Check shared-wheels with Workshop and verify that only the held tool responds."),
     ],
     "builders-workshop": [
+        ("brushrequests|previewrequests|brushclient|brushsequence", "JUnit", "BrushSequenceTest",
+         "Accept a use, press Escape and reselect before the old reply. The late reply must leave the new request intact."),
         ("undo|journal|history|replay|buildservice", "JUnit", "JournalAccessTest",
          "Verify the owner and level before replaying an edit."),
         ("paint|brush|stroke|undo|journal|history|replay|buildservice", "ScriptedClient", "BrushPlaytest",

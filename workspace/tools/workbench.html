@@ -34,7 +34,7 @@ summary::marker{color:#8a9e95}
 .line b{flex:1 1 240px;font-weight:600;min-width:0}
 .badge{background:#edf1ef;border-radius:6px;font-size:12px;padding:4px 8px;font-weight:600}
 .PASS,.done{background:#e2f5e7;color:#106440}
-.FAIL,.INTERRUPTED,.BLOCKED,.decision,.review{background:#ffebe1;color:#943917}
+.FAIL,.UNSTABLE,.INTERRUPTED,.BLOCKED,.decision,.review{background:#ffebe1;color:#943917}
 .STALE,.OPEN,.UNKNOWN,.WAITING,.QUEUED{background:#fff3cc;color:#815e03}
 .RUNNING{background:#dfeff9;color:#195780}
 .meta{padding:4px 0 0 20px}
@@ -102,6 +102,13 @@ for(const j of data.jobs){
   seen.add(key);
 }
 inbox.push(...data.matrix.filter(r=>r.status==='FAIL').map(check));
+const exploration = r => [(names[r.mod]||r.mod)+' / '+r.scenario+' · seed '+r.seed,
+  r.outcome.split(':')[0], [r.historical?'Historical':r.control?'Control':'Checkout',r.replayOf?'Replay':'Generated',
+    r.revision.slice(0,8)+(r.dirty?' local':''),r.outcome.split(':')[1],
+    r.actions.length+' actions',r.reduced?.join(' → '),date(r.stamp)].filter(Boolean).join(' · '),
+    {...r,replay:'python -B tools/workbench.py explore replay '+r.id}];
+const resolved = new Set(data.explorations.filter(r=>r.control && r.outcome==='PASS' && !r.dirty).map(r=>r.replayOf));
+inbox.push(...data.explorations.filter(r=>!r.historical && !r.replayOf && r.outcome!=='PASS' && !resolved.has(r.id)).map(exploration));
 for(const w of data.warnings) inbox.push(['Import warning','UNKNOWN',w,{}]);
 const views=[
  ['Inbox','Needs attention','Open decisions, review requests, unresolved queue attempts, parity runs and current ecosystem failures.',inbox],
@@ -112,7 +119,9 @@ const views=[
  ['Queue','Scheduler','Expand an attempt for its full ID, input revision, dependencies and log path. Preparing a world does not run gameplay.',data.queue.map(scheduled)],
  ['Triage','Failure history','Historical observations and reviewed comparisons. A later pass leaves the original failure intact.',
    data.triage.map(r=>[(names[r.mod]||r.mod)+' / '+(r.case||r.kind),r.classification,
-     [r.revision?.slice(0,8)||'Revision unknown',r.target,r.next,date(r.stamp)].filter(Boolean).join(' · '),r])]
+     [r.revision?.slice(0,8)||'Revision unknown',r.target,r.next,date(r.stamp)].filter(Boolean).join(' · '),r])],
+ ['Explore','Sequence exploration','Inspect the exact actions, implementation and fixture revisions. Historical failures are controls. These runs test shared Java logic only.',
+   data.explorations.map(exploration)]
 ];
 let view=Number(location.hash.slice(1));
 if(!Number.isInteger(view)||!views[view]) view=0;

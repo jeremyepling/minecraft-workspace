@@ -1,0 +1,205 @@
+"""Bounded exploration of mod-owned, deterministic request tests. CLI execution only."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import random
+import re
+import subprocess
+import tempfile
+import uuid
+
+import workbench as wb
+import workbench_queue as queue
+
+MOD = "builders-workshop"
+OLD_BRUSH = "799aae34662d103d0732408bda23219b6530cb96"
+PACKAGE = "net.j40climb.mallet.client"
+ACTIONS = {"USE", "ACCEPT", "ESCAPE", "ACK", "DENY", "RESET"}
+MAX_STEPS = 256
+MAX_PROBES = 2048
+
+
+def brush_actions(seed, steps):
+    """Choose legal inputs from an independent model. A close can outlive the next use."""
+    rng = random.Random(seed)
+    actions = []
+    state, replies = "idle", 0
+    choices = {"idle": ["USE"] * 4, "waiting": ["ACCEPT"] * 3 + ["DENY"], "selected": ["ESCAPE"] * 4}
+    for _ in range(steps):
+        options = choices[state] + ["RESET"]
+        if replies:
+            options += ["ACK"] * 2
+        action = rng.choice(options)
+        actions.append(action)
+        if action == "RESET":
+            state, replies = "idle", 0
+        elif action == "ACK":
+            replies -= 1
+        elif action == "ESCAPE":
+            state, replies = "idle", replies + 1
+        else:
+            state = {"USE": "waiting", "ACCEPT": "selected", "DENY": "idle"}[action]
+    return actions
+
+
+def evaluate(run, candidates):
+    """Only a named invariant can fail. Infrastructure errors must stop the search."""
+    results = run(candidates)
+    if len(results) != len(candidates) or any(not re.fullmatch(r"PASS|INVALID|FAIL:[a-z][a-z0-9-]{0,79}", value)
+                                              for value in results):
+        raise ValueError("Unexpected replay output. Check the scenario adapter.")
+    return results
+
+
+def minimize(run, actions, signature, budget=MAX_PROBES):
+    """Try ordered chunk deletions, then single deletions. Never switch failure signatures."""
+    current = actions[:]
+    granularity, probes = 2, 0
+    while len(current) > 1:
+        width = (len(current) + granularity - 1) // granularity
+        candidates = [current[:i] + current[i+width:] for i in range(0, len(current), width)]
+        if probes + len(candidates) > budget:
+            return current, probes, False
+        results = evaluate(run, candidates)
+        probes += len(candidates)
+        if signature in results:
+            current = candidates[results.index(signature)]
+            granularity = max(2, granularity - 1)
+        elif width == 1:
+            break
+        else:
+            granularity = min(len(current), granularity * 2)
+    return current, probes, True
+
+
+def explore(run, actions, shrink=True):
+    original = evaluate(run, [actions])[0]
+    result = dict(actions=actions, outcome=original, probes=0)
+    if original == "PASS":
+        return result
+    if original == "INVALID":
+        raise ValueError("Scenario rejected its input. Check the generator and fixture preconditions.")
+    confirmation = evaluate(run, [actions])[0]
+    if confirmation != original:
+        return dict(result, outcome="UNSTABLE", observations=[original, confirmation])
+    if shrink:
+        reduced, probes, complete = minimize(run, actions, original)
+        # Validate independently in fresh processes. A batch may mask state leaking between candidates.
+        checks = [evaluate(run, [reduced])[0] for _ in range(2)]
+        result.update(probes=probes, reduced=reduced, reductionComplete=complete)
+        if checks != [original, original]:
+            return dict(result, outcome="UNSTABLE", observations=[original, confirmation, *checks],
+                        reductionComplete=False)
+    return result
+
+
+def inputs(spec, historical):
+    root = Path(spec["checkout"])
+    package = PACKAGE.replace(".", "/")
+    sources = {}
+    for name in ("BrushRequests", "PreviewRequests", "BrushSequence"):
+        test = name == "BrushSequence"
+        path = f"src/{'test' if test else 'main'}/java/{package}/{name}.java"
+        if historical and not test:
+            raw = subprocess.check_output(["git", "-C", str(root), "show", OLD_BRUSH + ":" + path])
+        else:
+            raw = (root / path).read_bytes()
+        sources[name + ".java"] = raw.replace(b"\r\n", b"\n")
+    queue.assert_pinned(spec)
+    return sources
+
+
+def compile_brush(folder, sources, historical=False):
+    for name, raw in sources.items():
+        if historical and name == "BrushSequence.java":
+            # At this one revision BrushClient sent Escape using beginRequest, before close existed.
+            if raw.count(b"requests.close(") != 1:
+                raise ValueError("Check the historical Escape adapter against the current test source")
+            raw = raw.replace(b"requests.close(", b"requests.begin(")
+        (folder / name).write_bytes(raw)
+    subprocess.run(["javac", "--release", "21", "-encoding", "UTF-8", "-proc:none",
+                    "-classpath", ".", "-d", ".", *sources], cwd=folder, check=True, timeout=40)
+
+    def run(candidates):
+        batch = "".join(",".join(seq) + "\n" for seq in candidates)
+        result = subprocess.run(["java", "-cp", ".", PACKAGE + ".BrushSequence"], input=batch,
+                                cwd=folder, text=True, stdout=subprocess.PIPE, timeout=20, check=True)
+        return result.stdout.splitlines()
+    return run
+
+
+def previous(key):
+    with wb.database(readonly=True) as con:
+        row = con.execute("SELECT detail FROM events WHERE kind='exploration' AND id=?", (key,)).fetchone()
+    if not row:
+        raise ValueError("Unknown exploration ID")
+    record = json.loads(row["detail"])
+    if record["scenario"] != "brush" or record["mod"] != MOD:
+        raise ValueError("Unexpected scenario")
+    return record
+
+
+def execute(args):
+    replay = args.action == "replay"
+    parent = previous(args.id) if replay else None
+    if replay:
+        sequence = parent["actions"] if args.full or parent["outcome"] == "UNSTABLE" else parent.get("reduced", parent["actions"])
+        seed, runs = parent["seed"], 1
+        if not 1 <= len(sequence) <= MAX_STEPS or any(a not in ACTIONS for a in sequence):
+            raise ValueError("Invalid stored action sequence")
+        historical = parent["historical"] and not args.control
+    else:
+        seed, runs, historical = args.seed, args.runs, args.historical
+        if not 1 <= args.steps <= MAX_STEPS or not 1 <= runs <= 32 or not 0 <= seed <= 2**63 - runs:
+            raise ValueError("Choose 1..256 steps, 1..32 runs and non-negative signed 64-bit seeds")
+    spec = queue.build_spec(MOD, args.branch, "Iterate", False)
+    sources = inputs(spec, historical)
+    hashes = {name: hashlib.sha256(raw).hexdigest() for name, raw in sources.items()}
+    if replay:
+        if parent["sourceSha256"]["BrushSequence.java"] != hashes["BrushSequence.java"]:
+            raise ValueError("The scenario fixture changed. Restore its recorded revision for comparison.")
+        if not args.control and parent["sourceSha256"] != hashes:
+            raise ValueError("Replay inputs changed. Restore matching sources or use --control for a comparison.")
+    meta = dict(mod=MOD, scenario="brush", branch=args.branch, historical=historical,
+                revision=OLD_BRUSH if historical else spec["revision"], fixtureRevision=spec["revision"],
+                dirty=spec["dirty"], sourceSha256=hashes, scope="shared Java request state",
+                escapeMethod="begin" if historical else "close",
+                java=subprocess.check_output(["java", "--version"], text=True, timeout=10).splitlines()[0])
+    if replay:
+        meta.update(replayOf=args.id, control=args.control)
+    with tempfile.TemporaryDirectory(prefix="workbench-brush-") as directory:
+        run = compile_brush(Path(directory), sources, historical)
+        for value in range(seed, seed + runs):
+            actions = sequence if replay else brush_actions(value, args.steps)
+            result = explore(run, actions, shrink=not replay)
+            record = dict(meta, seed=value, **result)
+            if replay:
+                record["sameOutcome"] = result["outcome"] == parent["outcome"]
+            key = uuid.uuid4().hex
+            with wb.database() as con:
+                wb.append(con, "exploration", wb.now(), record, key)
+            print(json.dumps(dict(id=key, **record)), flush=True)
+            if result["outcome"] != "PASS":
+                return 1
+    return 0
+
+
+def main(argv):
+    cli = argparse.ArgumentParser(description=__doc__)
+    sub = cli.add_subparsers(dest="action", required=True)
+    brush = sub.add_parser("brush", help="Explore Workshop Paintbrush requests")
+    brush.add_argument("--seed", type=int, default=20261220)
+    brush.add_argument("--steps", type=int, default=64)
+    brush.add_argument("--runs", type=int, default=1, help="Consecutive seeds, stop at first failure")
+    brush.add_argument("--historical", action="store_true", help="Use the known pre-fix request classes")
+    replay = sub.add_parser("replay", help="Replay a saved sequence, using its reduction when available")
+    replay.add_argument("id")
+    replay.add_argument("--full", action="store_true", help="Replay the original sequence")
+    replay.add_argument("--control", action="store_true", help="Compare against the selected checkout's current code")
+    for parser in (brush, replay):
+        parser.add_argument("--branch", default="main")
+    try:
+        return execute(cli.parse_args(argv))
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        cli.error(str(exc))

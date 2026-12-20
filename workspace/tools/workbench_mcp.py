@@ -19,8 +19,8 @@ TOOLS = {
                                    "scope": {"type": "string", "enum": ["Iterate", "Full"]}}, ["mod"]),
     "minecraft_plan": ("Plan main checkout parity and identify candidate integrations. Runs no checks.",
                        {"mod": MOD, "scope": {"type": "string", "enum": ["Iterate", "Full"]}}, ["mod"]),
-    "minecraft_history": ("Recent queue attempts, local evidence or decisions. Reports are historical only. Page by offset.",
-                          {"kind": {"type": "string", "enum": ["jobs", "queue", "reports", "receipts", "decisions"]},
+    "minecraft_history": ("Recent queue attempts, exploration sequences, local evidence or decisions. Reports are historical only. Page by offset.",
+                          {"kind": {"type": "string", "enum": ["jobs", "queue", "reports", "receipts", "decisions", "explorations"]},
                            "mod": MOD, "offset": {"type": "integer", "minimum": 0}}, ["kind"]),
 }
 
@@ -48,7 +48,8 @@ def call(name, args):
         with wb.database(readonly=True) as con:
             kind = args["kind"]
             source = wb.queue_rows(con) if kind == "queue" else wb.history(con) if kind == "jobs" else wb.rows(con, {
-                "reports": "report", "receipts": "ecosystem", "decisions": "feature"}[kind])
+                "reports": "report", "receipts": "ecosystem", "decisions": "feature",
+                "explorations": "exploration"}[kind])
             matches = [r for r in source if mod is None or mod == r.get("mod") or mod in r.get("revisions", {})]
             offset = args.get("offset", 0)
             return dict(total=len(matches), items=matches[offset:offset + 20])
