@@ -17,11 +17,13 @@ class FlowTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        path = Path(tmp.name)
+        path = Path(tmp.name) / "workspace"
+        path.mkdir()
         self.enterContext(patch.multiple(wb, HOME=path, DATA=path, DB=path / "db"))
         self.enterContext(patch.dict(os.environ, {k:v for k,v in os.environ.items() if not k.startswith("GIT_")},
                                      clear=True))
         os.environ.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+        (path / "ecosystem.json").write_bytes((Path(__file__).resolve().parents[1] / "ecosystem.json").read_bytes())
         self.root = path / "mod"
         self.root.mkdir()
         def git(*args):
@@ -105,3 +107,46 @@ class FlowTest(unittest.TestCase):
             flow.submit(self.key)
         with self.assertRaises(ValueError):
             flow.start("hammer","feature/../../other","Full","Title","Check","Owner",True)
+
+    def test_ownership_uses_feature_pins_and_requires_current_evidence(self):
+        def pin(root, modules):
+            path = root / "gradle/toolkit/toolkit.properties"
+            path.parent.mkdir(parents=True)
+            path.write_text(f"modules={modules}\nrevision=abc\n")
+        pin(self.root, "input,radial")
+        pin(wb.HOME.parent / "builders-workshop/main", "radial,inventory")
+        # The local feature checkout is clean after committing its pin.
+        subprocess.check_call(["git","-C",str(self.root),"add","."])
+        subprocess.check_call(["git","-C",str(self.root),"-c","user.name=Test","-c","user.email=test@example.invalid",
+                               "commit","--no-gpg-sign","-qm","pin"])
+        self.spec["revision"] = wb.ecosystem.git(self.root,"rev-parse","HEAD")
+        work = flow.start("hammer","main","Full","Wheel geometry","Draw a hub","owner")
+        self.assertEqual(work["ownership"]["modules"], {"radial":["builders-workshop","hammer"]})
+        self.assertIn("frenchies",work["ownership"]["missingPins"])
+        self.assertEqual(work["next"][0],"minecraft_ecosystem_reviewer")
+        key = work["id"]
+        sub = flow.submit(key)
+        with wb.database() as con:
+            queue.save(con, queue.lookup(con, sub["queueId"]), "PASS")
+        for step in ("review","verify"):
+            flow.report(key,sub["id"],step,"pass","reviewer","done")
+        self.assertEqual(flow.show(key)["next"],["minecraft_ecosystem_reviewer"])
+        with self.assertRaises(ValueError):
+            flow.report(key,sub["id"],"ownership","pass","reviewer","missing decision")
+        flow.report(key,sub["id"],"ownership","pass","reviewer","Shared radial vertices", "extend")
+        self.assertEqual(flow.show(key)["status"],"HANDOFF")
+        self.assertEqual(flow.recall("radial vertices")["items"][0]["decision"],"extend")
+        flow.submit(key)
+        self.assertIn("minecraft_ecosystem_reviewer",flow.show(key)["next"])
+
+    def test_diff_can_trigger_review_when_title_did_not(self):
+        review = flow.workbench_ownership.review
+        self.assertFalse(review("hammer",self.root,["docs/selection.md"])["required"])
+        plan = review("hammer",self.root,["src/main/MiningGeometry.java"])
+        self.assertEqual(plan["recommendation"],"local")
+        self.assertTrue(plan["required"])
+        flow.analysis.regress.return_value = {"ownership":plan}
+        flow.submit(self.key)
+        self.assertIn("minecraft_ecosystem_reviewer",flow.show(self.key)["next"])
+        snapshot = review("hammer",self.root,["gradle/toolkit/sources/input/Key.java"])
+        self.assertIn("input",snapshot["modules"])

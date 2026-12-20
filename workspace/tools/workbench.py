@@ -65,6 +65,7 @@ def catalog():
 
 
 def plan(mod, scope):
+    import workbench_ownership
     projects, contracts = catalog()
     if projects.get(mod, {}).get("kind") != "mod" or scope not in ("Iterate", "Full"):
         raise ValueError("Expected a standalone mod and Iterate or Full")
@@ -76,6 +77,7 @@ def plan(mod, scope):
     impact = ecosystem.impact(projects, contracts, mod, None)
     targets = ["26.3-fabric"] if scope == "Iterate" else info["targets"]
     return dict(mod=mod, scope=scope, targets=targets, partners=impact["partners"],
+                ownership=workbench_ownership.review(mod, folder),
                 candidate_scenarios=impact["scenarios"], tasks=ecosystem.parity_tasks(targets),
                 gameplay="Select applicable server and client cases separately. This plan runs nothing.")
 

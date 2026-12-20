@@ -4,6 +4,7 @@ import re
 import subprocess
 
 import workbench as wb
+import workbench_ownership
 
 
 def commands(sub):
@@ -259,8 +260,9 @@ def regress(mod, branch="main", base=None, scope="Iterate"):
     if not changed:
         gaps.append("No changes against this base. Select an earlier commit for a wider comparison.")
     contracts = wb.catalog()[0][mod]["contracts"]
+    ownership = workbench_ownership.review(mod, root, changed)
     assert_pinned(spec)
-    return dict(mod=mod, branch=branch, revision=head, dirty=spec["dirty"], base=base, scope=scope,
+    return dict(ownership=ownership, mod=mod, branch=branch, revision=head, dirty=spec["dirty"], base=base, scope=scope,
                 targets=spec["targets"], parityTasks=wb.ecosystem.parity_tasks(spec["targets"]),
                 checks=checks, unmapped=sorted(set(changed) - matched),
                 gaps=gaps, candidateContracts=contracts,

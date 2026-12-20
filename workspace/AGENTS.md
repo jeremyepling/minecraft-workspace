@@ -2,6 +2,8 @@ Read C:\code\minecraft\AGENTS.md for the shared project layout, parallel feature
 
 Use [Workbench](docs/workbench.md) to look up earlier feature decisions and test history. For standalone features, record the agreed scope, acceptance check and unresolved player decisions with `python -B tools/workbench.py track` from the installed workspace. Keep the parent chat as coordinator. Refresh the dashboard for handoff. Historical reports alone cannot establish current coverage.
 
+Inspect ownership at workflow start and submission. When flagged, assign minecraft_ecosystem_reviewer before implementation and record a revision-specific ownership decision before handoff. See [feature handoffs](docs/workbench.md#feature-handoffs).
+
 ## Cross-repository context
 
 For standalone release preparation use [release readiness](skills/minecraft-release-readiness/SKILL.md) and [release marketing](skills/minecraft-release-marketing/SKILL.md). Inspect scheduled results before dispatching overlapping checks. The installed CLI provides the same reports if the current chat has an older MCP tool list.
