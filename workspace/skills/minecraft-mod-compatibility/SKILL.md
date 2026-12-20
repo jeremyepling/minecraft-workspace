@@ -3,6 +3,8 @@ name: minecraft-mod-compatibility
 description: Reproduce and verify gameplay interactions between Minecraft mods on specific game, loader, and provider releases. Use for optional integrations, cross-mod bug reports, or a requested compatibility matrix.
 ---
 
+For a modpack, use its published server distribution when available and copy the client overrides, scripts, data packs and configuration along with the manifest files. Start with the original distribution, then add the matching mod on both sides. On failure, compare the same setup without the mod. Record any server exclusions and any test-only helper that changes startup. Distinguish a dedicated login from a local world, and a login from a gameplay assertion. Explain whose installation needs a change only when the control supports that conclusion.
+
 For Field Day comparisons, use separate fresh copies of the same matching baseline for stock and patched runs. Check actual provider IDs and versions against the recipe before counting a station as covered. Follow [the Field Day workflow](C:/code/minecraft/workspace/docs/test-worlds.md).
 
 For mods embedding Minecraft Toolkit, compare each pinned revision and inspect the packaged private namespaces. Use the minecraft-toolkit skill. Independently pinned versions are supported.

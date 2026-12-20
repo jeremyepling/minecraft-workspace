@@ -1,5 +1,7 @@
 # 008. Keep standalone release evidence separate from publishing
 
+Frenchies owns its packaged-server runner and loader pins. The registry opts it into restart evidence with `packagedServer`. Workbench accepts the runner's JSON against the pinned release artifacts and keeps the observations in local history. It never starts an installer during a dashboard refresh. Fresh-server checks answer whether one released file can load and persist its entity. Pack author tests, modded multiplayer, resource measurements and hosted CI failures remain independent evidence.
+
 The four standalone mods have different provider combinations and different gameplay probes. A successful compile cannot establish player behavior or support an unobserved marketing claim.
 
 The [dependency watch](../dependency-watch.md) refreshes local candidates on explicit request. [Regression watch](../regression-watch.md) compares committed main changes with the last completed attempt and dispatches only its own jobs through the [existing scheduler](007-workbench-scheduler.md). It records the source revision, planned checks, gaps and receipt IDs. Matching completed runs are reused. A documentation-only change may inherit a previous watch result, while release checks require the candidate's own evidence.

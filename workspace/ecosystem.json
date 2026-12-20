@@ -65,6 +65,7 @@
       "checkout": "frenchies/main",
       "branch": "main",
       "owns": "Companions, equipment and couriers",
+      "packagedServer": true,
       "profiles": true,
       "exports": true,
       "toolkitProperties": "gradle/toolkit/toolkit.properties"

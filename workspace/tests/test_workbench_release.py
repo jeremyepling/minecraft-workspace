@@ -18,6 +18,28 @@ TARGET = "26.3-fabric"
 
 
 class ReadinessTest(unittest.TestCase):
+    def test_packaged_server_requires_exact_jar_runtime_and_identity(self):
+        folder = wb.DATA / "versions" / TARGET
+        folder.mkdir(parents=True)
+        (folder / "gradle.properties").write_text("fabric_loader_version=1\nfabric_api_version=2\n")
+        project = dict(checkout=str(wb.DATA), targets=[TARGET])
+        jars = {TARGET: dict(name="dog.jar", sha512="b"*128)}
+        row = dict(target=TARGET, jar="dog.jar", sha512="b"*128, revision=REV, minecraft="26.3",
+                   loader="fabric", version="1", api="2", status="PASS", mod="frenchies",
+                   summoned=[1, 2, 3, 4], reopened=[1, 2, 3, 4])
+        for wrong in (dict(sha512="a"*128), dict(jar="old.jar"), dict(revision="d"*40),
+                      dict(reopened=[1,2,3,5]), dict(reopened=[True,2,3,4]), dict(status="FAIL"), dict(api="3"),
+                      dict(version="10"), dict(loader="neoforge"), dict(summoned=[], reopened=[])):
+            with self.subTest(wrong=wrong), self.assertRaises(ValueError):
+                release.validate_server(dict(row, **wrong), wb.DATA, REV, jars)
+        with wb.database() as con:
+            wb.append(con, "packaged-server", wb.now(), row)
+        pinned = dict(status="PASS", jars=jars)
+        self.assertEqual(release.server_summary("frenchies", REV, project, pinned)["status"], "PASS")
+        self.assertEqual(release.server_summary("frenchies", "c"*40, project, pinned)["missing"], [TARGET])
+        jars[TARGET]["sha512"] = "f"*128
+        self.assertEqual(release.server_summary("frenchies", REV, project, pinned)["status"], "REVIEW")
+
     def setUp(self):
         temp = self.enterContext(tempfile.TemporaryDirectory())
         local = Path(temp)

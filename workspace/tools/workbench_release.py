@@ -1,6 +1,7 @@
 """Local release evidence for the registered standalone mods. Never publishes or starts a build."""
 import hashlib
 import json
+from pathlib import Path
 import re
 import subprocess
 import uuid
@@ -25,7 +26,10 @@ def register(sub, extra):
     review.add_argument("--evidence", help="Review key from the dependency or watch report")
     for field in ("reviewer", "note"):
         review.add_argument("--"+field, required=True)
-    extra.update({"release": report, "release-review": editorial})
+    servers = sub.add_parser("server-record", help="Import packaged-server restart receipts for a pinned build")
+    servers.add_argument("mod")
+    servers.add_argument("files", nargs="+", type=Path)
+    extra.update({"release": report, "release-review": editorial, "server-record": server_record})
 
 
 def standalone(projects, mod=None):
@@ -106,6 +110,73 @@ def artifacts(data, project, mod, revision, version):
     return dict(status="PASS", source=job["id"], jars=jars)
 
 
+def validate_server(row, root, revision, jars):
+    target = row.get("target")
+    if not isinstance(target, str) or target not in jars or row.get("revision") != revision:
+        raise ValueError("Expected a current packaged-server target and revision")
+    game, loader = target.rsplit("-", 1)
+    props = ecosystem.properties(root / "versions" / target / "gradle.properties")
+    jar = jars[target]
+    expected = dict(status="PASS", minecraft=game, loader=loader, jar=jar["name"], sha512=jar["sha512"],
+                    version=props["fabric_loader_version" if loader == "fabric" else "neo_version"],
+                    api=props["fabric_api_version"] if loader == "fabric" else None)
+    dog = row.get("summoned")
+    if (any(row.get(k) != value for k, value in expected.items())
+            or not isinstance(dog, list) or len(dog) != 4
+            or not all(type(x) is int and -(2**31) <= x < 2**31 for x in dog)
+            or not any(dog) or dog != row.get("reopened")
+            or not all(type(x) is int for x in row["reopened"])):
+        raise ValueError(f"{target} needs the pinned jar, matching loader and same Frenchie after restart")
+    return dict(expected, target=target, revision=revision, summoned=dog, reopened=dog)
+
+
+def server_record(mod, files):
+    project = standalone(wb.catalog()[0], mod)[mod]
+    if not project.get("packagedServer"):
+        raise ValueError("This mod has no registered packaged-server check")
+    root = wb.HOME.parent / project["checkout"]
+    revision = ecosystem.git(root, "rev-parse", "HEAD")
+    require_clean(project, mod, revision)
+    pinned = artifacts(wb.snapshot(), project, mod, revision, ecosystem.properties(root / "gradle.properties")["mod_version"])
+    if pinned["status"] != "PASS":
+        raise ValueError(pinned["reason"])
+    records = {}
+    for path in files:
+        raw = json.loads(path.read_text(encoding="utf-8-sig"))
+        if not isinstance(raw, dict):
+            raise ValueError("Expected a packaged-server JSON object")
+        row = validate_server(raw, root, revision, pinned["jars"])
+        if row["target"] in records:
+            raise ValueError("Duplicate packaged-server target")
+        records[row["target"]] = dict(row, mod=mod)
+    require_clean(project, mod, revision)
+    with wb.database() as con:
+        for row in records.values():
+            key = hashlib.sha256(json.dumps(row, sort_keys=True).encode()).hexdigest()
+            wb.append(con, "packaged-server", wb.now(), row, "server-" + key)
+    return dict(mod=mod, revision=revision, recorded=sorted(records))
+
+
+def server_summary(mod, revision, project, pinned):
+    root = wb.HOME.parent / project["checkout"]
+    passed = {}
+    if pinned["status"] == "PASS":
+        with wb.database(readonly=True) as con:
+            for row in wb.rows(con, "packaged-server"):
+                if row.get("mod") != mod or row.get("revision") != revision:
+                    continue
+                try:
+                    valid = validate_server(row, root, revision, pinned["jars"])
+                except ValueError:
+                    continue
+                passed.setdefault(valid["target"], row["id"])
+    missing = sorted(set(project["targets"]) - set(passed))
+    reason = f"{len(passed)}/{len(project['targets'])} packaged servers retained the same Frenchie after restart."
+    if missing:
+        reason += " Missing current evidence for " + ", ".join(missing)
+    return dict(status="REVIEW" if missing else "PASS", reason=reason, missing=missing, evidence=passed)
+
+
 def evaluate(data, coverage, gates, review):
     """Summarize actual observations separately from the automatic scheduler's chosen scope."""
     mod, rev = coverage["mod"], coverage["revision"]
@@ -179,6 +250,8 @@ def inspect(data, project, coverage, reviews, dependency):
             raise ValueError(", ".join(problems))
         version = ecosystem.properties(root / "gradle.properties")["mod_version"]
         gates["artifacts"] = artifacts(data, project, mod, rev, version)
+        if project.get("packagedServer"):
+            gates["packagedServers"] = server_summary(mod, rev, project, gates["artifacts"])
         gates["watch"] = watch.summary(mod, rev)
         gates["marketing"] = marketing.report(mod)
         for area in ("dependencies","watch"):

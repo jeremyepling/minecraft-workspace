@@ -21,6 +21,21 @@ python -B tools/workbench.py release --mod hammer --strict
 | Marketing | [Audit copy, media and guides](release-marketing.md) against the candidate. Keep unresolved links, installation support and footage provenance visible. |
 | Alerts | Inspect priority-zero maintenance findings, including current failures and baseline regressions. |
 
+## Packaged server restart
+
+For Frenchies, read the **packagedServers** entry in Releases. Use the [runner instructions](https://github.com/jeremyepling/frenchies/blob/main/docs/testing.md) or download the eight `server-<target>` artifacts from the Build workflow at the candidate SHA. After a clean Full queue build, import the actual JSON files from an isolated results folder.
+
+```powershell
+$receipts = (Get-ChildItem C:/test/frenchies-results -Recurse -File -Filter server.json).FullName
+python -B tools/workbench.py server-record frenchies @receipts
+python -B tools/workbench.py release --mod frenchies
+python -B tools/workbench.py refresh
+```
+
+The release view counts each target once. A missing receipt needs review. A different revision, loader, Fabric API, artifact name, SHA-512 or reopened entity ID cannot satisfy the check. A hosted artifact built with different bytes requires a local replay against the pinned jar. Preserve failed attempts and report unresolved failures even if a local replay passes.
+
+Use a separate pack report for the pack version, distributed server files, shipped overrides, any changes and whether a client connected to a dedicated server. Benchmark comparisons need a matched baseline, sample counts, median and p95 server tick time, entity and chunk counts, and heap snapshots. Link the raw run and record any competing machine load. Keep performance observations specific to the measured setup.
+
 ## Record decisions
 
 Have the release editor prepare copy and the release reviewer assess the evidence. The coordinator records actual decisions. Use the full revision from the report. Editorial approval covers the current README and media review. It cannot clear a missing file, unreadable checkout or technical failure. Record `changes` to supersede a previous approval.
