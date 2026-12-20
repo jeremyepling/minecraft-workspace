@@ -13,8 +13,8 @@ All four standalone mods share the registry, reporting, handoffs and save checks
 | 3. Decision inbox | First version available. Searchable local snapshot with five views | Filter by project, inspect decisions, review older failures and distinguish missing evidence from stale evidence. |
 | 4. Scheduling | First version available. Persistent queue, checkout scheduling, hash-verified artifacts, private worlds and explicit retries | Run two independent checks concurrently, serialize a conflicting writer and recover from an interrupted job. |
 | 5. Triage and planning | First version available. [Failure history and regression plans](#failure-triage), two read-only roles and reviewed comparisons | Reproduce a saved failure, distinguish a broken fixture from broken gameplay and link the assertion to the original revision. |
-| 6. Exploration | First version available. [Generate, reduce and replay](#sequence-exploration) interruptible Paintbrush requests | Replay a short deterministic counterexample and add it to the owning mod's suite. |
-| 7. Persistence and multiplayer | [Independent save checks](#save-and-multiplayer-checks) for four mods. Multiplayer and mod upgrades use Frenchies. | Reopen a private save without rerunning setup. Verify the exact state and keep the closed archive unchanged. |
+| 6. Exploration | [Generate, reduce and replay](#sequence-exploration) action sequences for all four standalone mods | Replay a short deterministic counterexample and add it to the owning mod's suite. |
+| 7. Persistence and multiplayer | [Independent save checks](#save-and-multiplayer-checks) and [two-player cases](#two-player-gametests). Frenchies combines both in one scenario. | Reopen a private save without rerunning setup. Verify the exact state and keep the closed archive unchanged. |
 | 8. Visuals and performance | First version available. [Matched captures and workload histories](#visual-and-performance-comparisons) | Detect a known visual change and compare timing distributions under equivalent conditions. |
 | 11. Feature orchestration | First version available. [Feature handoffs](#feature-handoffs) for the four standalone mods | Coordinate worktree, regression plan, build, verification and review. A changed revision invalidates open handoffs. |
 | 12. Engineering knowledge | First version available. [Cross-chat recall](#engineering-knowledge) | Link a decision to durable evidence and retrieve it from a new process. Preserve earlier decisions when replacing a note. |
@@ -95,12 +95,22 @@ Path rules suggest candidate fixtures, source files, assertions and gaps. Inspec
 
 ### Sequence exploration
 
-The first adapter exercises Builder's Workshop Paintbrush requests. It follows the seeded interruption approach from [Frenchies](https://github.com/jeremyepling/frenchies/blob/main/docs/testing.md#lifecycle-regression-runs). Workbench stores each action so replay does not depend on recreating a random stream. Frenchies still uses its existing in-world lifecycle runner. Its timing and pathfinding can vary.
+Workbench compiles the selected checkout's Java sources and a test harness in a private directory. It stores each action so replay does not depend on recreating a random stream. These checks exercise isolated rules. Use the owning mod's fixtures for in-world behavior, client gestures and multiplayer interactions.
 
-Run the following in the installed workspace with JDK 25 and a trusted Workshop checkout containing [BrushSequence](https://github.com/jeremyepling/builders-workshop/blob/main/src/test/java/net/j40climb/mallet/client/BrushSequence.java). Use `--branch feature/example` to select a registered checkout. The default is local main.
+| Command after `explore` | Rule under test | Limits |
+| --- | --- | --- |
+| `hammer` | Tap, double-tap, hold thresholds and reset on the pinned Hammer gesture recognizer | Client events and packets require a client test |
+| `frenchies` | Pickup progress, abandonment and retry deadlines for two item identities | Navigation and delivery need the in-world runner |
+| `florafauna` | Nested transaction snapshots, rollback and commit callbacks on two integer-backed slots | Uses only the 1.21.1 NeoForge transfer implementation. Live inventories require GameTests |
+| `brush` | Workshop Paintbrush request cancellation, reselection and delayed replies | The historical control is available for this case only |
+
+Use JDK 25 in the installed workspace and trusted checkouts. Use `--branch feature/example` to select a registered checkout. The default is local main. New harnesses live under [sequences](../tools/sequences) and use the Java fixture hash as their fixture revision. Workshop provides its own [BrushSequence](https://github.com/jeremyepling/builders-workshop/blob/main/src/test/java/net/j40climb/mallet/client/BrushSequence.java).
 
 ```powershell
 python -B tools/workbench.py explore brush --seed 20261220 --steps 64 --runs 8
+python -B tools/workbench.py explore hammer --seed 20261220 --steps 128 --runs 16
+python -B tools/workbench.py explore frenchies --seed 20261220 --steps 128 --runs 16
+python -B tools/workbench.py explore florafauna --seed 20261220 --steps 128 --runs 16
 python -B tools/workbench.py refresh
 ```
 
@@ -150,7 +160,28 @@ Use `builders-workshop` or `florafauna` in place of `hammer`. Reuse an existing 
 | Builder’s Workshop | Paintbrush preset with a unique seed and the expected serialized paint settings | Applying the restored preset, structural history and multiplayer undo after restart |
 | FloraFauna | Storage Anchor with its original UUID and a single manual link to the station barrel | Player linking, item routing and recovery after restart |
 
-These are zero-player, same-build checks. They do not establish upgrade compatibility, a multiplayer result or a performance baseline. The three cases have no other game or loader coverage through this runner. Visual comparisons accept matched evidence from all four projects. Automated action exploration currently supplies the Workshop Paintbrush case.
+These are zero-player, same-build checks. They do not establish upgrade compatibility, a multiplayer result or a performance baseline. The three cases have no other game or loader coverage through this runner. Visual comparisons accept matched evidence from all four projects.
+
+#### Two-player GameTests
+
+Run these from the installed workspace with a clean main checkout. Each wrapper acquires its own headless checkout lock, so independent mods can run concurrently. Use `-Offline` when dependencies are cached.
+
+```powershell
+./Invoke-WorkbenchMultiplayer.ps1 -Mod hammer
+./Invoke-WorkbenchMultiplayer.ps1 -Mod builders-workshop
+./Invoke-WorkbenchMultiplayer.ps1 -Mod florafauna
+python -B tools/workbench.py refresh
+```
+
+| Mod and target | Expected observation |
+| --- | --- |
+| Hammer 26.3 Fabric | One player's tunnel cut leaves the other player's single-block mode intact |
+| Builder's Workshop 26.3 NeoForge | A conflicting undo preserves inventory and history. The original edit can be undone once after the second player reverts the move |
+| FloraFauna 26.3 Fabric | Replacing a chamber invalidates a second player's stale menu and drops the twelve named copper items exactly once |
+
+These cases use two server-side players during one server session. Workshop reopens its journal in that session. Its Fabric test registry currently lacks this selector. Frenchies uses the two-player restart fixture below. **Coverage** reports live GameTests separately from two-player restarts.
+
+**Multiplayer** shows each attempt and its local evidence directory. A pass requires a clean pinned revision, a successful Gradle run, fresh XML with exactly the requested test, and the loaded runtime and completion marker in the fresh log. An unmatched selector is a coverage gap. Review the log before diagnosing gameplay. The launcher uses the checkout's disposable GameTest directory. Raw logs stay local under `.workbench/multiplayer`.
 
 #### Frenchies
 
@@ -163,7 +194,7 @@ python -B tools/workbench.py refresh
 
 Omit `-Offline` if Gradle needs dependencies. The wrapper checks the original archive digest and clean revision, obtains the checkout lock, and runs [the Frenchies server fixture](https://github.com/jeremyepling/frenchies/blob/main/docs/testing.md#field-day-endurance). The first server saves cargo in flight. A second server opens that same private save. Two embedded Survival players have separate dog teams and delivery lanes. The mod verifies owner permissions, dog identities, equipment, cargo conservation and explicit resume behavior. Repeat runs always create new private copies.
 
-Choose a registered Frenchies feature checkout with `-Branch feature/restart-catchup` when testing the catch-up fixture. On revisions that include it, add `-ExerciseCatchUp` to force a departure during reopening. A passing control requires saved custody, a matching follower UUID returning within 200 ticks and a completed delivery run. Workbench keeps the control separate from ordinary endurance timings. A transient count of three live dogs alone cannot prove loss or recovery.
+Add `-ExerciseCatchUp` on Frenchies main to force a departure during reopening. Use `-Branch feature/example` to check a registered worktree containing the fixture. A passing control requires saved custody, a matching follower UUID returning within 200 ticks and a completed delivery run. Workbench keeps the control separate from ordinary endurance timings. A transient count of three live dogs alone cannot prove loss or recovery.
 
 **Restarts** requires distinct team files, the saved batch count, matching runtime and provider versions, and the copied recipe. A PASS requires both passing server results and complete timing samples. When the second server reports a failed assertion confirmed in its log, the importer records FAIL, returns a nonzero exit code and surfaces it in Inbox and Triage. Earlier launch errors and incomplete evidence stop the runner without a receipt. Only passing restarts qualify for timing comparisons. Preserve the run directory under the checkout's `versions/1.21.1-neoforge/.tmp/cargo-multiplayer/` with its results. The local database retains summaries, hashes and timing series. To import an already verified run from the same checkout, use `python -B tools/workbench.py restart <run-id> --ticks 1600 --revision <recorded-sha> --archive-sha512 <pre-run-digest> --host <machine>`. Use the values recorded before launch. An import relies on the operator's attribution.
 
@@ -247,7 +278,7 @@ The server uses local standard input and output. It needs no listening port, acc
 | `minecraft_triage` | Optional `mod` and zero-based `offset`. Returns up to twenty historical failures including reviewed comparisons. |
 | `minecraft_regression_plan` | Required `mod`. Optional `branch`, full SHA `base` and `scope`. Returns changed paths, proposed checks, contracts and gaps. |
 | `minecraft_plan` | Required `mod` and optional `scope` of Iterate or Full. Reads registered main targets and potential partners. Use the actual feature checkout for execution. |
-| `minecraft_history` | Required `kind` of queue, jobs, receipts, reports, explorations, restarts, timings, captures, visuals or decisions. Optional `mod` and zero-based `offset`. Returns up to twenty records. |
+| `minecraft_history` | Required `kind` of queue, jobs, receipts, reports, explorations, restarts, multiplayer, timings, captures, visuals or decisions. Optional `mod` and zero-based `offset`. Returns up to twenty records. |
 | `minecraft_workflows` | Optional `mod` or `key`. Returns assignments, pinned plans, report history and pending roles. |
 | `minecraft_recall` | Optional `mod`, `query` and zero-based `offset`. Searches current notes, prior decisions and reviewed comparisons. |
 

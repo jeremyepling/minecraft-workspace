@@ -122,6 +122,14 @@ const restart = r => r.scenario==='field-day-station'
   [r.target,r.players+' players','Saved during batch '+r.phases[0].perRoute,
    r.failure || r.phases[1].perRoute+' delivered per route',date(r.stamp)].join(' · '),r];
 inbox.push(...data.restarts.filter(r=>r.outcome==='FAIL').map(restart));
+const twoPlayer = r => [names[r.mod]+' / '+r.title,r.outcome,
+  [r.target,r.revision.slice(0,8),r.case,r.failure,date(r.stamp)].filter(Boolean).join(' · '),r];
+const multiplayerSeen = new Set();
+for(const r of data.multiplayer){
+  const key=JSON.stringify([r.case,r.target,r.revision]);
+  if(!multiplayerSeen.has(key) && r.outcome==='FAIL') inbox.push(twoPlayer(r));
+  multiplayerSeen.add(key);
+}
 const views=[
  ['Inbox','Needs attention','Open decisions, review requests, unresolved queue attempts, parity runs and current ecosystem failures.',inbox],
  ['Features','Feature work','Registered feature worktrees and saved decisions. Expand a feature to inspect its history.',data.features.map(feature)],
@@ -132,7 +140,7 @@ const views=[
  ['Triage','Failure history','Historical observations and reviewed comparisons. A later pass leaves the original failure intact.',
    data.triage.map(r=>[(names[r.mod]||r.mod)+' / '+(r.case||r.kind),r.classification,
      [r.revision?.slice(0,8)||'Revision unknown',r.target,r.next,date(r.stamp)].filter(Boolean).join(' · '),r])],
- ['Explore','Sequence exploration','Inspect the exact actions, implementation and fixture revisions. Historical failures are controls. These runs test shared Java logic only.',
+ ['Explore','Sequence exploration','Inspect each action list, source hashes and scenario scope. These runs exercise isolated Java logic. Historical failures are controls.',
    data.explorations.map(exploration)],
  ['Restarts','Save and multiplayer checks','Each check reopens its own private Field Day save. Station checks inspect stored state. Frenchies also verifies two players, dog identities and cargo.',
    data.restarts.map(restart)],
@@ -147,8 +155,11 @@ const views=[
    data.coverage.map(r=>[names[r.mod]+' / '+(r.revision?.slice(0,8)||'Missing checkout'),r.restartStatus,
      [Object.values(r.builds).filter(x=>x==='PASS').length+'/'+r.targets.length+' builds passed',
       'Restarts '+r.restartPasses+' passed, '+r.restartFailures+' failed',...r.restartTargets,
-      r.multiplayer?'Multiplayer pass':'No multiplayer pass',r.explorationRuns+' exploration runs',
-      r.timingPairs+' timing pairs',r.archivedVisualPairs+' archived visual comparisons'].join(' · '),r])]
+      r.multiplayer?'Two-player restart passed':'No two-player restart pass',
+      ['Two-player GameTest',r.twoPlayerTarget,r.twoPlayerGameTest].filter(Boolean).join(' '),r.explorationRuns+' exploration runs',
+      r.timingPairs+' timing pairs',r.archivedVisualPairs+' archived visual comparisons'].join(' · '),r])],
+ ['Multiplayer','Two-player GameTests','Two server-side players in one 26.3 session. Workshop uses NeoForge. Hammer and FloraFauna use Fabric. See Restarts for Frenchies checks that stop and reopen the server.',
+   data.multiplayer.map(twoPlayer)]
 ];
 let view=Number(location.hash.slice(1));
 if(!Number.isInteger(view)||!views[view]) view=0;

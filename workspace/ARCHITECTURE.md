@@ -1,5 +1,7 @@
 # Minecraft project map
 
+[Generated actions](docs/workbench.md#sequence-exploration) compare production Java logic with independent expectations. Each adapter identifies the source files it compiles and the limits of its checks. [Two-player GameTests](docs/workbench.md#two-player-gametests) exercise server interactions separately, with a named selector and a fresh XML report from the owning mod.
+
 [Workbench persistence checks](docs/workbench.md#save-and-multiplayer-checks) use the queue's immutable 26.3 Fabric jar for each standalone station. Only the selected mod and Fabric API enter that private server. The first process seeds state and the second observes it. Frenchies owns a separate two-player fixture on 1.21.1 NeoForge. Coverage compares recorded evidence with the primary checkout's revision.
 
 Workbench stores [handoffs and engineering notes](docs/workbench.md#feature-handoffs) in the local history database shared by Minecraft chats on this PC. The CLI records work. Codex reads through MCP and assigns people or agents. The existing checkout locks and release owners retain execution and publishing authority. [Evidence adapters](docs/workbench.md#save-and-multiplayer-checks) validate server receipts and compare captures without modifying production jars or baseline worlds.

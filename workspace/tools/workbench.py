@@ -213,7 +213,7 @@ def matrix(projects, contracts, states, receipts):
                        completed=record and record["completed"])
 
 
-def coverage(projects, states, jobs, restarts, explorations, timings, visuals):
+def coverage(projects, states, jobs, restarts, explorations, timings, visuals, multiplayer=()):
     """Evidence for the primary checkout. A clean branch result counts only at the same commit."""
     for mod, project in projects.items():
         if project["kind"] != "mod":
@@ -235,12 +235,16 @@ def coverage(projects, states, jobs, restarts, explorations, timings, visuals):
         status = "STALE" if runs else "UNTESTED"
         if results:
             status = "MIXED" if len(results) > 1 else next(iter(results))
+        live = [r for r in multiplayer if r["mod"] == mod and current(r)]
         yield dict(mod=mod, revision=revision, targets=project["targets"], builds=builds,
                    restartStatus=status, restartTargets=sorted({r["target"] for r in matched}),
                    restartPasses=sum(r["outcome"] == "PASS" for r in matched),
                    restartFailures=sum(r["outcome"] == "FAIL" for r in matched),
                    restartIds=[r["id"] for r in matched],
                    multiplayer=any(r["players"] >= 2 and r["outcome"] == "PASS" for r in matched),
+                   twoPlayerGameTest=live[0]["outcome"] if live else "UNTESTED",
+                   twoPlayerTarget=live[0]["target"] if live else None,
+                   twoPlayerIds=[r["id"] for r in live],
                    explorationRuns=sum(r["mod"] == mod and current(r) and not r.get("historical")
                                        for r in explorations),
                    timingPairs=sum(r["mod"] == mod and r["revisions"][-1] == revision for r in timings),
@@ -276,14 +280,16 @@ def snapshot():
             latest[item["mod"], item["branch"]] = dict(entry, **item)
         jobs, queue, reports = list(history(con)), list(queue_rows(con)), list(rows(con, "report"))
         restarts = list(rows(con, "restart"))
+        multiplayer = list(rows(con, "multiplayer"))
         explorations = list(rows(con, "exploration"))
         timings, visuals = list(rows(con, "timing")), list(rows(con, "visual"))
         return dict(asOf=now(), revisions=states, features=list(latest.values()), decisions=features,
                     jobs=jobs, queue=queue, reports=reports, receipts=checks,
                     explorations=explorations, restarts=restarts, timings=timings, visuals=visuals,
-                    coverage=list(coverage(projects, states, jobs, restarts, explorations, timings, visuals)),
+                    multiplayer=multiplayer,
+                    coverage=list(coverage(projects, states, jobs, restarts, explorations, timings, visuals, multiplayer)),
                     workflows=flow.workflows(con), knowledge=flow.knowledge(con),
-                    triage=analysis.failures(jobs, queue, reports, list(rows(con, "comparison")), restarts),
+                    triage=analysis.failures(jobs, queue, reports, list(rows(con, "comparison")), restarts, multiplayer),
                     matrix=list(matrix(projects, contracts, states, checks)))
 
 
@@ -300,7 +306,7 @@ def dashboard():
     tmp.replace(output)
     return dict(path=str(output), warnings=issues, **{k: len(data[k]) for k in
                 ("features", "jobs", "queue", "reports", "receipts", "matrix", "triage", "explorations",
-                 "restarts", "timings", "visuals", "workflows", "knowledge")})
+                 "restarts", "timings", "visuals", "workflows", "knowledge", "multiplayer")})
 
 
 def main():

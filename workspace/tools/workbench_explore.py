@@ -1,4 +1,4 @@
-"""Bounded exploration of mod-owned, deterministic request tests. CLI execution only."""
+"""Bounded exploration of deterministic mod logic. CLI execution only."""
 import argparse
 import hashlib
 import json
@@ -11,6 +11,7 @@ import uuid
 
 import workbench as wb
 import workbench_queue as queue
+from sequences import florafauna, frenchies, hammer
 
 MOD = "builders-workshop"
 OLD_BRUSH = "799aae34662d103d0732408bda23219b6530cb96"
@@ -18,6 +19,7 @@ PACKAGE = "net.j40climb.mallet.client"
 ACTIONS = {"USE", "ACCEPT", "ESCAPE", "ACK", "DENY", "RESET"}
 MAX_STEPS = 256
 MAX_PROBES = 2048
+ADAPTERS = {"hammer": hammer, "frenchies": frenchies, "florafauna": florafauna}
 
 
 def brush_actions(seed, steps):
@@ -118,15 +120,30 @@ def compile_brush(folder, sources, historical=False):
                 raise ValueError("Check the historical Escape adapter against the current test source")
             raw = raw.replace(b"requests.close(", b"requests.begin(")
         (folder / name).write_bytes(raw)
+    return compile_batch(folder, sources, PACKAGE + ".BrushSequence")
+
+
+def compile_batch(folder, sources, main):
     subprocess.run(["javac", "--release", "21", "-encoding", "UTF-8", "-proc:none",
                     "-classpath", ".", "-d", ".", *sources], cwd=folder, check=True, timeout=40)
 
     def run(candidates):
         batch = "".join(",".join(seq) + "\n" for seq in candidates)
-        result = subprocess.run(["java", "-cp", ".", PACKAGE + ".BrushSequence"], input=batch,
+        result = subprocess.run(["java", "-cp", ".", main], input=batch,
                                 cwd=folder, text=True, stdout=subprocess.PIPE, timeout=20, check=True)
         return result.stdout.splitlines()
     return run
+
+
+def adapter_inputs(spec, adapter):
+    root = Path(spec["checkout"])
+    fixture = Path(adapter.__file__).with_name(adapter.MAIN.split(".")[-1] + ".java")
+    paths = [root / relative for relative in adapter.SOURCES] + [fixture]
+    sources = {p.name: p.read_bytes().replace(b"\r\n", b"\n") for p in paths}
+    if len(sources) != len(paths):
+        raise ValueError("Duplicate Java filenames in scenario")
+    queue.assert_pinned(spec)
+    return sources, fixture.name
 
 
 def previous(key):
@@ -135,7 +152,9 @@ def previous(key):
     if not row:
         raise ValueError("Unknown exploration ID")
     record = json.loads(row["detail"])
-    if record["scenario"] != "brush" or record["mod"] != MOD:
+    scenario = record["scenario"]
+    if (scenario == "brush" and record["mod"] != MOD or
+            scenario != "brush" and (scenario not in ADAPTERS or record["mod"] != scenario or record["historical"])):
         raise ValueError("Unexpected scenario")
     return record
 
@@ -143,35 +162,56 @@ def previous(key):
 def execute(args):
     replay = args.action == "replay"
     parent = previous(args.id) if replay else None
+    scenario = parent["scenario"] if replay else args.action
+    adapter = ADAPTERS.get(scenario)
+    allowed = adapter.ACTIONS if adapter else ACTIONS
     if replay:
         sequence = parent["actions"] if args.full or parent["outcome"] == "UNSTABLE" else parent.get("reduced", parent["actions"])
         seed, runs = parent["seed"], 1
-        if not 1 <= len(sequence) <= MAX_STEPS or any(a not in ACTIONS for a in sequence):
+        if not 1 <= len(sequence) <= MAX_STEPS or any(a not in allowed for a in sequence):
             raise ValueError("Invalid stored action sequence")
         historical = parent["historical"] and not args.control
     else:
-        seed, runs, historical = args.seed, args.runs, args.historical
+        seed, runs, historical = args.seed, args.runs, getattr(args, "historical", False)
         if not 1 <= args.steps <= MAX_STEPS or not 1 <= runs <= 32 or not 0 <= seed <= 2**63 - runs:
             raise ValueError("Choose 1..256 steps, 1..32 runs and non-negative signed 64-bit seeds")
-    spec = queue.build_spec(MOD, args.branch, "Iterate", False)
-    sources = inputs(spec, historical)
+    mod = scenario if adapter else MOD
+    spec = queue.build_spec(mod, args.branch, "Full" if adapter is florafauna else "Iterate", False)
+    if adapter:
+        sources, fixture = adapter_inputs(spec, adapter)
+    else:
+        sources, fixture = inputs(spec, historical), "BrushSequence.java"
     hashes = {name: hashlib.sha256(raw).hexdigest() for name, raw in sources.items()}
     if replay:
-        if parent["sourceSha256"]["BrushSequence.java"] != hashes["BrushSequence.java"]:
+        if parent["sourceSha256"].get(fixture) != hashes[fixture]:
             raise ValueError("The scenario fixture changed. Restore its recorded revision for comparison.")
         if not args.control and parent["sourceSha256"] != hashes:
             raise ValueError("Replay inputs changed. Restore matching sources or use --control for a comparison.")
-    meta = dict(mod=MOD, scenario="brush", branch=args.branch, historical=historical,
-                revision=OLD_BRUSH if historical else spec["revision"], fixtureRevision=spec["revision"],
-                dirty=spec["dirty"], sourceSha256=hashes, scope="shared Java request state",
-                escapeMethod="begin" if historical else "close",
+    meta = dict(mod=mod, scenario=scenario, branch=args.branch, historical=historical,
+                revision=OLD_BRUSH if historical else spec["revision"],
+                dirty=spec["dirty"], sourceSha256=hashes, scope=adapter.SCOPE if adapter else "shared Java request state",
                 java=subprocess.check_output(["java", "--version"], text=True, timeout=10).splitlines()[0])
+    if adapter:
+        raw = Path(adapter.__file__).read_bytes().replace(b"\r\n", b"\n")
+        meta.update(generatorSha256=hashlib.sha256(raw).hexdigest(), sources=adapter.SOURCES,
+                    fixtureRevision=hashes[fixture], fixture=fixture)
+    else:
+        meta.update(escapeMethod="begin" if historical else "close", fixtureRevision=spec["revision"])
     if replay:
         meta.update(replayOf=args.id, control=args.control)
-    with tempfile.TemporaryDirectory(prefix="workbench-brush-") as directory:
-        run = compile_brush(Path(directory), sources, historical)
+    with tempfile.TemporaryDirectory(prefix="workbench-" + scenario + "-") as directory:
+        folder = Path(directory)
+        if adapter:
+            for name, raw in sources.items():
+                (folder / name).write_bytes(raw)
+            run = compile_batch(folder, sources, adapter.MAIN)
+        else:
+            run = compile_brush(folder, sources, historical)
+        generate = adapter.generate if adapter else brush_actions
         for value in range(seed, seed + runs):
-            actions = sequence if replay else brush_actions(value, args.steps)
+            actions = sequence if replay else generate(value, args.steps)
+            if not replay and (len(actions) != args.steps or any(a not in allowed for a in actions)):
+                raise ValueError("Generator returned an invalid action list")
             result = explore(run, actions, shrink=not replay)
             record = dict(meta, seed=value, **result)
             if replay:
@@ -189,15 +229,17 @@ def main(argv):
     cli = argparse.ArgumentParser(description=__doc__)
     sub = cli.add_subparsers(dest="action", required=True)
     brush = sub.add_parser("brush", help="Explore Workshop Paintbrush requests")
-    brush.add_argument("--seed", type=int, default=20261220)
-    brush.add_argument("--steps", type=int, default=64)
-    brush.add_argument("--runs", type=int, default=1, help="Consecutive seeds, stop at first failure")
     brush.add_argument("--historical", action="store_true", help="Use the known pre-fix request classes")
+    scenarios = [brush] + [sub.add_parser(name, help=adapter.SCOPE) for name, adapter in ADAPTERS.items()]
+    for command in scenarios:
+        command.add_argument("--seed", type=int, default=20261220)
+        command.add_argument("--steps", type=int, default=64)
+        command.add_argument("--runs", type=int, default=1, help="Consecutive seeds, stop at first failure")
     replay = sub.add_parser("replay", help="Replay a saved sequence, using its reduction when available")
     replay.add_argument("id")
     replay.add_argument("--full", action="store_true", help="Replay the original sequence")
     replay.add_argument("--control", action="store_true", help="Compare against the selected checkout's current code")
-    for parser in (brush, replay):
+    for parser in [*scenarios, replay]:
         parser.add_argument("--branch", default="main")
     try:
         return execute(cli.parse_args(argv))

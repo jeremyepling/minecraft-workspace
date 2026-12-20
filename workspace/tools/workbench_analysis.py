@@ -58,8 +58,13 @@ def hint(job):
     return "unknown", "Inspect the first failure in the captured log and verify the runtime."
 
 
-def failures(jobs, queue, reports, comparisons, restarts=()):
+def failures(jobs, queue, reports, comparisons, restarts=(), multiplayer=()):
     result = []
+    for run in multiplayer:
+        if run["outcome"] == "FAIL":
+            result.append(dict(kind="multiplayer", mod=run["mod"], id=run["id"], stamp=run["stamp"],
+                               revision=run["revision"], target=run["target"], case=run["case"],
+                               classification=run["failure"], next=f"Inspect {run['path']}/gradle.log"))
     for run in restarts:
         if run["outcome"] == "FAIL":
             station = run.get("scenario") == "field-day-station"
@@ -100,7 +105,7 @@ def triage(mod=None, offset=0):
         raise ValueError("Expected a non-negative offset")
     with wb.database(readonly=True) as con:
         items = failures(wb.history(con), list(wb.queue_rows(con)), wb.rows(con, "report"),
-                         list(wb.rows(con, "comparison")), wb.rows(con, "restart"))
+                         list(wb.rows(con, "comparison")), wb.rows(con, "restart"), wb.rows(con, "multiplayer"))
     matches = [r for r in items if mod is None or mod == r["mod"]]
     return dict(total=len(matches), items=matches[offset:offset+20])
 

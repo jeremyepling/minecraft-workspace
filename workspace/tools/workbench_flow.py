@@ -170,7 +170,7 @@ def remember(mod, category, title, note, source, replaces=None):
         if not event:
             raise ValueError("Link an existing event ID")
         detail = json.loads(event["detail"])
-        if detail.get("mod") != mod or event["kind"] not in ("comparison","feature","exploration","restart",
+        if detail.get("mod") != mod or event["kind"] not in ("comparison","feature","exploration","restart","multiplayer",
                                                              "visual","timing","handoff","workflow","report","parity"):
             raise ValueError("Choose evidence for the same mod")
         if replaces:

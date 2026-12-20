@@ -27,6 +27,8 @@ For [Frenchies restart verification](C:/code/minecraft/workspace/docs/workbench.
 
 For [standalone save checks](C:/code/minecraft/workspace/docs/workbench.md#save-and-multiplayer-checks), use `./Invoke-WorkbenchPersistence.ps1 -SourceId <passing-queue-id>` with the clean 26.3 Fabric artifact. It takes the isolated headless lock. Check the exact revision, both server logs, and the Hammer settings, Workshop brush preset or FloraFauna anchor link. Keep player actions, upgrades and multiplayer claims separate from these console checks.
 
+For [two-player GameTests](C:/code/minecraft/workspace/docs/workbench.md#two-player-gametests), run `./Invoke-WorkbenchMultiplayer.ps1 -Mod <project>` from the installed workspace. It takes the headless lock. Use it for Hammer tool independence, Workshop conflicting undo or FloraFauna stale chamber menus on clean main. Report the exact selector, target and receipt. These checks keep the server running.
+
 ### Private Windows client startup
 
 If an isolated 26.3 Fabric client repeatedly exits with `0xC0000005` during resource loading without a HotSpot report, preserve the original log. A Win64 Python fixture using a private desktop can opt into `workspace/tools/playtest/client_trace.py`. This changes startup timing and reports unhandled native exceptions. Keep the hidden ScriptedClient guard and the same jar, save isolation and assertions. Do not apply tracing to a player's game, Gradle daemon or ordinary headless checks.

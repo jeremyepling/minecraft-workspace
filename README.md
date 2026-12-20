@@ -4,7 +4,7 @@ The [Workbench coverage view and save checks](workspace/docs/workbench.md#save-a
 
 Workbench now supports [multiplayer restarts](workspace/docs/workbench.md#save-and-multiplayer-checks), [visual and timing comparisons](workspace/docs/workbench.md#visual-and-performance-comparisons), [feature handoffs](workspace/docs/workbench.md#feature-handoffs) and [engineering knowledge](workspace/docs/workbench.md#engineering-knowledge) across local chats.
 
-[Workbench sequence exploration](workspace/docs/workbench.md#sequence-exploration) generates interrupted Paintbrush requests, reduces reproducible failures and replays them against a control.
+[Workbench sequence exploration](workspace/docs/workbench.md#sequence-exploration) exercises interrupted Paintbrush requests, Hammer gestures, Frenchies pickup retries and FloraFauna transfer rollback. [Two-player GameTests](workspace/docs/workbench.md#two-player-gametests) check conflicts and player isolation in a running server.
 
 [Minecraft Workbench and roadmap](workspace/docs/workbench.md) covers the [local scheduler](workspace/docs/workbench.md#scheduling-checks), feature inbox, check history, dashboard and read-only Codex tools.
 
