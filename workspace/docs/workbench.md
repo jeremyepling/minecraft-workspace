@@ -369,7 +369,7 @@ The server uses local standard input and output. It needs no listening port, acc
 | `minecraft_plan` | Required `mod` and optional `scope` of Iterate or Full. Reads registered main targets and potential partners. Use the actual feature checkout for execution. |
 | `minecraft_history` | Required `kind` of queue, jobs, receipts, reports, explorations, restarts, multiplayer, timings, captures, visuals, baselines, benchmarks, regressions or decisions. Optional `mod` and zero-based `offset`. Returns up to twenty records. |
 | `minecraft_maintenance` | Optional `mod`. Returns the recommended next check and the ranked list of open gaps. |
-| `minecraft_dependencies` | Required `mod`. Current pins and locally cached comparisons. |
+| `minecraft_dependencies` | Required `mod`. [Minimums, development pins, successful runtime checks and cached candidates](dependency-watch.md). |
 | `minecraft_watch` | Required `mod`. Latest matching scheduled run, evidence and gaps. |
 | `minecraft_release` | Required `mod`. Release decision, individual checks and evidence. |
 | `minecraft_marketing` | Required `mod`. Committed README structure, links, guides, installation and media. |

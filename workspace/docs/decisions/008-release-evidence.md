@@ -8,6 +8,8 @@ The [dependency watch](../dependency-watch.md) refreshes local candidates on exp
 
 The dashboard and MCP are read-only. The local CLI and scheduled controller own execution. New dependencies, media publication and upstream forks remain outside the patch-retirement authorization.
 
+The CLI records [observed runtime versions](../dependency-watch.md#recording-a-runtime) separately from upstream metadata. A successful check belongs to one mod, commit, target and combination of loaded versions. A change to a support floor or development pin belongs in the mod checkout. Runtime history can inform that decision without changing the candidate review or extending a result to another revision.
+
 The [automatic watch](../regression-watch.md#reusing-checks) may reuse equivalent local build inputs for scheduling. Feature submissions require exact parity. All comparisons preserve original IDs. [Permanent cases](../regression-cases.md) pin the assertion fixture and run independently of random seeds. [Efficiency measurements](../workbench.md#factory-efficiency) are diagnostic and cannot approve a build or release.
 
 Only an explicit [scene recording](../release-marketing.md#replay-and-cut-a-scene) attaches the recorder to a protected scripted client. The workspace owns the local recording and cut receipts. Each mod owns the script that stages its world and action. The dashboard and release packet compare those receipts and published asset history with the candidate. A changed runtime path calls for visual review. An archived sequence without a known commit stays historical.

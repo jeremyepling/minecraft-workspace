@@ -45,6 +45,9 @@ summary::marker{color:#8a9e95}
 .frames figure{margin:0}.frames img{width:100%;border-radius:6px;display:block}
 .frames figcaption{font-size:14px;margin:5px 0;color:#51645e}
 .meta{padding:4px 0 0 20px}
+.versions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:10px;margin:10px 0 0 20px}
+.versions small{display:block;color:#51645e}
+.versions b{font:600 14px Consolas,monospace}
 pre{font:13px/1.6 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f6f3;padding:14px;border-radius:6px}
 footer{margin-top:32px}code{overflow-wrap:anywhere}
 @media(max-width:640px){main{padding:15px}header span{width:100%}nav{gap:3px}button{padding:10px 8px}.line b{flex-basis:100%}.meta{padding-left:0}}
@@ -186,10 +189,13 @@ const views=[
  ['Releases','Release readiness','Check each revision before preparing a release. Expand for matching evidence, gaps and review notes. Publishing is separate.',
    data.releases.map(r=>[names[r.mod]+' / '+(r.version||'No version'),r.status,
      [r.revision?.slice(0,8),r.blocked.length?'Blocked by '+r.blocked.join(', '):null,r.pending.length?'Review '+r.pending.join(', '):null].filter(Boolean).join(' · '),r])],
- ['Dependencies','Dependency candidates','Local metadata from the last refresh. A newer artifact needs compatibility checks before adoption.',
+ ['Dependencies','Dependency support and testing','Badges compare the development pin with upstream. Last tested shows a successful runtime check. Expand for provenance and the full supported range.',
    data.dependencies.flatMap(r=>[[names[r.mod]||r.mod,r.status,[r.reason,r.checked_at].filter(Boolean).join(' · '),r],
-     ...(r.items||[]).map(i=>[(names[r.mod]||r.mod)+' / '+i.dependency,i.status,
-       [i.target,i.installed,i.candidate?'Candidate '+i.candidate:null,i.reason].filter(Boolean).join(' · '),{...i,mod:r.mod}])])],
+     ...(r.items||[]).toSorted((a,b)=>Number(!!a.scope)-Number(!!b.scope)).map(i=>[
+       [names[r.mod]||r.mod,i.target,i.dependency].join(' / '),i.status,
+       'development' in i ? (i.tested ? [i.tested.current?'Current':'Historical',i.tested.revision.slice(0,8),
+         date(i.tested.stamp),i.tested.check].join(' · ') : 'No successful runtime recorded') :
+       [i.scope,i.installed,i.candidate?'Candidate '+i.candidate:null,i.reason].filter(Boolean).join(' · '),{...i,mod:r.mod}])])],
  ['Watch','Automatic regressions','Checks on primary revisions. Inspect completed steps, gaps and log paths before requesting a retry.',
    data.releases.map(r=>{const w=r.gates.watch||r.gates.inputs;return [names[r.mod],w.status,
      [r.revision?.slice(0,8),...(w.completed||[]),...(w.gaps||[]),w.reason].filter(Boolean).join(' · '),{...w,mod:r.mod}]})],
@@ -249,6 +255,16 @@ function render(){
    const line=text('span','','line');
    line.append(text('b',name),text('span',status,'badge '+status));
    head.append(line,text('div',info,'meta'));
+   if(views[view][0]==='Dependencies' && 'development' in record){
+     const versions=text('div','','versions');
+     for(const [label,value] of [['Minimum',record.minimum],['Development',record.development],
+        ['Last tested',record.tested?.version],['Upstream candidate',record.candidate]]){
+       const item=text('div','');
+       item.append(text('small',label),text('b',value||'—'));
+       versions.append(item);
+     }
+     head.append(versions);
+   }
    if(views[view][0]==='Efficiency' && record.buildMinutes){
      const meter=text('div','','meter'), fill=text('span','');
      const pct=100*record.buildMinutes/Math.max(...data.efficiency.map(r=>r.buildMinutes));

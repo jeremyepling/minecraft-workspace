@@ -120,6 +120,8 @@ class ReadinessTest(unittest.TestCase):
         key = release.reviewed_gate("dependencies",gate,[])["reviewKey"]
         reviews = [dict(self.review, area="dependencies",evidence=key)]
         self.assertEqual(release.reviewed_gate("dependencies",dict(gate,checked_at="today"),reviews)["status"],"PASS")
+        gate["items"][0]["tested"] = {"version": "1.2.2"}
+        self.assertEqual(release.reviewed_gate("dependencies",gate,reviews)["status"],"PASS")
         gate["items"][0]["candidate"] = "1.2.4"
         self.assertEqual(release.reviewed_gate("dependencies",gate,reviews)["status"],"REVIEW")
         self.assertEqual(release.reviewed_gate("dependencies",dict(gate,status="BLOCKED"),reviews)["status"],"BLOCKED")

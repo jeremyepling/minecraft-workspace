@@ -12,7 +12,7 @@ TOOLS = {
                           {"mod": MOD, "days": {"type": "integer", "minimum": 1, "maximum": 3650}}, []),
     "minecraft_release": ("Inspect local release readiness and evidence for a standalone mod. Never publishes.",
                           {"mod": MOD}, ["mod"]),
-    "minecraft_dependencies": ("Inspect cached dependency candidates for a standalone mod. No network.",
+    "minecraft_dependencies": ("Inspect minimums, development pins, runtime receipts and cached candidates. No network.",
                                {"mod": MOD}, ["mod"]),
     "minecraft_watch": ("Show the last automatic regression result for the current primary revision.",
                         {"mod": MOD}, ["mod"]),

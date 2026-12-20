@@ -67,6 +67,9 @@ def reviewed_gate(area, gate, reviews):
         return gate
     # A new candidate or a different attempt needs a new assessment. A cache renewal alone does not.
     payload = {k:v for k,v in gate.items() if k != "checked_at"}
+    if area == "dependencies" and "items" in payload:
+        # Runtime observations accompany the candidate comparison but have a separate lifecycle.
+        payload["items"] = [{k:v for k,v in row.items() if k != "tested"} for row in gate["items"]]
     key = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
     decision = next((r for r in reviews if r.get("area") == area and r["evidence"] == key
                      and r["revision"] == gate["revision"] and r["mod"] == gate["mod"]), None)
