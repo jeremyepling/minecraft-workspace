@@ -153,6 +153,10 @@ def plan(spec, retry, full=False):
     if item["planned"][0] == "iterate":
         item["targets"] = ["26.3-fabric"]
     item["gaps"] = list(diff["gaps"])
+    item["recommendations"] = [dict(runner=c["runner"], fixture=c["fixture"], assertion=c.get("assertion", ""))
+                               for c in diff["checks"]]
+    if diff.get("ownership", {}).get("required"):
+        item["ownership"] = diff["ownership"]
     if previous:
         item["gaps"].append(previous)
     for check in diff["checks"]:

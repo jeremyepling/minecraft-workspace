@@ -161,10 +161,31 @@ def compare(failure, control, case, target, revision, control_revision, assertio
 
 
 # Patterns match changed paths. Class names identify fixtures to inspect, never executed coverage.
+# Match Java basenames so docs, resource names and parent directories cannot trigger benchmarks.
+MEASURE = r"(?:MalletMeasure|MalletRuler|PreviewBenchmark)"
+SURFACE = r"(?:SurfaceFinder|SurfaceBenchmark|Extrusion|BrushSelection|WorkshopSelection|SelectionBox)"
+POINT = r"(?:Plan|PointHash)"
+OUTLINE = r"(?:OutlineEdges|WorkshopRender|WorkshopOutline|MalletGhost)"
+WIRE = r"(?:BrushPackets|BrushTransport|BrushNetwork|OutlineCodec)"
+WHEEL = r"(?:WheelMesh|Radial\w*)"
+
+
+def java(*names):
+    return r"(?:^|/)(?:" + "|".join(names) + r")(?:Test)?\.java$"
+
+
 RULES = {
     "hammer": [
         ("mining|hammeritem|tunnel|dimension", "GameTest", "HammerMiningGameTests",
          "Check hammer:hammer_mining_cross_dimension and hammer:hammer_tunnel_gaps. A pending cut must stay in its level."),
+        (java("MiningGeometry"), "JUnit", "MiningGeometryTest",
+         "Check fixed shapes, traversal order and the vein limit."),
+        (java("OreDepositSearch"), "JUnit", "OreDepositSearchTest",
+         "Preserve the per-tick search budget and unloaded boundaries."),
+        (java(WHEEL), "JUnit", "RadialWedgeTest",
+         "Check hit boundaries and the hub, including legacy rendering."),
+        (java(WHEEL), "ScriptedClient", "HammerRadialPlaytest",
+         "Check the wheel at multiple GUI scales and compare matching captures."),
         ("lighting|torch", "GameTest", "HammerLightingGameTests",
          "Check hammer:hammer_lighting_unloaded_wall and hammer:hammer_lighting_separate_dark_passage."),
         ("wheel|menu|gesture|input|control", "JUnit", "HammerControlGestureTest",
@@ -173,6 +194,28 @@ RULES = {
          "Check shared-wheels with Workshop and verify that only the held tool responds."),
     ],
     "builders-workshop": [
+        (java(MEASURE), "JUnit", "MalletMeasureTest",
+         "Check unloaded edges, odd and even centers and repeated reads of projected columns."),
+        (java(POINT), "JUnit", "PointHashTest",
+         "Check bucket dispersion on all three dense planes."),
+        (java(SURFACE, POINT), "JUnit", "ExtrusionTest",
+         "Reject oversized groups, recheck on click and preserve material costs."),
+        (java(SURFACE), "JUnit", "BrushSelectionTest",
+         "Preserve mixed faces, locked groups, reach and the maximum selection."),
+        (java("SelectionBox", "WorkshopSelection", "SelectionChoice"), "JUnit", "SelectionBoxTest",
+         "Validate inclusive bounds before reads and reverse the two corners."),
+        (java("SelectionBox", "WorkshopSelection", "SelectionChoice"), "ScriptedClient", "BoxPlaytest",
+         "Verify the first corner, cancellation and the final Survival edit."),
+        (java(OUTLINE), "JUnit", "OutlineEdgesTest",
+         "Compare compact and sparse contours including holes and touching corners."),
+        (java(MEASURE, POINT, OUTLINE, "Extrusion"), "Benchmark", "PreviewBenchmark",
+         "Compare terrain reads and median and p95 times for raise, carve and outline at matched sizes."),
+        (java(SURFACE, POINT), "Benchmark", "SurfaceBenchmark",
+         "Compare wall and floor scans and retargeting through 32,761 cells."),
+        (java(WIRE), "JUnit", "BrushPacketsTest",
+         "Compare raw outline bytes, ordering, blocked indices and sparse and dense round trips."),
+        (java(WHEEL), "JUnit", "WheelMeshTest",
+         "Check wedge coverage and edge gradients at each GUI scale."),
         ("brushrequests|previewrequests|brushclient|brushsequence", "JUnit", "BrushSequenceTest",
          "Accept a use, press Escape and reselect before the old reply. The late reply must leave the new request intact."),
         ("undo|journal|history|replay|buildservice", "JUnit", "JournalAccessTest",
@@ -255,6 +298,10 @@ def regress(mod, branch="main", base=None, scope="Iterate"):
             gaps.append(f"Locate or author {fixture} before claiming coverage.")
         checks.append(dict(runner=runner, fixture=fixture, assertion=assertion, sources=sources,
                            targets=targets, triggers=hits))
+    if any(check["runner"] == "Benchmark" for check in checks):
+        gaps.append("Run the listed benchmarks with WORKSHOP_BENCHMARK=1 and --rerun-tasks. "
+                    "Compare matched baseline and candidate runs per docs/preview-performance.md. "
+                    "Normal parity skips measurements.")
     if set(changed) - matched:
         gaps.append("Inspect unmapped changes for player-visible behavior and missing cases.")
     if not changed:

@@ -168,6 +168,15 @@ class WatchTest(unittest.TestCase):
         self.assertIn("-TwoPlayers", watch.command("hammer", "two-player", "a"*32))
         self.assertIn("-Ticks", watch.command("frenchies", "endurance", "b"*32))
 
+    def test_benchmarks_remain_explicit_even_after_passing_parity(self):
+        self.change("d","src/main/MalletMeasure.java")
+        self.diff.return_value.update(checks=[dict(runner="Benchmark",fixture="PreviewBenchmark",
+            triggers=["src/main/MalletMeasure.java"],assertion="Check terrain reads")])
+        item = self.run_watch()
+        self.assertEqual(item["status"], "REVIEW")
+        self.assertIn("Review Benchmark PreviewBenchmark separately.", item["gaps"])
+        self.assertEqual(item["recommendations"][0]["assertion"], "Check terrain reads")
+
 
 if __name__ == "__main__":
     unittest.main()
