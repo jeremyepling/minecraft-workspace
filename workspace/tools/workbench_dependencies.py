@@ -99,6 +99,8 @@ def inventory(mod, folder):
                     groups["compile from " + other] = versions[other][name][loader]
                 for scope, coords in groups.items():
                     for coord in coords:
+                        if scope == "runtime" and mod in ("frenchies", "builders-workshop"):
+                            ecosystem.validate_runtime_pin(ecosystem.integration_policy(), target, name, coord)
                         yield dict(provider(name, coord, scope), target=target, file="gradle/providers.json")
 
 

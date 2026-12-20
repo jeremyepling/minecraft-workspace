@@ -13,9 +13,30 @@
     "trinkets": ["maven.modrinth:trinkets", "org.ladysnake.cardinal-components-api:cardinal-components-base", "org.ladysnake.cardinal-components-api:cardinal-components-entity"],
     "baubles": ["maven.modrinth:DHpbnc1G"]
   },
+  "providerTargets": {
+    "ae2": {"neoforge": ["1.21.1", "26.1.2", "26.3", "26.4.1"]},
+    "refinedstorage": {"both": ["1.21.1", "26.1.2"]},
+    "sophisticatedbackpacks": {"neoforge": ["1.21.1", "26.1.2", "26.3"]},
+    "curios": {"neoforge": ["1.21.1", "26.1.2", "26.3", "26.4.1"]},
+    "create": {"neoforge": ["1.21.1"]},
+    "waystones": {"both": ["1.21.1", "26.1.2", "26.3", "26.4.1"]},
+    "farmersdelight": {"neoforge": ["1.21.1"]},
+    "trinkets": {"fabric": ["1.21.1"]},
+    "baubles": {"neoforge": ["1.21.1", "26.1.2"]},
+    "sodium": {"both": ["1.21.1", "26.1.2", "26.3", "26.4.1"]}
+  },
   "integrations": {
-    "workshop-storage": {"owner": "builders-workshop", "kind": "providers"},
-    "frenchies-providers": {"owner": "frenchies", "kind": "providers"},
+    "workshop-storage": {
+      "owner": "builders-workshop", "kind": "providers",
+      "providers": ["ae2", "refinedstorage", "sophisticatedbackpacks", "curios"],
+      "requiresProvider": {"curios": "sophisticatedbackpacks"},
+      "standaloneTests": ["survival_material_freedom"]
+    },
+    "frenchies-providers": {
+      "owner": "frenchies", "kind": "providers",
+      "providers": ["waystones", "curios", "create", "sophisticatedbackpacks", "farmersdelight", "baubles", "trinkets"],
+      "standaloneTests": ["provider_runtime", "dog_treat_registration", "frenchie_unavailable_death"]
+    },
     "mining-light": {"owner": "frenchies", "kind": "lights"},
     "mining-light-sodium": {"owner": "frenchies", "kind": "lights", "renderer": "sodium"},
     "companions": {"owner": "florafauna", "kind": "combined", "scenarios": ["companions", "shared-wheels"]}

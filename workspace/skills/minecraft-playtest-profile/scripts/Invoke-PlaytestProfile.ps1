@@ -72,6 +72,8 @@ if ($Loader -eq 'fabric') {
 }
 $manifestPath = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "../$manifestFile")).Path
 $manifest = Get-Content -Raw -LiteralPath $manifestPath | ConvertFrom-Json
+& python -B "$workspace/tools/ecosystem.py" profile --manifest $manifestPath
+if ($LASTEXITCODE) { throw "Unsupported integration in $manifestPath" }
 $minecraft = $manifest.minecraft
 $loader = $manifest.loader
 if ($minecraft -ne $MinecraftVersion) { throw "Manifest $manifestPath has the wrong Minecraft version." }

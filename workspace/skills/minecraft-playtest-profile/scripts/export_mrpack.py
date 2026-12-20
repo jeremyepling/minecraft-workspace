@@ -15,7 +15,7 @@ from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile
 
 WORKSPACE = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(WORKSPACE))
-from tools.ecosystem import registry
+from tools.ecosystem import registry, validate_profile, validate_standalone_jar
 from tools.playtest.client_settings import client_settings
 from tools.playtest.sync_jar import LOCAL_MODS, mod_ids, pack_filename, profile_lock, read_mod_ids
 from tools.playtest.world_defaults import AUTOMATIC_JAR, world_defaults
@@ -109,6 +109,7 @@ def local_export_jars(args: argparse.Namespace, minecraft: str, loader: str) -> 
             raise ValueError(f"Expected a unique {loader} mod ID {mod_id} in {jar}, got {ids}")
         if mod_id == "florafauna":
             check_flora_fauna_resources(jar, target)
+        validate_standalone_jar(jar, mod_id, target)
         jars[mod_id] = jar
     return jars
 
@@ -118,6 +119,7 @@ def pack_name(minecraft: str) -> str:
 
 
 def export(args: argparse.Namespace, manifest: dict, output: Path) -> None:
+    validate_profile(manifest)
     minecraft = manifest["minecraft"]
     loader = manifest["loader"]
     cache = WORKSPACE / ".tmp/playtest-profiles" / f"{minecraft}-{loader}"

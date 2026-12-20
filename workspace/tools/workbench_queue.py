@@ -205,6 +205,7 @@ def store_artifacts(spec):
         source = root / "versions" / target / "build/libs" / name
         if mod_ids(source, target.rsplit("-", 1)[1]) != {spec["modId"]}:
             raise ValueError(f"Unexpected mod in {name}")
+        ecosystem.validate_standalone_jar(source, spec["modId"], target)
         checksum = digest(source)
         dest = artifact_path(checksum)
         if not dest.exists():

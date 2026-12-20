@@ -20,6 +20,8 @@ class IntegrationTest(unittest.TestCase):
         self.enterContext(patch.multiple(wb, HOME=self.home, DATA=data, DB=data / "history.sqlite3"))
         registry = json.loads((ROOT / "ecosystem.json").read_bytes())
         registry["officialProviders"]["store"] = ["maven:project"]
+        registry["providerTargets"]["store"] = {"neoforge": list(wb.ecosystem.supported_games())}
+        registry["integrations"]["workshop-storage"].update(providers=["store"], standaloneTests=["no_mod"])
         (self.home / "ecosystem.json").write_text(json.dumps(registry))
         self.projects, self.contracts = wb.catalog()
         self.specs = {}
@@ -65,6 +67,24 @@ class IntegrationTest(unittest.TestCase):
             self.assertEqual(row["status"], "BLOCKED")
         self.launch.assert_not_called()
 
+    def test_missing_pin_cannot_silently_disable_supported_feature(self):
+        path = Path(self.specs["builders-workshop"]["checkout"]) / "gradle/providers.json"
+        data = json.loads(path.read_bytes())
+        data["versions"]["26.3"]["store"] = dict(fabric=["maven:project:1"])
+        path.write_text(json.dumps(data))
+        for loader in ("fabric", "neoforge"):
+            row = checks.integrations(suite="workshop-storage", target="26.3-"+loader, run=True)["items"][0]
+            self.assertEqual(row["status"], "BLOCKED")
+        self.launch.assert_not_called()
+
+    def test_unavailable_is_a_clean_skip_and_keeps_the_standalone_mod(self):
+        result = checks.integrations(suite="workshop-storage", target="26.3-fabric", run=True)
+        self.assertTrue(result["skipped"])
+        self.assertFalse(result["passed"])
+        self.assertTrue(result["items"][0]["standalone"])
+        self.assertEqual(result["items"][0]["hidden"], ["store"])
+        self.launch.assert_not_called()
+
     def test_fresh_required_and_current(self):
         def run(*args):
             return checks.integrations(**self.scope, run=True, **dict(args))["items"][0]
@@ -76,7 +96,8 @@ class IntegrationTest(unittest.TestCase):
             out = Path(cmd[cmd.index("-Evidence")+1])
             out.mkdir()
             (out / "result.json").write_text(json.dumps(dict(status="passed", target="26.3-neoforge",
-                    providers={"store":"1.0"}, tests=["spend"], absentTests=["no_mod"])))
+                    providers={"store":"1.0"}, tests=["spend"], absentTests=["no_mod"],
+                    builds={"absent":"a"*64,"present":"a"*64}, order=["absent","present"])))
         self.launch.side_effect = success
         passed = run(("retry", True))
         self.assertEqual(passed["status"], "PASS")
@@ -91,9 +112,12 @@ class IntegrationTest(unittest.TestCase):
     def test_provider_mismatch(self):
         row = checks.integrations(**self.scope)["items"][0]
         result = dict(status="passed", target="26.3-neoforge", providers={"store":"1"}, tests=["spend"],
-                      absentTests=["control"])
+                      absentTests=["no_mod"], builds={"absent":"a"*64,"present":"a"*64}, order=["absent","present"])
+        self.assertEqual(checks.validate(row, result)["buildSha256"], "a"*64)
         for key, value in [("target","26.3-fabric"), ("tests",["other"]), ("providers",{}),
-                           ("providers",{"store":""}), ("absentTests",[])]:
+                           ("providers",{"store":""}), ("absentTests",[]), ("absentTests",["unrelated"]),
+                           ("order",["present","absent"]), ("builds",{}),
+                           ("builds",{"absent":"a"*64,"present":"b"*64})]:
             with self.subTest(key=key), self.assertRaises(ValueError):
                 checks.validate(row, dict(result, **{key:value}))
 

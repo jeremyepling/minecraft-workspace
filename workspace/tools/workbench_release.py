@@ -99,6 +99,7 @@ def artifacts(data, project, mod, revision, version):
         try:
             jar = jars[target]
             file = artifact_path(jar["sha512"])
+            ecosystem.validate_standalone_jar(file, project["modId"], target)
             if (jar["name"] != f"{project['modId']}-{target}-{version}.jar"
                     or digest(file) != jar["sha512"]
                     or mod_ids(file, target.rsplit("-", 1)[1]) != {project["modId"]}):

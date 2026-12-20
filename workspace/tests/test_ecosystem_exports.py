@@ -26,8 +26,6 @@ def write_jar(path, mod, loader):
         if mod == "florafauna":
             for name in ("items/driftwood_planks", "blockstates/driftwood_planks", "blockstates/storage_anchor"):
                 jar.writestr(f"assets/florafauna/{name}.json", "{}")
-        if mod == "frenchies":
-            jar.writestr("data/frenchies/recipe/homemade_dog_biscuit.json", "{}")
     return path
 
 
@@ -83,7 +81,7 @@ if ($Feature) { $params.WorkshopDir = $Feature }
         }
         if minecraft != "1.21.11":
             addon = write_jar(cache / "bundled.jar", "bundled", "neoforge")
-            manifest["bundledMods"] = [{"project": "farmers-delight-neoforged", "filename": addon.name, "url": "https://mediafilez.forgecdn.net/bundled.jar",
+            manifest["bundledMods"] = [{"project": "bundled", "filename": addon.name, "url": "https://mediafilez.forgecdn.net/bundled.jar",
                                         "requires": [], "sha512": hashlib.sha512(addon.read_bytes()).hexdigest()}]
         filename = "addons.json" if minecraft == "26.3" else f"addons-{minecraft}.json"
         (self.skill / filename).write_text(json.dumps(manifest))

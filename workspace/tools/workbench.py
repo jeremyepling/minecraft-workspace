@@ -397,7 +397,7 @@ def main():
                 "triage": analysis.triage, "compare": analysis.compare, "regress": analysis.regress}[action]
         result = func(**args)
         print(json.dumps(result, indent=2))
-        if action == "integrations" and args["run"] and not result["passed"]:
+        if action == "integrations" and args["run"] and not (result["passed"] or result["skipped"]):
             raise SystemExit(1)
         if action == "restart" and result["outcome"] != "PASS":
             raise SystemExit(1)

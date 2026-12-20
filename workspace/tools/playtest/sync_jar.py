@@ -158,6 +158,14 @@ def replace_enrolled(loader, source, profile, ids, *, required_id=None):
         with ZipFile(source) as jar:
             if loader != "fabric" or json.loads(jar.read("fabric.mod.json")).get("depends", {}).get("minecraft") != minecraft:
                 raise ValueError(f"Expected a {profile.name} build in {source}")
+    if ids & LOCAL_MODS:
+        sys.path.insert(0, str(_REGISTRY.parent / "tools"))
+        try:
+            from ecosystem import validate_standalone_jar
+        finally:
+            sys.path.pop(0)
+        for mod_id in ids & LOCAL_MODS:
+            validate_standalone_jar(source, mod_id, f"{minecraft}-{loader}")
     # Use the installed manifest identity so renamed/versioned archives do not accumulate.
     mods = profile / "mods"
     matches = [jar for jar in mods.glob("*.jar") if ids & mod_ids(jar, loader)]

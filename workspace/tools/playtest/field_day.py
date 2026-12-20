@@ -13,6 +13,8 @@ else:
     import world_recipe
 
 WORKSPACE = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(WORKSPACE / "tools"))
+from ecosystem import integration_policy, supported_providers
 LAYOUT = WORKSPACE / "worlds/field-day.json"
 OWNED = world_recipe.OWNED
 
@@ -52,9 +54,10 @@ def resolve(version, loader, mods, stations=None):
     target = layout.pop("targets").get(version)
     if not target or loader not in ("fabric", "neoforge"):
         raise ValueError(f"Unsupported Field Day target {version} {loader}")
-    create = target["create"] if loader == "neoforge" and "create" in mods else "none"
-    if "create" in mods and create == "none":
-        raise ValueError(f"No official Create support for {version} {loader}. Use a runtime without Create.")
+    policy = integration_policy()
+    supported = supported_providers(policy, f"{version}-{loader}")
+    mods = set(mods) - (set(policy["providerTargets"]) - supported)
+    create = target["create"] if "create" in mods else "none"
     if create == "native":
         layout["createSha512"] = target["createSha512"]
     providers = []
@@ -62,10 +65,6 @@ def resolve(version, loader, mods, stations=None):
         if mod in mods:
             if not set(dependencies).issubset(mods):
                 raise ValueError(f"{mod} requires {dependencies}")
-            if mod == "farmersdelight" and (version, loader) != ("1.21.1", "neoforge"):
-                continue
-            if mod == "sophisticatedbackpacks" and (loader != "neoforge" or version == "26.4.1"):
-                continue
             providers.append(mod)
     available = OWNED.intersection(mods)
     if stations is None and len(available) > 1:
@@ -102,6 +101,14 @@ def build(runtime, output, version, loader, java, checkout, work_dir=None, repla
     exclude = set()
     if selected is not None:
         mods, exclude = select_mods(mods, selected)
+    # Only filter the disposable server copy. The source runtime stays intact.
+    policy = integration_policy()
+    unsupported = set(policy["providerTargets"]) - supported_providers(policy, f"{version}-{loader}")
+    omitted = {file for mod, file in mods.items() if mod in unsupported}
+    if omitted.intersection(file for mod, file in mods.items() if mod in OWNED):
+        raise ValueError("Cannot separate a standalone mod from an unavailable provider")
+    exclude.update(omitted)
+    mods = {mod: file for mod, file in mods.items() if file not in omitted}
     # The Frenchies profile can include companion jars as dependencies.
     if profile and stations is None:
         stations = ["frenchies"]

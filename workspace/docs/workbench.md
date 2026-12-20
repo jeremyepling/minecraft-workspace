@@ -89,6 +89,10 @@ The queue database, logs, artifact cache and generated worlds are local. Preserv
 
 ## Integration checks
 
+Build and install the standalone mod even when an integration is unavailable. Workbench skips that integration and shows which features must stay hidden. Adding a compatible official provider on a later launch enables the features automatically. Provider checks start without the extra mods and repeat with them. Workbench rejects a changed build between these launches. A selection containing only unavailable integrations exits cleanly and records no pass.
+
+Update `providerTargets` when official loader or game support changes, alongside the owning repository's pins. A missing expected pin, an unofficial distribution or an unexpected runtime pin blocks the check. The package checks reject hard dependencies on a companion, unsupported slot data and unguarded integration recipes.
+
 Use the **Integrations** view or read-only `minecraft_integrations` tool for current main revisions. From the installed workspace run
 
 ```powershell
@@ -99,7 +103,7 @@ python -B tools/workbench.py integrations --mod hammer --run
 python -B tools/workbench.py refresh
 ```
 
-The preview starts nothing. Use `--branch` for the same registered branch of all participants in the selection. The default uses clean main checkouts. Select `--offline` for cached Gradle inputs. Failed or interrupted attempts need `--retry`. Use `--fresh` to repeat a current pass. The CLI exits unsuccessfully when requested work fails, is blocked or has no runnable tests.
+The preview starts nothing. Use `--branch` for the same registered branch of all participants in the selection. The default uses clean main checkouts. Select `--offline` for cached Gradle inputs. Failed or interrupted attempts need `--retry`. Use `--fresh` to repeat a current pass. The CLI exits unsuccessfully when requested work fails or is blocked.
 
 | Suite | Cases |
 | --- | --- |

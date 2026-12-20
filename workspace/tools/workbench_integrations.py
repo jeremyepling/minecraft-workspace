@@ -56,7 +56,7 @@ def providers(folder, target, renderer=None):
         raise ValueError("Unsupported provider schema")
     version = data["aliases"].get(game, game)
     rows = data["versions"][version]
-    official = read(wb.HOME / "ecosystem.json")["officialProviders"]
+    policy = read(wb.HOME / "ecosystem.json")
     pins, cases = {}, set()
     for name, row in rows.items():
         coordinates = row.get(loader) or row.get("both")
@@ -76,10 +76,7 @@ def providers(folder, target, renderer=None):
         if not tests or not isinstance(coordinates, list) or not all(coordinates):
             raise ValueError(f"Missing runtime coordinates or tests for {name}")
         for pin in coordinates:
-            if not isinstance(pin, str) or pin.rpartition(":")[0] not in official.get(name, ()):
-                raise ValueError(f"Unrecognized distribution for {name}: {pin}")
-            if not pin.rpartition(":")[2] or pin.endswith("+") or "latest." in pin:
-                raise ValueError(f"Expected a fixed version for {name}: {pin}")
+            ecosystem.validate_runtime_pin(policy, target, name, pin)
         pins[name] = coordinates
         cases.update(tests)
     return pins, sorted(cases)
@@ -97,21 +94,27 @@ def plan_row(name, suite, target, projects, states, contracts):
                 raise ValueError(f"{m} does not declare {target}")
             if not states.get(m) or states[m].endswith("+dirty"):
                 raise ValueError(f"Missing or dirty checkout for {m}")
-        if suite["kind"] == "providers":
-            row["pins"], row["required"] = providers(folder, target)
+        if suite["kind"] == "providers" or "renderer" in suite:
+            policy = read(wb.HOME / "ecosystem.json")
+            expected = ecosystem.expected_providers(policy, suite, target)
+            row["pins"], row["required"] = providers(folder, target, suite.get("renderer"))
+            if set(row["pins"]) != expected:
+                raise ValueError(f"Runtime pins differ from official support: expected {sorted(expected)}, got {sorted(row['pins'])}")
+            row["standalone"] = True
+            supported = {suite["renderer"]} if "renderer" in suite else set(suite["providers"])
+            row["hidden"] = sorted(supported - expected)
             if not row["pins"]:
-                return dict(row, status="UNAVAILABLE", reason="No runtime pins for this target")
+                return dict(row, status="UNAVAILABLE", reason="Standalone supported. No official provider on this target.")
+            if "renderer" in suite:
+                row["renderer"] = suite["renderer"]
+            else:
+                row["standaloneTests"] = suite["standaloneTests"]
         elif suite["kind"] == "combined":
             row["required"] = suite["scenarios"]
             row["definitions"] = {s: ecosystem.scenario_inputs(contracts, s)[1] for s in row["required"]}
             row["loaded"] = [projects[m]["modId"] for m in mods]
         elif suite["kind"] == "lights":
             row.update(required=["mininglight"])
-            if renderer := suite.get("renderer"):
-                row["renderer"] = renderer
-                row["pins"], _ = providers(folder, target, renderer)
-                if not row["pins"]:
-                    return dict(row, status="UNAVAILABLE", reason=f"No runtime pin for {renderer}")
         else:
             raise ValueError("Unrecognized integration suite")
         row["key"] = hashlib.sha256(json.dumps([row, digest(Path(__file__))], sort_keys=True).encode()).hexdigest()
@@ -178,7 +181,17 @@ def validate(row, result):
         raise ValueError("Missing required gameplay cases")
     if row["kind"] == "providers" and not (isinstance(result.get("absentTests"), list) and result["absentTests"]):
         raise ValueError("Missing tests without providers")
-    return dict(providers=result["providers"], tests=result["tests"], absentTests=result.get("absentTests", []))
+    if set(row.get("standaloneTests", ())) - set(result.get("absentTests", ())):
+        raise ValueError("Missing required standalone behavior checks")
+    details = dict(providers=result["providers"], tests=result["tests"], absentTests=result.get("absentTests", []))
+    if row["kind"] == "providers":
+        builds = result.get("builds", {})
+        before = builds.get("absent") if isinstance(builds, dict) else None
+        if (not isinstance(before, str) or len(before) != 64 or any(c not in "0123456789abcdef" for c in before)
+                or builds.get("present") != before or result.get("order") != ["absent", "present"]):
+            raise ValueError("Provider activation requires the same mod build before and after adding providers")
+        details["buildSha256"] = before
+    return details
 
 
 def command(row, paths, evidence, offline):
@@ -232,7 +245,7 @@ def execute(row, specs, contracts, offline):
     evidence = work / "result.json" if row["kind"] == "combined" else work / "evidence/result.json"
     log = work / "run.log"
     row = dict(row, status="RUNNING", log=str(log), evidence=str(evidence))
-    for key in ("stamp", "id", "tests", "absentTests", "reason", "providers", "sha256"):
+    for key in ("stamp", "id", "tests", "absentTests", "reason", "providers", "sha256", "buildSha256"):
         row.pop(key, None)
     save(row, contracts)
     paths = {m: Path(specs[m]["checkout"]) for m in row["mods"]}
@@ -304,4 +317,4 @@ def integrations(mod=None, suite=None, target=None, branch="main", run=False, of
                 run_group(owner_mod)
     passed = all(r["status"] in ("PASS", "UNAVAILABLE") for r in items) and any(
         r["status"] == "PASS" for r in items)
-    return dict(passed=passed, items=items)
+    return dict(passed=passed, skipped=all(r["status"] == "UNAVAILABLE" for r in items), items=items)

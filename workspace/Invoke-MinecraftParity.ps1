@@ -59,6 +59,8 @@ try {
         } finally { $global:LASTEXITCODE = $gradleExit }
     }
     if ($gradleExit) { throw "Target verification failed in $path" }
+    & python -B "$PSScriptRoot/tools/ecosystem.py" matrix --checkout $path --scope $Scope --verify-jars
+    if ($LASTEXITCODE) { throw "Standalone package check failed in $path" }
     foreach ($target in $targets) {
         $reports = Get-ChildItem -LiteralPath "versions/$target/build/test-results/test" -Filter 'TEST-*.xml'
         $total = 0

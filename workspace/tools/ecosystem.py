@@ -8,8 +8,108 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tomllib
+from zipfile import ZipFile
 
 WORKSPACE = Path(__file__).resolve().parents[1]
+
+
+def integration_policy():
+    return json.loads((WORKSPACE / "ecosystem.json").read_text(encoding="utf-8-sig"))
+
+
+def supported_providers(policy, target):
+    game, loader = target.rsplit("-", 1)
+    if loader not in ("fabric", "neoforge"):
+        raise ValueError("Unknown integration loader " + loader)
+    return {name for name, versions in policy["providerTargets"].items()
+            if game in versions.get(loader, ()) or game in versions.get("both", ())}
+
+
+def expected_providers(policy, suite, target):
+    available = supported_providers(policy, target)
+    selected = {suite["renderer"]} if "renderer" in suite else set(suite["providers"])
+    return {name for name in available & selected
+            if suite.get("requiresProvider", {}).get(name, name) in available}
+
+
+def validate_runtime_pin(policy, target, name, pin):
+    if name not in supported_providers(policy, target):
+        raise ValueError(f"No official {name} integration on {target}")
+    if not isinstance(pin, str) or pin.rpartition(":")[0] not in policy["officialProviders"].get(name, ()):
+        raise ValueError(f"Unrecognized distribution for {name}: {pin}")
+    version = pin.rpartition(":")[2]
+    if not version or version.endswith("+") or version.startswith(("latest.", "[", "(")):
+        raise ValueError(f"Expected a fixed version for {name}: {pin}")
+
+
+def validate_profile(manifest):
+    policy = integration_policy()
+    game = manifest["minecraft"]
+    if game == "1.21.11":  # Pre-split archive.
+        return
+    target = game + "-" + manifest["loader"]
+    available = supported_providers(policy, target)
+    aliases = {"baubles-2": "baubles", "sophisticated-backpacks": "sophisticatedbackpacks",
+               "refined-storage": "refinedstorage", "farmers-delight": "farmersdelight",
+               "sophisticated-core": "sophisticatedbackpacks", "guideme": "ae2",
+               "balm": "waystones", "shogi": "waystones"}
+    excluded = {"lambdynamiclights", "lambdynlights", "farmers-delight-neoforged",
+                "farmers-delight-refabricated", "trinkets-updated", "create-fabric"}
+    for addon in manifest.get("modrinth", []) + manifest.get("bundledMods", []):
+        if addon.get("disabledReason"):
+            continue
+        project = addon["project"]
+        name = aliases.get(project, project)
+        if project in excluded or (name in policy["providerTargets"] and name not in available):
+            raise ValueError(f"Remove unsupported addon {project} from {target}. Keep the standalone mod.")
+        if name in available:
+            locations = policy["officialProviders"][name]
+            projects = {c.split(":")[1] for c in locations if c.startswith("maven.modrinth:")}
+            if not any(addon.get("url", "").startswith(f"https://cdn.modrinth.com/data/{key}/")
+                       for key in projects):
+                raise ValueError(f"Unverified distribution of {project} in the {target} profile")
+
+
+def validate_standalone_jar(path, mod_id, target):
+    """Check packaged visibility and optionality independently of the provider GameTests."""
+    policy = integration_policy()
+    available = supported_providers(policy, target)
+    optional = set(policy["providerTargets"]) | {"sophisticatedcore", "balm", "guideme", "shogi"}
+    optional.update(p["modId"] for p in policy["projects"] if p["kind"] == "mod")
+    with ZipFile(path) as jar:
+        if target.endswith("-fabric"):
+            meta = json.loads(jar.read("fabric.mod.json"))
+            required = set(meta.get("depends", {}))
+            declared = required | set(meta.get("recommends", {})) | set(meta.get("suggests", {}))
+        else:
+            meta = tomllib.loads(jar.read("META-INF/neoforge.mods.toml").decode("utf-8-sig"))
+            deps = meta.get("dependencies", {}).get(mod_id, [])
+            required = {d["modId"] for d in deps if d.get("type", "required") == "required"}
+            declared = {d["modId"] for d in deps if d.get("type") in (None, "required", "optional")}
+        invalid = (required & optional) | (declared & (set(policy["providerTargets"]) - available))
+        invalid |= declared & {"lambdynlights", "lambdynamiclights"}
+        if invalid:
+            raise ValueError(f"{mod_id} on {target} declares unavailable or required integrations {sorted(invalid)}")
+        if mod_id != "frenchies":
+            return
+        for name in ("curios", "trinkets", "baubles"):
+            if name not in available and any(p.endswith(".json") and
+                                             p.startswith((f"data/{name}/", f"data/frenchies/{name}/"))
+                                             for p in jar.namelist()):
+                raise ValueError(f"Unexpected {name} slots on {target}")
+        for provider, recipes in {"create": ["exercise_wheel"], "farmersdelight": [
+                "chicken_training_treat", "hearty_dog_stew", "homemade_dog_biscuit"]}.items():
+            for recipe in recipes:
+                resource = f"data/frenchies/recipe/{recipe}.json"
+                if resource not in jar.namelist():
+                    if provider in available:
+                        raise ValueError(f"Missing {recipe} on {target}")
+                    continue
+                conditions = json.loads(jar.read(resource)).get("neoforge:conditions", [])
+                if provider not in available or not any(c.get("type") == "neoforge:mod_loaded"
+                                                        and c.get("modid") == provider for c in conditions):
+                    raise ValueError(f"Unexpected or unconditional recipe {recipe} on {target}")
 
 
 def registry(path):
@@ -245,7 +345,9 @@ def checks(args, projects, contracts):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["matrix", "relationships", "impact", "health", "snapshot", "record"])
+    parser.add_argument("action", choices=["matrix", "relationships", "impact", "health", "snapshot", "record", "profile"])
+    parser.add_argument("--manifest", type=Path)
+    parser.add_argument("--verify-jars", action="store_true")
     parser.add_argument("--root", type=Path, default=WORKSPACE.parent)
     parser.add_argument("--checkout", type=Path)
     parser.add_argument("--scope", choices=["Iterate", "Full"])
@@ -258,6 +360,11 @@ def main():
     parser.add_argument("--status", choices=["PASS", "FAIL"])
     parser.add_argument("--profiles", type=Path)
     args = parser.parse_args()
+    if args.action == "profile":
+        if not args.manifest:
+            parser.error("Specify the profile manifest")
+        validate_profile(json.loads(args.manifest.read_text(encoding="utf-8-sig")))
+        return
     if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,2}", args.target):
         parser.error("Invalid Minecraft target")
     projects, contracts = registry(WORKSPACE / "ecosystem.json")
@@ -275,6 +382,12 @@ def main():
             if "26.3-fabric" not in targets:
                 parser.error("Missing integration target 26.3-fabric")
             targets = ["26.3-fabric"]
+        if args.verify_jars:
+            version = properties(args.checkout / "gradle.properties")["mod_version"]
+            for target in targets:
+                path = args.checkout / "versions" / target / "build/libs" / f"{mod_id}-{target}-{version}.jar"
+                validate_standalone_jar(path, mod_id, target)
+            return
         print(json.dumps(dict(targets=targets, tasks=parity_tasks(targets)) if args.scope else targets))
         return
     describe(projects, contracts, args.root)
