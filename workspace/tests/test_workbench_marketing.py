@@ -10,6 +10,7 @@ from unittest.mock import patch
 WORKSPACE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(WORKSPACE / "tools"))
 import workbench_marketing as marketing
+import workbench_showcase as showcase
 
 README = """# Hammer
 
@@ -55,7 +56,7 @@ class MarketingTest(unittest.TestCase):
         self.write("versions/26.3-fabric/gradle.properties", "minecraft_version=26.3\n")
         self.write("versions/26.3-neoforge/gradle.properties", "minecraft_version=26.3\n")
         self.commit("Previous release")
-        self.enterContext(patch.multiple(marketing.wb, HOME=WORKSPACE, DB=self.root / "empty.db"))
+        self.enterContext(patch.multiple(marketing.wb, HOME=WORKSPACE, DATA=self.root / "data", DB=self.root / "empty.db"))
 
     def git(self, *args):
         subprocess.run(["git", "-C", str(self.checkout), *args], check=True, capture_output=True)
@@ -81,7 +82,7 @@ class MarketingTest(unittest.TestCase):
         for check in ("opening", "links", "player-guide", "installation", "standalone"):
             self.assertEqual(checks[check]["status"], "PASS")
         self.assertEqual(checks["media"]["status"], "REVIEW")
-        self.assertIn("1 loop candidates after the benefits", checks["media"]["detail"])
+        self.assertEqual(checks["media"]["evidence"]["hero"], "docs/hero.gif")
         self.assertEqual(checks["media"]["evidence"]["missingAlt"], [])
 
     def test_broken_destinations_are_blocked_and_sibling_mentions_are_reviewable(self):
@@ -98,6 +99,76 @@ class MarketingTest(unittest.TestCase):
         projects, _ = marketing.ecosystem.registry(WORKSPACE / "ecosystem.json")
         checks, _ = marketing.inspect_readme("# A mod\nUse a hammer. Try Hammer mod.", set(), None, projects, "florafauna")
         self.assertEqual(next(x for x in checks if x["id"] == "standalone")["evidence"]["mentions"], ["Hammer mod"])
+
+    def test_frenchies_style_opening_has_no_bullet_limit_and_accepts_a_story_still(self):
+        projects, _ = marketing.ecosystem.registry(WORKSPACE / "ecosystem.json")
+        providers = "Sophisticated Backpacks, Farmer's Delight and Create"
+        for count in (4, 5, 6, 12):
+            opening = "".join(f"- Benefit {i}\n" for i in range(count - 1))
+            body = (f"# Frenchies\nMeet your dog.\n{opening}- Try {providers}.\n"
+                    "## Meet the captain\nA little story.\n![Captain](captain.png)\n"
+                    f"## Around the base\n{providers} [Versions](docs/optional-integrations.md)")
+            checks, _ = marketing.inspect_readme(body, {"captain.png", "docs/optional-integrations.md"},
+                                                  lambda _: "", projects, "frenchies")
+            rows = {row["id"]: row for row in checks}
+            self.assertEqual(rows["opening"]["status"], "PASS")
+            self.assertEqual(rows["optional-integrations"]["status"], "PASS")
+            self.assertEqual(rows["media"]["evidence"]["hero"], "captain.png")
+
+    def test_freshness_ignores_doc_changes_then_flags_runtime_changes_and_replacement(self):
+        self.write("README.md", README + "\nA new description.\n")
+        self.write("src/test/java/UnitTest.java", "fixture")
+        self.commit("Describe the feature")
+        def asset():
+            return self.audit()[0]["showcase"]["assets"][0]
+        self.assertEqual(asset()["status"], "PASS")
+        self.write("src/main/java/HammerRenderer.java", "fixture")
+        self.commit("Change how the tool looks")
+        self.assertEqual(asset()["changedPaths"], ["src/main/java/HammerRenderer.java"])
+        self.write("docs/hero.gif", "updated fixture")
+        self.commit("Show the new rendering")
+        self.assertEqual(asset()["status"], "PASS")
+
+    def test_guard_and_target_required_and_only_selected_mod(self):
+        log = self.root / "client.log"
+        self.assertEqual(set(marketing.PROFILES), set(showcase.SCENES))
+        for mod in marketing.PROFILES:
+            self.assertTrue(showcase.scenes(mod))
+            body = ("Minecraft playtest: mouse capture blocked, window hidden (SDL)\n"
+                    "Minecraft playtest: SDL mouse capture and warping blocked\n"
+                    f"- minecraft 26.3\n- fabricloader 0.19.5\n- {mod.replace('-', '_')} 1\n")
+            log.write_text(body)
+            self.assertEqual(showcase.loaded(log, mod)["minecraft"], "26.3")
+            for bad in (body.replace("hidden", "visible"), body.replace("26.3", "26.4"),
+                        body + "Showcase recorder failed", body + ("- hammer 1" if mod != "hammer" else "- frenchies 1")):
+                log.write_text(bad)
+                with self.assertRaises(ValueError):
+                    showcase.loaded(log, mod)
+        with self.assertRaises(ValueError):
+            showcase.record("hammer", "weather")
+
+    def test_take_timing_and_checksums_prevent_mislabeled_exports(self):
+        directory = showcase.new_dir("takes")
+        log = self.root / "client.log"
+        log.write_text("Minecraft playtest: mouse capture blocked, window hidden (SDL)\n"
+                       "Minecraft playtest: SDL mouse capture and warping blocked\n"
+                       "- minecraft 26.3\n- fabricloader 0.19.5\n- hammer 1\n")
+        pairs = [(ms, directory / f"{ms}.png") for ms in (0, 110, 215)]
+        for ms, path in pairs:
+            path.write_bytes(str(ms).encode())
+        key = showcase.save_take(directory, "hammer", "stair-outline", None, pairs, log, origin="archive")["take"]
+        self.assertEqual(marketing.marketing("takes", mod="hammer")[0]["take"], key)
+        self.assertEqual(marketing.marketing("takes", mod="frenchies"), [])
+        draft = showcase.render(key, start=0.2, still=True)
+        self.assertEqual(Path(draft["preview"]).read_bytes(), b"110")
+        self.assertEqual(self.audit()[0]["showcase"]["assets"][-1]["status"], "UNKNOWN")
+        pairs[1][1].write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "changed"):
+            showcase.render(key, start=0.2, still=True)
+        with self.assertRaisesRegex(ValueError, "inside"):
+            showcase.render(key, duration=5)
+        with self.assertRaises(ValueError):
+            showcase.render("../other", still=True)
 
     def test_packet_pins_range_changes_captures_and_current_copy(self):
         self.write("docs/player-guide.md", "# Dig a tunnel\n## Dig a tunnel\nUpdated instructions.")
