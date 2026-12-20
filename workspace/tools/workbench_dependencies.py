@@ -16,9 +16,18 @@ import workbench as wb
 LOADER = "https://meta.fabricmc.net/v2/versions/loader/"
 API = "https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/maven-metadata.xml"
 NEO = "https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml"
-FORGE = "https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml"
 MODRINTH = "https://api.modrinth.com/v2/project/"
-WATCH = "NeoForge stable for Wands"
+LIGHTS = "dev.lambdaurora.lambdynamiclights:lambdynamiclights-api"
+CARDINAL = "org.ladysnake.cardinal-components-api"
+TWELVE = "net.blay09.mods"
+MAVEN = {
+    LIGHTS: "https://maven.gegy.dev",
+    "top.theillusivec4.curios:curios-neoforge": "https://maven.theillusivec4.top",
+    **{CARDINAL + ":cardinal-components-" + module: "https://maven.ladysnake.org/releases"
+       for module in ("base", "entity")},
+    **{TWELVE + ":" + module: "https://maven.twelveiterations.com/repository/maven-public"
+       for module in ("waystones-common", "balm-common", "shogi-api")},
+}
 ERRORS = (ValueError, KeyError, IndexError, TypeError, AttributeError, OSError)
 
 
@@ -26,6 +35,9 @@ def provider(name, coordinate, scope):
     parts = coordinate.split(":")
     project = parts[1]
     source = None
+    module = ":".join(parts[:2])
+    if module in MAVEN:
+        source = f"{MAVEN[module]}/{parts[0].replace('.', '/')}/{project}/maven-metadata.xml"
     if parts[0] == "maven.modrinth" and re.fullmatch(r"[\w-]+", project):
         source = MODRINTH + project + "/version"
     elif parts[0] == "curse.maven":
@@ -34,10 +46,13 @@ def provider(name, coordinate, scope):
 
 
 def inventory(mod, folder):
-    wands = mod == "wands"
-    if wands:
-        build = (folder / "build.gradle.kts").read_text(encoding="utf8")
-        loader_pin = re.search(r'(?m)^\s*fabricLoaderVersion\s*=\s*if \(minecraft == "([^"]+)"\) "([^"]+)" else "([^"]+)"\s*$', build)
+    if mod == "frenchies":
+        script = (folder / "gradle/shared.gradle").read_text(encoding="utf8")
+        legacy = re.search(re.escape(LIGHTS) + r":([\d.]+\+1\.21\.1:mojmap)", script)
+        mapping = re.search(r"def dynamicLightsVersion\s*=\s*\[([^]]+)\]", script)
+        lights = dict(re.findall(r"'([\d.]+)'\s*:\s*'([^']+)'", mapping[1])) if mapping else {}
+        if legacy:
+            lights["1.21.1"] = legacy[1]
     matrix = folder / "gradle/providers.json"
     if matrix.exists() or mod == "frenchies":
         providers = json.loads(matrix.read_text(encoding="utf-8-sig"))
@@ -49,49 +64,30 @@ def inventory(mod, folder):
         game, loader = target.rsplit("-", 1)
         path = f"versions/{target}/gradle.properties"
         props = {k.strip(): v.strip() for k, v in ecosystem.properties(folder / path).items()}
-        if not re.fullmatch(r"\d+\.\d+(\.\d+)?", game) or props.get(
-                "deps.minecraft" if wands else "minecraft_version") != game:
+        if not re.fullmatch(r"\d+\.\d+(\.\d+)?", game) or props.get("minecraft_version") != game:
             raise ValueError("Invalid game pin for " + target)
 
         def pin(name, value, source, file=path):
             return dict(target=target, dependency=name, installed=value, source=source, file=file)
 
         if loader == "fabric":
-            if wands:
-                version = loader_pin[2 if game == loader_pin[1] else 3] if loader_pin else None
-                yield pin("Fabric Loader", version, LOADER + game, "build.gradle.kts")
-            elif "fabric_loader_version" in props:
+            if "fabric_loader_version" in props:
                 yield pin("Fabric Loader", props["fabric_loader_version"], LOADER + game)
             else:
                 script = "gradle/fabric.gradle" if (folder / "gradle/fabric.gradle").exists() else "fabric.gradle"
                 text = (folder / script).read_text(encoding="utf8")
                 default = re.search(r"findProperty\('fabric_loader_version'\)\s*\?:\s*'([^']+)'", text)
                 yield pin("Fabric Loader", default[1] if default else None, LOADER + game, script)
-            yield pin("Fabric API", props.get("deps.fabric-api" if wands else "fabric_api_version"), API)
+            yield pin("Fabric API", props.get("fabric_api_version"), API)
         elif loader == "neoforge":
-            version = props.get("deps.neoforge" if wands else "neo_version")
+            version = props.get("neo_version")
             yield pin("NeoForge", version, NEO)
-            if wands and game == "26.4":
-                yield pin(WATCH, version, NEO)
-        elif loader == "forge":
-            yield pin("Forge", props.get("deps.forge"), FORGE)
         else:
             raise ValueError("Unknown loader " + loader)
 
-        if wands:
-            for key, value in props.items():
-                if not value or key.startswith("deps.") or key.endswith("_min"):
-                    continue
-                if key in ("modmenu_version", "cloth_config_version"):
-                    if key == "modmenu_version" and loader != "fabric":
-                        continue
-                    project = "modmenu" if key == "modmenu_version" else "cloth-config"
-                    yield pin(project, value, MODRINTH + project + "/version")
-                elif key == "rtree_version":
-                    yield pin(key, value, None)
-                elif ":" in value:
-                    for coord in value.split(","):
-                        yield dict(provider(key, coord.strip(), "optional"), target=target, file=path)
+        if mod == "frenchies":
+            coordinate = LIGHTS + ":" + lights.get(game, "")
+            yield dict(provider("lambdynamiclights", coordinate, "compile"), target=target, file="gradle/shared.gradle")
 
         if providers:
             versions = providers["versions"]
@@ -124,33 +120,49 @@ def numeric(version):
     return tuple(map(int, re.findall(r"\d+", version)))
 
 
+def maven_candidate(pin, metadata, game):
+    """Prefer the target game. Fall back only to the already pinned artifact line."""
+    current = pin["installed"]
+    group = pin["coordinate"].split(":", 1)[0]
+    if group == CARDINAL:
+        # The game is absent from these versions. Never cross a minor boundary.
+        prefix = current.rsplit(".", 1)[0]
+        patterns = [re.escape(prefix) + r"\.\d+"]
+    elif group == TWELVE:
+        prefix = game + (".0" if game.count(".") == 1 else "")
+        patterns = [re.escape(label) + r"\.\d+" for label in (prefix, current.rsplit(".", 1)[0])]
+    else:
+        patterns = [r"\d+\.\d+\.\d+(-beta(\.\d+)?)?\+" + re.escape(label)
+                    for label in (game, current.split("+")[1])]
+    for index, pattern in enumerate(patterns):
+        matches = [v for v in metadata if re.fullmatch(pattern, v)]
+        if matches:
+            best = max(matches, key=lambda v: ("-beta" not in v, numeric(v.split("+")[0])))
+            note = "Pinned Maven line only. Confirm game compatibility." if index or group == CARDINAL else "Maven game label"
+            return best, best, note
+    return None, None, "No matching Maven line"
+
+
 def select(pin, metadata):
     """Return candidate pin, display version and comparison note."""
     game, loader = pin["target"].rsplit("-", 1)
     url = pin["source"]
+    if url.startswith(tuple(MAVEN.values())):
+        return maven_candidate(pin, metadata, game)
     if url.startswith(MODRINTH):
         releases = [v for v in metadata if game in v["game_versions"] and loader in v["loaders"]]
         if not releases:
             return None, None, "No exact game and loader match"
         best = max(releases, key=lambda v: (v["version_type"] == "release", v["date_published"]))
-        identifier = best["id"] if "coordinate" in pin else best["version_number"]
-        return identifier, best["version_number"], "Modrinth " + best["version_type"]
+        return best["id"], best["version_number"], "Modrinth " + best["version_type"]
     if url.startswith(LOADER):
         versions = [v["loader"]["version"] for v in metadata if v["loader"]["stable"] is True]
     elif url == API:
         versions = [v for v in metadata if re.fullmatch(r"[\d.]+\+" + re.escape(game), v)]
-    elif url == FORGE:
-        versions = [v for v in metadata if re.fullmatch(re.escape(game) + r"-[\d.]+", v)]
     else:
         prefix = game[2:] if game.startswith("1.") else game + (".0" if game.count(".") == 1 else "")
         pattern = re.escape(prefix) + r"\.\d+"
         versions = [v for v in metadata if re.fullmatch(pattern, v)]
-        if pin["dependency"] == WATCH:
-            versions = sorted(versions, key=numeric)
-            if versions:
-                return versions[0], versions[0], ("First stable available. Check nicguzzo/wands main and "
-                                                  "https://github.com/nicguzzo/wands/pull/165")
-            return None, None, "Waiting for first stable NeoForge 26.4.0 build"
         if not versions:
             versions = [v for v in metadata if re.fullmatch(pattern + "-beta", v)]
     best = max(versions, key=numeric, default=None)
@@ -173,10 +185,8 @@ def compare(pin, sources):
         candidate, display, note = select(pin, data)
     except ERRORS:
         return row("BLOCKED", "Malformed release metadata")
-    if pin["dependency"] == WATCH:
-        return row("REVIEW" if candidate else "PASS", note, candidate, display)
     if not candidate:
-        return row("REVIEW" if url.startswith(MODRINTH) else "BLOCKED", note)
+        return row("REVIEW" if "coordinate" in pin else "BLOCKED", note)
     same = pin["installed"] == candidate and not pin.get("scope", "").startswith("compile from")
     return row("PASS" if same else "REVIEW", note, candidate, display)
 
@@ -187,7 +197,7 @@ def cache(mod):
 
 def projects():
     registry, _ = ecosystem.registry(wb.HOME / "ecosystem.json")
-    return {k: p for k, p in registry.items() if p["kind"] == "mod" or k == "wands"}
+    return {k: p for k, p in registry.items() if p["kind"] == "mod"}
 
 
 def local(mod, revision=None):
@@ -262,7 +272,7 @@ def dependencies(mod=None, refresh=False):
     results = [local(name) for name in names]
     urls = sorted({pin["source"] for result in results if result["status"] != "BLOCKED"
                    for pin in result["items"] if (pin["source"] or "").startswith(
-                       (LOADER, API, NEO, FORGE, MODRINTH))})
+                       (LOADER, API, NEO, MODRINTH, *MAVEN.values()))})
     with ThreadPoolExecutor(max_workers=5) as pool:
         sources = dict(zip(urls, pool.map(fetch, urls)))
     for index, result in enumerate(results):
