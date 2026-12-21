@@ -1,5 +1,7 @@
 """Read local Workbench receipts. Only record-cost writes an event."""
-from collections import defaultdict
+from collections import Counter, defaultdict
+import csv
+import json
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from statistics import median
@@ -16,11 +18,94 @@ def register(sub, extra):
     cli = sub.add_parser("metrics", help="Show factory efficiency from local receipts")
     cli.add_argument("--mod", choices=sorted(SCENARIOS))
     cli.add_argument("--days", type=int, default=30)
+    memory = sub.add_parser("memory-stats", help="Summarize local check memory, waits and outcomes")
+    memory.add_argument("--days", type=int, default=7)
+    memory.add_argument("--runs", action="store_true", help="Include individual traces and checkout names")
+    extra["memory-stats"] = memory_stats
     cost = sub.add_parser("record-cost", help="Record one measured agent charge from a billing receipt")
     cost.add_argument("--mod", choices=sorted(SCENARIOS), required=True)
     for field in ("agent", "reference", "usd"):
         cost.add_argument("--" + field, required=True)
     extra.update({"metrics": report, "record-cost": record_cost})
+
+
+def _memory_run(path):
+    events = []
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
+        try:
+            events.append(json.loads(line))
+        except json.JSONDecodeError:
+            break  # A launcher may still be writing its last record.
+    last = events[-1]
+    start = next((e["utc"] for e in events if e["event"] == "admitted"), None)
+    outcome = last["event"] if last["event"] in ("returned", "error", "timeout") else "open"
+    row = dict(id=path.stem, kind=last["kind"], packMode=last.get("packMode") or "",
+               pack=last.get("pack") or "", requestedGiB=last["requestedGiB"],
+               policy=last.get("policy", "with-margins" if "keepCommitGiB" in last else "pack-only"),
+               checkouts=last["checkouts"], outcome=outcome, admitted=start, lastSeen=last["utc"],
+               memoryWaitMs=last.get("memoryWaitMs"), resourceWaitMs=last.get("resourceWaitMs"),
+               runMs=last.get("runMs"), minFreeRamGiB=last.get("minFreeRamGiB"),
+               minFreeCommitGiB=last.get("minFreeCommitGiB"))
+    # Completed traces already contain the minima. Recover unfinished runs from durable samples.
+    samples = path.with_suffix(".csv")
+    if outcome == "open" and start and samples.exists():
+        with samples.open(encoding="utf-8", newline="") as data:
+            for sample in csv.DictReader(data):
+                try:
+                    ram = int(sample["freeRamBytes"])
+                    commit = int(sample["freeCommitBytes"])
+                    if not sample["commitLimitBytes"]:
+                        break
+                except (ValueError, TypeError, KeyError):
+                    break
+                row["lastSeen"] = sample["utc"]
+                for field, value in (("minFreeRamGiB", ram), ("minFreeCommitGiB", commit)):
+                    row[field] = min(row[field] if row[field] is not None else float("inf"), round(value / 2**30, 3))
+    return row
+
+
+def memory_stats(days=7, runs=False):
+    """Group launcher observations without adding overlapping system-wide readings together."""
+    if not 1 <= days <= 3650:
+        raise ValueError("Expected a window of 1 to 3650 days")
+    end = datetime.now(timezone.utc)
+    since = end - timedelta(days=days)
+    groups = defaultdict(list)
+    boundaries, unreadable = [], []
+    for path in (wb.DATA / "memory").glob("*.jsonl"):
+        try:
+            row = _memory_run(path)
+            last = datetime.fromisoformat(row["lastSeen"])
+            if last < since:
+                continue
+            if row["admitted"]:
+                start = max(since, datetime.fromisoformat(row["admitted"]))
+                if start < last:
+                    boundaries.extend([(start, 1), (last, -1)])
+            groups[tuple(row[k] for k in ("policy", "kind", "packMode", "pack", "requestedGiB"))].append(row)
+        except (ValueError, TypeError, IndexError, KeyError, OSError):
+            unreadable.append(path.stem)
+    live = peak = 0
+    for _, delta in sorted(boundaries):
+        live += delta
+        peak = max(peak, live)
+    items = []
+    for (policy, kind, mode, pack, size), group in sorted(groups.items()):
+        item = dict(policy=policy, kind=kind, packMode=mode, pack=pack, requestedGiB=size, checks=len(group),
+                    outcomes=dict(Counter(r["outcome"] for r in group)),
+                    memoryWaitMs=sum(r["memoryWaitMs"] or 0 for r in group),
+                    resourceWaitMs=sum(r["resourceWaitMs"] or 0 for r in group))
+        for field in ("minFreeRamGiB", "minFreeCommitGiB"):
+            measured = [r for r in group if r[field] is not None]
+            if measured:
+                low = min(measured, key=lambda r: r[field])
+                item[field] = low[field]
+                item[field + "Trace"] = low["id"]
+        if runs:
+            item["runs"] = sorted(group, key=lambda r: r["lastSeen"])
+        items.append(item)
+    return dict(since=since.isoformat(), asOf=end.isoformat(), peakConcurrentChecks=peak,
+                unreadable=sorted(unreadable), items=items)
 
 
 def record_cost(mod, agent, reference, usd):

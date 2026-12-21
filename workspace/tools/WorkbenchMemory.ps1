@@ -3,6 +3,7 @@ function Initialize-WorkbenchMemory {
     if (!('Workbench.MemoryStatus' -as [type])) {
         Add-Type -TypeDefinition @'
 using System;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 namespace Workbench {
@@ -24,7 +25,11 @@ namespace Workbench {
         public ulong LowRam { get; private set; } = ulong.MaxValue;
         public ulong LowCommit { get; private set; } = ulong.MaxValue;
 
-        public MemoryProbe() {
+        private string path;
+        public int Recorded { get; private set; }
+
+        public MemoryProbe(string samplePath) {
+            path = samplePath;
             timer = new Timer(Sample, null, 0, 2000);
         }
 
@@ -36,6 +41,14 @@ namespace Workbench {
                 LowRam = Math.Min(LowRam, m.FreePhysical);
                 LowCommit = Math.Min(LowCommit, m.FreeCommit);
                 Samples++;
+                if (String.IsNullOrEmpty(path)) return;
+                // Persist each observation while Gradle runs, including before an abrupt exit.
+                try {
+                    var header = Recorded == 0 ? "utc,freeRamBytes,freeCommitBytes,totalRamBytes,commitLimitBytes\n" : "";
+                    File.AppendAllText(path, header + FormattableString.Invariant(
+                        $"{DateTime.UtcNow:O},{m.FreePhysical},{m.FreeCommit},{m.TotalPhysical},{m.CommitLimit}\n"));
+                    Recorded++;
+                } catch (Exception) { path = null; }
             }
         }
 

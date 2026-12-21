@@ -1,3 +1,4 @@
+import json
 import sys
 import tempfile
 import unittest
@@ -84,3 +85,41 @@ class EfficiencyTest(unittest.TestCase):
         row = self.item()
         self.assertEqual([d["minutes"] for d in row["deliveries"]],[2002,4])
         self.assertEqual(row["medianLeadMinutes"],1003)
+
+    def test_memory_history_keeps_policies_separate_and_recovers_open_trace(self):
+        folder = wb.DATA / "memory"
+        folder.mkdir()
+
+        def trace(name, begin, finish=None, **tags):
+            events = [dict(utc=self.stamp(begin), event="admitted", kind="Build",
+                           requestedGiB=0, checkouts=["hammer"], **tags)]
+            if finish:
+                events.append(dict(events[0], utc=self.stamp(finish), event="returned", memoryWaitMs=650,
+                                   resourceWaitMs=90, minFreeRamGiB=5.25, minFreeCommitGiB=8))
+            (folder / (name + ".jsonl")).write_text("".join(json.dumps(e) + "\n" for e in events))
+
+        trace("legacy", 1, 6, keepCommitGiB=8)
+        trace("current", 3, 9, policy="pack-only")
+        trace("running", 5, policy="pack-only")
+        trace("expired", -3000, -2000)
+        (folder / "broken.jsonl").write_text("{")
+        (folder / "running.csv").write_text(
+            "utc,freeRamBytes,freeCommitBytes,totalRamBytes,commitLimitBytes\n"
+            f"{self.stamp(7)},{2**30},{5*2**30},{32*2**30},{64*2**30}\n"
+            f"{self.stamp(8)},{3*2**30},{2*2**30},{32*2**30},{64*2**30}\npartial,0,0")
+        report = metrics.memory_stats(1, runs=True)
+        self.assertEqual(report["peakConcurrentChecks"], 3)
+        self.assertEqual(report["unreadable"], ["broken"])
+        current, old = report["items"]
+        self.assertEqual(old["policy"], "with-margins")
+        self.assertEqual(old["checks"], 1)
+        self.assertEqual(current["outcomes"], {"returned": 1, "open": 1})
+        self.assertEqual(current["minFreeRamGiB"], 1)
+        self.assertEqual(current["minFreeCommitGiB"], 2)
+        self.assertEqual(current["minFreeCommitGiBTrace"], "running")
+        self.assertEqual(current["memoryWaitMs"], 650)
+        self.assertEqual(current["resourceWaitMs"], 90)
+        self.assertEqual(current["runs"][0]["lastSeen"], self.stamp(8))
+        self.assertNotIn("runs", metrics.memory_stats()["items"][0])
+        with self.assertRaises(ValueError):
+            metrics.memory_stats(0)

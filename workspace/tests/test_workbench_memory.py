@@ -1,4 +1,6 @@
+import csv
 import json
+from datetime import datetime
 import os
 from pathlib import Path
 import shutil
@@ -178,6 +180,7 @@ $ErrorActionPreference = 'Stop'
 Initialize-WorkbenchMemory
 ./Invoke-MinecraftCheck.ps1 -Kind Headless -Checkout . -IsolatedRun -Run {
     Start-Sleep -Milliseconds 2250
+    if (!(Test-Path ([IO.Path]::ChangeExtension($memoryTrace.Path, 'csv')))) { throw 'no live samples' }
 }
 ./Invoke-MinecraftCheck.ps1 -Kind Build -Checkout . -IsolatedRun -Run {}
 ./Invoke-MinecraftCheck.ps1 -Kind ScriptedClient -Checkout . -IsolatedRun -Run {
@@ -198,6 +201,16 @@ Initialize-WorkbenchMemory
             self.assertEqual(start["id"], end["id"])
         end = traces["Headless"][-1]
         self.assertGreaterEqual(end["samples"], 2)
+        path = self.root / ".workbench/memory" / (end["id"] + ".csv")
+        with path.open() as f:
+            samples = list(csv.DictReader(f))
+        self.assertEqual(end["samples"], len(samples))
+        self.assertEqual(end["recordedSamples"], len(samples))
+        self.assertLess(datetime.fromisoformat(samples[0]["utc"]), datetime.fromisoformat(samples[-1]["utc"]))
+        for free, total, minimum in [("freeRamBytes", "totalRamBytes", "minFreeRamGiB"),
+                                     ("freeCommitBytes", "commitLimitBytes", "minFreeCommitGiB")]:
+            self.assertTrue(all(0 <= int(row[free]) <= int(row[total]) for row in samples))
+            self.assertAlmostEqual(min(int(row[free]) for row in samples) / 2**30, end[minimum], places=3)
         self.assertGreaterEqual(end["runMs"], 2000)
         self.assertGreaterEqual(end["minFreeRamGiB"], 0)
         self.assertGreaterEqual(end["minFreeCommitGiB"], 0)
@@ -237,6 +250,17 @@ Initialize-WorkbenchMemory
         start, end = self.traces()[0]
         self.assertNotIn("freeRamGiB", start)
         self.assertEqual("returned", end["event"])
+
+    def test_sample_write_error_keeps_in_memory_statistics(self):
+        result = subprocess.run(["pwsh", "-NoProfile", "-Command", """
+$ErrorActionPreference = 'Stop'
+. ./tools/WorkbenchMemory.ps1
+Initialize-WorkbenchMemory
+$probe = [Workbench.MemoryProbe]::new($PWD.Path)
+$probe.Dispose()
+if (!$probe.Samples -or $probe.Recorded) { throw 'sample failure broke summary' }
+"""], cwd=self.root, capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_logging_failure_does_not_block_a_check(self):
         (self.root / ".workbench").write_text("not a directory")
@@ -280,4 +304,5 @@ try {
         pair = next(t for t in self.traces() if t[0]["packMode"] == "pair")
         self.assertEqual(["waiting", "timeout"], [e["event"] for e in pair])
         self.assertEqual(26, pair[-1]["requestedGiB"])
+        self.assertEqual(json.loads(packs.CONFIG.read_text())["profiles"][0]["pack"], pair[0]["pack"])
         self.assertGreaterEqual(pair[-1]["memoryWaitMs"], 1000)

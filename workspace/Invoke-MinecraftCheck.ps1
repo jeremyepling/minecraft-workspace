@@ -60,6 +60,8 @@ $memoryTrace = @{
     Tags = @{
         id = $checkId
         kind = $Kind
+        policy = 'pack-only'
+        pack = if ($Modpack) { $packPlan.pack }
         requestedGiB = $requestGiB
         checkouts = @($Checkout | ForEach-Object {
             $path = [IO.Path]::TrimEndingDirectorySeparator($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($_))
@@ -114,7 +116,14 @@ while ($true) {
             $previousPack = $env:WORKBENCH_PACK_PLAN
             $previousHeap = $env:_JAVA_OPTIONS
             try {
-                if ('Workbench.MemoryProbe' -as [type]) { $probe = [Workbench.MemoryProbe]::new() }
+                if ('Workbench.MemoryProbe' -as [type]) {
+                    try {
+                        $samplePath = if ($memoryTrace.Path) { [IO.Path]::ChangeExtension($memoryTrace.Path, 'csv') }
+                        $probe = [Workbench.MemoryProbe]::new($samplePath)
+                    } catch {
+                        Write-Warning 'Workbench memory sampling unavailable for this check.' -WarningAction Continue
+                    }
+                }
                 $PSNativeCommandUseErrorActionPreference = $true
                 if ($Modpack) {
                     $env:WORKBENCH_PACK_PLAN = $packJson
@@ -150,6 +159,7 @@ while ($true) {
                 if ($probe) {
                     $probe.Dispose()
                     $summary.samples = $probe.Samples
+                    $summary.recordedSamples = $probe.Recorded
                     if ($probe.Samples) {
                         $summary.minFreeRamGiB = [math]::Round($probe.LowRam / 1GB, 3)
                         $summary.minFreeCommitGiB = [math]::Round($probe.LowCommit / 1GB, 3)
