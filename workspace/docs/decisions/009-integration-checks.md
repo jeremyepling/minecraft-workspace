@@ -6,6 +6,8 @@ The [ecosystem registry](../../ecosystem.json) selects owners. The [runner](../.
 
 A clean check identifies the runtime, completes its assertions and supplies fresh evidence. Workbench retains failed attempts. Passes are reusable only for identical inputs and a matching report. When a companion changes, rerun the combined check.
 
+Git checkouts may use LF or CRLF for the same Python runner. Normalize CRLF only when hashing the runner source for the plan key. Hash receipts and logs byte for byte. Before a combined pass is recorded, copy the preparation and phase logs into its Workbench run directory and bind their hashes to an archived receipt. The original runner report stays available for diagnosis. Retirement can then move the checkout without losing the evidence. Missing or modified archived files invalidate reuse.
+
 Every standalone mod remains installable on every supported target. Hide integration-only commands, controls, recipes, creative entries and equipment slots when the provider is absent. If an official compatible provider is added later, the next launch enables its features without replacing the standalone mod or changing its settings. Preserve recovery of existing player items even when an integration is unavailable.
 
 The registry separates official projects from compatible game and loader pairs. A missing pin for a supported pair blocks verification. An unavailable pair skips the integration and keeps the standalone build. These rules apply to Workbench plans, runtime pins, Field Day, managed pack exports, local profile updates and release checks.

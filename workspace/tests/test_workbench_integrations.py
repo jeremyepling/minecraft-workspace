@@ -45,6 +45,57 @@ class IntegrationTest(unittest.TestCase):
         self.launch = self.enterContext(patch.object(checks.subprocess, "run"))
         self.scope = dict(suite="workshop-storage", target="26.3-neoforge")
 
+    def test_runner_newlines_only_are_ignored(self):
+        module = self.home / "runner.py"
+        def key(source):
+            module.write_bytes(source)
+            with patch.object(checks, "__file__", str(module)):
+                return checks.integrations(**self.scope)["items"][0]["key"]
+
+        lf = key(b"first\nsecond\n")
+        self.assertEqual(lf, key(b"first\r\nsecond\r\n"))
+        self.assertNotEqual(lf, key(b"first\nchanged\n"))
+        path = Path(self.specs["builders-workshop"]["checkout"]) / "gradle/providers.json"
+        path.write_bytes(path.read_bytes().replace(b"maven:project:1", b"maven:project:2"))
+        self.assertNotEqual(lf, key(b"first\nsecond\n"))
+
+    def test_combined_logs_survive_retirement_and_are_checked_on_reuse(self):
+        scope = dict(suite="companions", target="26.3-fabric")
+        owner = Path(self.specs["florafauna"]["checkout"])
+        other = Path(self.specs["hammer"]["checkout"])
+        paths = [owner / "server.log", owner / "phase-1.log", owner / "phase-2.log", other / "phase-1.log"]
+        for i, path in enumerate(paths):
+            path.write_bytes(f"phase {i}\r\n".encode())
+        versions = {self.projects[m]["modId"]: "1" for m in self.specs}
+        def success(cmd, **kwargs):
+            evidence = Path(cmd[cmd.index("-EvidencePath")+1])
+            def phase(logs):
+                return dict(status="passed", providers=versions, logs=list(map(str, logs)))
+            evidence.write_text(json.dumps(dict(status="passed", minecraft="26.3", loader="fabric",
+                preparationLogs=[str(paths[0])], scenarios={"companions":phase(paths[1:3]),
+                "shared-wheels":phase(paths[3:])})))
+        self.launch.side_effect = success
+        row = checks.integrations(**scope, run=True)["items"][0]
+        self.assertEqual(row["status"], "PASS", row)
+        archive = Path(row["evidence"])
+        logs = [Path(p) for group in checks.log_groups(checks.read(archive)) for p in group]
+        self.assertEqual(len(set(logs)), 4)
+        for original, saved in zip(paths, logs):
+            self.assertEqual(saved.parent, archive.parent / "logs")
+            self.assertEqual(saved.read_bytes(), original.read_bytes())
+            original.unlink()
+        self.assertTrue(checks.integrations(**scope, run=True)["passed"])
+        self.launch.assert_called_once()
+        def coverage():
+            with wb.database(readonly=True) as con:
+                records = list(wb.rows(con, "ecosystem"))
+            return [r["status"] for r in wb.matrix(self.projects, self.contracts, row["revisions"], records)
+                    if r["target"] == row["target"] and r["check"] in row["required"]]
+        self.assertEqual(coverage(), ["PASS", "PASS"])
+        logs[0].unlink()
+        self.assertEqual(coverage(), ["STALE", "STALE"])
+        self.assertEqual(checks.integrations(**scope)["items"][0]["status"], "PENDING")
+
     def test_preview(self):
         result = checks.integrations()
         self.assertEqual(len(result["items"]), len(self.targets)*5)
@@ -130,7 +181,7 @@ class IntegrationTest(unittest.TestCase):
             checks.validate(row, evidence)
         evidence["scenarios"]["shared-wheels"] = phase
         self.assertEqual(len(checks.validate(row, evidence)["providers"]), 4)
-        checks.save(dict(row, status="PASS", evidence=__file__), self.contracts)
+        checks.save(dict(row, status="PASS", evidence=__file__, sha256=checks.digest(Path(__file__))), self.contracts)
         with wb.database(readonly=True) as con:
             history = {r["check"]:r for r in wb.rows(con, "ecosystem")}
         self.assertEqual(set(history["shared-wheels"]["revisions"]), {"hammer","builders-workshop"})

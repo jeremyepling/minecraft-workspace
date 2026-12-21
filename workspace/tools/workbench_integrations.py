@@ -33,7 +33,60 @@ def read(path):
 
 
 def digest(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    with path.open("rb") as source:
+        return hashlib.file_digest(source, "sha256").hexdigest()
+
+
+def runner_digest():
+    # Git may materialize the same Python source with different line endings.
+    return hashlib.sha256(Path(__file__).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
+def log_groups(result):
+    yield result.get("preparationLogs", [])
+    for part in result["scenarios"].values():
+        yield part["logs"]
+
+
+def archive_combined(evidence, result, paths):
+    """Keep the runner's original receipt and publish a self-contained copy."""
+    folder = evidence.parent / "logs"
+    folder.mkdir()
+    roots = [path.resolve() for path in paths.values()]
+    hashes = {}
+    for group in log_groups(result):
+        if not isinstance(group, list):
+            raise ValueError("Expected a list of integration logs")
+        for i, original in enumerate(group):
+            source = Path(original).resolve(strict=True)
+            if (source.suffix != ".log" or not source.is_file() or
+                    not any(source.is_relative_to(root) for root in roots)):
+                raise ValueError(f"Invalid integration log: {source}")
+            target = folder / f"{len(hashes):02d}-{source.name}"
+            shutil.copyfile(source, target)
+            if not target.stat().st_size:
+                raise ValueError(f"Empty integration log: {source}")
+            group[i] = str(target)
+            hashes[str(target)] = digest(target)
+    result["logSha256"] = hashes
+    archive = evidence.with_name("archived.json")
+    archive.write_text(json.dumps(result, indent=2), encoding="utf-8")
+    return archive
+
+
+def verify_evidence(row):
+    evidence = Path(row["evidence"])
+    if digest(evidence) != row["sha256"]:
+        raise ValueError("Evidence hash changed")
+    if row["kind"] == "combined":
+        result = read(evidence)
+        hashes = result["logSha256"]
+        logs = [p for group in log_groups(result) for p in group]
+        if not logs or set(logs) != set(hashes):
+            raise ValueError("Incomplete integration log manifest")
+        for path in logs:
+            if digest(Path(path)) != hashes[path]:
+                raise ValueError(f"Integration log hash changed: {path}")
 
 
 def suites():
@@ -117,7 +170,7 @@ def plan_row(name, suite, target, projects, states, contracts):
             row.update(required=["mininglight"])
         else:
             raise ValueError("Unrecognized integration suite")
-        row["key"] = hashlib.sha256(json.dumps([row, digest(Path(__file__))], sort_keys=True).encode()).hexdigest()
+        row["key"] = hashlib.sha256(json.dumps([row, runner_digest()], sort_keys=True).encode()).hexdigest()
     except ERRORS as exc:
         row.update(status="BLOCKED", reason=f"Invalid integration inputs: {exc}")
     return row
@@ -137,8 +190,7 @@ def report(states, projects, contracts, history):
                     row = previous
                     if row["status"] == "PASS":
                         try:
-                            if digest(Path(row["evidence"])) != row["sha256"]:
-                                raise ValueError("Evidence hash changed")
+                            verify_evidence(row)
                         except ERRORS as exc:
                             row = dict(row, status="PENDING", reason=f"Evidence unavailable: {exc}")
                 results.append(row)
@@ -219,7 +271,8 @@ def save(row, contracts):
             for name, definition in row.get("definitions", {}).items():
                 keys = ecosystem.scenario_inputs(contracts, name)[0]
                 receipt = dict(check=name, definition=definition, revisions={m: row["revisions"][m] for m in keys},
-                               status="PASS", completed=stamp, target=row["target"], evidence=row["evidence"])
+                               status="PASS", completed=stamp, target=row["target"], evidence=row["evidence"],
+                               integrationSha256=row["sha256"])
                 wb.append(con, "ecosystem", stamp, receipt)
 
 
@@ -257,10 +310,13 @@ def execute(row, specs, contracts, offline):
                            stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, check=True,
                            env=java_environment(),
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        details = validate(row, read(evidence))
+        result = read(evidence)
+        details = validate(row, result)
+        if row["kind"] == "combined":
+            evidence = archive_combined(evidence, result, paths)
         for mod in paths:
             queue.assert_pinned(specs[mod])
-        row.update(status="PASS", sha256=digest(evidence), **details)
+        row.update(status="PASS", evidence=str(evidence), sha256=digest(evidence), **details)
     except ERRORS as exc:
         row.update(status="FAIL", reason=str(exc))
     save(row, contracts)

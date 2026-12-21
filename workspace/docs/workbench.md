@@ -162,6 +162,8 @@ Changing an official runtime pin in `gradle/providers.json` selects its suite an
 
 Failures, missing evidence and changed participants block the Workbench handoff. The local merge helper verifies the selection and evidence again before moving main. This protects the workspace merge path. A raw Git command or a GitHub merge outside Workbench does not invoke the helper. Use the full matrix command above only for a deliberate audit. Results and logs live under `.workbench/integrations`. See [the decision](decisions/009-integration-checks.md).
 
+For a successful combined check, open `archived.json` in the run directory. Its preparation and phase logs live in the adjacent `logs` folder. Workbench verifies their hashes on reuse, even after the feature checkout retires. Keep that folder with the receipt. The original `result.json` retains the runner's original paths.
+
 ### Failure triage
 
 Use the **Triage** tab for failure history, including earlier attempts that later passed. Filter by mod, case, revision or reviewed diagnosis. Queue hints recognize common failures in the last 128 KiB of the local worker log. Only the predefined hint appears in triage. Missing logs and unmatched diagnostics stay unknown. Archived XML alone establishes neither the running revision nor the cause.

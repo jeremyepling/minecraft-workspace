@@ -183,6 +183,7 @@ class ChangeTests(unittest.TestCase):
         for name in ("florafauna", "builders-workshop", "frenchies"):
             self.repo(name)
         write(self.feature, "versions/26.3-fabric/target/main/java/Tool.java")
+        write(self.feature, ".gitignore", "*.log\n")
         after = commit(self.feature)
         git(self.main, "update-ref", "refs/remotes/origin/" + self.branch, after)
         original = Path.cwd()
@@ -191,6 +192,8 @@ class ChangeTests(unittest.TestCase):
         def merge():
             bump_patch.merge_local(self.projects["hammer"]["repository"], self.branch)
         def run(fail):
+            phase = self.feature / "phase-1.log"
+            phase.write_bytes(b"verified phase\r\n")
             def command(row, paths, evidence, offline):
                 self.assertEqual(paths["hammer"], self.feature.resolve())
                 for m in ("florafauna", "builders-workshop", "frenchies"):
@@ -198,11 +201,12 @@ class ChangeTests(unittest.TestCase):
                 return [sys.executable, "-c", "raise SystemExit(1)" if fail else
                         "import pathlib,sys; pathlib.Path(sys.argv[1]).write_text(sys.argv[2])",
                         str(evidence), json.dumps(dict(status="passed", minecraft="26.3", loader="fabric",
-                        scenarios={s:dict(status="passed", logs=[__file__], providers={k:"1" for k in row["loaded"]})
+                        scenarios={s:dict(status="passed", logs=[str(phase)], providers={k:"1" for k in row["loaded"]})
                                    for s in row["required"]}))]
             with patch.object(checks, "command", side_effect=command) as launch, \
                     patch.object(checks, "java_environment", return_value=os.environ.copy()):
                 result = changes.change(self.mod, self.branch, run=True)
+                phase.unlink()
                 self.assertEqual(len(result["items"]), 1)
                 launch.assert_called_once()
                 return result
@@ -217,6 +221,12 @@ class ChangeTests(unittest.TestCase):
         with patch.object(checks, "execute") as launch:
             self.assertTrue(changes.change(self.mod, self.branch, run=True)["passed"])
             launch.assert_not_called()
+        archived = json.loads(Path(passed["items"][0]["evidence"]).read_bytes())
+        phase = Path(archived["scenarios"]["companions"]["logs"][0])
+        phase.write_bytes(b"verified phase\n")
+        with self.assertRaisesRegex(ValueError, "Affected integrations"):
+            merge()
+        phase.write_bytes(b"verified phase\r\n")
         Path(passed["items"][0]["evidence"]).write_text("changed")
         with self.assertRaisesRegex(ValueError, "Affected integrations"):
             merge()

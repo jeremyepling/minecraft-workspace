@@ -239,6 +239,8 @@ def history(con):
 
 
 def matrix(projects, contracts, states, receipts):
+    import workbench_integrations as integrations
+    verified = {}
     latest = {}
     for row in receipts:
         latest.setdefault((row["target"], row["check"]), row)
@@ -250,6 +252,15 @@ def matrix(projects, contracts, states, receipts):
             record = latest.get((target, name))
             revisions = {k: states.get(k) for k in keys}
             status = ecosystem.evidence_status(record, revisions, definition) if all(revisions.values()) else "UNKNOWN"
+            if status == "PASS" and "integrationSha256" in record:
+                key = record["evidence"], record["integrationSha256"]
+                if key not in verified:
+                    try:
+                        integrations.verify_evidence(dict(kind="combined", evidence=key[0], sha256=key[1]))
+                        verified[key] = "PASS"
+                    except integrations.ERRORS:
+                        verified[key] = "STALE"
+                status = verified[key]
             yield dict(target=target, check=name, mods=keys, status=status,
                        completed=record and record["completed"])
 
