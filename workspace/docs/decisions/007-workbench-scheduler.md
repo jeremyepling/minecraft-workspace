@@ -14,7 +14,7 @@ Each worker holds its own exclusive lease through completion. Recovery uses that
 
 ## Consequences
 
-The ordinary workload trial reduces build and headless reservations from 8 to 3 GiB and scripted clients from 12 to 5 GiB. Interactive and reviewed pack limits stay in place. Review [launcher traces](../workbench.md#scheduling-checks) against comparable workloads, memory failures and the existing RAM and commit margins before tuning further. The reservation model still covers simultaneous JVM startup.
+Every JVM check retains the RAM and Windows commit margins and accounts for active leases at admission. Reviewed modpack launches and explicit `-MemoryGiB` requests hold a lease for their declared demand. Ordinary checks without an explicit request use the measured headroom at launch. Compare [launcher traces](../workbench.md#scheduling-checks) for similar workloads when investigating memory failures.
 
 Independent checkouts still share Windows commit. After simultaneous pack and development JVMs exhausted native memory, we added [memory reservations](../workbench.md#scheduling-checks) to the installed launcher. A short exclusive lock serializes the sample and reservation across callers. Live file handles represent demand even before a JVM grows. Worker exit releases them. A paired pack test reserves both roles at once so the client cannot wait on its own server. Keep [pack guidance](../workbench.md#modpack-memory) pinned to the reviewed export. Test pressure, overlap and recovery in [the memory suite](../../tests/test_workbench_memory.py).
 

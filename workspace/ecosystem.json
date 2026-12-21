@@ -1,7 +1,6 @@
 {
   "schemaVersion": 1,
   "checkMemoryGiB": {
-    "Build": 3, "Headless": 3, "ScriptedClient": 5, "Client": 12,
     "keepCommit": 8, "keepPhysical": 4
   },
   "testWorld": "worlds/field-day.json",

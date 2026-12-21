@@ -94,10 +94,11 @@ function Request-WorkbenchMemory($Directory, $Policy, [int]$GiB) {
             return @{ Snapshot = $snapshot; Wait = ('{0} GiB requested, {1} GiB reserved, {2:N1} GiB free RAM, {3:N1} GiB free commit' -f
                 $GiB, $reserved, $physical, $commit) }
         }
+        if ($GiB -eq 0) { return @{ Admitted = $true; Snapshot = $snapshot } }
         # Only an exclusive handle counts. Reuse files after exits, including crashes.
         for ($slot = 0; ; $slot++) {
             $lease = Open-Slot "memory-$GiB-$slot.lease"
-            if ($lease) { return @{ Lease = $lease; Snapshot = $snapshot } }
+            if ($lease) { return @{ Admitted = $true; Lease = $lease; Snapshot = $snapshot } }
         }
     } finally { $gate.Dispose() }
 }

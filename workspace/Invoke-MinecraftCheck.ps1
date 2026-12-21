@@ -18,10 +18,10 @@ if ($RequireMouseCapture -and $Kind -ne 'Client') {
 $lockDir = [IO.Directory]::CreateDirectory((Join-Path $PSScriptRoot '.locks')).FullName
 . "$PSScriptRoot/tools/WorkbenchMemory.ps1"
 $policy = (Get-Content -LiteralPath "$PSScriptRoot/ecosystem.json" -Raw | ConvertFrom-Json).checkMemoryGiB
-foreach ($field in @($Kind, 'keepCommit', 'keepPhysical')) {
+foreach ($field in @('keepCommit', 'keepPhysical')) {
     if ($policy.$field -isnot [long] -or $policy.$field -lt 1) { throw "Invalid checkMemoryGiB.$field" }
 }
-$requestGiB = [Math]::Max($MemoryGiB, [int]$policy.$Kind)
+$requestGiB = $MemoryGiB
 if ($Modpack -or $PackMode) {
     if (!$Modpack -or !$PackMode) { throw 'Supply both -Modpack and -PackMode.' }
     $PackMode = $PackMode.ToLowerInvariant()
@@ -104,8 +104,8 @@ while ($true) {
                 }
             }
         }
-        if ($admission.Lease) {
-            $held.Add($admission.Lease)
+        if ($admission.Admitted) {
+            if ($admission.Lease) { $held.Add($admission.Lease) }
             $workbenchLockMilliseconds = $lockTimer.ElapsedMilliseconds
             $waits = @{
                 memoryWaitMs = $pressureTimer.ElapsedMilliseconds
