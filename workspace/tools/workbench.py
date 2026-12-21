@@ -293,6 +293,7 @@ def coverage(projects, states, jobs, restarts, explorations, timings, visuals, m
 
 
 def snapshot():
+    started = now()
     import workbench_integrations as integrations
     import workbench_regression as regression
     import workbench_maintenance as maintenance
@@ -333,7 +334,7 @@ def snapshot():
             if item["kind"] == "benchmark":
                 a, b = (benchmarks[key] for key in (item["source"], item["candidate"]))
                 item.update(sameJar=a["jar"] == b["jar"], sameWorld=a["archiveSha512"] == b["archiveSha512"])
-        data = dict(asOf=now(), revisions=states, features=list(latest.values()), decisions=features,
+        data = dict(asOf=started, revisions=states, features=list(latest.values()), decisions=features,
                     benchmarks=list(benchmarks.values()), regressions=comparisons,
                     baselines=regression.active(con),
                     jobs=jobs, queue=queue, reports=reports, receipts=checks,
@@ -442,6 +443,34 @@ def branch_inventory(data, projects):
                        status=status, dirty=dirty, recovered=recovered, **ref)
 
 
+def publish_dashboard(template, data):
+    # A stylesheet works from file:// without a server, executable sidecar or cross-origin fetch.
+    version = int(datetime.fromisoformat(data["asOf"]).timestamp() * 1_000_000)
+    data["version"] = version
+    payload = json.dumps(data, ensure_ascii=True).replace("<", "\\u003c")
+    output = DATA / "index.html"
+    marker = DATA / "version.css"
+    prefix = ":root{--workbench-version:"
+    page = DATA / (uuid.uuid4().hex + ".tmp")
+    signal = DATA / (uuid.uuid4().hex + ".tmp")
+    try:
+        page.write_text(template.replace("/*DATA*/", payload), encoding="utf-8")
+        signal.write_text(prefix + str(version) + "}", encoding="ascii")
+        # Concurrent chats may finish generating in reverse order. Serialize only publication.
+        with database() as con:
+            con.execute("BEGIN IMMEDIATE")
+            if marker.exists() and output.exists():
+                prior = marker.read_text(encoding="utf-8", errors="replace").removeprefix(prefix).removesuffix("}")
+                if prior.isdecimal() and int(prior) > version:
+                    return output
+            page.replace(output)
+            signal.replace(marker)
+    finally:
+        page.unlink(missing_ok=True)
+        signal.unlink(missing_ok=True)
+    return output
+
+
 def dashboard():
     import workbench_release as release
     import workbench_metrics as metrics
@@ -454,11 +483,7 @@ def dashboard():
     data["efficiency"] = metrics.report()["items"]
     data["warnings"] = issues
     template = (HOME / "tools/workbench.html").read_text(encoding="utf-8")
-    payload = json.dumps(data, ensure_ascii=True).replace("<", "\\u003c")
-    output = DATA / "index.html"
-    tmp = DATA / (uuid.uuid4().hex + ".tmp")
-    tmp.write_text(template.replace("/*DATA*/", payload), encoding="utf-8")
-    tmp.replace(output)
+    output = publish_dashboard(template, data)
     return dict(path=str(output), warnings=issues, **{k: len(data[k]) for k in
                 ("features", "jobs", "queue", "reports", "receipts", "matrix", "triage", "explorations",
                  "restarts", "timings", "visuals", "workflows", "knowledge", "multiplayer",

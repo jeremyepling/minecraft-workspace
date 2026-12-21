@@ -60,7 +60,9 @@ python -B tools/workbench.py plan builders-workshop --scope Iterate
 python -B tools/workbench.py plan frenchies --scope Full
 ```
 
-Open `.workbench/index.html` locally. The page is a snapshot. Refresh the index after changes and reload the page. Drop `-RegisterCodex` to initialize only the local data and dashboard. The project registration creates the parent Minecraft folder's `.codex/config.toml` only if absent. Existing settings are preserved. If the file already contains other settings, the script prints the section for review. In a new trusted Minecraft session, check `codex mcp get minecraft_workbench` from the project root. Remove just the named section to disconnect.
+Open `.workbench/index.html` locally. **Live** means the page can see the local update marker. The visible tab checks `.workbench/version.css` every four seconds and checks again when you return. A newer snapshot reloads automatically, keeping the view, filters, scroll position and open details where possible. Changed features briefly light up. **Retrying** keeps the last page visible while the marker is unavailable. Keep both files together. No server is required.
+
+Drop `-RegisterCodex` to initialize only the local data and dashboard. The project registration creates the parent Minecraft folder's `.codex/config.toml` only if absent. Existing settings are preserved. If the file already contains other settings, the script prints the section for review. In a new trusted Minecraft session, check `codex mcp get minecraft_workbench` from the project root. Remove just the named section to disconnect.
 
 ### Scheduling checks
 
@@ -416,7 +418,7 @@ Click a linked feature row to open the coordinating chat in the local Codex app.
 
 Workbench saves the local `CODEX_THREAD_ID` on the first open update and keeps it through planning, implementation and retirement. A new use of a completed branch gets its own conversation. From a new coordinating chat, use `python -B tools/workbench.py track hammer feature/example --thread $env:CODEX_THREAD_ID` to hand off a feature. An explicit link alone preserves the date and status of an existing feature. A missing link stays empty until a chat records one. The snapshot uses local `codex://threads/<uuid>` links and never publishes a chat or copies its messages.
 
-Open `.workbench/index.html` and reload after changes. **Overview** separates current goals, requests for Jeremy, upcoming work and release readiness. Choose a mod to narrow the page, or click its release row for the evidence. **History** lists completed features and their decisions. **Engineering reports** contains diagnostics, workflows, check history and supporting evidence. A failed test by itself creates no request for Jeremy.
+Leave `.workbench/index.html` open while working. **Overview** separates current goals, requests for Jeremy, upcoming work and release readiness. Choose a mod to narrow the page, or click its release row for the evidence. **History** lists completed features and their decisions. **Engineering reports** contains diagnostics, workflows, check history and supporting evidence. A failed test by itself creates no request for Jeremy.
 
 **Branches** shows local and cached origin branches for the four standalone mods, plus earlier and planned work. Open a row to inspect the local tip, cached origin, target and uncommitted changes. The filter compares committed tips against the recorded local base, defaulting to main. The dashboard never fetches. A matching tip shows **At base**. **Merged** requires a reachable commit, including a verified landing commit saved by `Feature.ps1 Retire` for a squash or rebase. **Not merged** means Git cannot reach the tip from that base. A squash outside the helper may need separate confirmation. Missing evidence on a retired branch shows **Unknown**. The done stage is independent of Git. Use `/` to search and Escape to close the detail panel.
 
@@ -434,7 +436,7 @@ python -B tools/workbench.py track frenchies feature/example --stage done --note
 
 Each update preserves earlier entries. Stages are `planned`, `active`, `decision`, `review` and `done`. Supplying tasks replaces the remaining list. Omit them to keep it. A specific request can also accompany planned or active work. Decision and review entries appear under **Needs you** even for older records without an explicit question. Resolving those requests resumes active work. Completion clears requests and tasks. Reusing a finished branch starts a fresh record. Scope records intent. Full checks alone authorize no publication.
 
-The CLI refreshes the local snapshot after tracking or starting a workflow. Reload the page to see it. Use `python -B tools/workbench.py refresh` after independent evidence changes or if the dashboard update failed. In Diagnostics, OPEN means a completion event is missing. Check the runner before assuming it is still busy.
+The CLI publishes a new snapshot after tracking a feature or starting a workflow. The page updates after publication. It never reads chat messages or launches checks. Use `python -B tools/workbench.py refresh` after independent evidence changes or if the dashboard update failed. In Diagnostics, OPEN means a completion event is missing. Check the runner before assuming it is still busy.
 
 ### Evidence
 

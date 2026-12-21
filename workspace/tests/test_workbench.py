@@ -35,6 +35,24 @@ class WorkbenchTest(unittest.TestCase):
         self.enterContext(patch.multiple(wb, HOME=self.home, DATA=data, DB=data / "history.sqlite3"))
         self.projects, self.contracts = wb.catalog()
 
+    def test_dashboard_signal_follows_completed_page_and_ignores_late_older_refresh(self):
+        with wb.database():
+            pass
+        first = dict(asOf="2026-12-21T00:00:00+00:00")
+        latest = dict(asOf="2026-12-21T00:00:01+00:00")
+        page = wb.publish_dashboard("/*DATA*/", first)
+        marker = wb.DATA / "version.css"
+        original = marker.read_bytes()
+        with patch.object(Path, "replace", side_effect=PermissionError("locked")):
+            with self.assertRaises(PermissionError):
+                wb.publish_dashboard("/*DATA*/", latest)
+        self.assertEqual(marker.read_bytes(), original)
+        wb.publish_dashboard("/*DATA*/", latest)
+        wb.publish_dashboard("/*DATA*/", first)
+        self.assertEqual(json.loads(page.read_text()), latest)
+        self.assertEqual(marker.read_text(), ":root{--workbench-version:" + str(latest["version"]) + "}")
+        self.assertFalse(list(wb.DATA.glob("*.tmp")))
+
     def test_feature_decisions_survive_refresh_and_reuse(self):
         wb.track("hammer", "feature/input", title="Wheel", scope="Iterate", owner="tester")
         wb.track("hammer", "feature/input", stage="decision", note="</script><script>bad()")

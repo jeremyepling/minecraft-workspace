@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; script-src 'unsafe-inline'; style-src 'unsafe-inline' 'self' file:; base-uri 'none'; form-action 'none'">
 <title>Minecraft Workbench</title>
 <style>
 :root{color-scheme:dark;--bg:#111216;--panel:#18191d;--raised:#1d1e24;--line:#292b31;--fg:#ededef;--sub:#a1a4ae;--muted:#878996;--hover:#22232a;--select:#292a33;--accent:#a6a7ff;--warn:#eab65e;--red:#f48783;--green:#62cba1;--blue:#80b7fb}
@@ -40,6 +40,13 @@ header{position:sticky;top:0;z-index:2}
 header button{color:var(--sub);padding:5px}
 h1{font-size:14px;font-weight:600;margin:0}
 #asof{margin-left:auto}
+#live{color:var(--sub);font-size:12px;display:inline-flex;gap:6px;align-items:center}
+#live::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--muted)}
+#live.ready::before{background:var(--green)}
+#live.retry::before{background:var(--warn)}
+.changed{animation:highlight 9s ease-out}
+@keyframes highlight{from{background:color-mix(in srgb,var(--accent) 20%,transparent)}to{background:transparent}}
+@media(prefers-reduced-motion:reduce){.changed{animation:none}}
 .controls{min-height:44px;flex-wrap:wrap;padding-block:7px;gap:8px}
 .controls label{display:flex;align-items:center;gap:5px;color:var(--sub);padding:2px 6px;border-radius:5px}
 .controls label:focus-within{box-shadow:0 0 0 1px var(--accent)}
@@ -115,7 +122,7 @@ main>footer{padding:20px 24px;color:var(--muted)}
  .issue{display:grid;grid-template-columns:16px minmax(0,1fr) auto;row-gap:4px}
  .issue .mod{grid-column:2;font-size:11px}.issue .badge,.issue>svg:last-child{grid-column:3;grid-row:1}
  .issue b,.issue .sub{white-space:normal;overflow-wrap:anywhere}
- #asof{font-size:11px}.controls{gap:5px}.empty{padding:13px 18px}
+ #asof{display:none}#live{margin-left:auto}.controls{gap:5px}.empty{padding:13px 18px}
  #count{display:none}#search{width:120px}
 }
 </style>
@@ -129,7 +136,7 @@ main>footer{padding:20px 24px;color:var(--muted)}
 <div id="shade"></div>
 <main>
 <header><button id="menu" aria-label="Toggle sidebar"></button><span class="sub">Workbench</span><span class="sub">/</span><h1></h1>
-<span id="asof"></span><button id="theme" aria-label="Switch theme"></button></header>
+<span id="asof"></span><span id="live" role="status">Checking</span><button id="theme" aria-label="Switch theme"></button></header>
 <div class="controls">
 <label id="find"><input id="search" type="search" aria-label="Search records" placeholder="Search this view"></label>
 <span id="count" aria-live="polite"></span>
@@ -140,7 +147,7 @@ main>footer{padding:20px 24px;color:var(--muted)}
 <section id="overview" aria-label="Metrics"></section>
 <section id="board" aria-label="Work"></section>
 <section id="items" aria-label="Records"></section>
-<footer>Local snapshot · Reload after a Workbench update</footer>
+<footer>Local workspace · Updates automatically when Workbench saves a new snapshot</footer>
 </main>
 <dialog><div class="dialogbar"><span></span><button aria-label="Close details">Esc</button></div><div id="detail"></div></dialog>
 <script>
@@ -363,6 +370,7 @@ const requestFor=f=>f.ask || (f.stage==='decision'?f.note:'') ||
    (f.stage==='review'?'Review the preview and give feedback.':'Decision requested');
 const badge=(value,style=value)=>text('span',value,'badge '+style);
 const dialog=get('dialog'), detail=get('#detail');
+let openRecord;
 function properties(rows){
  const grid=text('div','','props');
  for(const [key,value] of rows) if(value) grid.append(text('span',key),text('div',value));
@@ -375,6 +383,7 @@ function openDetail(label,title){
  dialog.scrollTop=0;
 }
 function showBranch(b){
+ openRecord={kind:'branch',mod:b.mod,branch:b.branch};
  openDetail(names[b.mod]+' / Branches',b.branch);
  detail.append(badge(b.status));
  const note={'Not merged':'The committed tip is outside the target history. A squash or rebase may have changed the commit ID.',
@@ -404,6 +413,7 @@ function conversation(f,label){
  return link;
 }
 function showFeature(f){
+ openRecord={kind:'feature',mod:f.mod,branch:f.branch,completed:f.stage==='done'?f.id:null};
  openDetail((names[f.mod]||f.mod)+' / '+statusOf(f),titleOf(f));
  const chat=conversation(f,'Open conversation in Codex');
  if(chat){chat.prepend(icon('chat'));detail.append(chat)}
@@ -446,6 +456,7 @@ function workRow(f,asking=false){
  const b=branchFor(f);
  const summary=asking?requestFor(f):f.stage==='done'?f.note||f.acceptance:f.acceptance||f.tasks?.[0];
  const row=issue(f,titleOf(f),summary,f.stage==='decision'?'review':f.stage,f.stage,()=>showFeature(f));
+ if(f.id) row.dataset.feature=f.id;
  if(f.tasks?.length && f.tasks[0]!==summary) row.querySelector('div').append(text('span','Next · '+f.tasks[0],'sub'));
  const branch=text('span',f.branch,'branch');branch.prepend(icon('Branches'),' ');
  row.append(branch);
@@ -457,6 +468,7 @@ function workRow(f,asking=false){
  if(!chat) return row;
  const wrap=text('div','','linked'), details=text('button','');
  chat.className='issue';
+ if(f.id) chat.dataset.feature=f.id;
  chat.append(...row.childNodes);
  chat.querySelector('b').append(' ',icon('chat','accent'));
  details.title='View details for '+titleOf(f);
@@ -489,6 +501,7 @@ function releaseRow(r){
 function group(label,rows,symbol,style='',expanded=true,empty=''){
  if(!rows.length && !empty) return;
  const block=text('details','','group'), head=text('summary','','heading');
+ block.dataset.key=label;
  head.append(icon('arrow'),icon(symbol,style),text('span',label),text('small',rows.length));
  block.open=expanded;
  block.append(head,...rows);
@@ -564,6 +577,7 @@ function render(){
      continue;
    }
    const block=document.createElement('details'), head=document.createElement('summary');
+   block.dataset.key=JSON.stringify([record.mod,record.id,name,record.target]);
    const line=text('span','','line');
    line.append(text('b',name),text('span',status,'badge '+status));
    head.append(line,text('div',info,'meta'));
@@ -685,5 +699,74 @@ window.onhashchange=()=>{
  if(views[id]){dialog.close();view=id;render()}
 };
 project.onchange=search.oninput=get('#mergeFilter').onchange=render;
-render();
+
+// Keep the current tab's context only for the reload we initiate.
+function saveView(){
+ const groups=Array.from(document.querySelectorAll('main details[data-key]'),el=>[el.dataset.key,el.open]);
+ const state={view,mod:project.value,query:search.value,merge:get('#mergeFilter').value,
+   groups,scroll:get('main').scrollTop,sidebar:get('aside').scrollTop,classes:document.body.className,
+   engineering:get('#engineering').open,detail:dialog.open?openRecord:null,offset:dialog.scrollTop,
+   focus:document.activeElement===search?[search.selectionStart,search.selectionEnd]:null,
+   features:data.features.map(f=>f.id)};
+ history.replaceState({workbench:state},'');
+}
+function restoreView(){
+ const state=history.state?.workbench;
+ if(!state || state.view!==view){render();return}
+ history.replaceState(null,'');
+ project.value=state.mod;
+ search.value=state.query;
+ get('#mergeFilter').value=state.merge;
+ document.body.className=state.classes;
+ render();
+ get('#engineering').open=state.engineering;
+ const groups=new Map(state.groups);
+ for(const el of document.querySelectorAll('main details[data-key]')){
+   if(groups.has(el.dataset.key)) el.open=groups.get(el.dataset.key);
+ }
+ const previous=new Set(state.features);
+ for(const row of document.querySelectorAll('[data-feature]')){
+   if(!previous.has(row.dataset.feature)) row.classList.add('changed');
+ }
+ const item=state.detail;
+ if(item){
+   const branch=item.kind==='branch';
+   const records=branch?data.branches:item.completed?completed:data.features;
+   const match=records.find(f=>f.mod===item.mod && f.branch===item.branch && (!item.completed || f.id===item.completed));
+   if(match) (branch?showBranch:showFeature)(match);
+   dialog.scrollTop=state.offset;
+ }else if(state.focus){
+   search.focus({preventScroll:true});
+   search.setSelectionRange(...state.focus);
+ }
+ get('aside').scrollTop=state.sidebar;
+ get('main').scrollTop=state.scroll;
+}
+const live=get('#live');
+let checking=false;
+function checkVersion(){
+ if(checking || document.hidden) return;
+ checking=true;
+ const link=document.createElement('link');
+ link.rel='stylesheet';
+ link.href='version.css?t='+Date.now();
+ link.onload=link.onerror=()=>{
+   const version=Number(getComputedStyle(document.documentElement).getPropertyValue('--workbench-version'));
+   link.remove();
+   checking=false;
+   const valid=Number.isSafeInteger(version) && version>0;
+   live.textContent=valid?'Live':'Retrying';
+   live.className=valid?'ready':'retry';
+   live.title=valid?'Checking for local updates every four seconds':'Could not read version.css. Keeping the last snapshot and retrying.';
+   if(valid && version>data.version){
+     saveView();
+     location.reload();
+   }
+ };
+ document.head.append(link);
+}
+restoreView();
+checkVersion();
+setInterval(checkVersion,4000);
+document.addEventListener('visibilitychange',checkVersion);
 </script></html>
