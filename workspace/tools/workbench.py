@@ -4,6 +4,7 @@ import contextlib
 from datetime import datetime, timezone
 import hashlib
 import json
+import os
 from pathlib import Path
 import sqlite3
 import subprocess
@@ -83,19 +84,49 @@ def plan(mod, scope):
                 gameplay="Select applicable server and client cases separately. This plan runs nothing.")
 
 
-def track(mod, branch, *, clear_tasks=False, resolved=False, **fields):
+def thread_id(value):
+    try:
+        return str(uuid.UUID(value))
+    except (ValueError, TypeError, AttributeError):
+        raise ValueError("Expected a Codex thread UUID") from None
+
+
+def feature_history(con):
+    # A correction attaches to one event, preserving dates, delivery metrics and other branch lifetimes.
+    links = {}
+    for link in rows(con, "feature-thread"):
+        links.setdefault(link["feature"], link["thread"])
+    for event in rows(con, "feature"):
+        if event["id"] in links:
+            event["thread"] = links[event["id"]]
+        yield event
+
+
+def track(mod, branch, *, clear_tasks=False, resolved=False, thread=None, **fields):
     projects, _ = catalog()
     if mod not in projects or not branch.strip():
         raise ValueError("Expected a registered project and branch")
     with database() as con:
         con.execute("BEGIN IMMEDIATE")
-        old = next((r for r in rows(con, "feature") if (r["mod"], r["branch"]) == (mod, branch)), {})
+        old = next((r for r in feature_history(con) if (r["mod"], r["branch"]) == (mod, branch)), {})
+        if thread is not None:
+            thread = thread_id(thread)
+            if old and not (clear_tasks or resolved or any(v is not None for v in fields.values())):
+                if old.get("thread") != thread:
+                    append(con, "feature-thread", now(), dict(feature=old["id"], thread=thread))
+                return dict(old, thread=thread)
         entry = dict(mod=mod, branch=branch, title=branch, scope="Unspecified", stage="active",
-                     acceptance="", note="", owner="", tasks=[], ask="", base="", tip="", landed="")
+                     acceptance="", note="", owner="", tasks=[], ask="", base="", tip="", landed="", thread="")
         reopening = old.get("stage") == "done" and fields.get("stage") not in (None, "done")
         if not reopening:
             entry.update({k: old[k] for k in entry if k in old})
         entry.update({k: v for k, v in fields.items() if v is not None})
+        if thread:
+            entry["thread"] = thread
+        elif not entry["thread"] and entry["stage"] != "done":
+            # Keep the first coordinator across worker updates. Shell-only sessions may lack an ID.
+            with contextlib.suppress(ValueError):
+                entry["thread"] = thread_id(os.getenv("CODEX_THREAD_ID"))
         if clear_tasks or entry["stage"] == "done":
             entry["tasks"] = []
         if resolved or entry["stage"] == "done":
@@ -282,7 +313,7 @@ def snapshot():
                 if ref.startswith("feature/"):
                     branches.append(dict(mod=key, branch=ref, checkout=info["worktree"], revision=info["HEAD"]))
     with database(readonly=True) as con:
-        features = list(rows(con, "feature"))
+        features = list(feature_history(con))
         checks = list(rows(con, "ecosystem"))
         latest = {}
         for feature in features:
@@ -479,6 +510,7 @@ def main():
     feature = sub.add_parser("track")
     feature.add_argument("mod")
     feature.add_argument("branch")
+    feature.add_argument("--thread", type=thread_id, help="Link or transfer this feature to a local Codex thread UUID")
     for field in ("title", "note", "owner", "acceptance", "base", "tip", "landed"):
         feature.add_argument("--" + field)
     feature.add_argument("--stage", choices=STAGES)

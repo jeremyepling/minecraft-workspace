@@ -68,6 +68,27 @@ class WorkbenchTest(unittest.TestCase):
         self.assertEqual((new["acceptance"], new["note"]), ("", ""))
         self.assertIn("Shipped", [r["note"] for r in wb.snapshot()["decisions"]])
 
+    def test_chat_links_follow_feature_lifetime_and_preserve_dates(self):
+        key = ("hammer", "feature/test")
+        first = "01234567-89ab-7cde-89ab-0123456789ab"
+        second = "12345678-abcd-7cde-89ab-0123456789ab"
+        with patch.object(wb, "os") as env:
+            env.getenv.return_value = first
+            self.assertEqual(wb.track(*key, stage="planned")["thread"], first)
+            env.getenv.return_value = second
+            self.assertEqual(wb.track(*key, stage="active")["thread"], first)
+            prior = wb.snapshot()["features"][0]
+            wb.track(*key, thread=second)
+            data = wb.snapshot()
+            self.assertEqual(data["features"][0], dict(prior, thread=second))
+            self.assertEqual(len(data["decisions"]), 2)
+            self.assertEqual(wb.track(*key, stage="done")["thread"], second)
+            env.getenv.return_value = "invalid"
+            self.assertEqual(wb.track(*key, stage="active")["thread"], "")
+            with self.assertRaises(ValueError):
+                wb.track(*key, thread="javascript:alert(1)")
+        self.assertEqual(wb.snapshot()["decisions"][1]["thread"], second)
+
     def test_import_is_idempotent_and_archives_are_separate(self):
         folder = self.home / "evidence/hammer"
         folder.mkdir(parents=True)

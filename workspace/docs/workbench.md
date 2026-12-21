@@ -404,6 +404,10 @@ Local notes are shared among chats on this PC through the installed workspace da
 
 ### Features
 
+Click a linked feature row to open the coordinating chat in the local Codex app. The arrow opens the Workbench details, including the same link and the branch. Unlinked rows open details directly. A browser may ask to open Codex.
+
+Workbench saves the local `CODEX_THREAD_ID` on the first open update and keeps it through planning, implementation and retirement. A new use of a completed branch gets its own conversation. From a new coordinating chat, use `python -B tools/workbench.py track hammer feature/example --thread $env:CODEX_THREAD_ID` to hand off a feature. An explicit link alone preserves the date and status of an existing feature. A missing link stays empty until a chat records one. The snapshot uses local `codex://threads/<uuid>` links and never publishes a chat or copies its messages.
+
 Open `.workbench/index.html` and reload after changes. **Overview** separates current goals, requests for Jeremy, upcoming work and release readiness. Choose a mod to narrow the page, or click its release row for the evidence. **History** lists completed features and their decisions. **Engineering reports** contains diagnostics, workflows, check history and supporting evidence. A failed test by itself creates no request for Jeremy.
 
 **Branches** shows local and cached origin branches for the four standalone mods, plus earlier and planned work. Open a row to inspect the local tip, cached origin, target and uncommitted changes. The filter compares committed tips against the recorded local base, defaulting to main. The dashboard never fetches. A matching tip shows **At base**. **Merged** requires a reachable commit, including a verified landing commit saved by `Feature.ps1 Retire` for a squash or rebase. **Not merged** means Git cannot reach the tip from that base. A squash outside the helper may need separate confirmation. Missing evidence on a retired branch shows **Unknown**. The done stage is independent of Git. Use `/` to search and Escape to close the detail panel.

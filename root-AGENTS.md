@@ -39,6 +39,7 @@ For Hammer, Builder's Workshop, Frenchies and FloraFauna, the coordinating chat 
 - Before a checkout exists, use `python -B tools/workbench.py track <mod> feature/<slug> --stage planned --title <short name> --acceptance <observable goal> --task <next step>`. Repeat `--task` for each remaining step. Use that slug when starting the feature. Recording a plan grants no authority to implement or publish it.
 - At start and meaningful changes, keep the goal, agreed scope, owner, remaining tasks and latest result current. Before handing back to Jeremy, set `--ask` to the exact decision, playtest or review he needs to make. Use decision or review for work waiting on him. Keep internal agent checks out of his list. On his answer use `--resolved --note <outcome>`, update remaining tasks or use `--clear-tasks`. Keep finished work in `done` with a short result. Never infer completion from a passing check or closed workflow alone.
 - Run tracking commands from the installed workspace. They update the dashboard. If refresh fails, retry `python -B tools/workbench.py refresh`. Keep local notes concise and omit private chat transcripts.
+- Start tracking from the coordinating chat so Workbench links the feature to its Codex conversation. When another chat takes over coordination, use `track <mod> <branch> --thread $env:CODEX_THREAD_ID` from the new coordinator. Workers and incidental checks keep the existing link.
 
 ## Choosing the scope of a change
 
