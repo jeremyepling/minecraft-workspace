@@ -112,13 +112,13 @@ $ErrorActionPreference = 'Stop'
 
     def test_concurrent_direct_and_isolated_checks_release_on_crash_and_failure(self):
         subprocess.run(["git", "init", "-q"], cwd=self.root, check=True, env=self.env)
-        self.available(36, 24)
+        self.available(10, 14)
         first = self.launch("first", kind="Build")
         self.wait_for("first")
         second = self.launch("second")
         self.wait_for("second")
         third = self.launch("failure")
-        self.wait_for("failure", "16 GiB reserved")
+        self.wait_for("failure", "6 GiB reserved")
         self.assertFalse((self.root / "failure.started").exists())
         first.kill()
         first.wait(timeout=5)
@@ -131,6 +131,66 @@ $ErrorActionPreference = 'Stop'
         for name, proc in [("final", final), ("second", second)]:
             (self.root / (name + ".done")).touch()
             self.assertEqual(proc.wait(timeout=5), 0)
+
+        traces = self.traces()
+        self.assertEqual(4, len(traces))
+        self.assertCountEqual(["admitted", "returned", "error", "returned"], [t[-1]["event"] for t in traces])
+        failed = next(t for t in traces if t[-1]["event"] == "error")
+        self.assertGreaterEqual(failed[-1]["memoryWaitMs"], 1500)
+        self.assertEqual(3, failed[-1]["requestedGiB"])
+        self.assertEqual(3, failed[-2]["reservedGiB"])
+
+    def traces(self):
+        return [[json.loads(line) for line in f.read_text().splitlines()]
+                for f in (self.root / ".workbench/memory").glob("*.jsonl")]
+
+    def test_checkout_wait_is_separate_from_memory(self):
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True, env=self.env)
+        self.available(64, 80)
+        first = self.launch("first", kind="Build")
+        self.wait_for("first")
+        other = self.launch("other", kind="Build")
+        self.wait_for("other", "Waiting for Workbench shared resource")
+        (self.root / "first.done").touch()
+        self.assertEqual(first.wait(timeout=5), 0)
+        self.wait_for("other")
+        (self.root / "other.done").touch()
+        self.assertEqual(other.wait(timeout=5), 0)
+        waiting = next(t for t in self.traces() if t[0]["event"] == "waiting")
+        self.assertEqual("shared resource", waiting[0]["reason"])
+        self.assertGreaterEqual(waiting[-1]["resourceWaitMs"], 400)
+        self.assertEqual(0, waiting[-1]["memoryWaitMs"])
+
+    def test_trial_budgets_and_sampling(self):
+        policy = json.loads((self.root / "ecosystem.json").read_text())["checkMemoryGiB"]
+        self.assertEqual(dict(Build=3, Headless=3, ScriptedClient=5, Client=12,
+                              keepPhysical=4, keepCommit=8), policy)
+        self.available(7, 11)
+        result = subprocess.run(["pwsh", "-NoProfile", "-Command", """
+. ./tools/WorkbenchMemory.ps1
+Initialize-WorkbenchMemory
+./Invoke-MinecraftCheck.ps1 -Kind Headless -Checkout . -IsolatedRun -Run {
+    Start-Sleep -Milliseconds 2250
+}
+"""], cwd=self.root, capture_output=True, text=True, timeout=15)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        [trace] = self.traces()
+        start, end = trace
+        self.assertEqual(("admitted", "returned"), (start["event"], end["event"]))
+        self.assertEqual((7, 11), (start["freeRamGiB"], start["freeCommitGiB"]))
+        self.assertEqual(start["id"], end["id"])
+        self.assertGreaterEqual(end["samples"], 2)
+        self.assertGreaterEqual(end["runMs"], 2000)
+        self.assertGreaterEqual(end["minFreeRamGiB"], 0)
+        self.assertGreaterEqual(end["minFreeCommitGiB"], 0)
+
+    def test_logging_failure_does_not_block_a_check(self):
+        (self.root / ".workbench").write_text("not a directory")
+        self.available(64, 80)
+        (self.root / "safe.done").touch()
+        check = self.launch("safe")
+        self.assertEqual(check.wait(timeout=10), 0)
+        self.assertTrue((self.root / "safe.started").exists())
 
     def test_pressure_then_recovery(self):
         for name, ram, commit in [("physical", 15, 80), ("commit", 55, 19)]:
@@ -171,3 +231,7 @@ try {
 """], cwd=self.root, capture_output=True, text=True, timeout=15)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("Pair deferred before launch", result.stdout)
+        pair = next(t for t in self.traces() if t[0]["packMode"] == "pair")
+        self.assertEqual(["waiting", "timeout"], [e["event"] for e in pair])
+        self.assertEqual(26, pair[-1]["requestedGiB"])
+        self.assertGreaterEqual(pair[-1]["memoryWaitMs"], 1000)

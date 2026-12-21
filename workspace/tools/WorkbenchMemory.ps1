@@ -1,9 +1,10 @@
 # The installed workspace is shared by independent Workbench and direct callers.
-function Get-WorkbenchMemory {
+function Initialize-WorkbenchMemory {
     if (!('Workbench.MemoryStatus' -as [type])) {
         Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
+using System.Threading;
 namespace Workbench {
     [StructLayout(LayoutKind.Sequential)]
     public struct MemoryStatus {
@@ -13,9 +14,46 @@ namespace Workbench {
         [DllImport("kernel32.dll", SetLastError = true)]
         public static extern bool GlobalMemoryStatusEx(ref MemoryStatus status);
     }
+
+    // Sample Windows headroom while the PowerShell thread is blocked inside Gradle.
+    public sealed class MemoryProbe : IDisposable {
+        private readonly Timer timer;
+        private readonly object gate = new object();
+        private bool stopped;
+        public int Samples { get; private set; }
+        public ulong LowRam { get; private set; } = ulong.MaxValue;
+        public ulong LowCommit { get; private set; } = ulong.MaxValue;
+
+        public MemoryProbe() {
+            timer = new Timer(Sample, null, 0, 2000);
+        }
+
+        private void Sample(object state) {
+            lock (gate) {
+                if (stopped) return;
+                var m = new MemoryStatus { Length = (uint)Marshal.SizeOf<MemoryStatus>() };
+                if (!MemoryStatus.GlobalMemoryStatusEx(ref m)) return;
+                LowRam = Math.Min(LowRam, m.FreePhysical);
+                LowCommit = Math.Min(LowCommit, m.FreeCommit);
+                Samples++;
+            }
+        }
+
+        public void Dispose() {
+            timer.Dispose();
+            lock (gate) {
+                Sample(null);
+                stopped = true;
+            }
+        }
+    }
 }
 '@
     }
+}
+
+function Get-WorkbenchMemory {
+    Initialize-WorkbenchMemory
     $status = [Workbench.MemoryStatus]::new()
     $status.Length = 64
     if (![Workbench.MemoryStatus]::GlobalMemoryStatusEx([ref]$status)) {
@@ -46,15 +84,39 @@ function Request-WorkbenchMemory($Directory, $Policy, [int]$GiB) {
         }
         # Free commit alone can admit a whole burst before any JVM grows.
         # Conservatively keep each reservation until its launcher exits.
+        $snapshot = @{
+            reservedGiB = $reserved
+            freeRamGiB = [math]::Round($physical, 3)
+            freeCommitGiB = [math]::Round($commit, 3)
+        }
         if ($physical -lt ($reserved + $GiB + $Policy.keepPhysical) -or
             $commit -lt ($reserved + $GiB + $Policy.keepCommit)) {
-            return @{ Wait = ('{0} GiB requested, {1} GiB reserved, {2:N1} GiB free RAM, {3:N1} GiB free commit' -f
+            return @{ Snapshot = $snapshot; Wait = ('{0} GiB requested, {1} GiB reserved, {2:N1} GiB free RAM, {3:N1} GiB free commit' -f
                 $GiB, $reserved, $physical, $commit) }
         }
         # Only an exclusive handle counts. Reuse files after exits, including crashes.
         for ($slot = 0; ; $slot++) {
             $lease = Open-Slot "memory-$GiB-$slot.lease"
-            if ($lease) { return @{ Lease = $lease } }
+            if ($lease) { return @{ Lease = $lease; Snapshot = $snapshot } }
         }
     } finally { $gate.Dispose() }
+}
+
+# One writer per check. A missing end event can be cross-checked against live jobs and crash logs.
+function Write-WorkbenchMemoryEvent($Trace, $Event, $Details) {
+    if (!$Trace.Path) { return }
+    try {
+        $record = $Trace.Tags + @{
+            event = $Event
+            utc = [DateTime]::UtcNow.ToString('o')
+            elapsedMs = $Trace.Timer.ElapsedMilliseconds
+        }
+        if ($Details) { $record += $Details }
+        $line = ConvertTo-Json -InputObject $record -Compress -Depth 4
+        [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($Trace.Path)) | Out-Null
+        [IO.File]::AppendAllText($Trace.Path, $line + [Environment]::NewLine)
+    } catch {
+        $Trace.Path = $null
+        Write-Warning 'Workbench memory logging unavailable for this check.' -WarningAction Continue
+    }
 }

@@ -55,8 +55,32 @@ function Open-Slot($name) {
 }
 $waiting = ''
 $pressureTimer = [Diagnostics.Stopwatch]::new()
+$resourceTimer = [Diagnostics.Stopwatch]::new()
 $lockTimer = [Diagnostics.Stopwatch]::StartNew()
+$checkId = [guid]::NewGuid().ToString('N')
+$memoryTrace = @{
+    Path = Join-Path $PSScriptRoot ".workbench/memory/$checkId.jsonl"
+    Timer = $lockTimer
+    Tags = @{
+        id = $checkId
+        kind = $Kind
+        requestedGiB = $requestGiB
+        keepPhysicalGiB = $policy.keepPhysical
+        keepCommitGiB = $policy.keepCommit
+        checkouts = @($Checkout | ForEach-Object {
+            $path = [IO.Path]::TrimEndingDirectorySeparator($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($_))
+            $relative = [IO.Path]::GetRelativePath((Split-Path $PSScriptRoot), $path)
+            if ($relative.StartsWith('..') -or [IO.Path]::IsPathRooted($relative)) { Split-Path $path -Leaf }
+            else { $relative }
+        })
+        packMode = $PackMode
+        isolated = $IsolatedRun.IsPresent
+        pid = $PID
+    }
+}
 while ($true) {
+    $pressureTimer.Stop()
+    $resourceTimer.Stop()
     $held = [Collections.Generic.List[IO.FileStream]]::new()
     $reason = 'shared resource'
     try {
@@ -72,6 +96,10 @@ while ($true) {
                 $reason = 'memory'
                 $pressureTimer.Start()
                 if ($pressureTimer.Elapsed.TotalSeconds -ge $MemoryWaitSeconds) {
+                    Write-WorkbenchMemoryEvent $memoryTrace 'timeout' ($admission.Snapshot + @{
+                        memoryWaitMs = $pressureTimer.ElapsedMilliseconds
+                        resourceWaitMs = $resourceTimer.ElapsedMilliseconds
+                    })
                     throw "Workbench memory wait expired before launch ($($admission.Wait))."
                 }
             }
@@ -79,12 +107,20 @@ while ($true) {
         if ($admission.Lease) {
             $held.Add($admission.Lease)
             $workbenchLockMilliseconds = $lockTimer.ElapsedMilliseconds
+            $waits = @{
+                memoryWaitMs = $pressureTimer.ElapsedMilliseconds
+                resourceWaitMs = $resourceTimer.ElapsedMilliseconds
+            }
+            Write-WorkbenchMemoryEvent $memoryTrace 'admitted' ($admission.Snapshot + $waits)
+            $probe = $null
+            $launcherOutcome = 'error'
             Push-Location -LiteralPath $Checkout[0]
             $previousInput = $env:MINECRAFT_PLAYTEST_INPUT
             $previousOptions = $env:JAVA_TOOL_OPTIONS
             $previousPack = $env:WORKBENCH_PACK_PLAN
             $previousHeap = $env:_JAVA_OPTIONS
             try {
+                if ('Workbench.MemoryProbe' -as [type]) { $probe = [Workbench.MemoryProbe]::new() }
                 $PSNativeCommandUseErrorActionPreference = $true
                 if ($Modpack) {
                     $env:WORKBENCH_PACK_PLAN = $packJson
@@ -107,6 +143,7 @@ while ($true) {
                     }
                 }
                 & $Run
+                $launcherOutcome = 'returned'
             } finally {
                 if ($Modpack) {
                     $env:WORKBENCH_PACK_PLAN = $previousPack
@@ -115,17 +152,30 @@ while ($true) {
                 $env:JAVA_TOOL_OPTIONS = $previousOptions
                 $env:MINECRAFT_PLAYTEST_INPUT = $previousInput
                 Pop-Location
+                $summary = @{ runMs = $lockTimer.ElapsedMilliseconds - $workbenchLockMilliseconds }
+                if ($probe) {
+                    $probe.Dispose()
+                    $summary.samples = $probe.Samples
+                    if ($probe.Samples) {
+                        $summary.minFreeRamGiB = [math]::Round($probe.LowRam / 1GB, 3)
+                        $summary.minFreeCommitGiB = [math]::Round($probe.LowCommit / 1GB, 3)
+                    }
+                }
+                Write-WorkbenchMemoryEvent $memoryTrace $launcherOutcome ($summary + $waits)
             }
             return
         }
     } finally { foreach ($lock in $held) { $lock.Dispose() } }
     if ($waiting -ne $reason) {
+        Write-WorkbenchMemoryEvent $memoryTrace 'waiting' (@{ reason = $reason } + ($admission.Snapshot ?? @{}))
         $detail = if ($reason -eq 'memory') { " ($($admission.Wait))" } else { '' }
         Write-Host "Waiting for Workbench $reason for this $Kind run$detail..."
         $waiting = $reason
     }
     if ($reason -eq 'memory') {
         Start-Sleep -Milliseconds 2000
-        $pressureTimer.Stop()
-    } else { Start-Sleep -Milliseconds 500 }
+    } else {
+        $resourceTimer.Start()
+        Start-Sleep -Milliseconds 500
+    }
 }
