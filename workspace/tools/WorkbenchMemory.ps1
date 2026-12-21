@@ -62,13 +62,12 @@ function Get-WorkbenchMemory {
     return $status
 }
 
-function Request-WorkbenchMemory($Directory, $Policy, [int]$GiB) {
+function Request-WorkbenchMemory($Directory, [int]$GiB) {
     # Serialize sampling and reservation. The launcher's existing file lock
     # helper returns nothing on contention. Never hold this gate during a run.
     $gate = Open-Slot 'memory-admission'
     if (!$gate) { return }
     try {
-        $memory = Get-WorkbenchMemory
         $reserved = 0
         foreach ($file in [IO.Directory]::GetFiles($Directory, 'memory-*.lease')) {
             $name = [IO.Path]::GetFileName($file)
@@ -76,21 +75,23 @@ function Request-WorkbenchMemory($Directory, $Policy, [int]$GiB) {
             if ($idle) { $idle.Dispose() }
             else { $reserved += [int]$name.Split('-')[1] }
         }
-        $physical = $memory.FreePhysical / 1GB
-        $commit = $memory.FreeCommit / 1GB
-        if ($memory.TotalPhysical / 1GB -lt ($GiB + $Policy.keepPhysical) -or
-            $memory.CommitLimit / 1GB -lt ($GiB + $Policy.keepCommit)) {
-            throw "A $GiB GiB check cannot fit within this PC's Workbench memory budget."
+        $requiredGiB = $reserved + $GiB
+        $snapshot = @{ reservedGiB = $reserved }
+        try {
+            $memory = Get-WorkbenchMemory
+            $physical = $memory.FreePhysical / 1GB
+            $commit = $memory.FreeCommit / 1GB
+            $snapshot.freeRamGiB = [math]::Round($physical, 3)
+            $snapshot.freeCommitGiB = [math]::Round($commit, 3)
+        } catch {
+            # Without a pack, Windows memory readings are telemetry only.
+            if ($requiredGiB) { throw }
         }
-        # Free commit alone can admit a whole burst before any JVM grows.
-        # Conservatively keep each reservation until its launcher exits.
-        $snapshot = @{
-            reservedGiB = $reserved
-            freeRamGiB = [math]::Round($physical, 3)
-            freeCommitGiB = [math]::Round($commit, 3)
+        if (!$requiredGiB) { return @{ Admitted = $true; Snapshot = $snapshot } }
+        if ($memory.TotalPhysical / 1GB -lt $GiB -or $memory.CommitLimit / 1GB -lt $GiB) {
+            throw "A $GiB GiB modpack cannot fit within this PC's Workbench memory budget."
         }
-        if ($physical -lt ($reserved + $GiB + $Policy.keepPhysical) -or
-            $commit -lt ($reserved + $GiB + $Policy.keepCommit)) {
+        if ($physical -lt $requiredGiB -or $commit -lt $requiredGiB) {
             return @{ Snapshot = $snapshot; Wait = ('{0} GiB requested, {1} GiB reserved, {2:N1} GiB free RAM, {3:N1} GiB free commit' -f
                 $GiB, $reserved, $physical, $commit) }
         }

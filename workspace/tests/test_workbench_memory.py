@@ -64,9 +64,17 @@ class AdmissionTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        for path in ["Invoke-MinecraftCheck.ps1", "tools/WorkbenchMemory.ps1", "ecosystem.json"]:
+        for path in ["Invoke-MinecraftCheck.ps1", "tools/WorkbenchMemory.ps1"]:
             (self.root / path).parent.mkdir(exist_ok=True)
             shutil.copyfile(WORKSPACE / path, self.root / path)
+        shutil.copyfile(packs.__file__, self.root / "tools/workbench_packs.py")
+        policy = json.loads(packs.CONFIG.read_text(encoding="utf-8"))
+        profile = policy["profiles"][0]
+        manifest = dict(minecraft=dict(version=profile["minecraft"], recommendedRam=profile["manifestMiB"],
+                                       modLoaders=[dict(id=profile["loader"])]))
+        profile["manifestSha256"] = packs.fingerprint(manifest)
+        (self.root / "modpack-memory.json").write_text(json.dumps(policy))
+        (self.root / "manifest.json").write_text(json.dumps(manifest))
         # Control only the Windows sample in a disposable launcher copy.
         with (self.root / "tools/WorkbenchMemory.ps1").open("a") as script:
             script.write("""
@@ -76,10 +84,10 @@ function Get-WorkbenchMemory {
 }
 """)
         (self.root / "test.ps1").write_text("""
-param($Name, [int]$Amount, $Kind)
+param($Name, $Mode, $Kind)
 $ErrorActionPreference = 'Stop'
 $memory = @{}
-if ($Amount) { $memory.MemoryGiB = $Amount }
+if ($Mode -eq 'server') { $memory = @{ Modpack = 'manifest.json'; PackMode = 'server' } }
 ./Invoke-MinecraftCheck.ps1 -Kind $Kind -IsolatedRun:($Kind -ne 'Build') -Checkout . @memory -Run {
     Set-Content "$Name.started" $workbenchLockMilliseconds
     while (!(Test-Path "$Name.done")) { Start-Sleep -Milliseconds 50 }
@@ -92,9 +100,9 @@ if ($Amount) { $memory.MemoryGiB = $Amount }
         temp.write_text(f"{ram},{commit}")
         temp.replace(self.root / "available")
 
-    def launch(self, name, amount=0, kind="Headless"):
+    def launch(self, name, kind="Headless", *, pack=False):
         with (self.root / name).open("w") as log:
-            proc = subprocess.Popen(["pwsh", "-NoProfile", "-File", "test.ps1", name, str(amount), kind],
+            proc = subprocess.Popen(["pwsh", "-NoProfile", "-File", "test.ps1", name, "server" if pack else "ordinary", kind],
                                     cwd=self.root, stdout=log, stderr=subprocess.STDOUT, env=self.env)
         def cleanup():
             if proc.poll() is None:
@@ -112,35 +120,31 @@ if ($Amount) { $memory.MemoryGiB = $Amount }
             time.sleep(.08)
         self.fail((self.root / name).read_text(errors="replace"))
 
-    def test_concurrent_direct_and_isolated_checks_release_on_crash_and_failure(self):
-        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True, env=self.env)
-        self.available(10, 14)
-        first = self.launch("first", 3, kind="Build")
+    def test_only_live_pack_reservations_count_after_crash_and_failure(self):
+        self.available(12, 12)
+        first = self.launch("first", pack=True)
         self.wait_for("first")
-        second = self.launch("second", 3)
-        self.wait_for("second")
-        third = self.launch("failure", 3)
-        self.wait_for("failure", "6 GiB reserved")
-        self.assertFalse((self.root / "failure.started").exists())
+        self.available(11, 12)
+        ordinary = self.launch("ordinary")
+        self.wait_for("ordinary", "12 GiB reserved")
         first.kill()
         first.wait(timeout=5)
-        self.wait_for("failure")
+        self.wait_for("ordinary")
+        self.available(12, 12)
         (self.root / "failure.done").touch()
-        self.assertNotEqual(third.wait(timeout=5), 0)
-        final = self.launch("final", 3)
-        self.wait_for("final")
-        self.assertIsNone(second.poll())
-        for name, proc in [("final", final), ("second", second)]:
-            (self.root / (name + ".done")).touch()
-            self.assertEqual(proc.wait(timeout=5), 0)
-
+        failed = self.launch("failure", pack=True)
+        self.wait_for("failure")
+        self.assertNotEqual(failed.wait(timeout=5), 0)
+        self.available(0, 0)
+        (self.root / "final.done").touch()
+        final = self.launch("final")
+        self.assertEqual(final.wait(timeout=10), 0)
+        (self.root / "ordinary.done").touch()
+        self.assertEqual(ordinary.wait(timeout=5), 0)
         traces = self.traces()
-        self.assertEqual(4, len(traces))
         self.assertCountEqual(["admitted", "returned", "error", "returned"], [t[-1]["event"] for t in traces])
-        failed = next(t for t in traces if t[-1]["event"] == "error")
-        self.assertGreaterEqual(failed[-1]["memoryWaitMs"], 1500)
-        self.assertEqual(3, failed[-1]["requestedGiB"])
-        self.assertEqual(3, failed[-2]["reservedGiB"])
+        error = next(t[-1] for t in traces if t[-1]["event"] == "error")
+        self.assertEqual(12, error["requestedGiB"])
 
     def traces(self):
         return [[json.loads(line) for line in f.read_text().splitlines()]
@@ -163,10 +167,8 @@ if ($Amount) { $memory.MemoryGiB = $Amount }
         self.assertGreaterEqual(waiting[-1]["resourceWaitMs"], 400)
         self.assertEqual(0, waiting[-1]["memoryWaitMs"])
 
-    def test_ordinary_checks_keep_margins_and_telemetry_without_leases(self):
-        policy = json.loads((self.root / "ecosystem.json").read_text())["checkMemoryGiB"]
-        self.assertEqual(dict(keepPhysical=4, keepCommit=8), policy)
-        self.available(4, 8)
+    def test_ordinary_checks_only_log_memory_even_at_zero(self):
+        self.available(0, 0)
         guard = self.root / "tools/playtest/mouse/build_guard.py"
         guard.parent.mkdir(parents=True)
         guard.write_text('import sys\nassert sys.argv[1:] == ["--check"]\n')
@@ -190,7 +192,8 @@ Initialize-WorkbenchMemory
         self.assertEqual({"Build", "Headless", "ScriptedClient", "Client"}, traces.keys())
         for start, end in traces.values():
             self.assertEqual(("admitted", "returned"), (start["event"], end["event"]))
-            self.assertEqual((4, 8), (start["freeRamGiB"], start["freeCommitGiB"]))
+            self.assertEqual((0, 0), (start["freeRamGiB"], start["freeCommitGiB"]))
+            self.assertEqual(0, end["memoryWaitMs"])
             self.assertEqual((0, 0), (start["requestedGiB"], start["reservedGiB"]))
             self.assertEqual(start["id"], end["id"])
         end = traces["Headless"][-1]
@@ -201,50 +204,39 @@ Initialize-WorkbenchMemory
         self.assertEqual([], list((self.root / ".locks").glob("memory-*.lease")))
 
     def test_no_lease_waits_for_active_reservation_and_records_run_failure(self):
-        self.available(8, 12)
-        holder = self.launch("holder", 4)
+        self.available(12, 12)
+        holder = self.launch("holder", pack=True)
         self.wait_for("holder")
-        self.available(8, 11)
+        self.available(12, 11)
         failure = self.launch("failure")
-        self.wait_for("failure", "0 GiB requested, 4 GiB reserved")
+        self.wait_for("failure", "0 GiB requested, 12 GiB reserved")
         self.assertFalse((self.root / "failure.started").exists())
+        self.available(12, 12)
+        self.wait_for("failure")
+        self.assertIsNone(holder.poll())
         (self.root / "holder.done").touch()
         self.assertEqual(holder.wait(timeout=5), 0)
-        self.wait_for("failure")
         (self.root / "failure.done").touch()
         self.assertNotEqual(failure.wait(timeout=5), 0)
         waiting, admitted, error = next(t for t in self.traces() if t[-1]["event"] == "error")
         self.assertEqual("memory", waiting["reason"])
         self.assertEqual("admitted", admitted["event"])
         self.assertEqual([0, 0, 0], [e["requestedGiB"] for e in (waiting, admitted, error)])
-        self.assertEqual((4, 0), (waiting["reservedGiB"], admitted["reservedGiB"]))
+        self.assertEqual((12, 12), (waiting["reservedGiB"], admitted["reservedGiB"]))
         self.assertEqual([], list((self.root / ".locks").glob("memory-0-*.lease")))
 
-    def test_invalid_explicit_requests_and_memory_measurement_errors_block_launch(self):
-        self.available(4, 8)
-        result = subprocess.run(["pwsh", "-NoProfile", "-Command", """
-$ErrorActionPreference = 'Stop'
-foreach ($amount in 0, -1) {
-    try {
-        ./Invoke-MinecraftCheck.ps1 -Kind Headless -Checkout . -IsolatedRun -MemoryGiB $amount -Run { throw 'unsafe' }
-        throw 'unexpected success'
-    } catch {
-        if ($_.Exception.GetType().Name -ne 'ParameterBindingValidationException') { throw }
-    }
-}
-Add-Content ./tools/WorkbenchMemory.ps1 "`nfunction Get-WorkbenchMemory { throw 'sample unavailable' }"
-try {
-    ./Invoke-MinecraftCheck.ps1 -Kind Headless -Checkout . -IsolatedRun -Run { throw 'unsafe' }
-    throw 'unexpected success'
-} catch {
-    if ($_.Exception.Message -ne 'sample unavailable') { throw }
-}
-Write-Output 'Invalid requests and unavailable samples deferred'
-"""], cwd=self.root, capture_output=True, text=True, timeout=15)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("Invalid requests and unavailable samples deferred", result.stdout)
-        self.assertEqual([], self.traces())
-        self.assertEqual([], list((self.root / ".locks").glob("memory-*.lease")))
+    def test_unavailable_sample_only_blocks_pack_admission(self):
+        with (self.root / "tools/WorkbenchMemory.ps1").open("a") as script:
+            script.write("function Get-WorkbenchMemory { throw 'sample unavailable' }\n")
+        (self.root / "ordinary.done").touch()
+        self.assertEqual(self.launch("ordinary").wait(timeout=10), 0)
+        check = self.launch("pack", pack=True)
+        self.assertNotEqual(check.wait(timeout=10), 0)
+        self.assertIn("sample unavailable", (self.root / "pack").read_text())
+        self.assertFalse((self.root / "pack.started").exists())
+        start, end = self.traces()[0]
+        self.assertNotIn("freeRamGiB", start)
+        self.assertEqual("returned", end["event"])
 
     def test_logging_failure_does_not_block_a_check(self):
         (self.root / ".workbench").write_text("not a directory")
@@ -255,31 +247,23 @@ Write-Output 'Invalid requests and unavailable samples deferred'
         self.assertTrue((self.root / "safe.started").exists())
 
     def test_pressure_then_recovery(self):
-        for name, ram, commit in [("physical", 15, 80), ("commit", 55, 19)]:
+        for name, ram, commit in [("physical", 11, 80), ("commit", 55, 11)]:
             self.available(ram, commit)
-            proc = self.launch(name, 12)
+            proc = self.launch(name, pack=True)
             self.wait_for(name, "12 GiB requested")
             self.assertFalse((self.root / (name + ".started")).exists())
-            self.available(16, 20)
+            self.available(12, 12)
             self.wait_for(name)
             (self.root / (name + ".done")).touch()
             self.assertEqual(proc.wait(timeout=5), 0)
             self.assertGreater(int((self.root / (name + ".started")).read_text()), 1000)
 
     def test_pack_launch_uses_plan_and_restores_environment(self):
-        shutil.copyfile(packs.__file__, self.root / "tools/workbench_packs.py")
-        policy = json.loads(packs.CONFIG.read_text(encoding="utf-8"))
-        profile = policy["profiles"][0]
-        manifest = dict(minecraft=dict(version=profile["minecraft"], recommendedRam=profile["manifestMiB"],
-                                       modLoaders=[dict(id=profile["loader"])]))
-        profile["manifestSha256"] = packs.fingerprint(manifest)
-        (self.root / "modpack-memory.json").write_text(json.dumps(policy))
-        (self.root / "manifest.json").write_text(json.dumps(manifest))
-        self.available(16, 20)
+        self.available(12, 12)
         result = subprocess.run(["pwsh", "-NoProfile", "-Command", """
 $ErrorActionPreference = 'Stop'
 $env:_JAVA_OPTIONS = '-Xmx1G'
-./Invoke-MinecraftCheck.ps1 -Kind Headless -IsolatedRun -Checkout . -Modpack manifest.json -PackMode server -MemoryGiB 1 -Run {
+./Invoke-MinecraftCheck.ps1 -Kind Headless -IsolatedRun -Checkout . -Modpack manifest.json -PackMode server -Run {
     if ($env:_JAVA_OPTIONS -ne '-Xmx1G -Xmx8G' -or $requestGiB -ne 12) { throw 'wrong server budget' }
 }
 if ($env:_JAVA_OPTIONS -ne '-Xmx1G') { throw 'leaked heap' }

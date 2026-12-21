@@ -6,7 +6,6 @@ param(
     [switch]$IsolatedRun,
     [ValidateNotNullOrEmpty()][string]$Modpack,
     [ValidateSet('client','server','pair')][string]$PackMode,
-    [ValidateRange(1,4096)][int]$MemoryGiB,
     [ValidateRange(1,86400)][int]$MemoryWaitSeconds = 1800,
     [switch]$RequireMouseCapture,
     [Parameter(Mandatory)][scriptblock]$Run
@@ -17,11 +16,7 @@ if ($RequireMouseCapture -and $Kind -ne 'Client') {
 }
 $lockDir = [IO.Directory]::CreateDirectory((Join-Path $PSScriptRoot '.locks')).FullName
 . "$PSScriptRoot/tools/WorkbenchMemory.ps1"
-$policy = (Get-Content -LiteralPath "$PSScriptRoot/ecosystem.json" -Raw | ConvertFrom-Json).checkMemoryGiB
-foreach ($field in @('keepCommit', 'keepPhysical')) {
-    if ($policy.$field -isnot [long] -or $policy.$field -lt 1) { throw "Invalid checkMemoryGiB.$field" }
-}
-$requestGiB = $MemoryGiB
+$requestGiB = 0
 if ($Modpack -or $PackMode) {
     if (!$Modpack -or !$PackMode) { throw 'Supply both -Modpack and -PackMode.' }
     $PackMode = $PackMode.ToLowerInvariant()
@@ -32,7 +27,8 @@ if ($Modpack -or $PackMode) {
     $packJson = & python -B "$PSScriptRoot/tools/workbench_packs.py" $Modpack $PackMode
     if ($LASTEXITCODE) { throw 'Modpack memory review required before launch.' }
     $packPlan = $packJson | ConvertFrom-Json
-    $requestGiB = [Math]::Max($requestGiB, [int]$packPlan.reserveGiB)
+    $requestGiB = [int]$packPlan.reserveGiB
+    if ($requestGiB -le 0) { throw 'Invalid modpack memory reservation.' }
     Write-Host "Workbench modpack $packJson"
 }
 $keys = if (!$IsolatedRun) {
@@ -65,8 +61,6 @@ $memoryTrace = @{
         id = $checkId
         kind = $Kind
         requestedGiB = $requestGiB
-        keepPhysicalGiB = $policy.keepPhysical
-        keepCommitGiB = $policy.keepCommit
         checkouts = @($Checkout | ForEach-Object {
             $path = [IO.Path]::TrimEndingDirectorySeparator($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($_))
             $relative = [IO.Path]::GetRelativePath((Split-Path $PSScriptRoot), $path)
@@ -91,7 +85,7 @@ while ($true) {
         }
         $admission = $null
         if ($held.Count -eq $required.Count) {
-            $admission = Request-WorkbenchMemory $lockDir $policy $requestGiB
+            $admission = Request-WorkbenchMemory $lockDir $requestGiB
             if ($admission.Wait) {
                 $reason = 'memory'
                 $pressureTimer.Start()
