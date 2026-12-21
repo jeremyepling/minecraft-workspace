@@ -43,6 +43,8 @@ def start(mod, branch, scope, title, acceptance, owner, create=False):
                 checkout=spec["checkout"], initialRevision=spec["revision"], targets=spec["targets"], roles=ROLES, ownership=ownership)
     with wb.database() as con:
         wb.append(con, "workflow", wb.now(), work, key)
+    if branch.startswith("feature/"):
+        wb.track(mod, branch, stage="active", scope=scope, title=title, acceptance=acceptance, owner=owner)
     return dict(show(key), context=recall(mod=mod)["items"][:5])
 
 

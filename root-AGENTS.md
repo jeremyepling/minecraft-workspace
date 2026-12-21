@@ -32,6 +32,14 @@ Frenchie gameplay, models, equipment and couriers belong in `frenchies`. Hammer 
 
 Older FloraFauna branches, including `1.21.11`, predate the split. Use them as historical references. If a request combines a current standalone feature with a pre-split repository or version, flag the discrepancy and establish the intended destination before editing. An explicitly confirmed historical backport can use its historical branch.
 
+## Keep Workbench current across conversations
+
+For Hammer, Builder's Workshop, Frenchies and FloraFauna, the coordinating chat records work when Jeremy asks for a concrete change, agrees to a goal or wants an idea saved for later. A question, brainstorm or hypothetical alone creates no work. Check `minecraft_features` and reuse the matching mod and branch across follow-ups. Use the installed workspace's [feature commands](workspace/docs/workbench.md#features). Workers report to the coordinator instead of creating duplicate items.
+
+- Before a checkout exists, use `python -B tools/workbench.py track <mod> feature/<slug> --stage planned --title <short name> --acceptance <observable goal> --task <next step>`. Repeat `--task` for each remaining step. Use that slug when starting the feature. Recording a plan grants no authority to implement or publish it.
+- At start and meaningful changes, keep the goal, agreed scope, owner, remaining tasks and latest result current. Before handing back to Jeremy, set `--ask` to the exact decision, playtest or review he needs to make. Use decision or review for work waiting on him. Keep internal agent checks out of his list. On his answer use `--resolved --note <outcome>`, update remaining tasks or use `--clear-tasks`. Keep finished work in `done` with a short result. Never infer completion from a passing check or closed workflow alone.
+- Run tracking commands from the installed workspace. They update the dashboard. If refresh fails, retry `python -B tools/workbench.py refresh`. Keep local notes concise and omit private chat transcripts.
+
 ## Choosing the scope of a change
 
 For the four standalone mods, carry the agreed scope across follow-ups and include it in worker briefs. An explicit experiment or preview stays on the feature branch with focused 26.3 Fabric checks. A completed change destined for main requires the full port and verification pass. A test or comparison alone authorizes no release. If both outcomes are plausible, the coordinator asks once, “Should I keep iterating on 26.3 Fabric or port this across all supported versions and both loaders for release?” Continue shared implementation and focused checks while awaiting the answer. Defer wider runs and publication until the scope is clear.

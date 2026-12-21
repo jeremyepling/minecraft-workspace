@@ -382,15 +382,25 @@ Local notes are shared among chats on this PC through the installed workspace da
 
 ### Features
 
-`Feature.ps1` records start and retirement for standalone mods. The Features view also discovers existing named feature worktrees. Detached or historical checkouts do not automatically become work items. The coordinator can record the agreed scope, observable acceptance, owner, open question and answer. For example, for an existing test feature, use the same project and branch for both entries.
+Open `.workbench/index.html` and reload after changes. **Overview** separates current goals, requests for Jeremy, upcoming work and release readiness. Choose a mod to narrow the page, or click its release row for the evidence. **History** lists completed features and their decisions. **Engineering reports** contains diagnostics, workflows, check history and supporting evidence. A failed test by itself creates no request for Jeremy.
+
+**Branches** shows local and cached origin branches for the four standalone mods, plus earlier and planned work. Open a row to inspect the local tip, cached origin, target and uncommitted changes. The filter compares committed tips against the recorded local base, defaulting to main. The dashboard never fetches. A matching tip shows **At base**. **Merged** requires a reachable commit, including a verified landing commit saved by `Feature.ps1 Retire` for a squash or rebase. **Not merged** means Git cannot reach the tip from that base. A squash outside the helper may need separate confirmation. Missing evidence on a retired branch shows **Unknown**. The done stage is independent of Git. Use `/` to search and Escape to close the detail panel.
+
+For older retired work, Workbench can also confirm a fast-forward from the target's local Git reflog during the tracked feature. It matches the branch name or the exact latest clean parity revision and checks that the resulting commit is still reachable. Reflogs expire. If evidence is missing, the dashboard leaves the result unknown.
+
+The coordinator recognizes a concrete request or agreed plan in the conversation. It checks existing features and records a short goal and remaining tasks. There is no background transcript reader. Use the same mod and branch from planning through completion. Recording a plan leaves Git, test runners and publishing untouched. `Feature.ps1` promotes the plan when starting a standalone feature and marks it done on retirement. `workflow start` records the goal and owner for a feature branch. A discovered worktree without a goal appears separately on Overview.
 
 ```powershell
-python -B tools/workbench.py track frenchies feature/example --title "Courier restart" --scope Iterate --owner coordinator --acceptance "The same dog retains the undelivered items after restart."
-python -B tools/workbench.py track frenchies feature/example --stage decision --note "Should the player resume the route manually?"
-python -B tools/workbench.py track frenchies feature/example --stage active --note "Keep paused routes paused."
+python -B tools/workbench.py track frenchies feature/example --stage planned --title "Courier restart" --acceptance "The same dog retains the undelivered items after restart." --task "Decide how routes resume" --task "Verify after reopening"
+python -B tools/workbench.py track frenchies feature/example --stage decision --scope Iterate --owner coordinator --ask "Should the player resume the route manually?"
+python -B tools/workbench.py track frenchies feature/example --resolved --note "Keep paused routes paused." --task "Verify after reopening"
+python -B tools/workbench.py track frenchies feature/example --stage review --clear-tasks --ask "Try resuming a paused route after reopening the world."
+python -B tools/workbench.py track frenchies feature/example --stage done --note "Preview accepted and complete."
 ```
 
-Each update preserves earlier entries. Stages are `active`, `decision`, `review` and `done`. Only decision and review request attention. The scope records intent. Full checks alone authorize no publication. The inbox also lists failed or unfinished latest parity attempts by branch and scope, current failed ecosystem checks and import warnings. OPEN means the completion event is missing. Check the runner before assuming it is still busy.
+Each update preserves earlier entries. Stages are `planned`, `active`, `decision`, `review` and `done`. Supplying tasks replaces the remaining list. Omit them to keep it. A specific request can also accompany planned or active work. Decision and review entries appear under **Needs you** even for older records without an explicit question. Resolving those requests resumes active work. Completion clears requests and tasks. Reusing a finished branch starts a fresh record. Scope records intent. Full checks alone authorize no publication.
+
+The CLI refreshes the local snapshot after tracking or starting a workflow. Reload the page to see it. Use `python -B tools/workbench.py refresh` after independent evidence changes or if the dashboard update failed. In Diagnostics, OPEN means a completion event is missing. Check the runner before assuming it is still busy.
 
 ### Evidence
 
@@ -406,7 +416,7 @@ The server uses local standard input and output. It needs no listening port, acc
 | Tool | Inputs and result |
 | --- | --- |
 | `minecraft_status` | Optional `target` such as `26.3-fabric`. Reads checkout revisions, per-mod coverage and evidence counts. A selected target includes the individual ecosystem checks. |
-| `minecraft_features` | Optional `mod`. Returns saved decisions and discovered feature worktrees. |
+| `minecraft_features` | Open goals, tasks, requests and plans by default. Optional `mod` filters projects. Use `view=all` to include completed features. |
 | `minecraft_triage` | Optional `mod` and zero-based `offset`. Returns up to twenty historical failures including reviewed comparisons. |
 | `minecraft_regression_plan` | Required `mod`. Optional `branch`, full SHA `base` and `scope`. Returns changed paths, proposed checks, contracts and gaps. |
 | `minecraft_plan` | Required `mod` and optional `scope` of Iterate or Full. Reads registered main targets and potential partners. Use the actual feature checkout for execution. |

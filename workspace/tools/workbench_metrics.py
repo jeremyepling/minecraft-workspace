@@ -85,7 +85,7 @@ def deliveries(events, since):
             if start and row["stamp"] >= since:
                 yield dict(branch=branch, start=start, done=row["stamp"],
                            minutes=round(minutes(start, row["stamp"]), 2))
-        else:
+        elif row["stage"] != "planned":
             opened.setdefault(branch, row["stamp"])
 
 

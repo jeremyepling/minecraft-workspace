@@ -4,67 +4,137 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>Minecraft Workbench</title>
 <style>
+:root{color-scheme:dark;--bg:#111216;--panel:#18191d;--raised:#1d1e24;--line:#292b31;--fg:#ededef;--sub:#a1a4ae;--muted:#878996;--hover:#22232a;--select:#292a33;--accent:#a6a7ff;--warn:#eab65e;--red:#f48783;--green:#62cba1;--blue:#80b7fb}
+:root.light{color-scheme:light;--bg:#f5f5f7;--panel:#fff;--raised:#f7f8fa;--line:#e6e6eb;--fg:#22232a;--sub:#555966;--muted:#696d79;--hover:#f5f5f8;--select:#e6e7ee;--accent:#5653bd;--warn:#a4630b;--red:#bb403c;--green:#177450;--blue:#336fbc}
 *{box-sizing:border-box}
-body{margin:0;color:#1d302d;background:#f6f8f5;font:15px/1.5 system-ui,sans-serif}
-header{background:#122e29;color:#eff9ee;padding:22px 5%;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-header svg{width:34px;color:#bcf49a}
-header b{font-size:20px;letter-spacing:-.6px}
-header span{margin-left:auto;color:#b4d0c3;font-size:13px}
-main{max-width:1250px;margin:auto;padding:32px 5%}
-nav,.controls,.line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-nav{border-bottom:1px solid #d8e0db;padding-bottom:14px}
-button,input,select{font:inherit;color:inherit;padding:8px 12px;border-radius:8px;border:1px solid #d8e0db;background:white;max-width:100%}
-button{cursor:pointer;background:transparent;border-color:transparent}
-button:hover{background:#e2ede6}
-button[aria-pressed=true]{background:#185746;color:#fff}
-h1{font-size:clamp(24px,4vw,34px);letter-spacing:-1px;line-height:1.15;margin:32px 0 10px}
-#hint,.meta,footer{color:#51645e;font-size:14px}
-.controls{margin:24px 0 16px}
-#count{margin-left:auto;font-variant-numeric:tabular-nums}
-#items{display:grid;gap:8px}
-#overview{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:12px;margin-top:20px}
-#overview:empty{display:none}
-#overview article{background:#fff;border:1px solid #dee5df;border-radius:10px;padding:16px}
-#overview small{display:block;font:13px/1.6 Consolas,monospace;color:#51645e;margin:4px 0 12px}
-#overview article div{font-size:13px;margin-top:6px}
-#overview strong{display:block;font-size:26px;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
-.meter{height:7px;background:#e2ede6;border-radius:5px;overflow:hidden}
-.meter span{display:block;height:100%;background:#24715e}
-details,.empty{border:1px solid #dee5df;border-radius:10px;background:#fff;padding:15px 18px;overflow-wrap:anywhere}
-summary{cursor:pointer}
-summary::marker{color:#8a9e95}
-.line{display:inline-flex;width:calc(100% - 26px);vertical-align:middle}
-.line b{flex:1 1 240px;font-weight:600;min-width:0}
-.badge{background:#edf1ef;border-radius:6px;font-size:12px;padding:4px 8px;font-weight:600}
-.READY,.PASS,.done,.HANDOFF,.ITERATED,.CLOSED,.MATCH{background:#e2f5e7;color:#106440}
-.FAIL,.UNSTABLE,.INTERRUPTED,.BLOCKED,.decision,.review{background:#ffebe1;color:#943917}
-.STALE,.OPEN,.UNKNOWN,.WAITING,.QUEUED,.MIXED,.UNTESTED{background:#fff3cc;color:#815e03}
-.RUNNING{background:#dfeff9;color:#195780}
-.CHANGED,.REVIEW,.INCOMPATIBLE,.NEXT{background:#fff3cc;color:#815e03}
-.frames{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px;margin-top:18px}
-.frames figure{margin:0}.frames img{width:100%;border-radius:6px;display:block}
-.frames figcaption{font-size:14px;margin:5px 0;color:#51645e}
-.meta{padding:4px 0 0 20px}
-.versions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:10px;margin:10px 0 0 20px}
-.versions small{display:block;color:#51645e}
-.versions b{font:600 14px Consolas,monospace}
-pre{font:13px/1.6 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f6f3;padding:14px;border-radius:6px}
-footer{margin-top:32px}code{overflow-wrap:anywhere}
-@media(max-width:640px){main{padding:15px}header span{width:100%}nav{gap:3px}button{padding:10px 8px}.line b{flex-basis:100%}.meta{padding-left:0}}
+body{margin:0;display:flex;height:100dvh;color:var(--fg);background:var(--bg);font:13px/1.5 "Segoe UI",system-ui,sans-serif;letter-spacing:.02px}
+svg{width:16px;height:16px;flex:none;vertical-align:middle}
+button,input,select{font:inherit;color:inherit;background:none;border:none;min-width:0}
+button,select,summary{cursor:pointer}
+button{display:flex;align-items:center;gap:9px;text-align:left;padding:6px 9px;border-radius:6px}
+button:hover,summary:hover{background:var(--hover);color:var(--fg)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+aside{width:222px;flex:none;display:flex;flex-direction:column;padding:10px 12px 16px;overflow:auto;scrollbar-width:thin}
+.brand,header,.controls,.heading,.line,.dialogbar,footer{display:flex;align-items:center;gap:10px}
+.brand{padding:5px 7px 17px;font-size:14px}
+.brand svg{background:#6969d4;color:white;border-radius:6px;padding:3px;width:24px;height:24px}
+.brand button{margin-left:auto;color:var(--sub);padding:4px}
+.brand button svg{background:none;color:inherit;width:17px;height:17px;padding:0}
+aside button,aside summary{width:100%;font-weight:500;color:var(--sub);margin:1px 0}
+aside button svg{color:var(--sub)}
+aside button[aria-pressed=true]{background:var(--select);color:var(--fg)}
+aside small,.heading small,.sub,.meta,#hint,footer,#asof{color:var(--sub);font-size:12px;font-weight:400}
+aside small{margin-left:auto;font-variant-numeric:tabular-nums}
+aside .section{color:var(--muted);margin:23px 9px 7px;font-size:12px;font-weight:500}
+aside summary,.heading{list-style:none}
+summary::-webkit-details-marker{display:none}
+aside summary{display:flex;gap:8px;align-items:center;border-radius:6px;padding:6px 9px}
+summary svg:first-child{transition:transform .12s}
+details[open]>summary svg:first-child{transform:rotate(90deg)}
+aside details>div{padding-left:13px}
+aside details{margin-top:17px}
+aside footer{margin-top:auto;padding:20px 8px 0}
+main{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;margin:8px 8px 8px 0;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+header,.controls{min-height:48px;padding:0 23px;border-bottom:1px solid var(--line);background:var(--panel)}
+header{position:sticky;top:0;z-index:2}
+header button{color:var(--sub);padding:5px}
+h1{font-size:14px;font-weight:600;margin:0}
+#asof{margin-left:auto}
+.controls{min-height:44px;flex-wrap:wrap;padding-block:7px;gap:8px}
+.controls label{display:flex;align-items:center;gap:5px;color:var(--sub);padding:2px 6px;border-radius:5px}
+.controls label:focus-within{box-shadow:0 0 0 1px var(--accent)}
+#search{width:clamp(130px,18vw,250px);outline:none}
+input::placeholder{color:var(--muted)}
+select{border:1px solid var(--line);padding:3px 7px;border-radius:6px;background:var(--raised);font-size:12px}
+#count{margin-left:auto;color:var(--muted);font-size:12px}
+#hint:not(:empty){padding:14px 24px;color:var(--sub)}
+.heading{padding:9px 22px;background:var(--raised);border-bottom:1px solid var(--line);font-weight:600;gap:8px}
+.heading svg:first-child{width:13px;color:var(--muted)}
+.heading small{margin-left:2px}
+.issue{display:flex;width:100%;align-items:center;gap:13px;border-radius:0;border-bottom:1px solid var(--line);padding:11px 28px 11px 44px}
+.issue>svg{width:16px;height:16px}
+.issue>div{flex:1;min-width:0}
+.issue b{font-weight:500}
+.issue b,.issue .sub,.issue .branch{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.issue .sub{margin-top:2px}
+.issue .branch{color:var(--muted);max-width:19%;font-size:12px}
+.issue time{color:var(--muted);font-size:12px;min-width:45px;text-align:right}
+.mod{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--sub);white-space:nowrap}
+.mod svg,aside .modIcon{width:15px;height:15px}
+.badge{font-size:11.5px;white-space:nowrap;font-weight:500;display:inline-flex;gap:5px;align-items:center;border-radius:5px;padding:2px 7px;color:var(--sub);background:color-mix(in srgb,currentColor 8%,transparent)}
+.review,.decision,.REVIEW,.OPEN,.WAITING,.CHANGED,.MIXED,.STALE{color:var(--warn)}
+.active,.RUNNING,.NEXT{color:var(--blue)}
+.done,.Merged,.READY,.PASS,.CLOSED,.MATCH{color:var(--green)}
+.FAIL,.INTERRUPTED,.BLOCKED,.UNSTABLE{color:var(--red)}
+.planned,.Unknown,.At{color:var(--muted)}
+.Not,.accent{color:var(--accent)}
+.empty{padding:14px 45px;color:var(--muted);border-bottom:1px solid var(--line)}
+#items>details{padding:12px 24px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.line{display:inline-flex;width:calc(100% - 24px);vertical-align:middle;flex-wrap:wrap}
+.line b{flex:1 1 205px;font-weight:500}
+.meta{padding:4px 0 0 18px}
+#overview,.versions,.frames{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr));gap:14px}
+#overview:not(:empty),.versions,.frames{padding:16px 24px}
+#overview strong,.versions b{display:block}#overview strong{font-size:22px}
+.meter{height:5px;background:var(--line);margin:6px 0}.meter span{display:block;height:100%;background:var(--accent)}
+figure{margin:0}img{max-width:100%}
+pre,code{font:12px/1.6 Consolas,monospace;overflow-wrap:anywhere;white-space:pre-wrap}
+pre{padding:15px;background:var(--bg);border-radius:6px}
+dialog{margin:0 0 0 auto;height:100dvh;max-height:none;width:min(510px,100vw);max-width:100vw;padding:0;color:var(--fg);background:var(--panel);border:0;border-left:1px solid var(--line);box-shadow:-10px 0 48px #0003;overflow-wrap:anywhere}
+dialog::backdrop{background:#05061066}
+.dialogbar{padding:10px 20px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel)}
+.dialogbar button{margin-left:auto}
+#detail{padding:24px 28px}
+h2{font-size:21px;letter-spacing:-.45px;line-height:1.3;margin:6px 0 18px}
+h3{font-size:13px;margin:24px 0 10px}
+#detail p{line-height:1.6;margin:8px 0;color:var(--sub)}
+#detail li{padding:4px 0}
+#detail time{color:var(--muted);display:block;font-size:12px;margin-top:14px}
+#detail .ask{color:var(--warn);border-left:2px solid;padding:4px 12px}
+#detail .props{display:grid;grid-template-columns:110px 1fr;gap:10px 12px;align-items:start;margin:18px 0;padding:18px 0;border-block:1px solid var(--line)}
+.props span{color:var(--sub)}
+#detail button{background:var(--raised);width:100%;padding:10px}
+main>footer{padding:20px 24px;color:var(--muted)}
+.hideNav aside{display:none}.hideNav main{margin-left:8px}
+#shade{display:none}
+@media(max-width:1050px){.issue .branch{display:none}.issue{padding-inline:24px}.issue time{display:none}}
+@media(max-width:800px){
+ main,.hideNav main{border:0;margin:0;border-radius:0}
+ aside{display:none}.mobileNav aside{display:flex;position:fixed;inset:0 auto 0 0;background:var(--bg);z-index:5}
+ .mobileNav #shade{display:block;position:fixed;inset:0;z-index:4;background:#0007}
+ header,.controls{padding-inline:12px}.issue{padding:12px 16px;gap:9px;align-items:flex-start}
+ .heading{padding-inline:14px}.issue>svg{margin-top:3px}
+ .issue{display:grid;grid-template-columns:16px minmax(0,1fr) auto;row-gap:4px}
+ .issue .mod{grid-column:2;font-size:11px}.issue .badge,.issue>svg:last-child{grid-column:3;grid-row:1}
+ .issue b,.issue .sub{white-space:normal;overflow-wrap:anywhere}
+ #asof{font-size:11px}.controls{gap:5px}.empty{padding:13px 18px}
+ #count{display:none}#search{width:120px}
+}
 </style>
-<header><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 6.5 12 1l10 5.5V17L12 23 2 17Z M2 6.5 12 12l10-5.5M12 12v11M7 4l10 5.4v5L12 17"/></svg>
-<b>Minecraft Workbench</b><span id="asof"></span></header>
-<main>
+<aside>
+<div class="brand"><span id="logo"></span><b>Minecraft</b></div>
 <nav aria-label="Workspace views"></nav>
-<h1></h1><div id="hint"></div>
-<section id="overview" aria-label="Registered mods"></section>
+<div class="section">Mods</div><div id="teams"></div>
+<details id="engineering"><summary>Engineering reports</summary><div></div></details>
+<footer>Local workspace</footer>
+</aside>
+<div id="shade"></div>
+<main>
+<header><button id="menu" aria-label="Toggle sidebar"></button><span class="sub">Workbench</span><span class="sub">/</span><h1></h1>
+<span id="asof"></span><button id="theme" aria-label="Switch theme"></button></header>
 <div class="controls">
-<select id="project" aria-label="Project"><option value="">All projects</option></select>
-<input id="search" type="search" aria-label="Search records" placeholder="Find a target, case or branch" size="29">
-<span id="count" aria-live="polite"></span></div>
+<label id="find"><input id="search" type="search" aria-label="Search records" placeholder="Search this view"></label>
+<span id="count" aria-live="polite"></span>
+<select id="project" aria-label="Project"><option value="">All mods</option></select>
+<select id="mergeFilter" aria-label="Merge status" hidden><option value="">All statuses</option><option>Not merged</option><option>Merged</option><option>At base</option><option>Unknown</option><option>Planned</option></select>
+</div>
+<div id="hint"></div>
+<section id="overview" aria-label="Metrics"></section>
+<section id="board" aria-label="Work"></section>
 <section id="items" aria-label="Records"></section>
-<footer>Local snapshot · Refresh from the workspace with <code>python -B tools/workbench.py refresh</code> and reload this page.</footer>
+<footer>Local snapshot · Reload after a Workbench update</footer>
 </main>
+<dialog><div class="dialogbar"><span></span><button aria-label="Close details">Esc</button></div><div id="detail"></div></dialog>
 <script>
 const data = /*DATA*/;
 const get = s => document.querySelector(s);
@@ -75,13 +145,25 @@ const text = (tag, value, cls='') => {
   return el;
 };
 const date = stamp => new Date(stamp).toLocaleString();
-get('#asof').textContent='Snapshot  /  '+date(data.asOf);
+get('#asof').textContent='Updated '+new Date(data.asOf).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
 const project=get('#project'), search=get('#search');
 const names={'builders-workshop':'Builder’s Workshop',hammer:'Hammer',frenchies:'Frenchies',florafauna:'FloraFauna'};
 const mods = new Set([...Object.keys(data.revisions), ...data.features.map(x=>x.mod), ...data.reports.map(x=>x.mod)]);
-for (const mod of [...mods].sort()) project.add(new Option(mod,mod));
-const feature = f => [f.title,f.stage,[f.mod, f.scope, f.owner, f.note || f.acceptance || f.branch].filter(Boolean).join(' · '),
-  { ...f, history:data.decisions.filter(x=>x.mod===f.mod && x.branch===f.branch)}];
+for (const mod of [...mods].sort()) project.add(new Option(names[mod]||mod,mod));
+const titleOf = f => f.title && f.title!==f.branch ? f.title :
+  f.branch.replace(/^feature\//,'').replace(/[-_]/g,' ').replace(/^./,c=>c.toUpperCase());
+const feature = f => [titleOf(f),f.stage,names[f.mod]||f.mod,f];
+const openWork=data.features.filter(f=>f.stage!=='done');
+const current=openWork.filter(f=>f.stage!=='planned');
+const upcoming=openWork.filter(f=>f.stage==='planned');
+const needsYou=f=>f.ask || ['decision','review'].includes(f.stage);
+// Newest first. Keep one completion per cycle even when the branch name is reused.
+const completed=[], closed=new Set();
+for(const f of data.decisions){
+  const key=JSON.stringify([f.mod,f.branch]);
+  if(f.stage!=='done') closed.delete(key);
+  else if(!closed.has(key)){completed.push(f);closed.add(key)}
+}
 const job = j => [j.mod+' / '+j.branch,j.outcome,
   [j.scope, j.targets.length===1?j.targets[0]:j.targets.length+' targets',Object.values(j.counts).reduce((a,b)=>a+b,0)+' JUnit cases recorded',
    j.local?'Local changes':j.revision.slice(0,8),date(j.stamp)].join(' · '),j];
@@ -90,7 +172,7 @@ const check = r => [r.check,r.status,r.target+' · '+(r.completed?date(r.complet
     history:data.receipts.filter(x=>x.target===r.target && x.check===r.check)}];
 const report = r => [r.source,'Archive',r.cases+' cases · '+r.skipped+' skipped · '+r.failures.length+' failures · '+date(r.stamp),r];
 const seen=new Set();
-const inbox=data.features.filter(f=>['decision','review'].includes(f.stage)).map(feature);
+const inbox=[];
 const scheduled = r => {
   const spec=r.spec;
   const info=[r.id.slice(0,8),spec.branch||spec.target,spec.revision.slice(0,8)+(spec.dirty?' local':''),date(r.queued)];
@@ -147,8 +229,8 @@ const comparisons = data.regressions.map(r=>{
   return [names[r.mod]+' / '+r.kind,r.status,[r.target,r.revision?.slice(0,8)||'Revision unknown',summary,context,date(r.stamp)].filter(Boolean).join(' · '),{...r,frames}];
 });
 const views=[
- ['Inbox','Needs attention','Open decisions, review requests, unresolved queue attempts, parity runs and current ecosystem failures.',inbox],
- ['Features','Feature work','Registered feature worktrees and saved decisions. Expand a feature to inspect its history.',data.features.map(feature)],
+ ['Overview','Overview','',openWork.map(feature)],
+ ['Current','Current work','Goals, remaining tasks and reviews for work in progress.',current.map(feature)],
  ['Parity','Build history','JUnit, assembly and scripted client compilation. OPEN means no completion was recorded. Gameplay needs separate evidence.',data.jobs.map(job)],
  ['Ecosystem','Integration evidence','Latest receipts compared with registered checkouts. STALE means the inputs changed. UNTESTED means no receipt, including cases that may be inapplicable.',data.matrix.map(check)],
  ['Reports','Archived test reports','Historical XML by file and content. Counts include all test cases in each file. These reports cannot establish current revision coverage.',data.reports.map(report)],
@@ -213,13 +295,213 @@ const views=[
       r.medianLeadMinutes==null?'No completed features':r.medianLeadMinutes.toFixed(1)+' min median to done',
       r.costUsd==null?'Cost unknown':'$'+r.costUsd+' recorded'].join(' · '),r])]
 ];
+// Append new views to preserve bookmarked report numbers.
+views.push(
+ ['Needs you','Needs you','',openWork.filter(needsYou).map(feature)],
+ ['Branches','Branches','Committed tips against the local base. Origin reflects the last fetch. Select a row for revisions and working tree changes.',
+  data.branches.map(b=>[b.branch,b.status,names[b.mod],b])],
+ ['Upcoming','Upcoming work','Planned goals from conversations. Work can be recorded before a branch exists.',upcoming.map(feature)],
+ ['History','Completed work','Latest completions first. Expand a feature for the decisions that led to it.',completed.map(feature)],
+ ['Diagnostics','Engineering alerts','Check attempts, handoff issues and import warnings. Earlier failures can outlive a feature.',inbox]
+);
 let view=Number(location.hash.slice(1));
 if(!Number.isInteger(view)||!views[view]) view=0;
+const paths={
+ Overview:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+ 'Needs you':'M3 13l4-9h10l4 9v6H3z M3 13h5l2 3h4l2-3h5',
+ Current:'M21 12a9 9 0 1 1-9-9 M15 3l3 3 4-4 M7 12h10 M7 16h6',
+ Upcoming:'M5 5h14v16H5z M5 10h14 M9 3v4 M15 3v4 M9 14h2 M14 14h1',
+ History:'M3 11a9 9 0 1 1 2 7 M3 5v6h6 M12 7v6l4 2',
+ Branches:'M6 3v13 M6 16a3 3 0 1 0 .01 0 M18 3a3 3 0 1 0 .01 0 M18 9q0 5-6 5t-6 3',
+ Releases:'M3 5v14h18V5z M3 10h18 M12 10v9 M8 5v5 M16 5v5',
+ cube:'M3 7l9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5 M12 12v10 M7.5 4.5l9 5',
+ arrow:'M9 6l6 6-6 6',find:'M17 17l5 5 M19 10.5a8.5 8.5 0 1 1-17 0 8.5 8.5 0 0 1 17 0',
+ menu:'M3 4h18v16H3z M9 4v16',theme:'M21 13a9 9 0 1 1-10-10 8 8 0 0 0 10 10',
+ close:'M6 6l12 12 M18 6L6 18',report:'M4 18v-4 M10 18V8 M16 18V4',
+ done:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M8 12l3 3 5-6',
+ planned:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',
+ active:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M12 6a6 6 0 0 1 0 12z',
+ review:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M12 7v6 M12 16v.3',
+ hammer:'M3 6l3-3 8 3 5 5-5 5-3-3-7 8-2-2 7-8z',
+ florafauna:'M4 20L16 8 M6 17C1 6 14 5 20 3c0 9-3 19-14 14Z',
+ frenchies:'M4 11l3-7 4 4h2l4-4 3 7v7l-8 3-8-3z M8 12v1 M16 12v1 M11 16h2'
+};
+function icon(name,cls=''){
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ const path=document.createElementNS(svg.namespaceURI,'path');
+ path.setAttribute('d',paths[name]||paths.cube);
+ for(const [k,v] of Object.entries({viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.8',
+   'stroke-linejoin':'round','stroke-linecap':'round','class':cls,'aria-hidden':'true'})) svg.setAttribute(k,v);
+ svg.append(path);
+ return svg;
+}
+const colors={'builders-workshop':'var(--blue)',hammer:'var(--warn)',frenchies:'var(--accent)',florafauna:'var(--green)'};
+function modIcon(mod){
+ const svg=icon(mod,'modIcon');
+ svg.style.color=colors[mod]||'var(--sub)';
+ return svg;
+}
+function branchFor(f){
+ const b=data.branches.find(b=>b.mod===f.mod && b.branch===f.branch);
+ // An earlier delivery must not inherit the merge status of a reused branch name.
+ if(f.stage==='done' && b && featureFor(b)?.id!==f.id) return null;
+ return b;
+}
+const featureFor=b=>data.features.find(f=>b.mod===f.mod && b.branch===f.branch);
+const statusOf=f=>({active:'In progress',planned:'Planned',decision:'Decision',review:'Review',done:'Done'}[f.stage]);
+const scopeOf=f=>f.scope==='Iterate'?'26.3 Fabric':f.scope==='Full'?'All targets':null;
+const requestFor=f=>f.ask || (f.stage==='decision'?f.note:'') ||
+   (f.stage==='review'?'Review the preview and give feedback.':'Decision requested');
+const badge=(value,style=value)=>text('span',value,'badge '+style);
+const dialog=get('dialog'), detail=get('#detail');
+function properties(rows){
+ const grid=text('div','','props');
+ for(const [key,value] of rows) if(value) grid.append(text('span',key),text('div',value));
+ detail.append(grid);
+}
+function openDetail(label,title){
+ get('.dialogbar span').textContent=label;
+ detail.replaceChildren(text('h2',title));
+ if(!dialog.open) dialog.showModal();
+ dialog.scrollTop=0;
+}
+function showBranch(b){
+ openDetail(names[b.mod]+' / Branches',b.branch);
+ detail.append(badge(b.status));
+ const note={'Not merged':'The committed tip is outside the target history. A squash or rebase may have changed the commit ID.',
+  'Merged':'The target contains the tip or the verified landing commit.',
+  'At base':'The branch and target point to the same commit.',
+  'Unknown':'No verified merge evidence for this branch. Completion alone does not establish a merge.',
+  'Planned':'No branch found yet.'};
+ detail.append(text('p',b.recovered?'Git recorded a fast-forward for this branch or its checked commit during the tracked work. The commit remains in the target history.':note[b.status]));
+ properties([['Base branch',b.base],['Target commit',b.target],['Local tip',b.local],['Cached origin',b.origin],
+   ['Retired tip',!b.local && !b.origin && b.tip],['Landed as',b.landed],['Fast-forward',b.recovered],['Checkout',b.checkout],
+   ['Working tree',b.dirty==null?null:b.dirty?'Uncommitted changes':'Clean']]);
+ const f=featureFor(b);
+ if(f){
+   const link=text('button',titleOf(f));link.prepend(icon(f.stage,f.stage));
+   link.onclick=()=>showFeature(f);detail.append(link);
+ }
+}
+function showFeature(f){
+ openDetail((names[f.mod]||f.mod)+' / '+statusOf(f),titleOf(f));
+ if(needsYou(f)) detail.append(text('p',requestFor(f),'ask'));
+ if(f.acceptance) detail.append(text('h3','Goal'),text('p',f.acceptance));
+ if(f.tasks?.length){
+   const ol=text('ol','');
+   for(const task of f.tasks) ol.append(text('li',task));
+   detail.append(text('h3','Remaining tasks'),ol);
+ }
+ if(f.note && f.note!==requestFor(f)) detail.append(text('h3','Latest update'),text('p',f.note));
+ properties([['Owner',f.owner],['Scope',scopeOf(f)],['Updated',f.stamp && date(f.stamp)]]);
+ const b=branchFor(f);
+ if(b){
+   const link=text('button',b.branch);
+   link.prepend(icon('Branches'));link.append(badge(b.status));
+   link.onclick=()=>showBranch(b);detail.append(link);
+ }else detail.append(text('code',f.branch));
+ const events=data.decisions.filter(e=>e.mod===f.mod && e.branch===f.branch);
+ const previous=events.slice(events.findIndex(e=>e.id===f.id)+1);
+ if(previous.length && previous[0].stage!=='done') detail.append(text('h3','Activity'));
+ for(const e of previous){
+   if(e.stage==='done') break;
+   detail.append(text('time',date(e.stamp)+' · '+statusOf(e)),
+     text('p',[e.ask,e.note,...(e.tasks||[])].filter(Boolean).join(' · ') || e.acceptance || titleOf(e)));
+ }
+}
+function issue(record,title,info,symbol,style,open){
+ const row=text('button','','issue'), body=text('div','');
+ const mod=text('span',names[record.mod]||record.mod,'mod');
+ mod.prepend(modIcon(record.mod));
+ body.append(text('b',title));
+ if(info) body.append(text('span',info,'sub'));
+ row.append(icon(symbol,style),body,mod);
+ row.onclick=open;
+ return row;
+}
+function workRow(f,asking=false){
+ const b=branchFor(f);
+ const summary=asking?requestFor(f):f.stage==='done'?f.note||f.acceptance:f.acceptance||f.tasks?.[0];
+ const row=issue(f,titleOf(f),summary,f.stage==='decision'?'review':f.stage,f.stage,()=>showFeature(f));
+ if(f.tasks?.length && f.tasks[0]!==summary) row.querySelector('div').append(text('span','Next · '+f.tasks[0],'sub'));
+ const branch=text('span',f.branch,'branch');branch.prepend(icon('Branches'),' ');
+ row.append(branch);
+ if(b && (f.stage==='done' || b.tip)) row.append(badge(b.status));
+ else if(f.tasks?.length) row.append(badge(f.tasks.length+' left'));
+ else if(scopeOf(f)) row.append(badge(scopeOf(f)));
+ if(f.stamp) row.append(text('time',new Date(f.stamp).toLocaleDateString(undefined,{month:'short',day:'numeric'})));
+ return row;
+}
+function branchRow(b){
+ const f=featureFor(b);
+ const source=b.local?(b.origin?(b.local===b.origin?'Local + origin':'Local and origin differ'):'Local'):
+   b.origin?'Cached origin':b.recovered?'Git fast-forward':b.tip?'Retired':'No ref';
+ const info=[f && f.title!==f.branch && f.title,source,b.dirty && 'Local edits',(b.tip||b.recovered)?.slice(0,8)].filter(Boolean).join(' · ');
+ const row=issue(b,b.branch+' → '+b.base,info,'Branches',b.status,()=>showBranch(b));
+ row.append(badge(b.status));
+ return row;
+}
+function releaseRow(r){
+ const info=r.blocked.length?'Blocked by '+r.blocked.join(', '):r.pending.length?'Review '+r.pending.join(', '):'Release checks passed';
+ const next=upcoming.filter(f=>f.mod===r.mod).map(titleOf);
+ const row=issue(r,names[r.mod]+'  '+(r.version||''),info+(next.length?' · Upcoming · '+next.join(', '):''),r.mod,'',()=>{
+   project.value=r.mod;navigate(views.findIndex(v=>v[0]==='Releases'));
+ });
+ row.querySelector('.mod').remove();
+ row.firstChild.style.color=colors[r.mod];
+ row.append(badge(r.status),icon('arrow','sub'));
+ return row;
+}
+function group(label,rows,symbol,style='',expanded=true,empty=''){
+ if(!rows.length && !empty) return;
+ const block=text('details','','group'), head=text('summary','','heading');
+ head.append(icon('arrow'),icon(symbol,style),text('span',label),text('small',rows.length));
+ block.open=expanded;
+ block.append(head,...rows);
+ if(!rows.length) block.append(text('div',empty,'empty'));
+ get('#board').append(block);
+}
+function showBoard(rows,q,label){
+ const requests=rows.filter(needsYou);
+ const described=f=>f.title!==f.branch || f.acceptance || f.tasks?.length;
+ const active=rows.filter(f=>f.stage==='active' && !needsYou(f));
+ const planned=rows.filter(f=>f.stage==='planned' && !needsYou(f));
+ if(label==='Branches'){
+   const working=b=>b.local && openWork.some(f=>f.mod===b.mod && f.branch===b.branch);
+   for(const [name,predicate] of [
+     ['Current work',working],['Other local branches',b=>b.local && !working(b)],['Remote tracking',b=>!b.local && b.origin],
+     ['Earlier and planned branches',b=>!b.local && !b.origin]]){
+     group(name,rows.filter(predicate).map(branchRow),'Branches','',name==='Current work'||!!q||!!get('#mergeFilter').value);
+   }
+ }else if(label==='History' || label==='Upcoming'){
+   group(label,rows.map(f=>workRow(f)),label);
+ }else{
+   group('Needs you',requests.map(f=>workRow(f,true)),'Needs you','accent',true,label==='Overview'?'No pending requests.':'');
+   group('In progress',active.filter(described).map(f=>workRow(f)),'active','active');
+   group('Worktrees without goals',active.filter(f=>!described(f)).map(f=>workRow(f)),'Branches','sub',!!q||label==='Current');
+   if(label==='Overview'){
+     group('Upcoming',planned.map(f=>workRow(f)),'Upcoming','sub',true,q?'No matching plans.':'No upcoming work recorded.');
+     if(!q) group('Release readiness',data.releases.filter(r=>!project.value || project.value===r.mod).map(releaseRow),'Releases','sub');
+   }
+ }
+ if(!get('#board').childElementCount) get('#board').append(text('div',q?'No matches.':'No records in this view.','empty'));
+}
 function render(){
- const [,title,hint,records]=views[view];
+ const [label,title,hint,records]=views[view];
  get('h1').textContent=title;
  get('#hint').textContent=hint;
- Array.from(get('nav').children).forEach((b,i)=>b.setAttribute('aria-pressed',i===view));
+ for(const b of document.querySelectorAll('[data-view]')){
+   const i=Number(b.dataset.view);
+   b.setAttribute('aria-pressed',i===view);
+   const counter=b.querySelector('small');
+   if(counter) counter.textContent=views[i][3].filter(r=>!project.value || r[3].mod===project.value).length;
+ }
+ for(const b of document.querySelectorAll('[data-mod]')) b.setAttribute('aria-pressed',b.dataset.mod===project.value);
+ if(!primary.includes(label)) get('#engineering').open=true;
+ const grouped=primary.includes(label) && label!=='Releases';
+ const mergeFilter=get('#mergeFilter');
+ mergeFilter.hidden=label!=='Branches';
+ get('#board').replaceChildren();
  const q=search.value.toLowerCase().trim();
  const overview=get('#overview');
  overview.replaceChildren();
@@ -237,23 +519,16 @@ function render(){
      overview.append(tile);
    }
  }
- if(view===0 && !q) for(const [mod,title] of Object.entries(names)){
-   if(project.value && project.value!==mod) continue;
-   const revision=data.revisions[mod];
-   const latest=data.jobs.find(j=>j.mod===mod && j.revision===revision && !j.local && j.branch==='main');
-   const reports=data.reports.filter(r=>r.mod===mod);
-   const tile=document.createElement('article');
-   tile.append(text('b',title),text('small',revision?revision.slice(0,8)+(revision.endsWith('+dirty')?' · dirty':''):'Missing checkout'),
-      text('span',latest?latest.scope+' · '+latest.outcome:'No matching parity run','badge '+(latest?.outcome||'')),
-      text('div',reports.length+' archived XML reports'),
-      text('div',data.maintenance.find(r=>r.mod===mod)?.title||'No pending recommendations'));
-   overview.append(tile);
- }
  const list=get('#items');
  list.replaceChildren();
+ const matches=[];
  for(const [name,status,info,record] of records){
    if(project.value && record.mod!==project.value && !record.mods?.includes(project.value)) continue;
    if(q && !JSON.stringify([name,status,info,record]).toLowerCase().includes(q)) continue;
+   if(grouped){
+     if(label!=='Branches' || !mergeFilter.value || mergeFilter.value===status) matches.push(record);
+     continue;
+   }
    const block=document.createElement('details'), head=document.createElement('summary');
    const line=text('span','','line');
    line.append(text('b',name),text('span',status,'badge '+status));
@@ -317,15 +592,64 @@ function render(){
    };
    list.append(block);
  }
+ if(grouped){
+   get('#count').textContent=label==='Overview'?'':matches.length+' of '+records.length;
+   showBoard(matches,q,label);
+   return;
+ }
  get('#count').textContent=list.children.length+' of '+records.length;
- if(!list.children.length) list.append(text('div',records.length?'No matching records.':view===0?'No pending items in the indexed records.':'No records yet.','empty'));
+ if(!list.children.length) list.append(text('div',records.length?'No matching records.':'No records yet.','empty'));
 }
-views.forEach(([label,,,records],i)=>{
- const b=text('button',label+'  '+records.length);
- b.onclick=()=>{view=i;location.hash=String(i);search.value='';render()};
- get('nav').append(b);
-});
-window.onhashchange=()=>{if(views[Number(location.hash.slice(1))]){view=Number(location.hash.slice(1));render()}};
-project.onchange=search.oninput=render;
+function navigate(i){
+ search.value='';
+ dialog.close();
+ document.body.classList.remove('mobileNav');
+ get('main').scrollTop=0;
+ if(view===i) render();
+ else location.hash=String(i);
+}
+const primary=['Overview','Needs you','Current','Upcoming','Branches','History','Releases'];
+function addView(label,container){
+ const i=views.findIndex(v=>v[0]===label);
+ const b=text('button',label);
+ b.dataset.view=i;
+ b.prepend(icon(primary.includes(label)?label:'report'));
+ if(['Needs you','Upcoming','Current'].includes(label)) b.append(text('small',''));
+ b.onclick=()=>navigate(i);
+ get(container).append(b);
+}
+for(const label of primary) addView(label,'nav');
+for(const [label] of views) if(!primary.includes(label)) addView(label,'#engineering div');
+for(const [key,label] of Object.entries(names)){
+ const button=text('button',label);
+ button.dataset.mod=key;
+ button.prepend(modIcon(key));
+ button.onclick=()=>{project.value=project.value===key?'':key;navigate(0)};
+ get('#teams').append(button);
+}
+for(const id of ['menu','theme']) get('#'+id).append(icon(id));
+get('#logo').append(icon('cube'));
+get('#find').prepend(icon('find'));
+get('#engineering summary').prepend(icon('arrow'));
+get('#menu').onclick=()=>document.body.classList.toggle(innerWidth<=800?'mobileNav':'hideNav');
+get('#shade').onclick=()=>document.body.classList.remove('mobileNav');
+get('#theme').onclick=()=>{
+ const light=document.documentElement.classList.toggle('light');
+ try{localStorage.setItem('workbench-light',String(light))}catch{}
+};
+try{document.documentElement.classList.toggle('light',localStorage.getItem('workbench-light')==='true')}catch{}
+get('.dialogbar button').append(icon('close'));
+get('.dialogbar button').onclick=()=>dialog.close();
+dialog.onclick=e=>{if(e.target===dialog && e.clientX<dialog.getBoundingClientRect().left) dialog.close()};
+window.onkeydown=e=>{
+ if(dialog.open) return;
+ if(e.key==='Escape') document.body.classList.remove('mobileNav');
+ if(e.key==='/' && document.activeElement!==search){e.preventDefault();search.focus()}
+};
+window.onhashchange=()=>{
+ const id=Number(location.hash.slice(1));
+ if(views[id]){dialog.close();view=id;render()}
+};
+project.onchange=search.oninput=get('#mergeFilter').onchange=render;
 render();
 </script></html>

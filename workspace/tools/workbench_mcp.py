@@ -28,8 +28,8 @@ TOOLS = {
                          {"mod": MOD, "query": {"type":"string"}, "offset": {"type":"integer", "minimum":0}}, []),
     "minecraft_status": ("Primary revision coverage by mod and ecosystem evidence counts. Optional exact ecosystem target.",
                          {"target": {"type": "string"}}, []),
-    "minecraft_features": ("List feature worktrees and tracked decisions, optionally by project.",
-                           {"mod": MOD}, []),
+    "minecraft_features": ("List open and planned features, remaining tasks and requests. Use view=all to include completed work.",
+                           {"mod": MOD, "view": {"type": "string", "enum": ["open", "all"]}}, []),
     "minecraft_triage": ("Inspect failure history and recorded comparisons. No retries or raw logs.",
                          {"mod": MOD, "offset": {"type": "integer", "minimum": 0}}, []),
     "minecraft_regression_plan": ("Suggest focused checks from a registered worktree diff. Runs no tests.",
@@ -108,7 +108,8 @@ def call(name, args):
             return dict(total=len(matches), items=matches[offset:offset + 20])
     data = wb.snapshot()
     if name == "minecraft_features":
-        return [r for r in data["features"] if mod is None or r["mod"] == mod]
+        return [r for r in data["features"] if (mod is None or r["mod"] == mod)
+                and (args.get("view") == "all" or r["stage"] != "done")]
     checks = [r for r in data["matrix"] if "target" not in args or r["target"] == args["target"]]
     if not checks:
         raise ValueError("Unknown target, use a game-loader ID such as 26.3-fabric")

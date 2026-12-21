@@ -6,6 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 import sqlite3
+import subprocess
 import sys
 import uuid
 import xml.etree.ElementTree as ET
@@ -15,7 +16,7 @@ import ecosystem
 HOME = ecosystem.WORKSPACE
 DATA = HOME / ".workbench"
 DB = DATA / "history.sqlite3"
-STAGES = ("active", "decision", "review", "done")
+STAGES = ("planned", "active", "decision", "review", "done")
 
 
 def now():
@@ -82,7 +83,7 @@ def plan(mod, scope):
                 gameplay="Select applicable server and client cases separately. This plan runs nothing.")
 
 
-def track(mod, branch, **fields):
+def track(mod, branch, *, clear_tasks=False, resolved=False, **fields):
     projects, _ = catalog()
     if mod not in projects or not branch.strip():
         raise ValueError("Expected a registered project and branch")
@@ -90,10 +91,17 @@ def track(mod, branch, **fields):
         con.execute("BEGIN IMMEDIATE")
         old = next((r for r in rows(con, "feature") if (r["mod"], r["branch"]) == (mod, branch)), {})
         entry = dict(mod=mod, branch=branch, title=branch, scope="Unspecified", stage="active",
-                     acceptance="", note="", owner="")
-        if not (old.get("stage") == "done" and fields.get("stage") == "active"):
+                     acceptance="", note="", owner="", tasks=[], ask="", base="", tip="", landed="")
+        reopening = old.get("stage") == "done" and fields.get("stage") not in (None, "done")
+        if not reopening:
             entry.update({k: old[k] for k in entry if k in old})
         entry.update({k: v for k, v in fields.items() if v is not None})
+        if clear_tasks or entry["stage"] == "done":
+            entry["tasks"] = []
+        if resolved or entry["stage"] == "done":
+            entry["ask"] = ""
+        if resolved and entry["stage"] in ("decision", "review"):
+            entry["stage"] = "active"
         append(con, "feature", now(), entry)
     return entry
 
@@ -309,12 +317,107 @@ def snapshot():
         return data
 
 
+def historic_merge(data, feature, log, ancestors):
+    """Recover a fast-forward within this feature's lifetime, before retirement receipts existed."""
+    key = feature["mod"], feature["branch"]
+    start = None
+    for event in data["decisions"]:
+        if (event["mod"], event["branch"]) != key:
+            continue
+        if event["stage"] == "done":
+            if start:
+                break
+            continue
+        start = event["stamp"]
+    if not start:
+        return None
+    last = next((j for j in data["jobs"] if (j["mod"], j["branch"]) == key
+                 and start <= j["stamp"] <= feature["stamp"]), None)
+    lower = int(datetime.fromisoformat(last["stamp"] if last else start).timestamp())
+    upper = int(datetime.fromisoformat(feature["stamp"]).timestamp())
+    for line in log:
+        values = line.split("\t", 2)
+        if len(values) != 3:
+            continue
+        commit, selector, action = values
+        stamp = selector.rpartition("@{")[2].rstrip("}")
+        if commit not in ancestors or not stamp.isdigit() or not lower <= int(stamp) <= upper:
+            continue
+        if action == f"merge {feature['branch']}: Fast-forward":
+            return commit
+        if last and not last["local"] and last["revision"] == commit and action == f"merge {commit}: Fast-forward":
+            return commit
+    return None
+
+
+def branch_inventory(data, projects):
+    """Compare committed tips with the local target. Never fetch or infer merges from task status."""
+    for mod, project in projects.items():
+        if project["kind"] != "mod":
+            continue
+        folder = HOME.parent / project["checkout"]
+        primary = project["branch"]
+        tracked = {f["branch"]: f for f in data["features"] if f["mod"] == mod and f["branch"] != primary}
+        refs = {}
+        if (folder / ".git").exists():
+            raw = ecosystem.git(folder, "for-each-ref", "--format=%(refname)%09%(objectname)%09%(worktreepath)",
+                                "refs/heads/", "refs/remotes/origin/")
+            for line in raw.splitlines():
+                ref, sha, *path = line.split("\t")
+                local = ref.startswith("refs/heads/")
+                name = ref.removeprefix("refs/heads/" if local else "refs/remotes/origin/")
+                if name == "HEAD":
+                    continue
+                row = refs.setdefault(name, {})
+                row["local" if local else "origin"] = sha
+                if local and path and path[0]:
+                    row["checkout"] = path[0]
+        reachable, logs = {}, {}
+        for name in sorted((refs.keys() | tracked.keys()) - {primary}):
+            feature = tracked.get(name, {})
+            ref = refs.get(name, {})
+            base = feature.get("base") or primary
+            target = refs.get(base, {}).get("local")
+            if target and target not in reachable:
+                reachable[target] = set(ecosystem.git(folder, "rev-list", target).splitlines())
+            ancestors = reachable.get(target, set())
+            tip = ref.get("local") or ref.get("origin") or feature.get("tip")
+            landed = feature.get("landed") if tip and tip == feature.get("tip") else None
+            recovered = None
+            if not tip and target and feature.get("stage") == "done":
+                if base not in logs:
+                    logs[base] = ecosystem.git(folder, "reflog", "show", "--date=unix",
+                                               "--format=%H%x09%gD%x09%gs", "refs/heads/" + base).splitlines()
+                recovered = historic_merge(data, feature, logs[base], ancestors)
+            status = "Unknown"
+            if recovered:
+                status = "Merged"
+            elif target and tip:
+                if tip == target and not landed:
+                    status = "At base"
+                elif tip in ancestors or landed in ancestors:
+                    status = "Merged"
+                elif ref:
+                    status = "Not merged"
+            elif not ref and feature.get("stage") == "planned":
+                status = "Planned"
+            dirty = None
+            if ref.get("checkout"):
+                try:
+                    dirty = bool(ecosystem.git(ref["checkout"], "status", "--porcelain"))
+                except (OSError, subprocess.CalledProcessError):
+                    pass
+            yield dict(mod=mod, branch=name, base=base, target=target, tip=tip, landed=landed,
+                       status=status, dirty=dirty, recovered=recovered, **ref)
+
+
 def dashboard():
     import workbench_release as release
     import workbench_metrics as metrics
     projects, _ = catalog()
     issues = ingest(projects)
     data = snapshot()
+    data["branches"] = list(branch_inventory(data, projects))
     review = release.gather(data, projects)
     data.update(releases=review["items"], dependencies=review["dependencies"])
     data["efficiency"] = metrics.report()["items"]
@@ -369,9 +472,15 @@ def main():
     feature = sub.add_parser("track")
     feature.add_argument("mod")
     feature.add_argument("branch")
-    for field in ("title", "note", "owner", "acceptance"):
+    for field in ("title", "note", "owner", "acceptance", "base", "tip", "landed"):
         feature.add_argument("--" + field)
     feature.add_argument("--stage", choices=STAGES)
+    tasks = feature.add_mutually_exclusive_group()
+    tasks.add_argument("--task", dest="tasks", action="append", help="Replace remaining steps, in order. Repeat for each step.")
+    tasks.add_argument("--clear-tasks", action="store_true")
+    attention = feature.add_mutually_exclusive_group()
+    attention.add_argument("--ask", help="Specific question or action for Jeremy")
+    attention.add_argument("--resolved", action="store_true", help="Clear the request and resume work")
     feature.add_argument("--scope", choices=("Iterate", "Full"))
     preview = sub.add_parser("plan")
     preview.add_argument("mod")
@@ -398,6 +507,11 @@ def main():
         func = {**extra, "refresh": dashboard, "track": track, "status": snapshot, "plan": plan,
                 "triage": analysis.triage, "compare": analysis.compare, "regress": analysis.regress}[action]
         result = func(**args)
+        if action == "track" or (action == "workflow" and args["operation"] == "start"):
+            try:
+                dashboard()
+            except (OSError, ValueError, sqlite3.Error, RuntimeError, subprocess.CalledProcessError) as exc:
+                print(f"Saved to Workbench. Dashboard refresh failed. Retry refresh: {exc}", file=sys.stderr)
         print(json.dumps(result, indent=2))
         if action == "integration-change" and args["run"] and not result["passed"]:
             raise SystemExit(1)

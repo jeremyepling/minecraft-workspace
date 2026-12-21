@@ -1,6 +1,6 @@
 Read C:\code\minecraft\AGENTS.md for the shared project layout, parallel feature work, checks, and the requirement to push completed feature branches.
 
-Use [Workbench](docs/workbench.md) to look up earlier feature decisions and test history. For standalone features, record the agreed scope, acceptance check and unresolved player decisions with `python -B tools/workbench.py track` from the installed workspace. Keep the parent chat as coordinator. Refresh the dashboard for handoff. Historical reports alone cannot establish current coverage.
+Use [Workbench](docs/workbench.md#features) to look up earlier feature decisions and test history. The parent chat records concrete standalone goals from conversation, including planned work before checkout creation. Reuse the mod and branch for remaining tasks, decisions and completion. Use `python -B tools/workbench.py track` from the installed workspace. Reserve `--ask` for Jeremy and clear it with `--resolved` when answered. Verify the dashboard refreshed for handoff. Historical reports alone cannot establish current coverage.
 
 Check submission parityId before starting another build. Keep new review and verification tied to the submission. Use [Efficiency](docs/workbench.md#factory-efficiency) for repeated builds, inconsistent outcomes and measured costs. When Maintenance offers a confirmed sequence, [promote the case](docs/regression-cases.md) in the workspace configuration feature checkout, verify the fixed replay and install its tracked data. Keep gameplay assertions in the owning mod.
 

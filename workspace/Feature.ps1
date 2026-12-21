@@ -12,7 +12,9 @@ function Write-FeatureHistory([string]$Stage) {
     if ($Mod -notin @('hammer','builders-workshop','frenchies','florafauna')) { return }
     $previousExit = $LASTEXITCODE
     try {
-        & python -B "$PSScriptRoot/tools/workbench.py" track $Mod $Branch --stage $Stage | Out-Null
+        $tracking = @('--base', $Base)
+        if ($Stage -eq 'done') { $tracking += @('--tip', $tip, '--landed', $landed) }
+        & python -B "$PSScriptRoot/tools/workbench.py" track $Mod $Branch --stage $Stage @tracking | Out-Null
         if ($LASTEXITCODE) { throw "Could not record $Stage" }
     } catch { Write-Warning "Workbench unavailable. $_" }
     finally { $global:LASTEXITCODE = $previousExit }

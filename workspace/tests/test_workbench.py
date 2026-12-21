@@ -48,6 +48,26 @@ class WorkbenchTest(unittest.TestCase):
         wb.track("hammer", "feature/input", stage="active")
         self.assertEqual(wb.snapshot()["features"][0]["owner"], "")
 
+    def test_conversation_plan_promotes_and_resolves_without_losing_history(self):
+        key = ("hammer", "feature/input")
+        wb.track(*key, stage="planned", title="Wheel", acceptance="Click to select",
+                 tasks=["Map inputs", "Check both hands"], ask="Which key?")
+        wb.track("frenchies", key[1], stage="done")
+        wb.track(*key, stage="active")
+        current, = mcp.call("minecraft_features", {})
+        self.assertEqual((current["title"], current["stage"], current["ask"]), ("Wheel", "active", "Which key?"))
+        self.assertEqual(current["tasks"], ["Map inputs", "Check both hands"])
+        wb.track(*key, resolved=True, tasks=["Check both hands"])
+        wb.track(*key, stage="review", ask="Try it in survival")
+        item = wb.track(*key, resolved=True, clear_tasks=True)
+        self.assertEqual((item["stage"], item["tasks"], item["ask"]), ("active", [], ""))
+        wb.track(*key, stage="done", note="Shipped")
+        self.assertEqual(mcp.call("minecraft_features", {}), [])
+        self.assertEqual(len(mcp.call("minecraft_features", {"view":"all"})), 2)
+        new = wb.track(*key, stage="planned")
+        self.assertEqual((new["acceptance"], new["note"]), ("", ""))
+        self.assertIn("Shipped", [r["note"] for r in wb.snapshot()["decisions"]])
+
     def test_import_is_idempotent_and_archives_are_separate(self):
         folder = self.home / "evidence/hammer"
         folder.mkdir(parents=True)
@@ -200,8 +220,37 @@ class WorkbenchTest(unittest.TestCase):
             result = subprocess.run(["pwsh", "-NoProfile", "-File", "Feature.ps1", action, "hammer", "test"],
                                     cwd=self.home, capture_output=True, text=True, timeout=30, env=env)
             self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn(f'"stage": "{stage}"', (wb.DATA / "index.html").read_text(encoding="utf8"))
             with wb.database(True) as con:
                 self.assertEqual(next(wb.rows(con, "feature"))["stage"], stage)
+            branch, = wb.branch_inventory(wb.snapshot(), wb.catalog()[0])
+            self.assertEqual(branch["status"], "At base" if action == "Start" else "Merged")
+            if action == "Start":
+                worktree = self.home.parent / "hammer/worktrees/test"
+                subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                                "commit", "--allow-empty", "--no-gpg-sign", "-qm", "work"],
+                               cwd=worktree, check=True, env=env)
+                wb.track("hammer", "feature/test", stage="done")
+                branch, = wb.branch_inventory(wb.snapshot(), wb.catalog()[0])
+                self.assertEqual(branch["status"], "Not merged")
+                subprocess.run(["git", "merge", "--ff-only", "feature/test"], cwd=root,
+                               check=True, env=env, capture_output=True)
+            else:
+                self.assertEqual(branch["landed"], branch["tip"])
+                self.assertNotIn("local", branch)
+
+    def test_retired_branch_requires_matching_fast_forward_in_current_cycle(self):
+        feature = dict(mod="hammer", branch="feature/test", stage="done", stamp="2026-01-01T00:03:00+00:00")
+        start = dict(feature, stage="active", stamp="2026-01-01T00:01:00+00:00")
+        data = dict(decisions=[feature, start], jobs=[])
+        entry = "abc\tmain@{1767225720}\tmerge feature/test: Fast-forward"
+        self.assertEqual(wb.historic_merge(data, feature, [entry], {"abc"}), "abc")
+        self.assertIsNone(wb.historic_merge(data, feature, [entry], set()))
+        self.assertIsNone(wb.historic_merge(data, feature, [entry.replace("5720", "5600")], {"abc"}))
+        by_revision = entry.replace("feature/test", "abc")
+        self.assertIsNone(wb.historic_merge(data, feature, [by_revision], {"abc"}))
+        data["jobs"].append(dict(start, revision="abc", local=False))
+        self.assertEqual(wb.historic_merge(data, feature, [by_revision], {"abc"}), "abc")
 
     def test_plan_is_read_only(self):
         folder = self.home.parent / "hammer/main"
