@@ -106,7 +106,7 @@ class EvidenceTest(unittest.TestCase):
         tools.mkdir(parents=True)
         source = Path(ev.__file__).parents[1]
         wrapper = "Invoke-WorkbenchEndurance.ps1"
-        for file in (wrapper, "Invoke-MinecraftCheck.ps1"):
+        for file in (wrapper, "Invoke-MinecraftCheck.ps1", "ecosystem.json", "tools/WorkbenchMemory.ps1"):
             shutil.copyfile(source / file, workspace / file)
         baseline = workspace / "manual-playtests/frenchies-field-day/Base-1.21.1.zip"
         baseline.parent.mkdir(parents=True)

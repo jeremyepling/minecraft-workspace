@@ -4,6 +4,10 @@ param(
     [Parameter(Mandatory)][ValidateSet('Build','Headless','ScriptedClient','Client')][string]$Kind,
     [Parameter(Mandatory)][string[]]$Checkout,
     [switch]$IsolatedRun,
+    [ValidateNotNullOrEmpty()][string]$Modpack,
+    [ValidateSet('client','server','pair')][string]$PackMode,
+    [ValidateRange(1,4096)][int]$MemoryGiB,
+    [ValidateRange(1,86400)][int]$MemoryWaitSeconds = 1800,
     [switch]$RequireMouseCapture,
     [Parameter(Mandatory)][scriptblock]$Run
 )
@@ -12,6 +16,25 @@ if ($RequireMouseCapture -and $Kind -ne 'Client') {
     throw 'Only -Kind Client can request real mouse capture.'
 }
 $lockDir = [IO.Directory]::CreateDirectory((Join-Path $PSScriptRoot '.locks')).FullName
+. "$PSScriptRoot/tools/WorkbenchMemory.ps1"
+$policy = (Get-Content -LiteralPath "$PSScriptRoot/ecosystem.json" -Raw | ConvertFrom-Json).checkMemoryGiB
+foreach ($field in @($Kind, 'keepCommit', 'keepPhysical')) {
+    if ($policy.$field -isnot [long] -or $policy.$field -lt 1) { throw "Invalid checkMemoryGiB.$field" }
+}
+$requestGiB = [Math]::Max($MemoryGiB, [int]$policy.$Kind)
+if ($Modpack -or $PackMode) {
+    if (!$Modpack -or !$PackMode) { throw 'Supply both -Modpack and -PackMode.' }
+    $PackMode = $PackMode.ToLowerInvariant()
+    if (($PackMode -eq 'server' -and $Kind -ne 'Headless') -or
+        ($PackMode -ne 'server' -and $Kind -notin 'Client','ScriptedClient')) {
+        throw 'Use Headless for a pack server and a guarded client kind for client or pair.'
+    }
+    $packJson = & python -B "$PSScriptRoot/tools/workbench_packs.py" $Modpack $PackMode
+    if ($LASTEXITCODE) { throw 'Modpack memory review required before launch.' }
+    $packPlan = $packJson | ConvertFrom-Json
+    $requestGiB = [Math]::Max($requestGiB, [int]$packPlan.reserveGiB)
+    Write-Host "Workbench modpack $packJson"
+}
 $keys = if (!$IsolatedRun) {
     foreach ($path in $Checkout) {
         $admin = git -C $path rev-parse --absolute-git-dir
@@ -23,29 +46,52 @@ $keys = if (!$IsolatedRun) {
 $required = @($keys | Sort-Object -Unique)
 # Client is the interactive desktop. In-process actions and framebuffer captures use ScriptedClient.
 if ($Kind -eq 'Client') { $required += 'client' }
+if ($Modpack) { $required += 'modpack' }
 function Open-Slot($name) {
     try { [IO.File]::Open((Join-Path $lockDir $name),'OpenOrCreate','ReadWrite','None') }
     catch [IO.IOException] {
         if (($_.Exception.GetBaseException().HResult -band 65535) -notin 32,33) { throw }
     }
 }
-$waiting = $false
+$waiting = ''
+$pressureTimer = [Diagnostics.Stopwatch]::new()
 $lockTimer = [Diagnostics.Stopwatch]::StartNew()
 while ($true) {
     $held = [Collections.Generic.List[IO.FileStream]]::new()
+    $reason = 'shared resource'
     try {
         foreach ($key in $required) {
             $lock = Open-Slot $key
             if (!$lock) { break }
             $held.Add($lock)
         }
+        $admission = $null
         if ($held.Count -eq $required.Count) {
+            $admission = Request-WorkbenchMemory $lockDir $policy $requestGiB
+            if ($admission.Wait) {
+                $reason = 'memory'
+                $pressureTimer.Start()
+                if ($pressureTimer.Elapsed.TotalSeconds -ge $MemoryWaitSeconds) {
+                    throw "Workbench memory wait expired before launch ($($admission.Wait))."
+                }
+            }
+        }
+        if ($admission.Lease) {
+            $held.Add($admission.Lease)
             $workbenchLockMilliseconds = $lockTimer.ElapsedMilliseconds
             Push-Location -LiteralPath $Checkout[0]
             $previousInput = $env:MINECRAFT_PLAYTEST_INPUT
             $previousOptions = $env:JAVA_TOOL_OPTIONS
+            $previousPack = $env:WORKBENCH_PACK_PLAN
+            $previousHeap = $env:_JAVA_OPTIONS
             try {
                 $PSNativeCommandUseErrorActionPreference = $true
+                if ($Modpack) {
+                    $env:WORKBENCH_PACK_PLAN = $packJson
+                    if ($PackMode -ne 'pair') {
+                        $env:_JAVA_OPTIONS = "$previousHeap -Xmx$($packPlan.heapsGiB.$PackMode)G".Trim()
+                    }
+                }
                 if ($Kind -in 'Client','ScriptedClient') {
                     if ($RequireMouseCapture) {
                         if ($previousInput -in 'hidden','visible') { throw 'Cannot enable capture inside a protected run.' }
@@ -62,6 +108,10 @@ while ($true) {
                 }
                 & $Run
             } finally {
+                if ($Modpack) {
+                    $env:WORKBENCH_PACK_PLAN = $previousPack
+                    $env:_JAVA_OPTIONS = $previousHeap
+                }
                 $env:JAVA_TOOL_OPTIONS = $previousOptions
                 $env:MINECRAFT_PLAYTEST_INPUT = $previousInput
                 Pop-Location
@@ -69,6 +119,13 @@ while ($true) {
             return
         }
     } finally { foreach ($lock in $held) { $lock.Dispose() } }
-    if (!$waiting) { Write-Host "Waiting for a shared resource used by this $Kind run..."; $waiting = $true }
-    Start-Sleep -Milliseconds 500
+    if ($waiting -ne $reason) {
+        $detail = if ($reason -eq 'memory') { " ($($admission.Wait))" } else { '' }
+        Write-Host "Waiting for Workbench $reason for this $Kind run$detail..."
+        $waiting = $reason
+    }
+    if ($reason -eq 'memory') {
+        Start-Sleep -Milliseconds 2000
+        $pressureTimer.Stop()
+    } else { Start-Sleep -Milliseconds 500 }
 }

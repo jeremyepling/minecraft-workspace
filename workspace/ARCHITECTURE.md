@@ -1,5 +1,7 @@
 # Minecraft project map
 
+The [Workbench scheduler](docs/decisions/007-workbench-scheduler.md) coordinates local checkouts and available memory. [Pack tests](docs/workbench.md#modpack-memory) use reviewed client and server heap budgets for the exact export.
+
 [Integration checks](docs/decisions/009-integration-checks.md) run through Workbench across both loaders. The owning mods select official provider runtimes and supply the gameplay assertions. See [the matrix](docs/workbench.md#integration-checks).
 
 The [release report](docs/release-readiness.md) joins [dependency findings](docs/dependency-watch.md), [scheduled checks](docs/regression-watch.md), committed [player-facing materials](docs/release-marketing.md) and existing evidence for the four standalone mods. The [execution boundary](docs/decisions/008-release-evidence.md) keeps remote lookups and local test execution separate from read-only reports and publication.

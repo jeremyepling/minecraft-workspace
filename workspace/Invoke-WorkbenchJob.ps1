@@ -14,10 +14,8 @@ try {
             & "$PSScriptRoot/Invoke-MinecraftParity.ps1" -Checkout $spec.checkout -Scope $spec.scope -Offline:$spec.offline -QueueId $Id
         } elseif ($spec.kind -in 'verify','prepare') {
             # Only immutable artifacts and private outputs. Never run Gradle here.
-            & "$PSScriptRoot/Invoke-MinecraftCheck.ps1" -Checkout $directory -Kind Headless -IsolatedRun -Run {
-                & python -B $entry $Id start $workbenchLockMilliseconds
-                & python -B $entry $Id copy
-            }
+            & python -B $entry $Id start 0
+            & python -B $entry $Id copy
         } else { throw "Unknown Workbench job kind" }
         & python -B $entry $Id pass
     } catch {

@@ -447,6 +447,13 @@ def main():
     analysis.commands(sub)
     import workbench_evidence as evidence
     extra = evidence.commands(sub)
+    pack = sub.add_parser("pack-memory", help="Check a pack export against reviewed testing budgets")
+    pack.add_argument("manifest", type=Path)
+    pack.add_argument("mode", choices=["client", "server", "pair"])
+    def pack_memory(manifest, mode):
+        import workbench_packs
+        return workbench_packs.plan(workbench_packs.read_manifest(manifest), mode)
+    extra["pack-memory"] = pack_memory
     import workbench_regression as regression
     extra.update(regression.commands(sub))
     import workbench_maintenance as maintenance

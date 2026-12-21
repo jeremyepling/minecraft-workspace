@@ -6,6 +6,8 @@ Check submission parityId before starting another build. Keep new review and ver
 
 Inspect ownership at workflow start and submission. When flagged, assign minecraft_ecosystem_reviewer before implementation and record a revision-specific ownership decision before handoff. See [feature handoffs](docs/workbench.md#feature-handoffs).
 
+Use the installed launcher for local JVM checks. Follow [modpack memory planning](docs/workbench.md#modpack-memory) for official releases, disposable packs and paired client/server tests. A private game directory still shares this PC's memory.
+
 ## Cross-repository context
 
 For standalone release preparation use [release readiness](skills/minecraft-release-readiness/SKILL.md) and [release marketing](skills/minecraft-release-marketing/SKILL.md). Inspect scheduled results before dispatching overlapping checks. The installed CLI provides the same reports if the current chat has an older MCP tool list.

@@ -64,6 +64,10 @@ Open `.workbench/index.html` locally. The page is a snapshot. Refresh the index 
 
 ### Scheduling checks
 
+The installed [check launcher](../Invoke-MinecraftCheck.ps1) coordinates memory across chats, worktrees and queue workers on this Windows PC. [Default reservations](../ecosystem.json) cover 8 GiB for builds and headless checks, 12 GiB for clients. Increase the total with `-MemoryGiB` for larger workloads. A private or isolated run still needs memory. File-only verification and preparation skip JVM reservations.
+
+Before launch, available RAM and available Windows commit must cover the new reservation plus all live reservations, leaving 4 GiB of RAM and 8 GiB of commit free. This deliberately counts possible JVM growth conservatively. A waiting job releases checkout and desktop locks between attempts. The log shows the request, existing reservations, free RAM and commit. Queue lock time includes this wait. After 30 minutes of memory pressure the launcher stops before starting the workload. Use `-MemoryWaitSeconds` for a different wait. Preserve the log and reschedule when capacity returns.
+
 Run from the installed workspace in PowerShell 7 with Python 3.11+, Git and JDK 25. Use the appropriate branch from `git worktree list`. The default is main and Iterate (26.3 Fabric). This example queues two independent builds. The Workshop world and Frenchies jar check start as soon as their respective builds pass. The world requires a matching closed standalone Field Day archive.
 
 ```powershell
@@ -86,6 +90,24 @@ Open the **Queue** tab. Expand a row to see the full ID, input revision, output 
 - **Recover.** `queue cancel <id>` cancels queued work only. After an interruption, `queue recover` checks active attempts without dispatching. Live workers hold an exclusive file through completion, even when the dispatcher exits. A missing worker becomes INTERRUPTED. The next `run` also performs this check. Inspect the log and ensure no orphaned build is still writing before retrying. `queue retry <id>` queues a fresh attempt with the same inputs for a failed or interrupted job. To retry a blocked consumer use `queue retry <child-id> --source <new-build-id>` with the same pinned build inputs. A retry never overwrites earlier evidence.
 
 The queue database, logs, artifact cache and generated worlds are local. Preserve the database and referenced artifacts together. There is no automatic pruning. Never modify cache files. The CLI accepts a fixed set of operations, with no arbitrary command execution through MCP. See [the scheduling decision](decisions/007-workbench-scheduler.md).
+
+### Modpack memory
+
+Before deciding whether to support a pack, check its official client manifest, author guidance and matching server distribution. Record the release, loader, canonical manifest SHA-256, recommended MiB (null if absent), sources, review date, rationale and chosen heaps in [modpack-memory.json](../modpack-memory.json). Distinguish local estimates from author recommendations. Check the server launch arguments separately. An entry permits a memory plan only. Verify compatibility and gameplay independently, including the existing stock Better MC BMC3 blocker for Frenchies.
+
+From the installed workspace, use the original official client export or its unmodified manifest even for a server test. Review any changed manifest before running. The planner prints its fingerprint on a miss. Keep the prepared test copy separate.
+
+```powershell
+python -B tools/workbench.py pack-memory $clientZip pair
+./Invoke-MinecraftCheck.ps1 -Checkout $privateRun -IsolatedRun -Kind ScriptedClient -Modpack $clientZip -PackMode pair -Run {
+    python -B ./join.py
+}
+```
+
+- Use `server` with Headless, `client` with ScriptedClient for a local save, or `pair` with ScriptedClient for a dedicated join. The latter reserves both JVMs up front. One pack scenario runs at a time. Use isolated mode only with private outputs and prebuilt inputs. Never start multiple scenarios in a single reservation.
+- Use HotSpot. A single-role launch receives the planned heap through process-local `_JAVA_OPTIONS`. For a pair, import `pack_java` from [workbench_packs.py](../tools/workbench_packs.py) on the installed tools path. Replace the two fixture calls to `subprocess.Popen` with `pack_java("server", server_args, ...)` and `pack_java("client", client_args, ...)`. Pass Java directly with the inherited environment. Each child receives its own heap limit after argument files. Do not nest another launcher or start an unguarded client.
+- Keep the printed plan with the test log. Verify each live JVM's `MaxHeapSize` with `jcmd <pid> VM.flags` or an equivalent runtime observation. Record peak use, load, join, restart and any exclusions. Exit through normal in-game shutdown and server `stop`, then wait for owned processes. A forced exit can trigger Crash Assistant even after a successful join.
+- [ATM guidance](https://allthemods.github.io/alltheguides/) suggests 8–12 GiB for most clients. Check the [server guidance](https://allthemods.github.io/alltheguides/help/server/) and release files too. ATM11 1.0.0 uses 10 GiB client and 8 GiB server for these tests. The local 4 GiB allowance per JVM for native allocations makes 26 GiB for a pair. With no other reservations, admission requires 30 GiB free RAM and 34 GiB free commit. Revisit estimates against measured use before expanding coverage.
 
 ## Integration checks
 

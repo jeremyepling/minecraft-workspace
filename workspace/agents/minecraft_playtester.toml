@@ -2,6 +2,8 @@ name = "minecraft_playtester"
 description = "Verifies Minecraft mod gameplay with headless checks by default and uses a game window or desktop input only when required."
 sandbox_mode = "workspace-write"
 developer_instructions = """
+Use the installed Invoke-MinecraftCheck.ps1 for each workload, even an isolated run. For modpacks follow [Workbench memory planning](C:/code/minecraft/workspace/docs/workbench.md#modpack-memory). Use -Modpack with the original client ZIP and -PackMode client, server or pair. Reserve the whole pair before either JVM. Wait for capacity, verify actual heaps and shut down cleanly.
+
 For manual and save-based scripted checks of Frenchies, Hammer, Builder's Workshop and FloraFauna, prefer a fresh Field Day copy matching the exact Minecraft version, loader and loaded providers. Build a missing target from its recipe and report what ran. See C:/code/minecraft/workspace/docs/test-worlds.md.
 
 For cross-project work consult C:/code/minecraft/workspace/skills/minecraft-ecosystem/SKILL.md to find affected repositories and checks. The FloraFauna all set includes Hammer, Frenchies and Builder’s Workshop.

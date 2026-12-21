@@ -1,0 +1,163 @@
+{
+  "nativeGiBPerJvm": 4,
+  "profiles": [
+    {
+      "pack": "All the Mods 11 1.0.0",
+      "minecraft": "26.1.2",
+      "loader": "neoforge-26.1.2.130",
+      "manifestSha256": "a93de9ef274b7e0e098ba59efd0418dcdd33c6b429d3df5a0e27702025485763",
+      "manifestMiB": 6144,
+      "clientGiB": 10,
+      "serverGiB": 8,
+      "reviewed": "2026-12-20",
+      "sources": [
+        "https://allthemods.github.io/alltheguides/",
+        "https://allthemods.github.io/alltheguides/help/server/"
+      ],
+      "basis": "ATM recommends 8–12 GiB for most clients. The 1.0.0 server user_jvm_args.txt sets 8G."
+    },
+    {
+      "pack": "All the Mods 10 8.8",
+      "minecraft": "1.21.1",
+      "loader": "neoforge-21.1.268",
+      "manifestSha256": "7c556059495c93f05d2dd7b268525e520a96aa661f7006cc6b2f382b3a7d5944",
+      "manifestMiB": 8196,
+      "clientGiB": 10,
+      "serverGiB": 8,
+      "reviewed": "2026-12-20",
+      "sources": [
+        "https://allthemods.github.io/alltheguides/",
+        "https://allthemods.github.io/alltheguides/help/server/"
+      ],
+      "basis": "Use the middle of the ATM client range. ServerFiles-8.8 user_jvm_args.txt sets 8G."
+    },
+    {
+      "pack": "ATM10 Aeronautics 0.8.0",
+      "minecraft": "1.21.1",
+      "loader": "neoforge-21.1.250",
+      "manifestSha256": "ba480ede4088da0d6a47ce77cf4747cce088e3ef24a757a3d798370236e030a1",
+      "manifestMiB": 8192,
+      "clientGiB": 10,
+      "serverGiB": 8,
+      "reviewed": "2026-12-20",
+      "sources": [
+        "https://allthemods.github.io/alltheguides/",
+        "https://allthemods.github.io/alltheguides/help/server/"
+      ],
+      "basis": "ATM client range 8–12 GiB. Allow 8 GiB on the server above the ATM family minimum of 6."
+    },
+    {
+      "pack": "Better MC BMC5 v54",
+      "minecraft": "1.21.1",
+      "loader": "neoforge-21.1.234",
+      "manifestSha256": "126eb5275f3fda7127081c507e4104bb1f6a53e3e706128f59fe30b4c20aa98d",
+      "manifestMiB": 10720,
+      "clientGiB": 11,
+      "serverGiB": 8,
+      "reviewed": "2026-12-20",
+      "sources": [
+        "https://www.curseforge.com/minecraft/modpacks/better-mc-neoforge-bmc5"
+      ],
+      "basis": "Round the client manifest up. Server budget is a local estimate for a small test world."
+    },
+    {
+      "pack": "Better MC BMC3 v45",
+      "minecraft": "1.21.1",
+      "loader": "fabric-0.19.2",
+      "manifestSha256": "730f06a0aa704c524d760b4ef7f9716cdf80b36ec621e8eff95d277f4b36e486",
+      "manifestMiB": 7104,
+      "clientGiB": 8,
+      "serverGiB": 8,
+      "reviewed": "2026-12-20",
+      "sources": [
+        "https://www.curseforge.com/minecraft/modpacks/better-mc-fabric-bmc3/files/8051910"
+      ],
+      "basis": "Round the client manifest up. Local server estimate only. Stock Frenchies loader/API compatibility remains blocked."
+    },
+    {
+      "pack": "Craftoria 1.37.0",
+      "minecraft": "1.21.1",
+      "loader": "neoforge-21.1.249",
+      "manifestSha256": "d2900d6791d1c3a9c7c9952fc80f0c8914a774b971d4477db72a53e147256529",
+      "manifestMiB": null,
+      "clientGiB": 10,
+      "serverGiB": 8,
+      "reviewed": "2026-12-20",
+      "sources": [
+        "https://www.curseforge.com/minecraft/modpacks/craftoria",
+        "https://github.com/TeamAOF/Craftoria/blob/main/server_files/server-setup-config.yaml"
+      ],
+      "basis": "Local client estimate. Server archive server-setup-config.yaml sets 5G. Allow 8 GiB for the test workload."
+    },
+    {
+      "pack": "CozyTown 1.0.2",
+      "minecraft": "1.21.1",
+      "loader": "neoforge-21.1.268",
+      "manifestSha256": "1ff1a37171608050d5ab6fb64af4a609c814257e0447c37a1362ef5a3a52fab2",
+      "manifestMiB": null,
+      "clientGiB": 8,
+      "serverGiB": 8,
+      "reviewed": "2026-12-20",
+      "sources": [
+        "https://www.curseforge.com/minecraft/modpacks/cozytown"
+      ],
+      "basis": "Author recommends 6–8 GiB for the client and at least 8 GiB online."
+    },
+    {
+      "pack": "Dreamcraft 1.7.2",
+      "minecraft": "26.3",
+      "loader": "fabric-0.20.1",
+      "manifestSha256": "071acc70f189ad3333acfd50246b805d40c34f0d0ea815cc62371f09a8e0487e",
+      "manifestMiB": null,
+      "clientGiB": 8,
+      "serverGiB": 8,
+      "reviewed": "2026-12-20",
+      "sources": [
+        "https://www.curseforge.com/minecraft/modpacks/dreamcraft-new"
+      ],
+      "basis": "Author recommends 8 GiB. Server 1.7.2 start.bat sets 8G."
+    },
+    {
+      "pack": "New Game 8.1.0",
+      "minecraft": "26.1.2",
+      "loader": "neoforge-26.1.2.130",
+      "manifestSha256": "2630cbe85dca9b12d9d48f64654ae47d182223ffef74ec9a30b48a799b4c2a27",
+      "manifestMiB": null,
+      "clientGiB": 9,
+      "serverGiB": 8,
+      "reviewed": "2026-12-20",
+      "sources": [
+        "https://www.curseforge.com/minecraft/modpacks/new-game-modpack-release"
+      ],
+      "basis": "Client previously joined with 9 GiB, above the published minimum. Allow 8 GiB over the 4G server variables.txt default."
+    },
+    {
+      "pack": "FTB Evolution 2 1.13.1",
+      "minecraft": "26.1.2",
+      "loader": "neoforge-26.1.2.130",
+      "manifestSha256": "640556b461a6d680745d0c9064eb3f97e836744516b9559fc0ff9f0bb1e086b5",
+      "manifestMiB": 8192,
+      "clientGiB": 8,
+      "serverGiB": 8,
+      "reviewed": "2026-12-20",
+      "sources": [
+        "https://www.feed-the-beast.com/modpacks/135-FTB-Evolution-2"
+      ],
+      "basis": "Use the FTB recommendation for the client and the same budget for a local server."
+    },
+    {
+      "pack": "Best Vanilla World 2 1.2.0 beta",
+      "minecraft": "26.3",
+      "loader": "neoforge-26.3.0.101",
+      "manifestSha256": "b5892385b2a980ec0544a44eea60d49817056619088eb1043db3e6723265572a",
+      "manifestMiB": 6336,
+      "clientGiB": 8,
+      "serverGiB": 8,
+      "reviewed": "2026-12-20",
+      "sources": [
+        "https://www.curseforge.com/minecraft/modpacks/best-vanilla-world-2"
+      ],
+      "basis": "Round up from the manifest with extra space. Allow 8 GiB over the 4G server variables.txt default."
+    }
+  ]
+}
