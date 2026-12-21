@@ -35,11 +35,12 @@ class FieldDayTests(unittest.TestCase):
         for game in games:
             for loader in ("fabric", "neoforge"):
                 with self.subTest(game=game, loader=loader):
-                    recipe = field_day.resolve(game, loader, {"builders_workshop"})
-                    station = recipe["kits"]["builders_workshop"]
-                    for tool in ("mallet", "paintbrush", "sculptors_chisel", "architects_camera",
+                    recipe = field_day.resolve(game, loader, {"block_and_brush"})
+                    station = recipe["kits"]["block_and_brush"]
+                    self.assertEqual(station["title"], "Block & Brush")
+                    for tool in ("mallet", "paintbrush", "sculptors_chisel", "architects_camera", "architects_sketchbook",
                                  "camera_clear_lens", "camera_grayscale_lens"):
-                        self.assertIn("builders_workshop:" + tool, station["items"])
+                        self.assertIn("block_and_brush:" + tool, station["items"])
                     size = next(p["bounds"] for p in station["plots"] if p["block"] == "minecraft:white_wool")
                     x, y, z, u, v, w = map(int, size.split())
                     count = next(i.split()[1] for i in station["items"] if i.startswith("minecraft:blue_wool "))
@@ -143,7 +144,7 @@ class FieldDayTests(unittest.TestCase):
             self.assertEqual((self.root / area).exists(), area == "hammer")
 
     def test_practice_plots(self):
-        for mod, block in [("hammer", "iron_ore"), ("builders_workshop", "white_wool"), ("florafauna", "water")]:
+        for mod, block in [("hammer", "iron_ore"), ("block_and_brush", "white_wool"), ("florafauna", "water")]:
             commands = list(field_day.kit_commands(field_day.resolve("26.3", "fabric", {mod})))
             self.assertTrue(any(line.startswith("fill ") and line.endswith("minecraft:" + block) for line in commands))
 

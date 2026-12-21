@@ -262,7 +262,7 @@ def execute(args):
 def main(argv):
     cli = argparse.ArgumentParser(description=__doc__)
     sub = cli.add_subparsers(dest="action", required=True)
-    brush = sub.add_parser("brush", help="Explore Workshop Paintbrush requests")
+    brush = sub.add_parser("brush", help="Explore Block & Brush Paintbrush requests")
     brush.add_argument("--historical", action="store_true", help="Use the known pre-fix request classes")
     scenarios = [brush] + [sub.add_parser(name, help=adapter.SCOPE) for name, adapter in ADAPTERS.items()]
     for command in scenarios:

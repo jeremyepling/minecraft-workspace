@@ -23,12 +23,14 @@ Start with [ecosystem.json](ecosystem.json). Each project declares a purpose, re
 | Owner | Where to start |
 | --- | --- |
 | [Hammer](https://github.com/jeremyepling/hammer/blob/main/ARCHITECTURE.md) | Survival mining, traversal, enchantments, stages and thrown tools |
-| [Builder’s Workshop](https://github.com/jeremyepling/builders-workshop/blob/main/ARCHITECTURE.md) | Construction, structural memory, previews, material exchange and history |
+| [Block & Brush](https://github.com/jeremyepling/block-and-brush/blob/main/ARCHITECTURE.md) | Construction, structural memory, previews, material exchange and history |
 | [FloraFauna](https://github.com/jeremyepling/florafauna/blob/main/ARCHITECTURE.md) | Progression, automation, recovery and the combined development launcher |
 | [Frenchies](https://github.com/jeremyepling/frenchies/blob/main/ARCHITECTURE.md) | Ownership, behavior, equipment, travel and deliveries |
 | [Toolkit](https://github.com/jeremyepling/minecraft-toolkit/blob/main/ARCHITECTURE.md) | Pure Java modules, relocation and pinning |
 | [Wands](https://github.com/jeremyepling/wands/tree/playtest) | Upstream-compatible fork and integrated testing branch |
 | Workspace | Coordination, test evidence, release checks and profile delivery |
+
+Block & Brush uses the tagline “An artisan’s toolkit for Minecraft”. Its GitHub repository is `block-and-brush`. The local folder and Workbench key stay `builders-workshop` to preserve worktrees and check history. Use the mod ID `block_and_brush` for every loader, recipe, resource and companion. This pre-release namespace change has no save migration.
 
 ## [Version parity](docs/decisions/006-version-parity.md)
 

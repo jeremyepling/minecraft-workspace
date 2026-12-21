@@ -6,7 +6,7 @@ For standalone mods, follow C:/code/minecraft/workspace/skills/minecraft-version
 
 For Field Day ports, adapt and rebuild the destination recipe against its exact loader and providers. Never convert the source save automatically. See C:/code/minecraft/workspace/docs/test-worlds.md.
 
-For cross-project work consult C:/code/minecraft/workspace/skills/minecraft-ecosystem/SKILL.md to find affected repositories and checks. The FloraFauna all set includes Hammer, Frenchies and Builder’s Workshop.
+For cross-project work consult C:/code/minecraft/workspace/skills/minecraft-ecosystem/SKILL.md to find affected repositories and checks. The FloraFauna all set includes Hammer, Frenchies and Block & Brush.
 
 When assigned a Minecraft Toolkit change, read C:/code/minecraft/workspace/skills/minecraft-toolkit/SKILL.md. Keep loader and game-version adapters in the consumer. Verify the pinned module across affected targets.
 

@@ -8,7 +8,7 @@ python -B tools/workbench.py dependencies --refresh
 python -B tools/workbench.py dependencies --mod frenchies --refresh
 ```
 
-The watch lists each active target in the four standalone main checkouts. It reads target Gradle properties, Fabric Loader defaults in Gradle scripts, the Workshop and Frenchies provider matrices. The [release report](release-readiness.md) includes these findings. No command edits a checkout, installs jars or contacts upstream maintainers.
+The watch lists each active target in the four standalone main checkouts. It reads target Gradle properties, Fabric Loader defaults in Gradle scripts, the Block & Brush and Frenchies provider matrices. The [release report](release-readiness.md) includes these findings. No command edits a checkout, installs jars or contacts upstream maintainers.
 
 ## Choosing versions
 

@@ -155,7 +155,7 @@ const text = (tag, value, cls='') => {
 const date = stamp => new Date(stamp).toLocaleString();
 get('#asof').textContent='Updated '+new Date(data.asOf).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
 const project=get('#project'), search=get('#search');
-const names={'builders-workshop':'Builder’s Workshop',hammer:'Hammer',frenchies:'Frenchies',florafauna:'FloraFauna'};
+const names={'builders-workshop':'Block & Brush',hammer:'Hammer',frenchies:'Frenchies',florafauna:'FloraFauna'};
 const mods = new Set([...Object.keys(data.revisions), ...data.features.map(x=>x.mod), ...data.reports.map(x=>x.mod)]);
 for (const mod of [...mods].sort()) project.add(new Option(names[mod]||mod,mod));
 const titleOf = f => f.title && f.title!==f.branch ? f.title :
@@ -266,7 +266,7 @@ const views=[
       r.multiplayer?'Two-player restart passed':'No two-player restart pass',
       ['Two-player GameTest',r.twoPlayerTarget,r.twoPlayerGameTest].filter(Boolean).join(' '),r.explorationRuns+' exploration runs',
       r.timingPairs+' timing pairs',r.archivedVisualPairs+' archived visual comparisons'].join(' · '),r])],
- ['Multiplayer','Two-player GameTests','Two server-side players in one 26.3 session. Workshop uses NeoForge. Hammer and FloraFauna use Fabric. See Restarts for Frenchies checks that stop and reopen the server.',
+ ['Multiplayer','Two-player GameTests','Two server-side players in one 26.3 session. Block & Brush uses NeoForge. Hammer and FloraFauna use Fabric. See Restarts for Frenchies checks that stop and reopen the server.',
    data.multiplayer.map(twoPlayer)],
  ['Maintenance','Recommended checks','Current primary revisions only. Failures come first. This view never launches commands. See Watch for scheduled checks.',advice],
  ['Regressions','Baseline comparisons','Review changed frames and metrics above budget. Incompatible measurements cannot establish a pass. Expand a comparison to inspect the evidence.',comparisons],

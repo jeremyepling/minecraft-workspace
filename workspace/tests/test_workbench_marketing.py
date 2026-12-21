@@ -100,6 +100,15 @@ class MarketingTest(unittest.TestCase):
         checks, _ = marketing.inspect_readme("# A mod\nUse a hammer. Try Hammer mod.", set(), None, projects, "florafauna")
         self.assertEqual(next(x for x in checks if x["id"] == "standalone")["evidence"]["mentions"], ["Hammer mod"])
 
+    def test_block_and_brush_branding(self):
+        projects, _ = marketing.ecosystem.registry(WORKSPACE / "ecosystem.json")
+        profile = marketing.PROFILES["builders-workshop"]
+        self.assertEqual(profile["name"], "Block & Brush")
+        self.assertEqual(profile["tagline"], "An artisan’s toolkit for Minecraft")
+        checks, _ = marketing.inspect_readme("# Hammer\nTry Block & Brush.", set(), None, projects, "hammer")
+        mentions = next(x for x in checks if x["id"] == "standalone")["evidence"]["mentions"]
+        self.assertEqual(mentions, ["Block & Brush"])
+
     def test_frenchies_style_opening_has_no_bullet_limit_and_accepts_a_story_still(self):
         projects, _ = marketing.ecosystem.registry(WORKSPACE / "ecosystem.json")
         providers = "Sophisticated Backpacks, Farmer's Delight and Create"
@@ -159,7 +168,7 @@ class MarketingTest(unittest.TestCase):
             self.assertTrue(showcase.scenes(mod))
             body = ("Minecraft playtest: mouse capture blocked, window hidden (SDL)\n"
                     "Minecraft playtest: SDL mouse capture and warping blocked\n"
-                    f"- minecraft 26.3\n- fabricloader 0.19.5\n- {mod.replace('-', '_')} 1\n")
+                    f"- minecraft 26.3\n- fabricloader 0.19.5\n- {'block_and_brush' if mod == 'builders-workshop' else mod} 1\n")
             log.write_text(body)
             self.assertEqual(showcase.loaded(log, mod)["minecraft"], "26.3")
             for bad in (body.replace("hidden", "visible"), body.replace("26.3", "26.4"),

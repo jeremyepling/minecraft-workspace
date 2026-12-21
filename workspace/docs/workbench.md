@@ -74,7 +74,7 @@ When investigating a failure, check the referenced trace and compare nearby time
 
 For a modpack launch, both available RAM and free Windows commit must cover the reviewed reservation. While the pack runs, other checks respect that reservation without any extra margin. Workbench holds the full reservation until exit, even after the JVM allocates memory. Waiting jobs release checkout and desktop locks between attempts. A memory wait expires after 30 minutes by default. Use `-MemoryWaitSeconds` to change the timeout.
 
-Run from the installed workspace in PowerShell 7 with Python 3.11+, Git and JDK 25. Use the appropriate branch from `git worktree list`. The default is main and Iterate (26.3 Fabric). This example queues two independent builds. The Workshop world and Frenchies jar check start as soon as their respective builds pass. The world requires a matching closed standalone Field Day archive.
+Run from the installed workspace in PowerShell 7 with Python 3.11+, Git and JDK 25. Use the appropriate branch from `git worktree list`. The default is main and Iterate (26.3 Fabric). This example queues two independent builds. The Block & Brush world and Frenchies jar check start as soon as their respective builds pass. The world requires a matching closed standalone Field Day archive.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -154,6 +154,8 @@ python -B tools/workbench.py integration-change frenchies --branch feature/examp
 
 The first command previews the diff against local main. The second runs that selection, retrying incomplete checks and reusing matching passes. Start with a clean, committed feature containing the latest main. A combined check uses the feature for the changed mod and clean main checkouts for its companions. Changes confined to documentation or the patch number skip integrations. Loader and version files select their consumers, including shared adapters. Shared code with no narrower mapping selects all applicable suites for that mod.
 
+For a coordinated namespace change that cannot run with the current companion main, set `MINECRAFT_PAIRED_FEATURES` in the launch process to a comma-separated list of companion keys. Each listed participant must have a clean worktree on the same feature branch containing its latest main. Use the same selection for preflight and merge. The report pins every participating revision. As each companion lands, remove it from the list and recheck against main. The old main of the mod being merged supplies only the comparison revision. All built checkouts must declare their registered mod ID.
+
 Changing an official runtime pin in `gradle/providers.json` selects its suite and affected loader and version pairs. For example a Fabric Sodium pin affects the corresponding Sodium lighting check. A candidate listed by `dependencies --refresh` becomes a test input when adopted in the owning repository. Provider server suites use a whole supported combination and its standalone control. No compatible official provider means no provider launch.
 
 Failures, missing evidence and changed participants block the Workbench handoff. The local merge helper verifies the selection and evidence again before moving main. This protects the workspace merge path. A raw Git command or a GitHub merge outside Workbench does not invoke the helper. Use the full matrix command above only for a deliberate audit. Results and logs live under `.workbench/integrations`. See [the decision](decisions/009-integration-checks.md).
@@ -200,9 +202,9 @@ Workbench compiles the selected checkout's Java sources and a test harness in a 
 | `hammer` | Tap, double-tap, hold thresholds and reset on the pinned Hammer gesture recognizer | Client events and packets require a client test |
 | `frenchies` | Pickup progress, abandonment and retry deadlines for two item identities | Navigation and delivery need the in-world runner |
 | `florafauna` | Nested transaction snapshots, rollback and commit callbacks on two integer-backed slots | Uses only the 1.21.1 NeoForge transfer implementation. Live inventories require GameTests |
-| `brush` | Workshop Paintbrush request cancellation, reselection and delayed replies | The historical control is available for this case only |
+| `brush` | Block & Brush Paintbrush request cancellation, reselection and delayed replies | The historical control is available for this case only |
 
-Use JDK 25 in the installed workspace and trusted checkouts. Use `--branch feature/example` to select a registered checkout. The default is local main. New harnesses live under [sequences](../tools/sequences) and use the Java fixture hash as their fixture revision. Workshop provides its own [BrushSequence](https://github.com/jeremyepling/builders-workshop/blob/main/src/test/java/net/j40climb/mallet/client/BrushSequence.java).
+Use JDK 25 in the installed workspace and trusted checkouts. Use `--branch feature/example` to select a registered checkout. The default is local main. New harnesses live under [sequences](../tools/sequences) and use the Java fixture hash as their fixture revision. Block & Brush provides its own [BrushSequence](https://github.com/jeremyepling/block-and-brush/blob/main/src/test/java/net/j40climb/mallet/client/BrushSequence.java).
 
 ```powershell
 python -B tools/workbench.py explore brush --seed 20261220 --steps 64 --runs 8
@@ -224,7 +226,7 @@ python -B tools/workbench.py explore replay $id --control
 python -B tools/workbench.py refresh
 ```
 
-The historical check needs Git object [799aae3](https://github.com/jeremyepling/builders-workshop/commit/799aae34662d103d0732408bda23219b6530cb96). It uses those original request classes and adapts just the temporary fixture's Escape call to `begin`, the entry point used before `close` existed. The recorded method identifies this difference. The short failure is `USE,ACCEPT,ESCAPE,USE`. The request tracker blocks the final Use while the previous cancellation is still in flight. The current implementation allows it. [BrushSequenceTest](https://github.com/jeremyepling/builders-workshop/blob/main/src/test/java/net/j40climb/mallet/client/BrushSequenceTest.java) includes the four actions, a late reply and retry controls.
+The historical check needs Git object [799aae3](https://github.com/jeremyepling/block-and-brush/commit/799aae34662d103d0732408bda23219b6530cb96). It uses those original request classes and adapts just the temporary fixture's Escape call to `begin`, the entry point used before `close` existed. The recorded method identifies this difference. The short failure is `USE,ACCEPT,ESCAPE,USE`. The request tracker blocks the final Use while the previous cancellation is still in flight. The current implementation allows it. [BrushSequenceTest](https://github.com/jeremyepling/block-and-brush/blob/main/src/test/java/net/j40climb/mallet/client/BrushSequenceTest.java) includes the four actions, a late reply and retry controls.
 
 - Choose 1–256 steps and 1–32 consecutive seeds per invocation. Stop at the first failure or unstable observation. Exit 0 means pass, 1 means failure or instability, and 2 means rejected input or execution error.
 - Workbench checks the same named failure twice. It tries removing chunks, then individual actions. Invalid prerequisites and different failures never count. A successful reduction has no single removable action preserving the failure. A 2,048-candidate budget can leave a partial reduction. Two independent replays check the shortened result. Inconsistent results are marked UNSTABLE. Investigate them before promoting a case.
@@ -237,7 +239,7 @@ To add an adapter, keep the action vocabulary, legal transitions and preconditio
 
 Use **Coverage** for an overview of each primary checkout. Its badge summarizes restart evidence for that revision. MIXED preserves a failure alongside later successes. STALE indicates that only another revision has evidence. Expand a row for targets, exact restart IDs and latest per-target build results. A changed or dirty primary checkout cannot inherit a pass. Feature-branch evidence stays in **Restarts** until the primary checkout reaches that same revision. The read-only `minecraft_status` tool returns this overview in `coverage`. Its target filter applies to ecosystem checks. Coverage always lists the full matrix.
 
-#### Hammer, Builder’s Workshop and FloraFauna
+#### Hammer, Block & Brush and FloraFauna
 
 Use a clean Workbench parity job containing 26.3 Fabric. Run the following in the installed workspace with a JDK 25 on PATH and JAVA_HOME pointing to that JDK. The local Fabric template under `manual-playtests/frenchies-field-day/fabric` must be configured with an accepted EULA, one Fabric Loader, the matching server and Fabric API. The historical directory name is shared. Each run has its own mod, station, server files and world.
 
@@ -255,12 +257,12 @@ Use `builders-workshop` or `florafauna` in place of `hammer`. Reuse an existing 
 | Mod | Observed after restart | Still needs gameplay coverage |
 | --- | --- | --- |
 | Hammer | Resonant Hammer with a unique name, 5×5 mining mode, favorite, charge 17 and count one | Wheel input, mining and thrown-tool recovery |
-| Builder’s Workshop | Paintbrush preset with a unique seed and the expected serialized paint settings | Applying the restored preset, structural history and multiplayer undo after restart |
+| Block & Brush | Paintbrush preset with a unique seed and the expected serialized paint settings | Applying the restored preset, structural history and multiplayer undo after restart |
 | FloraFauna | Storage Anchor with its original UUID and a single manual link to the station barrel | Player linking, item routing and recovery after restart |
 
 These are zero-player, same-build checks. They do not establish upgrade compatibility, a multiplayer result or a performance baseline. The three cases have no other game or loader coverage through this runner. Visual comparisons accept matched evidence from all four projects.
 
-Use `./Invoke-WorkbenchPersistence.ps1 -SourceId $job -TwoPlayers` to exercise [two embedded players across a restart](two-player.md). Hammer and Workshop exchange tools, reopen in reverse order and change one restored tool. FloraFauna checks a Husk before owner login and verifies refusal and one successful recovery. Each case runs on its own 26.3 Fabric save. Frenchies uses its [separate endurance case](#frenchies).
+Use `./Invoke-WorkbenchPersistence.ps1 -SourceId $job -TwoPlayers` to exercise [two embedded players across a restart](two-player.md). Hammer and Block & Brush exchange tools, reopen in reverse order and change one restored tool. FloraFauna checks a Husk before owner login and verifies refusal and one successful recovery. Each case runs on its own 26.3 Fabric save. Frenchies uses its [separate endurance case](#frenchies).
 
 #### Two-player GameTests
 
@@ -276,10 +278,10 @@ python -B tools/workbench.py refresh
 | Mod and target | Expected observation |
 | --- | --- |
 | Hammer 26.3 Fabric | One player's tunnel cut leaves the other player's single-block mode intact |
-| Builder's Workshop 26.3 NeoForge | A conflicting undo preserves inventory and history. The original edit can be undone once after the second player reverts the move |
+| Block & Brush 26.3 NeoForge | A conflicting undo preserves inventory and history. The original edit can be undone once after the second player reverts the move |
 | FloraFauna 26.3 Fabric | Replacing a chamber invalidates a second player's stale menu and drops the twelve named copper items exactly once |
 
-These cases use two server-side players during one server session. Workshop reopens its journal in that session. Its Fabric test registry currently lacks this selector. Frenchies uses the two-player restart fixture below. **Coverage** reports live GameTests separately from two-player restarts.
+These cases use two server-side players during one server session. Block & Brush reopens its journal in that session. Its Fabric test registry currently lacks this selector. Frenchies uses the two-player restart fixture below. **Coverage** reports live GameTests separately from two-player restarts.
 
 **Multiplayer** shows each attempt and its local evidence directory. A pass requires a clean pinned revision, a successful Gradle run, fresh XML with exactly the requested test, and the loaded runtime and completion marker in the fresh log. An unmatched selector is a coverage gap. Review the log before diagnosing gameplay. The launcher uses the checkout's disposable GameTest directory. Raw logs stay local under `.workbench/multiplayer`.
 
@@ -323,7 +325,7 @@ Choose a fresh world for each client. Run the owning script under `Invoke-Minecr
 | Hammer | `./scripts/test_hammer.ps1 -Scenario radial -Target 26.3 -Loader fabric` | Both Tempest Hammer wheels with V remapped at 960×540 |
 | Frenchies | `./scripts/test_dev_world.ps1 -Scenario ownermenu -Target 26.3 -Loader fabric` | Pip sitting with the fawn coat, daytime owner menu at 1600×900 |
 | FloraFauna | `./scripts/test_dev_world.ps1 -Scenario barrier -DevMods none -Target 26.3 -Loader fabric` | First-person view of the barrier at 1600×900. Keep the crosshair and target block centered. |
-| Builder’s Workshop | `./scripts/test_brush.ps1 -MaterialPreviewOnly -Target 26.3 -Loader Fabric` | Brush Studio 5×4 Mallet wall, slot 2, default shader and scale at 1280×720 |
+| Block & Brush | `./scripts/test_brush.ps1 -MaterialPreviewOnly -Target 26.3 -Loader Fabric` | Brush Studio 5×4 Mallet wall, slot 2, default shader and scale at 1280×720 |
 
 Example for recording an independent repeat using the active local metadata
 

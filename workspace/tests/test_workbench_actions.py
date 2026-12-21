@@ -70,7 +70,7 @@ class ActionTests(unittest.TestCase):
             fabric = ("Loading Minecraft 26.3 with Fabric Loader 0.19.5\n"
                       "\t- minecraft 26.3\n\t- fabric-api 1\n\t- fabricloader 0.19.5\n"
                       f"\t- {mid} 0.0.7\n")
-            neo = ("\t\tBuilder's Workshop 0.0.7 (builders_workshop)\n"
+            neo = ("\t\tBlock & Brush 0.0.7 (block_and_brush)\n"
                    "\t\tMinecraft 26.3 (minecraft)\n\t\tNeoForge 26.3.0.101 (neoforge)\n")
             header = neo if mod == "builders-workshop" else fabric
             complete = header + "All 1 required tests passed :)\n"

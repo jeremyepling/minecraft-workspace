@@ -11,7 +11,7 @@ import bump_patch as patch
 
 
 class PatchTest(unittest.TestCase):
-    repo = "jeremyepling/builders-workshop"
+    repo = "jeremyepling/block-and-brush"
 
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -25,7 +25,7 @@ class PatchTest(unittest.TestCase):
         patch.git("config", "user.name", "Test")
         patch.git("config", "user.email", "test@example.com")
         patch.git("config", "commit.gpgsign", "false")
-        Path(patch.PROPERTIES).write_bytes(b"mod_id=builders_workshop\nmod_version=0.0.9\nfoo=bar\n")
+        Path(patch.PROPERTIES).write_bytes(b"mod_id=block_and_brush\nmod_version=0.0.9\nfoo=bar\n")
         self.commit("initial")
 
     def commit(self, name):
@@ -51,7 +51,7 @@ class PatchTest(unittest.TestCase):
         self.assertFalse(patch.eligible(dict(event, ref="refs/heads/feature/test"), self.repo))
         self.assertTrue(patch.eligible(event, self.repo))
         Path("build.gradle").write_text("updated")
-        Path(patch.PROPERTIES).write_text("mod_id=builders_workshop\nmod_version=0.1.0\n")
+        Path(patch.PROPERTIES).write_text("mod_id=block_and_brush\nmod_version=0.1.0\n")
         self.assertFalse(patch.eligible(self.event("release"), self.repo))
 
     def test_two_pushes_out_of_order_and_retries(self):
@@ -68,7 +68,7 @@ class PatchTest(unittest.TestCase):
             patch.publish(event, self.repo)
         patch.git("fetch", "origin", "main")
         self.assertEqual(patch.git("show", "FETCH_HEAD:gradle.properties").splitlines(),
-                         [b"mod_id=builders_workshop", b"mod_version=0.0.11", b"foo=bar"])
+                         [b"mod_id=block_and_brush", b"mod_version=0.0.11", b"foo=bar"])
         self.assertEqual(patch.git("show", "FETCH_HEAD:src/main/file"), b"3")
         self.assertEqual(patch.git("rev-list", "--count", "main..FETCH_HEAD").strip(), b"2")
 

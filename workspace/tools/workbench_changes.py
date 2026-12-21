@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 
@@ -139,24 +140,40 @@ def affected(spec, base, contracts):
     return selected
 
 
+def main_snapshot(project):
+    # A namespace change can make the old main unsuitable for building.
+    # It is only the Git comparison base, never a runtime participant here.
+    path = wb.HOME.parent / project["checkout"]
+    if ecosystem.git(path, "branch", "--show-current") != "main" or ecosystem.git(path, "status", "--porcelain"):
+        raise ValueError("Integration checks require a clean feature and main")
+    return dict(checkout=str(path), revision=ecosystem.git(path, "rev-parse", "HEAD"))
+
+
 def plan(mod, branch, offline=False):
     if not branch.startswith("feature/"):
         raise ValueError("Choose a committed feature branch")
     projects, contracts = wb.catalog()
     spec = queue.build_spec(mod, branch, "Full", offline)
-    base = queue.build_spec(mod, "main", "Full", offline)
-    if spec["dirty"] or base["dirty"]:
+    base = main_snapshot(projects[mod])
+    if spec["dirty"]:
         raise ValueError("Integration checks require a clean feature and main")
     ancestor = ecosystem.git(spec["checkout"], "merge-base", base["revision"], spec["revision"])
     if ancestor != base["revision"]:
         raise ValueError("Integrate the latest main before checking this feature")
     selected = affected(spec, ancestor, contracts)
     specs = {mod: spec}
+    paired = set(filter(None, os.environ.get("MINECRAFT_PAIRED_FEATURES", "").split(",")))
+    if paired - {key for key, value in projects.items() if value["kind"] == "mod"}:
+        raise ValueError("Unknown companion in MINECRAFT_PAIRED_FEATURES")
     suites = checks.suites()
     for name in sorted({name for name, _ in selected}):
         for other in checks.participants(suites[name], contracts):
             if other not in specs:
-                other_spec = queue.build_spec(other, "main", "Full", offline)
+                other_spec = queue.build_spec(other, branch if other in paired else "main", "Full", offline)
+                if other in paired:
+                    tip = main_snapshot(projects[other])["revision"]
+                    if ecosystem.git(other_spec["checkout"], "merge-base", tip, other_spec["revision"]) != tip:
+                        raise ValueError("Integrate the latest companion main for " + other)
                 if other_spec["dirty"]:
                     raise ValueError("Dirty integration companion: " + other)
                 specs[other] = other_spec
@@ -186,8 +203,10 @@ def change(mod, branch, run=False, offline=False):
             for i, row in enumerate(rows):
                 if row["status"] in ("PENDING", "FAIL", "RUNNING"):
                     rows[i] = checks.execute(row, {m: specs[m] for m in row["mods"]}, contracts, offline)
-            for spec in [base, *specs.values()]:
+            for spec in specs.values():
                 queue.assert_pinned(spec)
+            if main_snapshot(wb.catalog()[0][mod]) != base:
+                raise ValueError("Main changed during integration checks")
     else:
         base, specs, contracts, rows = plan(mod, branch, offline)
     return dict(mod=mod, branch=branch, base=base["revision"], revision=specs[mod]["revision"],

@@ -18,7 +18,7 @@ public final class Workshop extends Exchange {
     }
 
     @Override protected ItemStack tool(boolean originalA, boolean changed) {
-        var brush = BuiltInRegistries.ITEM.getValue(Identifier.parse("builders_workshop:paintbrush"));
+        var brush = BuiltInRegistries.ITEM.getValue(Identifier.parse("block_and_brush:paintbrush"));
         var stack = named(new ItemStack(brush), originalA ? "A" : "B");
         if (!changed) BrushMemory.save(stack, preset(originalA));
         return stack;

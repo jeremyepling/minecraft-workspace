@@ -68,9 +68,9 @@
     },
     {
       "key": "builders-workshop",
-      "modId": "builders_workshop",
+      "modId": "block_and_brush",
       "kind": "mod",
-      "repository": "jeremyepling/builders-workshop",
+      "repository": "jeremyepling/block-and-brush",
       "checkout": "builders-workshop/main",
       "branch": "main",
       "owns": "Construction, structural memory, painting and edit history",

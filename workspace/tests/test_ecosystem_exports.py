@@ -13,7 +13,7 @@ from zipfile import ZipFile
 
 WORKSPACE = Path(__file__).resolve().parents[1]
 SKILL = Path("skills/minecraft-playtest-profile")
-MODS = ("florafauna", "hammer", "builders_workshop", "frenchies")
+MODS = ("florafauna", "hammer", "block_and_brush", "frenchies")
 
 
 def write_jar(path, mod, loader):
@@ -93,7 +93,7 @@ if ($Feature) { $params.WorkshopDir = $Feature }
                 expected = {}
                 for mod in MODS:
                     checkout = self.root / mod / "main"
-                    if mod == "builders_workshop":
+                    if mod == "block_and_brush":
                         checkout = self.root / "workshop feature"
                     path = checkout / "versions" / target / "build/libs" / f"{mod}-{target}-1.jar"
                     expected[f"overrides/mods/{mod}-{target}-2.jar"] = write_jar(path, mod, loader).read_bytes()
@@ -136,12 +136,12 @@ if ($Feature) { $params.WorkshopDir = $Feature }
                 project["checkout"] = "custom/workshop"
         (self.workspace / "ecosystem.json").write_text(json.dumps(self.registry))
         checkout = self.root / "custom/workshop"
-        jar = write_jar(checkout / "versions/26.1.2-fabric/build/libs/builders_workshop-26.1.2-fabric-1.jar",
-                        "builders_workshop", "fabric")
+        jar = write_jar(checkout / "versions/26.1.2-fabric/build/libs/block_and_brush-26.1.2-fabric-1.jar",
+                        "block_and_brush", "fabric")
         (checkout / "gradle.properties").write_text("mod_version=1")
         self.refresh("Invoke-FabricPlaytestProfile.ps1")
         with ZipFile(self.output / "26.1.2 Fabric.mrpack") as pack:
-            self.assertEqual(pack.read("overrides/mods/builders_workshop-26.1.2-fabric-2.jar"), jar.read_bytes())
+            self.assertEqual(pack.read("overrides/mods/block_and_brush-26.1.2-fabric-2.jar"), jar.read_bytes())
 
     def test_development_profile_matches_four_mod_gradle_directory(self):
         self.neo_pins("26.3")

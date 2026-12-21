@@ -38,7 +38,7 @@ class ProfileNamesTest(unittest.TestCase):
         return path
 
     def test_current_name_with_identical_bytes_and_upstream_exception(self):
-        for mod in ("hammer", "florafauna", "frenchies", "builders_workshop", "wands"):
+        for mod in ("hammer", "florafauna", "frenchies", "block_and_brush", "wands"):
             source = self.jar(self.root / (mod + "_upstream.jar"), mod)
             old = self.mods / (mod + "-old.jar")
             old.write_bytes(source.read_bytes())
@@ -57,7 +57,7 @@ class ProfileNamesTest(unittest.TestCase):
         for name in profiles[1:]:
             (self.root / name / "mods").mkdir(parents=True)
             (self.root / name / ".playtest-builds").mkdir()
-        for mod in ("hammer", "florafauna", "frenchies", "builders_workshop", "wands"):
+        for mod in ("hammer", "florafauna", "frenchies", "block_and_brush", "wands"):
             with self.subTest(mod=mod), patch.object(updater, "profile_lock", return_value=nullcontext()):
                 builds = []
                 for name in profiles:

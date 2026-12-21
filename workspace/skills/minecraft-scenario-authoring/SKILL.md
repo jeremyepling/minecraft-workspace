@@ -33,6 +33,6 @@ Return the changed paths, case selector, target, setup, invocation and expected 
 
 Commit completed fixture changes. Follow the GitHub publishing in `C:/code/minecraft/AGENTS.md` and verify the feature-branch push if you own publishing.
 
-For a cross-mod change use [minecraft-ecosystem](../minecraft-ecosystem/SKILL.md) to check consumers and scenario coverage. The full FloraFauna development set includes Hammer, Frenchies and Builder’s Workshop.
+For a cross-mod change use [minecraft-ecosystem](../minecraft-ecosystem/SKILL.md) to check consumers and scenario coverage. The full FloraFauna development set includes Hammer, Frenchies and Block & Brush.
 
 Follow the [version parity scope](../minecraft-version-parity/SKILL.md) for standalone mods. Keep experiments on 26.3 Fabric. Send scope questions to the coordinator. For a full pass, trace the shared implementation and regression case across every declared target. Check loader registration, target overlays and generated resources for omissions.

@@ -54,7 +54,7 @@ Run `./workspace/tests/Test-PlaytestInput.ps1` in the configuration checkout to 
 
 Follow [Main patch and local builds](workspace/docs/release-management.md) to verify automatic version commits before packaging and to refresh local exports.
 
-Sync the four standalone mod main builds to **26.1.2 Fabric**, **26.1.2 NeoForge** and **26.3 Fabric** when installed. Wands and feature checkout handoffs stay on 26.1.2. Match enabled jars by mod ID. Use `<modid>-<minecraft>-<loader>-<version>.jar` for Hammer, Frenchies, Builder's Workshop and FloraFauna in profiles and exports. Keep the exact upstream build filename for Building Wands. Verify one enabled jar per ID and check its SHA-512 against the build.
+Sync the four standalone mod main builds to **26.1.2 Fabric**, **26.1.2 NeoForge** and **26.3 Fabric** when installed. Wands and feature checkout handoffs stay on 26.1.2. Match enabled jars by mod ID. Use `<modid>-<minecraft>-<loader>-<version>.jar` for Hammer, Frenchies, Block & Brush and FloraFauna in profiles and exports. Keep the exact upstream build filename for Building Wands. Verify one enabled jar per ID and check its SHA-512 against the build.
 
 ## Where to edit
 
@@ -109,7 +109,7 @@ The shared roles are [mod reviewer](workspace/agents/minecraft_mod_reviewer.toml
 
 Jeremy's own project READMEs explain which skills apply and where to find their definitions.
 
-[FloraFauna](https://github.com/jeremyepling/florafauna/blob/main/README.md) · [Hammer](https://github.com/jeremyepling/hammer/blob/main/README.md) · [Frenchies](https://github.com/jeremyepling/frenchies/blob/main/README.md) · [Builder’s Workshop](https://github.com/jeremyepling/builders-workshop) · [Image Reconstruction](https://github.com/jeremyepling/minecraft-image-reconstruction/blob/main/README.md) · [Reconstruction Review](https://github.com/jeremyepling/minecraft-reconstruction-review/blob/main/README.md) · [World Studio](https://github.com/jeremyepling/minecraft-world-studio/blob/main/README.md)
+[FloraFauna](https://github.com/jeremyepling/florafauna/blob/main/README.md) · [Hammer](https://github.com/jeremyepling/hammer/blob/main/README.md) · [Frenchies](https://github.com/jeremyepling/frenchies/blob/main/README.md) · [Block & Brush](https://github.com/jeremyepling/block-and-brush) · [Image Reconstruction](https://github.com/jeremyepling/minecraft-image-reconstruction/blob/main/README.md) · [Reconstruction Review](https://github.com/jeremyepling/minecraft-reconstruction-review/blob/main/README.md) · [World Studio](https://github.com/jeremyepling/minecraft-world-studio/blob/main/README.md)
 
 ### Working on upstream forks
 

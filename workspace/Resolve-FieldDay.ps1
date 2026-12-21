@@ -7,7 +7,7 @@ param(
     [Parameter(Mandatory)][string[]]$Mods,
     [string]$SourceWorld,
     [Parameter(Mandatory)][string]$Destination,
-    [ValidateSet('hammer','frenchies','florafauna','builders_workshop')][string[]]$Stations
+    [ValidateSet('hammer','frenchies','florafauna','block_and_brush')][string[]]$Stations
 )
 $ErrorActionPreference = 'Stop'
 $ids = @($Mods | Sort-Object -Unique)

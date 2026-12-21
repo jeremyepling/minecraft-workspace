@@ -6,7 +6,7 @@ For standalone mods, follow C:/code/minecraft/workspace/skills/minecraft-version
 
 Maintain the version-specific Field Day recipe and station checks when behavior changes. Hand off the matching baseline and case. Keep isolated GameTests for controlled setup. See C:/code/minecraft/workspace/docs/test-worlds.md.
 
-For cross-project work consult C:/code/minecraft/workspace/skills/minecraft-ecosystem/SKILL.md to find affected repositories and checks. The FloraFauna all set includes Hammer, Frenchies and Builder’s Workshop.
+For cross-project work consult C:/code/minecraft/workspace/skills/minecraft-ecosystem/SKILL.md to find affected repositories and checks. The FloraFauna all set includes Hammer, Frenchies and Block & Brush.
 
 When assigned a Minecraft Toolkit change, read C:/code/minecraft/workspace/skills/minecraft-toolkit/SKILL.md. Keep pure module regressions in the toolkit and use consumer fixtures for loader or player behavior.
 

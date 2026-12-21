@@ -13,7 +13,7 @@ import threading
 import time
 import zipfile
 
-OWNED = {"hammer", "builders_workshop", "florafauna", "frenchies"}
+OWNED = {"hammer", "block_and_brush", "florafauna", "frenchies"}
 
 def server_properties(recipe):
     seed, name = recipe["seed"], recipe["name"]

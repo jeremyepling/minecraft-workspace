@@ -45,7 +45,7 @@ class RefreshLocalModsTest(unittest.TestCase):
             data = mod_jar(mod, "2", minecraft, loader)
             self.new_jars[filename] = data
             (self.mods / filename).write_bytes(data)
-            if minecraft != "26.1.2" or mod != "builders_workshop":
+            if minecraft != "26.1.2" or mod != "block_and_brush":
                 self.old_jars[f"overrides/mods/legacy-{mod}.jar"] = mod_jar(mod, "1", minecraft, loader)
         self.wands = "overrides/mods/BuildingWands_release.jar"
         self.index = {
@@ -143,7 +143,7 @@ class RefreshLocalModsTest(unittest.TestCase):
                 self.assert_rejected(ValueError, message)
 
     def test_refuses_index_managed_local_mod_by_name_or_known_hash(self):
-        for name in ("builders-workshop-old.jar", "unknown-name.jar"):
+        for name in ("block-and-brush-old.jar", "unknown-name.jar"):
             with self.subTest(name=name):
                 self.fixture()
                 # A second ZIP can have a different timestamp from the installed jar.

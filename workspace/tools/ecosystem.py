@@ -175,7 +175,7 @@ def parity_issues(directory, targets, games):
     for name in ("mod-ci", "mod-publishing"):
         manifest = directory / ".github" / f"{name}.json"
         if not manifest.exists():
-            continue  # Workshop discovers its CI jobs from the target directories.
+            continue  # Block & Brush discovers its CI jobs from the target directories.
         data = json.loads(manifest.read_text(encoding="utf-8-sig"))
         ids = [t["id"] for t in data["targets"]] if name == "mod-ci" else list(data["dependencies"])
         if len(ids) != len(set(ids)):

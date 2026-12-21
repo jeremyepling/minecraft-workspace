@@ -48,11 +48,11 @@ def _workshop(token, name):
         "preserveShape": False,
     }
     preset = json.dumps(settings, separators=(",", ":"))
-    memory = f"""{{"builders_workshop:brush":"paint","builders_workshop:brush_paint":'{preset}'}}"""
+    memory = f"""{{"block_and_brush:brush":"paint","block_and_brush:brush_paint":'{preset}'}}"""
     return _component_stack(
-        "0 64 17", 1, "builders_workshop:paintbrush", "builders_workshop:paintbrush",
+        "0 64 17", 1, "block_and_brush:paintbrush", "block_and_brush:paintbrush",
         f"minecraft:custom_name={name},minecraft:custom_data={memory}",
-        "Builder's Workshop Paintbrush paint preset", "paint-preset",
+        "Block & Brush Paintbrush paint preset", "paint-preset",
     )
 
 

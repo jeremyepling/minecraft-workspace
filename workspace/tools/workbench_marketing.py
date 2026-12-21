@@ -24,7 +24,8 @@ PROFILES = {
         ),
     },
     "builders-workshop": {
-        "name": "Builder’s Workshop",
+        "name": "Block & Brush",
+        "tagline": "An artisan’s toolkit for Minecraft",
         "direction": "Use one village build in daylight. Hold the same framing for previews and completed edits so the geometry change reads immediately.",
         "shots": (
             ("Instant cottage", "Draw the footprint, extrude the walls, add the roof, and match-cut to the textured cottage from the same angle.", "build-your-first-hut"),
@@ -60,7 +61,7 @@ PROFILES = {
 }
 SIBLING_NAMES = {
     "hammer": r"\b(?:Hammer\s+mod|install\s+Hammer|Hammer\s+by\s+Jeremy)\b",
-    "builders-workshop": r"\bBuilder(?:['’]s|s)\s+Workshop\b",
+    "builders-workshop": r"\bBlock\s+(?:&|and)\s+Brush\b",
     "frenchies": r"\bFrenchies\b",
     "florafauna": r"\bFloraFauna\b",
 }
@@ -316,6 +317,7 @@ def draft(result, readme, files, read, base=None):
     revision = result["revision"]
     source = f"https://github.com/{result['project']}/blob/{revision}/"
     lines = [f"# {project['name']} release marketing draft", "",
+             *([project["tagline"], ""] if "tagline" in project else []),
              f"Source revision `{revision}`. Source mod version `{result.get('sourceVersion') or 'unknown'}`.", "",
              f"[README]({source}README.md) · [Player guide]({source}{GUIDE})", "",
              "Check the actual release artifact’s version and support before posting.", "", "## Changes and release notes", ""]

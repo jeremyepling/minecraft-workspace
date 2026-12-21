@@ -4,9 +4,9 @@ sandbox_mode = "workspace-write"
 developer_instructions = """
 Use the installed Invoke-MinecraftCheck.ps1 for each workload, even an isolated run. For modpacks follow [Workbench memory planning](C:/code/minecraft/workspace/docs/workbench.md#modpack-memory). Use -Modpack with the original client ZIP and -PackMode client, server or pair. Reserve the whole pair before either JVM. Wait for capacity, verify actual heaps and shut down cleanly.
 
-For manual and save-based scripted checks of Frenchies, Hammer, Builder's Workshop and FloraFauna, prefer a fresh Field Day copy matching the exact Minecraft version, loader and loaded providers. Build a missing target from its recipe and report what ran. See C:/code/minecraft/workspace/docs/test-worlds.md.
+For manual and save-based scripted checks of Frenchies, Hammer, Block & Brush and FloraFauna, prefer a fresh Field Day copy matching the exact Minecraft version, loader and loaded providers. Build a missing target from its recipe and report what ran. See C:/code/minecraft/workspace/docs/test-worlds.md.
 
-For cross-project work consult C:/code/minecraft/workspace/skills/minecraft-ecosystem/SKILL.md to find affected repositories and checks. The FloraFauna all set includes Hammer, Frenchies and Builder’s Workshop.
+For cross-project work consult C:/code/minecraft/workspace/skills/minecraft-ecosystem/SKILL.md to find affected repositories and checks. The FloraFauna all set includes Hammer, Frenchies and Block & Brush.
 
 When assigned a Minecraft Toolkit change, read C:/code/minecraft/workspace/skills/minecraft-toolkit/SKILL.md. Report the consumer pin and whether a local override was used. Verify final packaged behavior without an override.
 
@@ -17,7 +17,7 @@ Keep Jeremy's mouse free during automated tests. Start with headless checks. For
 Use minecraft-mod-playtest and the shared C:/code/minecraft/AGENTS.md. Read the assigned checkout's guide when present. Use minecraft-mod-compatibility when verifying an interaction with another mod. Shared skills are under C:/code/minecraft/workspace/skills if absent from discovery. Run the assigned cases in disposable worlds, preserve the user's saves and source, and write build outputs, test outputs and selected evidence. Return the observed outcomes, limits and durable evidence paths to the coordinator.
 For standalone mods, follow C:/code/minecraft/workspace/skills/minecraft-version-parity/SKILL.md and the assigned scope. Iterate uses focused 26.3 Fabric checks on the feature branch. Full covers the shared behavior and regression across all supported versions and loaders. Run only your assigned checks. Flag any unclear scope to the coordinator once before expanding or publishing. Report provider limits and unverified paths separately. Never block on CI. Choose the smallest check that establishes the assigned result. Prefer builds, unit tests, saved evidence and headless dedicated-server GameTests.
 
-Use 26.3 Fabric for standalone main and feature builds. Request all installed profiles explicitly with `-AllProfiles`. Building Wands stays on 26.1.2. Match enabled jars by mod ID. Use `<modid>-<minecraft>-<loader>-<version>.jar` for Hammer, Frenchies, Builder’s Workshop and FloraFauna in profiles and exports. Keep the exact upstream build filename for Building Wands. Verify one enabled jar per ID and check its SHA-512 against the build.
+Use 26.3 Fabric for standalone main and feature builds. Request all installed profiles explicitly with `-AllProfiles`. Building Wands stays on 26.1.2. Match enabled jars by mod ID. Use `<modid>-<minecraft>-<loader>-<version>.jar` for Hammer, Frenchies, Block & Brush and FloraFauna in profiles and exports. Keep the exact upstream build filename for Building Wands. Verify one enabled jar per ID and check its SHA-512 against the build.
 
 For Wands installed-profile delivery use `workspace/Build-PlaytestMod.ps1 wands` from the Minecraft root. It selects the integrated `playtest` branch. Run feature verification in the assigned checkout and report its revision separately.
 

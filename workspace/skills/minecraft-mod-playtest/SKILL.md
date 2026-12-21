@@ -5,9 +5,9 @@ description: Verify gameplay for FloraFauna, Hammer, Frenchies, Wands, Powah, an
 
 Use the installed Invoke-MinecraftCheck.ps1 for each workload, even an isolated run. For modpacks follow [Workbench memory planning](C:/code/minecraft/workspace/docs/workbench.md#modpack-memory). Use -Modpack with the original client ZIP and -PackMode client, server or pair. Reserve the whole pair before either JVM. Wait for capacity, verify actual heaps and shut down cleanly.
 
-For [two-player restart checks](C:/code/minecraft/workspace/docs/two-player.md), use the pinned 26.3 Fabric queue job and `-TwoPlayers` for Hammer, Workshop or FloraFauna. Frenchies uses its own 1.21.1 NeoForge endurance case. For [regression comparisons](C:/code/minecraft/workspace/docs/workbench.md#regression-baselines), record the exact setup and revision when archiving a scripted PNG. Compare matched station benchmarks on a quiet machine. Preserve a flagged measurement and its reference.
+For [two-player restart checks](C:/code/minecraft/workspace/docs/two-player.md), use the pinned 26.3 Fabric queue job and `-TwoPlayers` for Hammer, Block & Brush or FloraFauna. Frenchies uses its own 1.21.1 NeoForge endurance case. For [regression comparisons](C:/code/minecraft/workspace/docs/workbench.md#regression-baselines), record the exact setup and revision when archiving a scripted PNG. Compare matched station benchmarks on a quiet machine. Preserve a flagged measurement and its reference.
 
-For manual and save-based scripted checks of Frenchies, Hammer, Builder's Workshop and FloraFauna, prefer a fresh copy of the closed Field Day baseline. Verify the exact Minecraft version, loader and loaded providers. Build missing targets from the shared recipe using `C:/code/minecraft/workspace/tools/playtest/field_day.py`. Keep isolated GameTests for cases that need them. Follow [the Field Day workflow](C:/code/minecraft/workspace/docs/test-worlds.md).
+For manual and save-based scripted checks of Frenchies, Hammer, Block & Brush and FloraFauna, prefer a fresh copy of the closed Field Day baseline. Verify the exact Minecraft version, loader and loaded providers. Build missing targets from the shared recipe using `C:/code/minecraft/workspace/tools/playtest/field_day.py`. Keep isolated GameTests for cases that need them. Follow [the Field Day workflow](C:/code/minecraft/workspace/docs/test-worlds.md).
 
 For a toolkit change, use the minecraft-toolkit skill to verify the actual pin and packaged classes. Record whether the tested run used a local override. A shared wheel test should exercise both tools on the same binding.
 
@@ -17,7 +17,7 @@ Identify the exact checkout, Minecraft version and observable result. Read the c
 
 Keep the game window closed by default. Use PowerShell 7 and the shared workspace launchers. `Invoke-MinecraftCheck.ps1` runs the script block inside the first checkout. Use `-Kind Build` for JUnit or package checks and `-Kind Headless` for dedicated-server GameTests. Include every checkout the run can write. Give independent scenarios disposable saves, game directories and distinct ports where applicable.
 
-Use 26.3 Fabric for standalone main and feature builds. Request all installed profiles explicitly with `-AllProfiles`. Building Wands stays on 26.1.2. Match enabled jars by mod ID. Use `<modid>-<minecraft>-<loader>-<version>.jar` for Hammer, Frenchies, Builder’s Workshop and FloraFauna in profiles and exports. Keep the exact upstream build filename for Building Wands. Verify one enabled jar per ID and check its SHA-512 against the build.
+Use 26.3 Fabric for standalone main and feature builds. Request all installed profiles explicitly with `-AllProfiles`. Building Wands stays on 26.1.2. Match enabled jars by mod ID. Use `<modid>-<minecraft>-<loader>-<version>.jar` for Hammer, Frenchies, Block & Brush and FloraFauna in profiles and exports. Keep the exact upstream build filename for Building Wands. Verify one enabled jar per ID and check its SHA-512 against the build.
 
 For Wands installed-profile delivery use `workspace/Build-PlaytestMod.ps1 wands` from the Minecraft root. It selects the integrated `playtest` branch. Run feature verification in the assigned checkout and report its revision separately.
 
@@ -29,9 +29,9 @@ For a reconstruction training capture, verify the requested shapes and block sta
 
 For [Frenchies restart verification](C:/code/minecraft/workspace/docs/workbench.md#save-and-multiplayer-checks), run Invoke-WorkbenchEndurance.ps1 from the installed workspace. It acquires the headless lock itself. Verify the two results and runtime pins. Use [matched comparisons](C:/code/minecraft/workspace/docs/workbench.md#visual-and-performance-comparisons) for existing captures or equivalent timing runs. Return receipt IDs and any gaps to the coordinator.
 
-For [standalone save checks](C:/code/minecraft/workspace/docs/workbench.md#save-and-multiplayer-checks), use `./Invoke-WorkbenchPersistence.ps1 -SourceId <passing-queue-id>` with the clean 26.3 Fabric artifact. It takes the isolated headless lock. Check the exact revision, both server logs, and the Hammer settings, Workshop brush preset or FloraFauna anchor link. Keep player actions, upgrades and multiplayer claims separate from these console checks.
+For [standalone save checks](C:/code/minecraft/workspace/docs/workbench.md#save-and-multiplayer-checks), use `./Invoke-WorkbenchPersistence.ps1 -SourceId <passing-queue-id>` with the clean 26.3 Fabric artifact. It takes the isolated headless lock. Check the exact revision, both server logs, and the Hammer settings, Block & Brush brush preset or FloraFauna anchor link. Keep player actions, upgrades and multiplayer claims separate from these console checks.
 
-For [two-player GameTests](C:/code/minecraft/workspace/docs/workbench.md#two-player-gametests), run `./Invoke-WorkbenchMultiplayer.ps1 -Mod <project>` from the installed workspace. It takes the headless lock. Use it for Hammer tool independence, Workshop conflicting undo or FloraFauna stale chamber menus on clean main. Report the exact selector, target and receipt. These checks keep the server running.
+For [two-player GameTests](C:/code/minecraft/workspace/docs/workbench.md#two-player-gametests), run `./Invoke-WorkbenchMultiplayer.ps1 -Mod <project>` from the installed workspace. It takes the headless lock. Use it for Hammer tool independence, Block & Brush conflicting undo or FloraFauna stale chamber menus on clean main. Report the exact selector, target and receipt. These checks keep the server running.
 
 ### Private Windows client startup
 
@@ -63,4 +63,4 @@ Inspect the report for the selected test ID or JUnit case, count, outcome, and s
 
 Hand the tested revision and evidence to the publishing owner. For completed repository edits in your assignment, follow the GitHub publishing in `C:/code/minecraft/AGENTS.md`.
 
-For a cross-mod change use [minecraft-ecosystem](../minecraft-ecosystem/SKILL.md) to check consumers and scenario coverage. The full FloraFauna development set includes Hammer, Frenchies and Builder’s Workshop.
+For a cross-mod change use [minecraft-ecosystem](../minecraft-ecosystem/SKILL.md) to check consumers and scenario coverage. The full FloraFauna development set includes Hammer, Frenchies and Block & Brush.

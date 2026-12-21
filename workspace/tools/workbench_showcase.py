@@ -148,8 +148,9 @@ def loaded(log, mod):
             or "SDL mouse capture and warping blocked" not in text or "Showcase recorder failed" in text):
         raise ValueError(f"Check the hidden guard and recorder in {log}")
     mods = dict(re.findall(r"^[ \t]*-[ \t]+([\w.-]+)[ \t]+([^\s(]\S*)", text, re.M))
-    if (mods.get("minecraft") != "26.3" or "fabricloader" not in mods or mod.replace("-", "_") not in mods
-            or any(key.replace("-", "_") in mods for key in SCENES if key != mod)):
+    projects, _ = wb.catalog()
+    present = {key for key in SCENES if projects[key]["modId"] in mods}
+    if mods.get("minecraft") != "26.3" or "fabricloader" not in mods or present != {mod}:
         raise ValueError(f"Expected standalone {mod} on {TARGET} in {log}")
     return mods
 

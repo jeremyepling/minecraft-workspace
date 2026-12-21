@@ -1,6 +1,6 @@
 # Field Day test worlds
 
-Frenchies, Hammer, Builder's Workshop and FloraFauna share [one recipe](../worlds/field-day.json). Commit the recipe, datapack sources and tests. Keep generated worlds, runtime jars and session data local. The recipe is workspace JSON schema version 1. Minecraft runs ordinary datapack functions and saves a native world for each target.
+Frenchies, Hammer, Block & Brush and FloraFauna share [one recipe](../worlds/field-day.json). Commit the recipe, datapack sources and tests. Keep generated worlds, runtime jars and session data local. The recipe is workspace JSON schema version 1. Minecraft runs ordinary datapack functions and saves a native world for each target.
 
 See [the design decision](decisions/005-test-worlds.md) for ownership.
 
@@ -54,7 +54,7 @@ python -B tools/playtest/field_day.py "$root/fabric" $archive --minecraft 26.3 -
 
 Compare the recorded mod IDs, providers, loader version, station IDs, checks, seed and jar SHA-512 digests against the intended configuration. Rebuild for each target and record the source revisions with the run. Older archives omit hashes and assume one area for each first-party mod. Without `-Stations` the resolver expects all explicitly requested first-party IDs to have areas. A caller-supplied closed directory bypasses archive validation, so verify it independently.
 
-Use [Hammer](https://github.com/jeremyepling/hammer/blob/main/docs/testing.md) and [FloraFauna](https://github.com/jeremyepling/florafauna/blob/main/docs/testing.md) with -Target 26.3 -Loader fabric -PrepareOnly to check disposable scenario copies. Use [Builder's Workshop](https://github.com/jeremyepling/builders-workshop/blob/main/docs/testing.md) for manual copies. Its Brush Studio cases still control their own initial state. [Frenchies](https://github.com/jeremyepling/frenchies/blob/main/scripts/field_day/README.md) also supports its pinned NeoForge setup with companion jars.
+Use [Hammer](https://github.com/jeremyepling/hammer/blob/main/docs/testing.md) and [FloraFauna](https://github.com/jeremyepling/florafauna/blob/main/docs/testing.md) with -Target 26.3 -Loader fabric -PrepareOnly to check disposable scenario copies. Use [Block & Brush](https://github.com/jeremyepling/block-and-brush/blob/main/docs/testing.md) for manual copies. Its Brush Studio cases still control their own initial state. [Frenchies](https://github.com/jeremyepling/frenchies/blob/main/scripts/field_day/README.md) also supports its pinned NeoForge setup with companion jars.
 
 Official Create works directly in the 1.21.1 yard. With Frenchies installed, use the whistle on the wheel and follow the wrench signs to set up a cargo route. Waystones and Farmer's Delight supplies follow the installed mods on either loader. Dog backpack supplies require NeoForge and Sophisticated Backpacks with Core. Field Day verifies the approved official jar by SHA-512 and rejects Create on other targets. Each third-party add-on must match its own Minecraft version, loader and Create API.
 

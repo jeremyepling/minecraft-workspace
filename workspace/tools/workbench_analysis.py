@@ -191,7 +191,7 @@ RULES = {
         ("wheel|menu|gesture|input|control", "JUnit", "HammerControlGestureTest",
          "Release the binding after switching tools and check cancellation."),
         ("wheel|menu|gesture|input|control", "ScriptedClient", "SharedWheelsPlaytest",
-         "Check shared-wheels with Workshop and verify that only the held tool responds."),
+         "Check shared-wheels with Block & Brush and verify that only the held tool responds."),
     ],
     "builders-workshop": [
         (java(MEASURE), "JUnit", "MalletMeasureTest",

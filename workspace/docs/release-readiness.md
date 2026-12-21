@@ -1,6 +1,6 @@
 # Standalone release readiness
 
-Workbench checks local main for Hammer, Builder's Workshop, FloraFauna and Frenchies. The **Releases** dashboard and `minecraft_release` tool use the same evidence. A report has no upload, push or publishing side effects.
+Workbench checks local main for Hammer, Block & Brush, FloraFauna and Frenchies. The **Releases** dashboard and `minecraft_release` tool use the same evidence. A report has no upload, push or publishing side effects.
 
 From the installed workspace, run the first command for all four or select a candidate. Export creates a new local directory per request under `.workbench/releases/<mod>/<revision>/`. It contains `readiness.json` and a [marketing draft](release-marketing.md) with the release range, player-facing copy, guides, shot list and evidence references. Supply the previous shipped commit or tag to avoid including unrelated history.
 

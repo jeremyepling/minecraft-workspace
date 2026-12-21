@@ -24,7 +24,7 @@ The deadline is one calendar month after that first successor's UTC release time
 
 ## GitHub checks
 
-Hammer, Frenchies, FloraFauna and Builder's Workshop run their hosted matrices on main and numbered Minecraft branches, on pull requests, and on manual dispatch. The existing tag and manual release workflows keep their own behavior. Ordinary feature pushes use local verification until a PR opens or the change lands on main. Select **Run workflow** on the desired branch to request an earlier hosted build.
+Hammer, Frenchies, FloraFauna and Block & Brush run their hosted matrices on main and numbered Minecraft branches, on pull requests, and on manual dispatch. The existing tag and manual release workflows keep their own behavior. Ordinary feature pushes use local verification until a PR opens or the change lands on main. Select **Run workflow** on the desired branch to request an earlier hosted build.
 
 Changes confined to root Markdown, root reStructuredText or `docs/` skip automatic checks and the main patch job. Mixed changes still qualify. On a PR the filter considers the whole PR diff. A documentation update to a PR that already includes code can still qualify.
 

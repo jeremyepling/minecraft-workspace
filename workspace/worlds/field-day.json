@@ -81,18 +81,19 @@
         }
       ]
     },
-    "builders_workshop": {
-      "title": "BUILDERS",
+    "block_and_brush": {
+      "title": "Block & Brush",
       "x": 0,
       "items": [
-        "builders_workshop:mallet",
-        "builders_workshop:paintbrush",
+        "block_and_brush:mallet",
+        "block_and_brush:paintbrush",
         "minecraft:oak_planks 64",
         "minecraft:blue_wool 16",
-        "builders_workshop:sculptors_chisel",
-        "builders_workshop:architects_camera",
-        "builders_workshop:camera_clear_lens",
-        "builders_workshop:camera_grayscale_lens"
+        "block_and_brush:sculptors_chisel",
+        "block_and_brush:architects_camera",
+        "block_and_brush:camera_clear_lens",
+        "block_and_brush:camera_grayscale_lens",
+        "block_and_brush:architects_sketchbook"
       ],
       "instructions": [
         "Paint the wool",

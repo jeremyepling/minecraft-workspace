@@ -9,7 +9,7 @@ Ask what can change between starting an action and committing it. Pick the small
 
 ## Identify the owner
 
-Trace the state from input through server mutation and, where applicable, serialization. Name the save, dimension, player, stack, entity or operation revision needed to identify it. Check which values expire, travel with the owner or remain behind. For example, a Workshop brush preset travels on the item, a locked stroke expires on transfer and the structure and undo history stay in the original level.
+Trace the state from input through server mutation and, where applicable, serialization. Name the save, dimension, player, stack, entity or operation revision needed to identify it. Check which values expire, travel with the owner or remain behind. For example, a Block & Brush brush preset travels on the item, a locked stroke expires on transfer and the structure and undo history stay in the original level.
 
 ## Challenge one assumption
 

@@ -1,6 +1,6 @@
 ---
 name: minecraft-release-readiness
-description: Assess whether a Hammer, Frenchies, FloraFauna or Builder’s Workshop revision is ready for release. Use to prepare a candidate packet or review evidence before publishing.
+description: Assess whether a Hammer, Frenchies, FloraFauna or Block & Brush revision is ready for release. Use to prepare a candidate packet or review evidence before publishing.
 ---
 
 From C:/code/minecraft/workspace run `python -B tools/workbench.py release --mod hammer` with the actual project, or use `minecraft_release`. Confirm the primary revision matches the intended candidate. Use the [release report guide](C:/code/minecraft/workspace/docs/release-readiness.md) for the evidence rules.

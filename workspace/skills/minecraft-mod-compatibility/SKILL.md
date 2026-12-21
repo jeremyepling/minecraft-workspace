@@ -27,4 +27,4 @@ For the existing Wands claim matrix, start with `C:/code/minecraft/workspace/cla
 
 For completed compatibility fixes or fixture changes, follow the GitHub publishing in `C:/code/minecraft/AGENTS.md`. Hand verification-only results to the publishing owner.
 
-For a cross-mod change use [minecraft-ecosystem](../minecraft-ecosystem/SKILL.md) to check consumers and scenario coverage. The full FloraFauna development set includes Hammer, Frenchies and Builder’s Workshop.
+For a cross-mod change use [minecraft-ecosystem](../minecraft-ecosystem/SKILL.md) to check consumers and scenario coverage. The full FloraFauna development set includes Hammer, Frenchies and Block & Brush.

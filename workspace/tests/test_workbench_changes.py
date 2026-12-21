@@ -139,6 +139,45 @@ class ChangeTests(unittest.TestCase):
         write(self.feature, "src/main/java/Tool.java")
         self.assertEqual(len(self.select()), 8)
 
+    def test_namespace_transition_only_builds_registered_id(self):
+        self.start("builders-workshop")
+        write(self.main, "gradle.properties", "mod_id=previous_id\nmod_version=0.0.1\n")
+        previous = commit(self.main)
+        git(self.feature, "merge", "--ff-only", previous)
+        write(self.feature, "gradle.properties", "mod_id=block_and_brush\nmod_version=0.0.1\n")
+        commit(self.feature)
+        for name in ("hammer", "florafauna", "frenchies"):
+            self.repo(name)
+        base, specs, _, _ = changes.plan(self.mod, self.branch)
+        self.assertEqual(base["revision"], previous)
+        self.assertEqual(specs[self.mod]["modId"], "block_and_brush")
+        with self.assertRaisesRegex(ValueError, "wrong mod ID"):
+            changes.queue.build_spec(self.mod, "main", "Full", False)
+
+    def test_explicit_paired_feature_pins_clean_companion_tip(self):
+        self.start("hammer")
+        write(self.feature, "src/playtest/java/Test.java")
+        commit(self.feature)
+        for name in ("florafauna", "builders-workshop", "frenchies"):
+            self.repo(name)
+        companion = self.root / "florafauna/main"
+        paired = self.root / "paired"
+        git(companion, "worktree", "add", "-qb", self.branch, str(paired))
+        write(paired, "scripts/test_integrations.ps1")
+        revision = commit(paired)
+        with patch.dict(os.environ, MINECRAFT_PAIRED_FEATURES="florafauna"):
+            result = changes.change(self.mod, self.branch)
+            self.assertEqual(len(result["items"]), 8)
+            for row in result["items"]:
+                self.assertEqual(row["revisions"]["florafauna"], revision)
+            write(paired, "dirty")
+            with self.assertRaisesRegex(ValueError, "Dirty integration companion"):
+                changes.plan(self.mod, self.branch)
+            write(companion, "other")
+            commit(companion)
+            with self.assertRaisesRegex(ValueError, "latest companion main"):
+                changes.plan(self.mod, self.branch)
+
     def test_companions_use_main_and_merge_requires_current_evidence(self):
         self.start("hammer")
         for name in ("florafauna", "builders-workshop", "frenchies"):

@@ -13,7 +13,7 @@ from workbench_evidence import digest, record
 
 CASES = {
     "hammer": ("hammer:hammer_single_is_per_tool", "Two players mine with independent Hammer modes"),
-    "builders-workshop": ("builders_workshop:survival_mallet_multiplayer", "Conflicting undo and retry after journal reopen"),
+    "builders-workshop": ("block_and_brush:survival_mallet_multiplayer", "Conflicting undo and retry after journal reopen"),
     "florafauna": ("florafauna:containment_replacement_invalidates_menu", "Chamber replacement closes stale inventory access"),
 }
 
@@ -29,24 +29,24 @@ def verify(xml, log, selector, version):
     if selector == CASES["builders-workshop"][0]:
         rows = re.findall(r"(?m)^\s*[^()\n]+? (\S+) \(([\w-]+)\)$", text)
         loaded = {mod: v for v, mod in rows}
-        if (len(loaded) != len(rows) or loaded.get("builders_workshop") != version or loaded.get("minecraft") != "26.3"
+        if (len(loaded) != len(rows) or loaded.get("block_and_brush") != version or loaded.get("minecraft") != "26.3"
                 or not loaded.get("neoforge", "").startswith("26.3.")
                 or loaded.keys() & {"hammer", "frenchies", "florafauna"}):
-            raise ValueError("Unexpected Workshop NeoForge runtime")
-        return {k: loaded[k] for k in ("builders_workshop", "minecraft", "neoforge")}
+            raise ValueError("Unexpected Block & Brush NeoForge runtime")
+        return {k: loaded[k] for k in ("block_and_brush", "minecraft", "neoforge")}
     loader = re.search(r"Loading Minecraft 26\.3 with Fabric Loader (\S+)", text)
     entries = re.findall(r"(?m)^[ \t]+- ([\w-]+) (\S+)$", text)
     loaded = dict(entries)
     mod = selector.split(":")[0]
     if (not loader or len(loaded) != len(entries) or loaded.get(mod) != version or
             loaded.get("minecraft") != "26.3" or loaded.get("fabricloader") != loader[1] or
-            "fabric-api" not in loaded or loaded.keys() & {"hammer", "builders_workshop", "florafauna", "frenchies"} != {mod}):
+            "fabric-api" not in loaded or loaded.keys() & {"hammer", "block_and_brush", "florafauna", "frenchies"} != {mod}):
         raise ValueError("Unexpected runtime or missing GameTest completion")
     return {k: loaded[k] for k in (mod, "minecraft", "fabric-api", "fabricloader")}
 
 
 def run(mod, offline):
-    # Workshop registers the journal conflict case only on NeoForge.
+    # Block & Brush registers the journal conflict case only on NeoForge.
     target = "26.3-neoforge" if mod == "builders-workshop" else "26.3-fabric"
     spec = queue.build_spec(mod, "main", "Full", offline)
     if target not in spec["targets"]:

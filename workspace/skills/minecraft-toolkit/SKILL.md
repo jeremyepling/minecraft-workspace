@@ -1,6 +1,6 @@
 ---
 name: minecraft-toolkit
-description: Update or audit shared Java modules, source snapshots, revision pins and private packaging for Hammer, Builder’s Workshop, FloraFauna and Frenchies.
+description: Update or audit shared Java modules, source snapshots, revision pins and private packaging for Hammer, Block & Brush, FloraFauna and Frenchies.
 ---
 
 ## Find the correct source
@@ -9,8 +9,8 @@ Read the owning checkout guides. Java and the embedding script live in `minecraf
 
 | Module | Consumers | Verify |
 | --- | --- | --- |
-| input, radial | Hammer and Builder’s Workshop | Tap, double-tap, hold, selection and release. Check hit boundaries and layout. |
-| inventory | Builder’s Workshop, FloraFauna and Frenchies | Use minecraft-item-custody. Check matching stacks, overflow, rejected transfers and both holders after partial acceptance. |
+| input, radial | Hammer and Block & Brush | Tap, double-tap, hold, selection and release. Check hit boundaries and layout. |
+| inventory | Block & Brush, FloraFauna and Frenchies | Use minecraft-item-custody. Check matching stacks, overflow, rejected transfers and both holders after partial acceptance. |
 
 Keep Minecraft APIs, loader events, rendering and game-specific policy in the consumer. Leave generated files in `gradle/toolkit/sources` and `build/generated` to their generators. Avoid adding a runtime mod dependency.
 

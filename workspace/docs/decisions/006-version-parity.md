@@ -2,7 +2,7 @@
 
 Accepted
 
-Builder's Workshop, Hammer, Frenchies and FloraFauna integrate first on 26.3 Fabric. Every supported version receives the same player actions, UI, saved behavior and checks on both Fabric and NeoForge. A missing provider may remove only the behavior that needs that provider.
+Block & Brush, Hammer, Frenchies and FloraFauna integrate first on 26.3 Fabric. Every supported version receives the same player actions, UI, saved behavior and checks on both Fabric and NeoForge. A missing provider may remove only the behavior that needs that provider.
 
 Keep gameplay in the owning mod. Share one scenario and isolate differences in game APIs, loader registration and resources behind small adapters. Each checkout declares its build targets in `versions/<game>-<loader>/gradle.properties`. The family uses the [Field Day target list](../../worlds/field-day.json) to detect missing versions and expects both loaders. Adding a version means adding its recipe, ports, workflow and release metadata together. No new runtime dependency is required.
 

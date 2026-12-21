@@ -122,7 +122,7 @@ def archive_layout(archive, minecraft, loader, jars):
             local_hashes.add(hashlib.sha512(data).hexdigest())
     missing = LOCAL_MODS - previous.keys()
     if minecraft == "26.1.2":
-        missing.discard("builders_workshop")  # The earlier exports predate its inclusion.
+        missing.discard("block_and_brush")  # The earlier exports predate its inclusion.
     if missing:
         raise ValueError(f"Missing existing overrides: {', '.join(sorted(missing))}")
 

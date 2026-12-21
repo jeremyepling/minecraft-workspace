@@ -41,7 +41,7 @@ Test-MinecraftEcosystem validates registry structure, checkout layout, mod IDs, 
 
 For [stateful features](../skills/minecraft-state-lifecycle/SKILL.md), start with one counterexample and one valid retry. Record the case ID, expected failure on the broken sequence, assertion, elapsed time and any path bypassed. Inspect test counts and named completion markers. Distinguish a simulated event from an actual transfer, a handler call from a client gesture, and decoding saved data from reopening a world. Mark checks run against uncommitted files as local iteration and identify the files.
 
-Workshop's `./scripts/test_brush.ps1 -Loader Fabric -TravelOnly` runs the travel and reconnect checks without the art comparison. Repeat with NeoForge for loader-specific behavior. Use the protected ScriptedClient launcher. Select the exact game with `-Target`. The five-mod ecosystem case requires a matching Wands jar. Reserve wider suites for explicit requests. The multiplayer Workshop GameTest reopens its on-disk journal with two live players. The Frenchies delivery case reloads player data, while FloraFauna partial recovery restores its husk from serialized block data.
+Block & Brush's `./scripts/test_brush.ps1 -Loader Fabric -TravelOnly` runs the travel and reconnect checks without the art comparison. Repeat with NeoForge for loader-specific behavior. Use the protected ScriptedClient launcher. Select the exact game with `-Target`. The five-mod ecosystem case requires a matching Wands jar. Reserve wider suites for explicit requests. The multiplayer Block & Brush GameTest reopens its on-disk journal with two live players. The Frenchies delivery case reloads player data, while FloraFauna partial recovery restores its husk from serialized block data.
 
 ## Evidence
 
@@ -61,7 +61,7 @@ Use the same wrapper with the following scenario names and a ScriptedClient laun
 | --- | --- |
 | companions | FloraFauna scripts/test_dev_world.ps1 -Scenario companions -DevMods all -SourceWorld <closed-save> |
 | shared-wheels | Hammer scripts/test_hammer.ps1 -Scenario shared-wheels -WorkshopJar <matching-jar> -SourceWorld <closed-save> |
-| building-tools | Workshop scripts/test_brush.ps1 -Ecosystem -Loader Fabric or NeoForge |
-| brush-studio | Workshop scripts/test_brush.ps1 with the selected loader |
+| building-tools | Block & Brush scripts/test_brush.ps1 -Ecosystem -Loader Fabric or NeoForge |
+| brush-studio | Block & Brush scripts/test_brush.ps1 with the selected loader |
 
 Run headless GameTests for world changes. For transfer changes include the [item custody checks](../skills/minecraft-item-custody/SKILL.md). Only packaged, matching provider versions support a compatibility claim. Keep captures, saves and local settings outside Git.

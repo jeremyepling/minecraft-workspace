@@ -40,7 +40,8 @@ class EcosystemTest(unittest.TestCase):
         for c in self.contracts:
             if c["scenario"] == "companions":
                 self.assertEqual(set(c["projects"]), family)
-        self.assertEqual(self.projects["builders-workshop"]["modId"], "builders_workshop")
+        self.assertEqual(self.projects["builders-workshop"]["repository"], "jeremyepling/block-and-brush")
+        self.assertEqual(self.projects["builders-workshop"]["modId"], "block_and_brush")
 
     def test_impact_reads_pins_and_excludes_unrelated_modules(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -71,7 +72,7 @@ class EcosystemTest(unittest.TestCase):
                 props = root / "versions" / target / "gradle.properties"
                 props.parent.mkdir(parents=True)
                 props.write_text(f"minecraft_version={target.rsplit('-', 1)[0]}\n")
-            (root / "gradle.properties").write_text("mod_id=builders_workshop\n")
+            (root / "gradle.properties").write_text("mod_id=block_and_brush\n")
 
             def plan(*args):
                 result = subprocess.run(["pwsh", "-NoProfile", "-File", str(runner),

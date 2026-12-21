@@ -14,7 +14,7 @@ import workbench_queue as queue
 from workbench_evidence import digest, record
 
 TARGET = "26.3-fabric"
-MODS = {"hammer": "hammer", "builders-workshop": "builders_workshop", "florafauna": "florafauna"}
+MODS = {"hammer": "hammer", "builders-workshop": "block_and_brush", "florafauna": "florafauna"}
 
 
 def pinned(source, *, benchmark=False):
