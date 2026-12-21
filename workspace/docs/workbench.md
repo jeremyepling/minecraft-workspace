@@ -64,6 +64,14 @@ Open `.workbench/index.html` locally. **Live** means the page can see the local 
 
 Drop `-RegisterCodex` to initialize only the local data and dashboard. The project registration creates the parent Minecraft folder's `.codex/config.toml` only if absent. Existing settings are preserved. If the file already contains other settings, the script prints the section for review. In a new trusted Minecraft session, check `codex mcp get minecraft_workbench` from the project root. Remove just the named section to disconnect.
 
+### Optional private Site sync
+
+An owner-only Workbench Site can display a read-only copy on other devices. The local publisher includes feature goals, notes, tasks, Codex thread IDs, branch revisions and summarized release gates. Keep notes appropriate for the hosted audience. Raw reports, checkout paths, local commands and test logs stay on this PC. Never make this Site public.
+
+With the private Workbench Worker deployed, configure its exact HTTPS origin once using `python -B tools/workbench_site.py --configure <origin>`. Enter the Sites service credential at the hidden prompt. Windows Credential Manager keeps it under the current user. Run `./Enable-WorkbenchSiteSync.ps1` in the installed workspace. The limited user task watches the local marker every five seconds while logged in. Only changes and startup trigger an upload and readback. Network failures retry with backoff. Check `.workbench/site-sync.json` for the last attempt. The visible Site checks for changes every 30 seconds. When the PC is offline it shows the last successful copy.
+
+Stop the task with `./Enable-WorkbenchSiteSync.ps1 -Disable`. To disconnect permanently remove “Minecraft Workbench private Site” from Windows Credential Manager. Disabling uploads leaves the last hosted copy intact.
+
 ### Scheduling checks
 
 The installed [check launcher](../Invoke-MinecraftCheck.ps1) reserves memory only for [reviewed modpack runs](#modpack-memory). Ordinary builds, headless checks and clients can start at any available RAM or Windows commit level when no pack holds a reservation. The same policy applies to isolated runs. Checkout and interactive desktop locks still apply.
