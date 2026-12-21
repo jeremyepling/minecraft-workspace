@@ -129,6 +129,29 @@ class MarketingTest(unittest.TestCase):
         self.commit("Show the new rendering")
         self.assertEqual(asset()["status"], "PASS")
 
+    def test_courier_requires_both_complete_shots_and_a_verified_handoff(self):
+        scene = self.root / "couriermedia"
+        shots = scene / "screenshots"
+        shots.mkdir(parents=True)
+        result = scene / "phase-1.result"
+        for name, count in (("handoff", 55), ("dispatch", 12)):
+            for i in range(count):
+                (shots / f"courier-{name}-{i:03}.png").write_bytes(b"frame")
+        result.write_text("FAIL")
+        with self.assertRaisesRegex(ValueError, "handoff"):
+            showcase.courier_frames(self.root)
+        result.write_text("PASS")
+        dest, frames = showcase.courier_frames(self.root)
+        self.assertEqual(len(frames), 64)
+        self.assertEqual(frames[0], (0, dest / "frames/courier-dispatch-001.png"))
+        self.assertEqual(frames[11], (733, dest / "frames/courier-handoff-001.png"))
+        self.assertEqual(frames[38][1].name, "courier-handoff-029.png")
+        (shots / "courier-dispatch-004.png").unlink()
+        with self.assertRaisesRegex(ValueError, "dispatch"):
+            showcase.courier_frames(self.root)
+        with self.assertRaisesRegex(ValueError, "delay"):
+            showcase.record("frenchies", "couriermedia", delay=2)
+
     def test_guard_and_target_required_and_only_selected_mod(self):
         log = self.root / "client.log"
         self.assertEqual(set(marketing.PROFILES), set(showcase.SCENES))

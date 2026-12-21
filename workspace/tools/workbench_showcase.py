@@ -33,6 +33,7 @@ SCENES = {
         "adventure": "See adventure outfits in context",
         "weather": "Watch the coat change with the weather",
         "delivery": "Follow a courier delivery",
+        "couriermedia": "Film a parcel leaving and arriving at the bed, with the HUD hidden",
     },
 }
 
@@ -170,10 +171,37 @@ def save_take(directory, mod, scene, revision, frames, log, **details):
                 source=str(directory), render=f"python -B tools/workbench.py marketing render {take} --start 0 {cut}")
 
 
+def courier_frames(root):
+    """The Frenchies fixture samples one frame per tick during the two actions only."""
+    source = root / "couriermedia"
+    if (source / "phase-1.result").read_text(encoding="utf-8").strip() != "PASS":
+        raise ValueError("Courier handoff did not pass")
+    paths = []
+    for shot, minimum, maximum in (("dispatch", 12, 42), ("handoff", 55, 55)):
+        group = sorted((source / "screenshots").glob(f"courier-{shot}-*.png"))
+        if not minimum <= len(group) <= maximum or any(
+                path.name != f"courier-{shot}-{i:03}.png" or not path.stat().st_size
+                or not path.resolve().is_relative_to(source.resolve()) for i, path in enumerate(group)):
+            raise ValueError(f"Incomplete courier {shot} sequence in {source}")
+        # The first framebuffer after each camera switch still shows the old position.
+        switches = {0, 28} if shot == "handoff" else {0}
+        paths.extend(path for i, path in enumerate(group) if i not in switches)
+    dest = new_dir("takes")
+    (dest / "frames").mkdir()
+    frames = []
+    for i, path in enumerate(paths):
+        target = dest / "frames" / path.name
+        shutil.copyfile(path, target)
+        frames.append((round(i * 1000 / 15), target))
+    return dest, frames
+
+
 def record(mod, scene, checkout=None, offline=False, delay=0):
     import workbench_marketing as marketing
     if scene not in SCENES[mod]:
         raise ValueError(f"Choose a {mod} scene from {list(SCENES[mod])}")
+    if scene == "couriermedia" and delay:
+        raise ValueError("Courier capture follows the action automatically. Omit --delay.")
     result = marketing.report(mod, checkout)
     folder, revision = Path(result["checkout"]), result["revision"]
     if (not revision or result["status"] == "UNKNOWN" or TARGET not in result["targets"]
@@ -198,6 +226,13 @@ def record(mod, scene, checkout=None, offline=False, delay=0):
     if (marketing.git(folder, "rev-parse", "HEAD").strip() != revision
             or marketing.git(folder, "status", "--porcelain").strip()):
         raise ValueError(f"Source changed during capture. Inspect {log}")
+    if scene == "couriermedia":
+        client = root / scene / "phase-1.log"
+        loaded(client, mod)
+        dest, frames = courier_frames(root)
+        take = save_take(dest, mod, scene, revision, frames, client, phase=client.stem,
+                         checkout=str(folder), command=cmd, origin="scripted", fps=15)
+        return dict(takes=[take], runner=str(log))
     logs = sorted(root.rglob("phase-*.log")) if mod != "builders-workshop" else [root / "brush-studio.log"]
     groups = sorted(run.glob("frames-*"), key=lambda p: p.stat().st_ctime_ns)
     if not logs or len(groups) != len(logs):
