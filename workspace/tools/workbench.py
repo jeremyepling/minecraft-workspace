@@ -78,7 +78,9 @@ def plan(mod, scope):
         raise ValueError(", ".join(issues))
     impact = ecosystem.impact(projects, contracts, mod, None)
     targets = ["26.3-fabric"] if scope == "Iterate" else info["targets"]
+    import workbench_java
     return dict(mod=mod, scope=scope, targets=targets, partners=impact["partners"],
+                gradleJava=workbench_java.GRADLE, gameJava=workbench_java.requirements(targets),
                 ownership=workbench_ownership.review(mod, folder),
                 candidate_scenarios=impact["scenarios"], tasks=ecosystem.parity_tasks(targets),
                 gameplay="Select applicable server and client cases separately. This plan runs nothing.")
@@ -521,6 +523,17 @@ def main():
         import workbench_packs
         return workbench_packs.plan(workbench_packs.read_manifest(manifest), mode)
     extra["pack-memory"] = pack_memory
+    import workbench_java
+    import workbench_survival
+    java = sub.add_parser("java", help="Check required local JDKs before launching")
+    java.add_argument("targets", nargs="+")
+    java.add_argument("--direct", action="store_true")
+    extra["java"] = workbench_java.resolve
+    survival = sub.add_parser("survival", help="Plan Block & Brush Survival GameTests without launching")
+    survival.add_argument("target")
+    survival.add_argument("--case")
+    survival.add_argument("--branch", default="main")
+    extra["survival"] = workbench_survival.plan
     import workbench_regression as regression
     extra.update(regression.commands(sub))
     import workbench_maintenance as maintenance

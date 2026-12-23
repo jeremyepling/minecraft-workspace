@@ -56,6 +56,9 @@ def run(mod, offline):
         raise ValueError("Run the guarded wrapper from the installed workspace using a clean main checkout")
     version = wb.ecosystem.properties(root / "gradle.properties")["mod_version"]
     selector, title = CASES[mod]
+    if mod == "builders-workshop":
+        from workbench_survival import inventory
+        inventory(root, [target], selector)
     key = uuid.uuid4().hex
     archive = wb.DATA / "multiplayer" / key
     archive.mkdir(parents=True)

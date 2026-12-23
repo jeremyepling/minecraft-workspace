@@ -113,6 +113,8 @@ def build(runtime, output, version, loader, java, checkout, work_dir=None, repla
     if profile and stations is None:
         stations = ["frenchies"]
     recipe = resolve(version, loader, mods, stations)
+    import workbench_java
+    java = workbench_java.executable(version, java)
     if recipe["create"] == "native":
         with (runtime / "mods" / mods["create"]).open("rb") as stream:
             if hashlib.file_digest(stream, "sha512").hexdigest() != recipe["createSha512"]:

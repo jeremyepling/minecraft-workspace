@@ -277,19 +277,11 @@ def save(row, contracts):
 
 
 def java_environment():
-    candidates = [Path(os.environ["JAVA_HOME"])] if os.environ.get("JAVA_HOME") else []
-    if javac := shutil.which("javac"):
-        candidates.append(Path(javac).resolve().parents[1])
-    if os.name == "nt":
-        candidates.extend((Path(os.environ["ProgramFiles"]) / "Eclipse Adoptium").glob("jdk-25*"))
-    for home in candidates:
-        release = home / "release"
-        if release.is_file() and any(line.startswith(('JAVA_VERSION="25.', 'JAVA_VERSION="25"'))
-                                     for line in release.read_text().splitlines()):
-            env = dict(os.environ, JAVA_HOME=str(home), PATH=str(home / "bin") + os.pathsep + os.environ["PATH"])
-            env.setdefault("GRADLE_OPTS", "-Dorg.gradle.jvmargs=-Xmx3G -Dorg.gradle.workers.max=2")
-            return env
-    raise ValueError("Set JAVA_HOME to JDK 25")
+    import workbench_java
+    home = workbench_java.jdk(workbench_java.GRADLE)
+    env = dict(os.environ, JAVA_HOME=str(home), PATH=str(home / "bin") + os.pathsep + os.environ["PATH"])
+    env.setdefault("GRADLE_OPTS", "-Dorg.gradle.jvmargs=-Xmx3G -Dorg.gradle.workers.max=2")
+    return env
 
 
 def execute(row, specs, contracts, offline):

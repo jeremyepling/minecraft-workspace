@@ -39,6 +39,6 @@ if ($GameTestFilter) {
 if ($DryRun) { $options += '--dry-run' }
 if ($Offline) { $options += '--offline' }
 $kind = if ($DryRun) { 'Build' } elseif ($Task -eq 'runClient') { 'Client' } elseif ($Task -eq 'runGameTestServer') { 'Headless' } else { 'Build' }
-& "$PSScriptRoot/Invoke-MinecraftCheck.ps1" -Kind $kind -RequireMouseCapture:$RequireMouseCapture -Checkout $paths -Run {
+& "$PSScriptRoot/Invoke-MinecraftCheck.ps1" -GradleTarget "$Target-$Loader" -Kind $kind -RequireMouseCapture:$RequireMouseCapture -Checkout $paths -Run {
     & .\gradlew.bat @options
 }

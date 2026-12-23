@@ -21,7 +21,7 @@ if ($Branch -ne 'main') {
     $checkout = $path
 }
 $archive = Join-Path $workspace 'manual-playtests/frenchies-field-day/Base-1.21.1.zip'
-& "$workspace/Invoke-MinecraftCheck.ps1" -Kind Headless -Checkout $checkout -Run {
+& "$workspace/Invoke-MinecraftCheck.ps1" -GradleTarget 1.21.1-neoforge -Kind Headless -Checkout $checkout -Run {
     if ((git branch --show-current) -cne $Branch -or (git status --porcelain)) {
         throw 'Use a clean Frenchies checkout on the requested branch.'
     }

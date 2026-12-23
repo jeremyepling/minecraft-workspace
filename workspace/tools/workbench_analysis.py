@@ -26,7 +26,7 @@ def commands(sub):
 
 # Return only a predetermined hint. Logs may contain credentials or unrelated text.
 SIGNALS = [
-    ("environment", ("unsupported class file major version", "requires java", "java_home is set to",
+    ("environment", ("unsupported class file major version", "requires java", "dependency requires at least jvm runtime version", "java_home is set to",
                      "invalid source release", "invalid target release"),
      "Compare the Gradle JVM and selected toolchain with the target requirements."),
     ("environment", ("access is denied", "permission denied", "could not lock", "timeout waiting to lock"),
@@ -308,8 +308,12 @@ def regress(mod, branch="main", base=None, scope="Iterate"):
         gaps.append("No changes against this base. Select an earlier commit for a wider comparison.")
     contracts = wb.catalog()[0][mod]["contracts"]
     ownership = workbench_ownership.review(mod, root, changed)
+    survival = {}
+    if mod == "builders-workshop" and (root / "gradle/survival.json").is_file():
+        from workbench_survival import inventory
+        survival = inventory(root, spec["targets"])
     assert_pinned(spec)
-    return dict(ownership=ownership, mod=mod, branch=branch, revision=head, dirty=spec["dirty"], base=base, scope=scope,
+    return dict(ownership=ownership, survival=survival, mod=mod, branch=branch, revision=head, dirty=spec["dirty"], base=base, scope=scope,
                 targets=spec["targets"], parityTasks=wb.ecosystem.parity_tasks(spec["targets"]),
                 checks=checks, unmapped=sorted(set(changed) - matched),
                 gaps=gaps, candidateContracts=contracts,

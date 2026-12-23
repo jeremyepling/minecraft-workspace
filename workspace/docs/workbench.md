@@ -99,6 +99,17 @@ Open the **Queue** tab. Expand a row to see the full ID, input revision, output 
 
 The queue database, logs, artifact cache and generated worlds are local. Preserve the database and referenced artifacts together. There is no automatic pruning. Never modify cache files. The CLI accepts a fixed set of operations, with no arbitrary command execution through MCP. See [the scheduling decision](decisions/007-workbench-scheduler.md).
 
+### Java selection
+
+Workbench runs standalone Gradle builds on JDK 25. Game JVMs follow [the Field Day target table](../worlds/field-day.json) for both loaders. Minecraft 1.21.1 uses Java 21. Minecraft 26.1.2, 26.3 and 26.4.1 use Java 25. Keep each mod's Gradle toolchain in sync with this table. A missing JDK or an unreviewed Minecraft version stops the check before it acquires the checkout. Set `JAVA_21_HOME` or `JAVA_25_HOME` to point to additional JDK installations.
+
+```powershell
+python -B tools/workbench.py java 1.21.1-fabric 26.3-neoforge
+python -B tools/workbench.py java --direct 1.21.1
+```
+
+Use `-GradleTarget 1.21.1-fabric` when launching the wrapper for a specific target. For a direct game JVM, use `-MinecraftVersion 1.21.1`. With `-Modpack` the launcher derives the version from the reviewed manifest for the server, client or pair. Use the inherited environment and run `java` by name. The Java agent checks the running JVM before game startup even with an absolute Java path. The launcher records the Java selection alongside memory measurements and restores the caller's environment on exit.
+
 ### Modpack memory
 
 Before deciding whether to support a pack, check its official client manifest, author guidance and matching server distribution. Record the release, loader, canonical manifest SHA-256, recommended MiB (null if absent), sources, review date, rationale and chosen heaps in [modpack-memory.json](../modpack-memory.json). Distinguish local estimates from author recommendations. Check the server launch arguments separately. An entry permits a memory plan only. Verify compatibility and gameplay independently, including the existing stock Better MC BMC3 blocker for Frenchies.
@@ -190,6 +201,8 @@ python -B tools/workbench.py refresh
 The command rechecks both indexed digests, mod, class, single executed case, failure then pass, declared target and local commit existence. The reviewer supplies the revision attribution, actual runtime, assertion and diagnosis (`gameplay`, `fixture`, `environment` or `unknown`). A comparison appends a local note to the original failure. It grants no coverage and never overwrites an earlier result. Keep secrets out of notes.
 
 ### Regression planning
+
+For Block & Brush, `python -B tools/workbench.py survival 26.3-neoforge --case block_and_brush:survival_mallet_edit` checks a selector against the same inventory as CI without starting Gradle. Omit `--case` to list registered standalone Survival cases. Use `--branch` for a feature checkout. For execution use the installed headless launcher with `python -B scripts/survival.py 26.3-neoforge` from the checkout. Provider cases stay in the storage matrix.
 
 The read-only `minecraft_regression_planner` role follows [the planning skill](../skills/minecraft-regression-planning/SKILL.md). `regress` accepts a registered standalone mod and local branch. A feature compares with its merge base against local main. Clean main compares with its first parent. When a patch commit names its parent in `Minecraft-Patch-For`, the comparison includes that parent's change too. Dirty main compares with HEAD. Pass `--base <full-commit-sha>` for a direct comparison against another local commit. Include uncommitted and untracked changes when interpreting the result.
 

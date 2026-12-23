@@ -4,6 +4,8 @@ param(
     [Parameter(Mandatory)][ValidateSet('Build','Headless','ScriptedClient','Client')][string]$Kind,
     [Parameter(Mandatory)][string[]]$Checkout,
     [switch]$IsolatedRun,
+    [string[]]$GradleTarget,
+    [string]$MinecraftVersion,
     [ValidateNotNullOrEmpty()][string]$Modpack,
     [ValidateSet('client','server','pair')][string]$PackMode,
     [ValidateRange(1,86400)][int]$MemoryWaitSeconds = 1800,
@@ -30,6 +32,27 @@ if ($Modpack -or $PackMode) {
     $requestGiB = [int]$packPlan.reserveGiB
     if ($requestGiB -le 0) { throw 'Invalid modpack memory reservation.' }
     Write-Host "Workbench modpack $packJson"
+}
+# Select a game JVM for direct launches. Gradle runs on 25 and picks
+# the game's toolchain separately, including mixed-version parity runs.
+if ($Modpack) {
+    if ($MinecraftVersion -and $MinecraftVersion -ne $packPlan.minecraft) { throw 'Modpack Minecraft version mismatch.' }
+    $MinecraftVersion = $packPlan.minecraft
+}
+if ($MinecraftVersion -and $GradleTarget) { throw 'Choose direct Minecraft or Gradle targets, not both.' }
+$javaPlan = $null
+$standalone = Test-Path -LiteralPath (Join-Path $Checkout[0] 'versions/26.3-fabric/gradle.properties')
+if ($MinecraftVersion -or $GradleTarget -or $standalone) {
+    $javaArgs = @(if ($MinecraftVersion) { '--direct', $MinecraftVersion } else { $GradleTarget })
+    $javaPlan = & python -B "$PSScriptRoot/tools/workbench_java.py" @javaArgs | ConvertFrom-Json
+    if ($LASTEXITCODE -or !$javaPlan.home) { throw 'Workbench Java preflight failed. Check the required JDK above.' }
+    Write-Host "Workbench Java $($javaPlan.launch) at $($javaPlan.home) for $($javaPlan.targets | ConvertTo-Json -Compress)"
+}
+$protectInput = $Kind -in 'Client','ScriptedClient' -and !$RequireMouseCapture
+if ($MinecraftVersion -or $protectInput) {
+    $guard = Join-Path $PSScriptRoot '.tools/mouse/mouse.jar'
+    & python -B "$PSScriptRoot/tools/playtest/mouse/build_guard.py" --check
+    if ($LASTEXITCODE) { throw 'Install the Workbench Java guard before launching.' }
 }
 $keys = if (!$IsolatedRun) {
     foreach ($path in $Checkout) {
@@ -60,6 +83,8 @@ $memoryTrace = @{
     Tags = @{
         id = $checkId
         kind = $Kind
+        java = $javaPlan.launch
+        javaTargets = $javaPlan.targets
         policy = 'pack-only'
         pack = if ($Modpack) { $packPlan.pack }
         requestedGiB = $requestGiB
@@ -111,11 +136,23 @@ while ($true) {
             $probe = $null
             $launcherOutcome = 'error'
             Push-Location -LiteralPath $Checkout[0]
+            $previousJavaHome = $env:JAVA_HOME
+            $previousPath = $env:PATH
+            $previousGradleOptions = $env:GRADLE_OPTS
             $previousInput = $env:MINECRAFT_PLAYTEST_INPUT
             $previousOptions = $env:JAVA_TOOL_OPTIONS
             $previousPack = $env:WORKBENCH_PACK_PLAN
             $previousHeap = $env:_JAVA_OPTIONS
             try {
+                if ($javaPlan) {
+                    $env:JAVA_HOME = $javaPlan.home
+                    $env:PATH = (Join-Path $env:JAVA_HOME 'bin') + [IO.Path]::PathSeparator + $previousPath
+                    if (!$MinecraftVersion) {
+                        $homes = $javaPlan.homes.PSObject.Properties.Value -join ','
+                        $env:GRADLE_OPTS = ($previousGradleOptions + ' "-Dorg.gradle.java.home=' + $env:JAVA_HOME +
+                            '" "-Dorg.gradle.java.installations.paths=' + $homes + '"').Trim()
+                    }
+                }
                 if ('Workbench.MemoryProbe' -as [type]) {
                     try {
                         $samplePath = if ($memoryTrace.Path) { [IO.Path]::ChangeExtension($memoryTrace.Path, 'csv') }
@@ -137,13 +174,14 @@ while ($true) {
                         $env:MINECRAFT_PLAYTEST_INPUT = 'capture'
                     } else {
                         $mode = if ($Kind -eq 'ScriptedClient') { 'hidden' } else { 'visible' }
-                        $guard = Join-Path $PSScriptRoot '.tools/mouse/mouse.jar'
-                        & python -B "$PSScriptRoot/tools/playtest/mouse/build_guard.py" --check
-                        if ($LASTEXITCODE) { throw 'Install the playtest mouse guard before launching.' }
                         $env:MINECRAFT_PLAYTEST_INPUT = $mode
                         # Cover direct JVM launches and snapshots of generated client launchers.
                         $env:JAVA_TOOL_OPTIONS = ($previousOptions + ' "-javaagent:' + $guard + '=' + $mode + '"').Trim()
                     }
+                }
+                if ($MinecraftVersion) {
+                    $env:JAVA_TOOL_OPTIONS = ($env:JAVA_TOOL_OPTIONS + ' "-javaagent:' + $guard +
+                        '=runtime-' + $javaPlan.launch + '"').Trim()
                 }
                 & $Run
                 $launcherOutcome = 'returned'
@@ -151,6 +189,11 @@ while ($true) {
                 if ($Modpack) {
                     $env:WORKBENCH_PACK_PLAN = $previousPack
                     $env:_JAVA_OPTIONS = $previousHeap
+                }
+                if ($javaPlan) {
+                    $env:JAVA_HOME = $previousJavaHome
+                    $env:PATH = $previousPath
+                    $env:GRADLE_OPTS = $previousGradleOptions
                 }
                 $env:JAVA_TOOL_OPTIONS = $previousOptions
                 $env:MINECRAFT_PLAYTEST_INPUT = $previousInput

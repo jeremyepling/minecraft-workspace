@@ -7,6 +7,8 @@ from pathlib import Path
 import subprocess
 import zipfile
 
+import workbench_java as java
+
 CONFIG = Path(__file__).resolve().parents[1] / "modpack-memory.json"
 
 
@@ -42,21 +44,31 @@ def plan(manifest, mode, config=CONFIG):
         raise ValueError("Invalid or undersized pack memory settings")
     if mode != "pair":
         heaps = {mode: heaps[mode]}
-    return dict(pack=profile["pack"], manifestSha256=digest, mode=mode, heapsGiB=heaps,
+    return dict(pack=profile["pack"], minecraft=mc["version"], java=java.major(mc["version"]), manifestSha256=digest, mode=mode, heapsGiB=heaps,
                 reserveGiB=sum(heaps.values()) + overhead * len(heaps))
 
 
 def pack_java(role, args, *, env=None, **kwargs):
     """Use in a guarded pair fixture in place of Popen, once per role at a time."""
-    heaps = json.loads(os.environ.get("WORKBENCH_PACK_PLAN") or "{}").get("heapsGiB", {})
+    plan = json.loads(os.environ.get("WORKBENCH_PACK_PLAN") or "{}")
+    heaps = plan.get("heapsGiB", {})
     if role not in heaps:
         raise RuntimeError(f"No Workbench modpack reservation for {role}")
     heap = heaps[role]
-    child = dict(os.environ if env is None else env)
+    if not isinstance(args, (list, tuple)) or not args or kwargs.get("shell") or "executable" in kwargs:
+        raise ValueError("Supply a Java command as an argument list")
+    binary = java.executable(plan["minecraft"], args[0])
+    child = dict(os.environ)
+    if env is not None:
+        child.update(env)
+    child["JAVA_HOME"] = str(Path(binary).parents[1])
+    child["PATH"] = str(Path(binary).parent) + os.pathsep + child["PATH"]
+    if "JAVA_TOOL_OPTIONS" in os.environ:
+        child["JAVA_TOOL_OPTIONS"] = os.environ["JAVA_TOOL_OPTIONS"]
     # HotSpot reads this after command line and @argfile flags. Keep the
     # launcher's input protection and avoid changing the sibling JVM.
     child["_JAVA_OPTIONS"] = (child.get("_JAVA_OPTIONS", "") + f" -Xmx{heap}G").strip()
-    return subprocess.Popen(args, env=child, **kwargs)
+    return subprocess.Popen([binary, *args[1:]], env=child, **kwargs)
 
 
 if __name__ == "__main__":

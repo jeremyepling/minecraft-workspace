@@ -44,7 +44,7 @@ try {
     Write-Warning "Workbench unavailable. $_"
 }
 try {
-  & "$PSScriptRoot/Invoke-MinecraftCheck.ps1" -Kind Build -Checkout $path -Run {
+  & "$PSScriptRoot/Invoke-MinecraftCheck.ps1" -Kind Build -GradleTarget $targets -Checkout $path -Run {
     if ($QueueId) { & python -B $queueWorker $QueueId start $workbenchLockMilliseconds }
     $started = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
     & .\gradlew.bat @parityTasks

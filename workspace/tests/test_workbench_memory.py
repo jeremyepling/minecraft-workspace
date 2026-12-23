@@ -33,6 +33,14 @@ class PackTest(unittest.TestCase):
         rows = self.policy["profiles"]
         self.assertEqual(len(rows), len({r["manifestSha256"] for r in rows}))
         for row in rows:
+            manifest = dict(minecraft=dict(version=row["minecraft"], recommendedRam=row["manifestMiB"],
+                                           modLoaders=[dict(id=row["loader"])]))
+            copy = dict(row, manifestSha256=packs.fingerprint(manifest))
+            config = self.root / "one.json"
+            config.write_text(json.dumps(dict(self.policy, profiles=[copy])))
+            for mode in ("client", "server", "pair"):
+                plan = packs.plan(manifest, mode, config)
+                self.assertEqual(plan["java"], 21 if row["minecraft"] == "1.21.1" else 25)
             self.assertRegex(row["manifestSha256"], r"^[0-9a-f]{64}$")
             self.assertTrue(row["sources"] and row["basis"] and row["reviewed"])
             self.assertGreaterEqual(row["clientGiB"] * 1024, row["manifestMiB"] or 0)
@@ -69,7 +77,14 @@ class AdmissionTest(unittest.TestCase):
         for path in ["Invoke-MinecraftCheck.ps1", "tools/WorkbenchMemory.ps1"]:
             (self.root / path).parent.mkdir(exist_ok=True)
             shutil.copyfile(WORKSPACE / path, self.root / path)
-        shutil.copyfile(packs.__file__, self.root / "tools/workbench_packs.py")
+        for relative in ("tools/workbench_packs.py", "tools/workbench_java.py", "worlds/field-day.json"):
+            (self.root / relative).parent.mkdir(exist_ok=True)
+            shutil.copyfile(WORKSPACE / relative, self.root / relative)
+        # This fixture runs a PowerShell wait loop only. The real agent is
+        # exercised by the direct JVM tests.
+        guard = self.root / "tools/playtest/mouse/build_guard.py"
+        guard.parent.mkdir(parents=True)
+        guard.write_text("import sys; sys.exit(0)")
         policy = json.loads(packs.CONFIG.read_text(encoding="utf-8"))
         profile = policy["profiles"][0]
         manifest = dict(minecraft=dict(version=profile["minecraft"], recommendedRam=profile["manifestMiB"],
@@ -172,7 +187,6 @@ if ($Mode -eq 'server') { $memory = @{ Modpack = 'manifest.json'; PackMode = 'se
     def test_ordinary_checks_only_log_memory_even_at_zero(self):
         self.available(0, 0)
         guard = self.root / "tools/playtest/mouse/build_guard.py"
-        guard.parent.mkdir(parents=True)
         guard.write_text('import sys\nassert sys.argv[1:] == ["--check"]\n')
         result = subprocess.run(["pwsh", "-NoProfile", "-Command", """
 $ErrorActionPreference = 'Stop'

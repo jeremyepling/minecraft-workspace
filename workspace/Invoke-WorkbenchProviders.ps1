@@ -17,7 +17,7 @@ if ($Kind -eq 'lights') {
     # The client adapter owns the guarded launch, including world preparation.
     & python -B "$Checkout/scripts/provider_matrix.py" lights @options
 } else {
-    & "$PSScriptRoot/Invoke-MinecraftCheck.ps1" -Checkout $Checkout -Kind Headless -Run {
+    & "$PSScriptRoot/Invoke-MinecraftCheck.ps1" -GradleTarget $Target -Checkout $Checkout -Kind Headless -Run {
         & python -B scripts/provider_matrix.py run @options
     }
 }

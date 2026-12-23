@@ -56,25 +56,14 @@ if ($Target -eq '26.3' -and ($wands -or $Loader -ne 'fabric')) { throw '26.3 han
 }
 Write-Host "Building $Checkout $tasks"
 if ($DryRun) { return }
-$previousJava = $env:JAVA_HOME
-try {
-    if (!$previousJava -or !(Select-String -LiteralPath "$previousJava/release" -Pattern '^JAVA_VERSION="25[."]' -Quiet -ErrorAction SilentlyContinue)) {
-        $jdk = Get-ChildItem "$env:ProgramFiles/Eclipse Adoptium/jdk-25*", "$env:ProgramFiles/Microsoft/jdk-25*" -Directory -ErrorAction SilentlyContinue |
-            Where-Object { Test-Path -LiteralPath "$($_.FullName)/bin/javac.exe" } | Select-Object -First 1
-        if (!$jdk) { throw 'Set JAVA_HOME to JDK 25 for the profile build.' }
-        $env:JAVA_HOME = $jdk.FullName
-    }
+if ($MergeFrom) {
+    # The integration runners acquire their own checkout locks. Run before locking main.
+    & "$PSScriptRoot/Invoke-WorkbenchIntegrations.ps1" -Mod $Mod -Branch $MergeFrom
+}
+& "$PSScriptRoot/Invoke-MinecraftCheck.ps1" -GradleTarget $Target -Kind Build -Checkout $Checkout -Run {
     if ($MergeFrom) {
-        # The integration runners acquire their own checkout locks. Run before locking main.
-        & "$PSScriptRoot/Invoke-WorkbenchIntegrations.ps1" -Mod $Mod -Branch $MergeFrom
+        & python -B "$PSScriptRoot/tools/versioning/bump_patch.py" --merge-local $project.repository $MergeFrom
+        if ($LASTEXITCODE) { throw 'Local merge or patch failed. Inspect main before retrying.' }
     }
-    & "$PSScriptRoot/Invoke-MinecraftCheck.ps1" -Kind Build -Checkout $Checkout -Run {
-        if ($MergeFrom) {
-            & python -B "$PSScriptRoot/tools/versioning/bump_patch.py" --merge-local $project.repository $MergeFrom
-            if ($LASTEXITCODE) { throw 'Local merge or patch failed. Inspect main before retrying.' }
-        }
-        & .\gradlew.bat @tasks --console=plain
-    }
-} finally {
-    $env:JAVA_HOME = $previousJava
+    & .\gradlew.bat @tasks --console=plain
 }

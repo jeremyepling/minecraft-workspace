@@ -10,6 +10,16 @@ public final class PlaytestAgent {
     private static boolean installed;
 
     public static void premain(String mode, Instrumentation instrumentation) throws Exception {
+        // A direct game command may supply an absolute java path, bypassing PATH.
+        // Check before initializing the input guard, including dedicated servers.
+        if (mode != null && mode.startsWith("runtime-")) {
+            int required = Integer.parseInt(mode.substring("runtime-".length()));
+            if (Runtime.version().feature() != required) {
+                System.err.println("Workbench expected Java " + required + ", got " + Runtime.version());
+                System.exit(2);
+            }
+            return;
+        }
         if (!"hidden".equals(mode) && !"visible".equals(mode)) throw new IllegalArgumentException(mode);
         if (installed) return;
         installed = true;
