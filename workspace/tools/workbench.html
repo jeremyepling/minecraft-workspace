@@ -601,6 +601,13 @@ function render(){
    block.append(head);
    block.ontoggle=()=>{
      if(!block.open || block.children.length!==1) return;
+     for(const check of record.possibleFlakes||[]){
+       if(check.kind!=='integration') continue;
+       block.append(text('b',check.check+' · '+check.revision.slice(0,8)));
+       for(const attempt of check.attempts){
+         block.append(text('div',[attempt.status,attempt.stamp,attempt.id,attempt.failure].filter(Boolean).join(' · '),'meta'));
+       }
+     }
      if(record.gates) for(const [key,g] of Object.entries(record.gates)){
        const row=text('div','','line');
        row.append(text('b',key),text('span',g.status,'badge '+g.status));

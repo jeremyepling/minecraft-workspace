@@ -189,6 +189,43 @@ class QueueTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             queue.consumer(parent, "verify", "26.3-neoforge")
 
+    def test_frenchie_swim_and_travel_select_existing_fixtures(self):
+        root = self.home.parent / "frenchies/main"
+        root.mkdir(parents=True)
+        def git(*args):
+            subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", *args],
+                           cwd=root, env=self.env, check=True)
+        git("init", "-q", "-b", "main")
+        (root / "gradle.properties").write_text("mod_id=frenchies\nmod_version=1")
+        for version in wb.ecosystem.supported_games():
+            for loader in ("fabric", "neoforge"):
+                target = root / "versions" / f"{version}-{loader}"
+                target.mkdir(parents=True)
+                (target / "gradle.properties").write_text("minecraft_version=" + version)
+        src = root / "src"
+        src.mkdir()
+        fixtures = {"SwimPoseTest", "AdventureSwimPlaytest", "SwimClient", "CompanionWhistleTests",
+                    "LifecycleMatrixTests"}
+        for name in fixtures:
+            (src / (name + ".java")).write_text("fixture")
+        git("add", ".")
+        git("commit", "--no-gpg-sign", "-qm", "initial")
+        def plan(scope="Full"):
+            return mcp.call("minecraft_regression_plan", {"mod":"frenchies", "scope":scope})
+        with patch.dict(os.environ, self.env, clear=True):
+            (root / "swim.md").write_text("SwimPose.java")
+            self.assertEqual(plan()["checks"], [])
+            (src / "SwimPose.java").write_text("pose")
+            (src / "CompanionRoster.java").write_text("travel")
+            checks = {c["fixture"]:c for c in plan()["checks"]}
+            self.assertEqual(set(checks), fixtures)
+            self.assertTrue(all(c["sources"] for c in checks.values()))
+            self.assertEqual(checks["SwimClient"]["targets"],
+                             [v+"-neoforge" for v in wb.ecosystem.supported_games()])
+            self.assertTrue(any("SwimClient" in gap for gap in plan("Iterate")["gaps"]))
+            (src / "AdventureSwimPlaytest.java").unlink()
+            self.assertTrue(any("Locate or author AdventureSwimPlaytest" in gap for gap in plan()["gaps"]))
+
     def test_input_drift_and_registration(self):
         root = self.home.parent / "hammer/main"
         root.mkdir(parents=True)

@@ -200,9 +200,10 @@ def change(mod, branch, run=False, offline=False):
             if not owner:
                 raise ValueError("Integration run already active for " + branch)
             base, specs, contracts, rows = plan(mod, branch, offline)
+            stale = set()
             for i, row in enumerate(rows):
                 if row["status"] in ("PENDING", "FAIL", "RUNNING"):
-                    rows[i] = checks.execute(row, {m: specs[m] for m in row["mods"]}, contracts, offline)
+                    rows[i] = checks.dispatch(row, {m: specs[m] for m in row["mods"]}, contracts, offline, stale)
             for spec in specs.values():
                 queue.assert_pinned(spec)
             if main_snapshot(wb.catalog()[0][mod]) != base:

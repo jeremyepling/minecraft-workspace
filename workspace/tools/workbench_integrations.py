@@ -3,9 +3,12 @@ from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import shutil
+import sqlite3
+import time
 import uuid
 
 import ecosystem
@@ -263,9 +266,8 @@ def command(row, paths, evidence, offline):
     return args + (["-Offline"] if offline else [])
 
 
-def save(row, contracts):
+def _write_receipts(row, contracts, stamp):
     with wb.database() as con:
-        stamp = wb.now()
         wb.append(con, "integration", stamp, row)
         if row["status"] == "PASS":
             for name, definition in row.get("definitions", {}).items():
@@ -276,6 +278,30 @@ def save(row, contracts):
                 wb.append(con, "ecosystem", stamp, receipt)
 
 
+def save(row, contracts, specs=None):
+    # The stamp and attempt path stay fixed so wb.append derives the same IDs
+    # even if a commit succeeded before the connection reported contention.
+    stamp = wb.now()
+    for attempt in range(3):
+        try:
+            _write_receipts(row, contracts, stamp)
+            return
+        except sqlite3.OperationalError as exc:
+            code = (getattr(exc, "sqlite_errorcode", None) or 0) & 0xff
+            if code not in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED) or attempt == 2:
+                raise
+        time.sleep(0.1 * (attempt + 1))
+        if row["status"] == "PASS":
+            if specs is None:
+                raise ValueError("Cannot recheck a successful receipt without pinned inputs")
+            try:
+                for mod in row["mods"]:
+                    queue.assert_pinned(specs[mod])
+                verify_evidence(row)
+            except ERRORS as exc:
+                row.update(status="FAIL", reason=f"Receipt changed during save: {exc}")
+
+
 def java_environment():
     import workbench_java
     home = workbench_java.jdk(workbench_java.GRADLE)
@@ -284,19 +310,43 @@ def java_environment():
     return env
 
 
+def failure_marker(log):
+    # Only retain a named test and tick or phase. Raw launcher text stays local.
+    try:
+        with log.open("rb") as handle:
+            handle.seek(max(0, log.stat().st_size - 256 * 1024))
+            tail = handle.read().decode("utf8", errors="replace")
+    except OSError:
+        return None
+    match = re.search(r" - ([a-z0-9_]+:[a-z0-9_./-]+): [^\r\n]*? on tick (\d+)", tail)
+    if match:
+        return f"{match[1]} at tick {match[2]}"
+    match = re.search(r"Failed playtests: ([a-z0-9_]+ phase \d+)", tail)
+    return match[1] if match else None
+
+
 def execute(row, specs, contracts, offline):
     work = wb.DATA / "integrations" / uuid.uuid4().hex
     work.mkdir(parents=True)
     evidence = work / "result.json" if row["kind"] == "combined" else work / "evidence/result.json"
     log = work / "run.log"
     row = dict(row, status="RUNNING", log=str(log), evidence=str(evidence))
-    for key in ("stamp", "id", "tests", "absentTests", "reason", "providers", "sha256", "buildSha256"):
+    for key in ("stamp", "id", "tests", "absentTests", "reason", "providers", "sha256", "buildSha256",
+                "staleMod", "failure"):
         row.pop(key, None)
     save(row, contracts)
     paths = {m: Path(specs[m]["checkout"]) for m in row["mods"]}
-    try:
+
+    def check_inputs():
         for mod in paths:
-            queue.assert_pinned(specs[mod])
+            try:
+                queue.assert_pinned(specs[mod])
+            except ERRORS:
+                row["staleMod"] = mod
+                raise
+
+    try:
+        check_inputs()
         with log.open("xb") as out:
             subprocess.run(command(row, paths, evidence, offline), cwd=wb.HOME,
                            stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, check=True,
@@ -306,13 +356,25 @@ def execute(row, specs, contracts, offline):
         details = validate(row, result)
         if row["kind"] == "combined":
             evidence = archive_combined(evidence, result, paths)
-        for mod in paths:
-            queue.assert_pinned(specs[mod])
+        check_inputs()
         row.update(status="PASS", evidence=str(evidence), sha256=digest(evidence), **details)
     except ERRORS as exc:
         row.update(status="FAIL", reason=str(exc))
-    save(row, contracts)
+        if marker := failure_marker(log):
+            row["failure"] = marker
+    save(row, contracts, specs)
     return row
+
+
+def dispatch(row, specs, contracts, offline, stale):
+    changed = stale.intersection(row["mods"])
+    if changed:
+        return dict(row, status="BLOCKED", reason="Superseded inputs: " + ", ".join(sorted(changed)))
+    result = execute(row, specs, contracts, offline)
+    if result.get("staleMod"):
+        stale.add(result["staleMod"])
+    return result
+
 
 def integrations(mod=None, suite=None, target=None, branch="main", run=False, offline=False,
                  retry=False, fresh=False):
@@ -350,6 +412,7 @@ def integrations(mod=None, suite=None, target=None, branch="main", run=False, of
             if not owner:
                 raise ValueError("An integration run is already active")
             def run_group(group):
+                stale = set()
                 for index, row in enumerate(items):
                     if row["mod"] != group or row["status"] in ("BLOCKED", "UNAVAILABLE"):
                         continue
@@ -357,7 +420,7 @@ def integrations(mod=None, suite=None, target=None, branch="main", run=False, of
                         continue
                     if row["status"] in ("RUNNING", "FAIL") and not (fresh or retry):
                         continue
-                    items[index] = execute(row, specs, contracts, offline)
+                    items[index] = dispatch(row, specs, contracts, offline, stale)
             # Server checks in separate checkouts can overlap. The combined client owns all four.
             with ThreadPoolExecutor() as pool:
                 list(pool.map(run_group, sorted({r["mod"] for r in items if r["kind"] != "combined"})))

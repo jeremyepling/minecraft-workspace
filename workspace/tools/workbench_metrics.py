@@ -174,6 +174,32 @@ def deliveries(events, since):
             opened.setdefault(branch, row["stamp"])
 
 
+def integration_retries(mod, history, since):
+    """Compare completed attempts with the same runner, revisions, target and provider pins."""
+    groups = defaultdict(dict)
+    for row in history:
+        if row["stamp"] < since or row["status"] not in ("FAIL", "PASS"):
+            continue
+        if not row.get("log") or mod not in row["revisions"] or row.get("staleMod") or row.get("reason", "").startswith(
+                ("Build inputs changed.", "Receipt changed during save:")):
+            continue
+        attempt = Path(row["log"]).parent.name
+        # History is newest first. Never count an event replay as another run.
+        groups[row["key"]].setdefault(attempt, row)
+    for key, runs in groups.items():
+        outcomes = {}
+        attempts = []
+        for attempt, row in reversed(runs.items()):
+            outcomes[row["status"]] = attempt
+            entry = dict(id=attempt, status=row["status"], stamp=row["stamp"])
+            if row.get("failure"):
+                entry["failure"] = row["failure"]
+            attempts.append(entry)
+        if len(outcomes) == 2:
+            yield dict(kind="integration", revision=row["revisions"][mod], key=key,
+                       check=row["target"] + " / " + row["suite"], outcomes=outcomes, attempts=attempts)
+
+
 def summarize(mod, history, since):
     def rows(kind):
         return [r for r in history[kind] if r["mod"] == mod and r["stamp"] >= since]
@@ -211,6 +237,7 @@ def summarize(mod, history, since):
     mixed = [dict(kind=k[0], revision=k[1], check=k[2], outcomes=result)
              for k, result in outcomes.items() if "UNSTABLE" in result or
              ("PASS" in result and set(result) - {"PASS", "INTERRUPTED", "OPEN"})]
+    mixed.extend(integration_retries(mod, history["integration"], since))
     latest = {}
     for event in history["watch"]:
         if event["mod"] == mod:
@@ -242,7 +269,7 @@ def report(mod=None, days=30):
             con.execute("BEGIN")
             history["parity"] = list(wb.history(con))
             for kind in ("feature", "handoff", "watch", "junit", "exploration", "sequence-case",
-                         "restart", "multiplayer", "agent-cost"):
+                         "restart", "multiplayer", "agent-cost", "integration"):
                 history[kind] = list(wb.rows(con, kind))
     return dict(days=days, since=since, asOf=end.isoformat(),
                 items=[summarize(m, history, since) for m in ([mod] if mod else sorted(SCENARIOS))])

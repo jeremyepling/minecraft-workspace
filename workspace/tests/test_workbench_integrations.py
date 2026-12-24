@@ -1,4 +1,5 @@
 import json
+import sqlite3
 from pathlib import Path
 import sys
 import tempfile
@@ -44,6 +45,96 @@ class IntegrationTest(unittest.TestCase):
         self.enterContext(patch.object(checks.queue, "assert_pinned"))
         self.launch = self.enterContext(patch.object(checks.subprocess, "run"))
         self.scope = dict(suite="workshop-storage", target="26.3-neoforge")
+
+    def test_locked_commit_retries_receipt_without_launching_again(self):
+        # A real read transaction allows the insert and holds up COMMIT.
+        reader = None
+        connect = sqlite3.connect
+        def launch(cmd, **kwargs):
+            nonlocal reader
+            out = Path(cmd[cmd.index("-Evidence")+1])
+            out.mkdir()
+            (out / "result.json").write_text(json.dumps(dict(status="passed", target="26.3-neoforge",
+                    providers={"store":"1.0"}, tests=["spend"], absentTests=["no_mod"],
+                    builds={"absent":"a"*64,"present":"a"*64}, order=["absent","present"])))
+            reader = connect(wb.DB)
+            reader.execute("BEGIN")
+            reader.execute("SELECT * FROM events").fetchall()
+        self.launch.side_effect = launch
+        with patch.object(sqlite3, "connect", side_effect=lambda *a, **kw: connect(*a, **{**kw, "timeout":0.02})), \
+                patch.object(checks.time, "sleep", side_effect=lambda _: reader.close()) as delay:
+            result = checks.integrations(**self.scope, run=True)
+        self.assertTrue(result["passed"])
+        delay.assert_called_once()
+        self.launch.assert_called_once()
+        with wb.database(True) as con:
+            self.assertEqual([r["status"] for r in wb.rows(con, "integration")], ["PASS", "RUNNING"])
+
+    def test_ambiguous_commit_reuses_event_ids_for_combined_receipts(self):
+        row = checks.integrations(suite="companions", target="26.3-fabric")["items"][0]
+        row.update(status="PASS", log="attempt/run.log", evidence="archived.json", sha256="a"*64)
+        writer = checks._write_receipts
+        def write_then_busy(*args):
+            writer(*args)
+            if write.call_count == 1:
+                error = sqlite3.OperationalError("busy")
+                error.sqlite_errorcode = sqlite3.SQLITE_BUSY
+                raise error
+        with patch.object(checks, "_write_receipts", side_effect=write_then_busy) as write, \
+                patch.object(checks, "verify_evidence") as verify, patch.object(checks.time, "sleep"):
+            checks.save(row, self.contracts, self.specs)
+        verify.assert_called_once()
+        self.assertEqual(write.call_count, 2)
+        with wb.database(True) as con:
+            self.assertEqual(len(list(wb.rows(con, "integration"))), 1)
+            self.assertEqual(len(list(wb.rows(con, "ecosystem"))), 2)
+
+    def test_retry_refuses_changed_receipt_or_inputs_and_permanent_errors(self):
+        evidence = self.home / "result.json"
+        raw = checks.integrations(**self.scope)["items"][0]
+        busy = sqlite3.OperationalError("busy")
+        busy.sqlite_errorcode = sqlite3.SQLITE_BUSY
+        writer = checks._write_receipts
+        for change in ("inputs", "file"):
+            evidence.write_text("original")
+            row = dict(raw, status="PASS", evidence=str(evidence), sha256=checks.digest(evidence))
+            def locked(*args):
+                if args[0]["status"] == "FAIL":
+                    return writer(*args)
+                if change == "file":
+                    evidence.write_text("different")
+                else:
+                    checks.queue.assert_pinned.side_effect = ValueError("changed")
+                raise busy
+            with patch.object(checks, "_write_receipts", side_effect=locked), patch.object(checks.time, "sleep"):
+                checks.save(row, self.contracts, self.specs)
+            checks.queue.assert_pinned.side_effect = None
+            self.assertEqual(row["status"], "FAIL")
+        with wb.database(True) as con:
+            self.assertEqual([r["status"] for r in wb.rows(con, "integration")], ["FAIL", "FAIL"])
+        for error, expected in ((sqlite3.OperationalError("disk full"), 1), (busy, 3)):
+            with patch.object(checks, "_write_receipts", side_effect=error) as write, \
+                    patch.object(checks.time, "sleep"), self.assertRaises(sqlite3.OperationalError):
+                checks.save(row, self.contracts, self.specs)
+            self.assertEqual(write.call_count, expected)
+
+    def test_failure_marker_does_not_expose_raw_log(self):
+        log = self.home / "test.log"
+        log.write_text(" - frenchies:agility: private diagnostic on tick 51\n")
+        self.assertEqual(checks.failure_marker(log), "frenchies:agility at tick 51")
+        log.write_text("Failed playtests: mininglight phase 1. Logs: private")
+        self.assertEqual(checks.failure_marker(log), "mininglight phase 1")
+
+    def test_stale_checkout_blocks_dependent_rows_only(self):
+        checks.queue.assert_pinned.side_effect = ValueError("changed")
+        rows = checks.integrations(suite="workshop-storage", run=True)["items"]
+        supported = [r for r in rows if r["status"] != "UNAVAILABLE"]
+        self.assertEqual([r["status"] for r in supported], ["FAIL"] + ["BLOCKED"] * (len(supported)-1))
+        checks.queue.assert_pinned.assert_called_once()
+        self.launch.assert_not_called()
+        with patch.object(checks, "execute", return_value={"status":"PASS"}) as run:
+            checks.dispatch({"mods":["hammer"]}, {}, [], True, {"builders-workshop"})
+            run.assert_called_once()
 
     def test_runner_newlines_only_are_ignored(self):
         module = self.home / "runner.py"

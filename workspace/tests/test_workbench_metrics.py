@@ -60,6 +60,31 @@ class EfficiencyTest(unittest.TestCase):
         self.assertEqual([r["kind"] for r in row["possibleFlakes"]], ["parity","exploration"])
         self.assertEqual(row["reusedWatches"],["a"])
 
+    def test_integrations_keep_retries_separate_from_input_changes_and_open_attempts(self):
+        with wb.database() as con:
+            def add(minute, key, attempt, status, **fields):
+                wb.append(con, "integration", self.stamp(minute), dict(
+                    mod="florafauna", revisions={"florafauna":"a","hammer":"b"}, key=key,
+                    target="26.3-fabric", suite="companions", log=str(wb.DATA/attempt/"run.log"),
+                    status=status, **fields))
+            add(-2000, "old", "old1", "FAIL")
+            add(0, "old", "old2", "PASS")
+            add(1, "same", "one", "RUNNING")
+            add(2, "same", "one", "FAIL", failure="hammer:case at tick 51")
+            add(3, "same", "two", "FAIL")
+            add(4, "same", "three", "PASS")
+            add(5, "same", "three", "PASS")
+            add(6, "same", "four", "RUNNING")
+            add(7, "stale", "pin", "FAIL", reason="Build inputs changed. Enqueue a new attempt.")
+            add(8, "stale", "new", "PASS")
+            add(9, "other-renderer", "native", "FAIL")
+            add(10, "other-provider", "sodium", "PASS")
+        mixed, = self.item()["possibleFlakes"]
+        self.assertEqual((mixed["kind"], mixed["revision"], mixed["key"]), ("integration","b","same"))
+        self.assertEqual([x["id"] for x in mixed["attempts"]], ["one","two","three"])
+        self.assertEqual(mixed["attempts"][0]["failure"], "hammer:case at tick 51")
+        self.assertEqual(mixed["outcomes"], {"FAIL":"two","PASS":"three"})
+
     def test_junit_requires_a_fresh_executed_case_on_identical_inputs(self):
         folder = wb.DATA / "versions/t/build/test-results/test"
         folder.mkdir(parents=True)

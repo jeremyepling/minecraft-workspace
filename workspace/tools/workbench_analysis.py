@@ -227,6 +227,20 @@ RULES = {
         ("camera|lens", "ScriptedClient", "CameraPlaytest", "Check capture and lens selection with protected input."),
     ],
     "frenchies": [
+        (java("SwimPose", "AdventureContext", "AdventureOutfit", "FrenchieEntity"), "JUnit", "SwimPoseTest",
+         "Verify both directions of the dive blend and the initial pose of an already submerged dog."),
+        (java("SwimPose", "AdventureContext", "AdventureOutfit", "FrenchieEntity", "FrenchieModel",
+              "FrenchieRenderState", "FrenchieRenderer", "AdventureSwimPlaytest", "AdventureOutfitPlaytest", "SwimPool"),
+         "ScriptedClient", "AdventureSwimPlaytest",
+         "Run adventureswim. Verify both transitions, front paws on the surface and all four paws at depth."),
+        (java("SwimPose", "FrenchieEntity", "FrenchieModel", "FrenchieRenderState", "FrenchieRenderer",
+              "SwimClient", "SwimServer", "SwimPool"), "ScriptedClient", "SwimClient",
+         "On NeoForge run test_delivery_multiplayer.ps1 -Scenario swim with a late observer. Check the first pose and resurfacing."),
+        (java("CompanionRoster", "RosterAssertions", "CompanionWhistleTests"), "GameTest", "CompanionWhistleTests",
+         "Run companion_whistle_unloaded_dismiss. Require physical unload and one intact recall."),
+        (java("CompanionRoster", "CompanionTravelTests", "LifecycleMatrixTests", "AgilityGoal", "ToyThrowTests"),
+         "GameTest", "LifecycleMatrixTests",
+         "Run lifecycle_matrix_agility_ball_catchup and lifecycle_matrix_agility_ball_dimension. Check the original ball in both dimensions."),
         ("courier|mail|parcel|deliver|stackrecovery", "GameTest", "StackRecoveryTests",
          "Interrupt a delivery and account for the original marked stack exactly once after recovery."),
         ("bubble", "GameTest", "BubblePlayTests", "Separate deterministic direct pops from random nose contact."),
@@ -285,7 +299,7 @@ def regress(mod, branch="main", base=None, scope="Iterate"):
             continue
         matched.update(hits)
         targets = spec["targets"]
-        if fixture == "SophisticatedBackpackGameTests":
+        if fixture in ("SophisticatedBackpackGameTests", "SwimClient"):
             targets = [t for t in targets if t.endswith("-neoforge")]
         if fixture == "create_wrench_reserved":
             targets = [t for t in targets if t == "1.21.1-neoforge"]
@@ -293,7 +307,7 @@ def regress(mod, branch="main", base=None, scope="Iterate"):
         if fixture == "create_wrench_reserved":
             sources = sorted(f for f in files if f.endswith("/CompanionTests.java"))
         if not targets:
-            gaps.append(f"{fixture} needs a provider target outside this scope.")
+            gaps.append(f"{fixture} needs a compatible target outside this scope.")
         if not sources:
             gaps.append(f"Locate or author {fixture} before claiming coverage.")
         checks.append(dict(runner=runner, fixture=fixture, assertion=assertion, sources=sources,
