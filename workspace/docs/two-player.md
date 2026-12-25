@@ -17,10 +17,10 @@ Two Survival players join through vanilla spawn preparation and the server playe
 | Mod | Before shutdown | On the reopened copy |
 | --- | --- | --- |
 | Hammer | The players exchange named Resonant Hammers through item pickups. A receives 3×3 with 32 charge. B receives 5×5 with 17 charge. | Verify both tools, including favorites. Run A's mode cycle through the server handler. A gets Single and B keeps 5×5. Both keep their charges. |
-| Block & Brush | The players exchange named Paintbrushes with different paint presets through item pickups. | Verify the complete stored components and read the red and blue presets through BrushMemory. Reset A's preset and verify B still has the original one. |
+| Block & Brush | The players exchange named Paintbrushes with different paint presets through item pickups. | Verify the complete stored components and read the red and blue presets through BrushMemory. Delete A’s saved palette and verify B still has the original one. |
 | FloraFauna | Give A an active bond and call the Husk death handler with 17 named copper ingots. B keeps three named gold ingots and cannot collect A’s stock. | Verify the marker owner and death ID before A can trigger automatic repairs. Check both inventories and A's weakened bond. B fails again. A recovers exactly 17 ingots and an active bond. A second use pays nothing. |
 
-These cases exercise server behavior with fixture-supplied starting items, a direct pickup callback and a synthetic death hook. They skip external client connections, controls, rendering, a full player death and respawn, and save upgrades. The Block & Brush case exercises preset persistence and reset. Applying a paint stroke, undoing an edit and testing FloraFauna Storage Anchor routing require separate checks.
+These cases exercise server behavior with fixture-supplied starting items, a direct pickup callback and a synthetic death hook. They skip external client connections, controls, rendering, a full player death and respawn, and save upgrades. The Block & Brush case exercises palette persistence and deletion. Applying a paint stroke, undoing an edit and testing FloraFauna Storage Anchor routing require separate checks.
 
 ## Evidence
 

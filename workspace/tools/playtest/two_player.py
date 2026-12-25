@@ -16,8 +16,8 @@ VERSION = "1.0.0"
 CASES = {
     "hammer": dict(title="Exchange Resonant Hammers and cycle the restored mode",
                    entry="workbench.Hammer", checks=["pickup", "mode-and-charge", "independent-cycle"]),
-    "builders-workshop": dict(title="Exchange Paintbrushes and reset one restored preset",
-                              entry="net.j40climb.mallet.Workshop", checks=["pickup", "preset", "independent-reset"]),
+    "builders-workshop": dict(title="Exchange Paintbrushes and delete one restored palette",
+                              entry="net.j40climb.mallet.Workshop", checks=["pickup", "preset", "independent-delete"]),
     "florafauna": dict(title="Refuse a stranger and recover the owner's saved Husk once",
                        entry="workbench.Flora", checks=["marker-before-login", "owner-and-stock", "refusal", "recover-once"]),
 }

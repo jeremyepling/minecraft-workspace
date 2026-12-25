@@ -27,7 +27,7 @@ class PersistenceCaseTests(unittest.TestCase):
     def test_workshop_round_trips_the_real_preset_with_a_signed_seed(self):
         fixture = persistence_cases.case("builders-workshop", self.TOKEN)
         setup, = fixture["setup"]
-        _, key, encoded = setup.partition("\"block_and_brush:brush_paint\":'")
+        _, key, encoded = setup.partition("\"block_and_brush:brush_mix_0\":'")
         preset, _, _ = encoded.partition("'")
         settings = json.loads(preset)
         self.assertEqual("paint", settings["mode"])

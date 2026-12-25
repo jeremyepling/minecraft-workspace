@@ -7,30 +7,35 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import workbench.Exchange;
 
-// BrushMemory is the package-private implementation of Save Mix and Reset.
+// Use the same item operations as Save and Delete in the Paintbrush palette list.
 public final class Workshop extends Exchange {
     public Workshop() { super(0); }
 
     private BrushSettings preset(boolean originalA) {
-        return new BrushSettings("paint", "patches", List.of(originalA ? "minecraft:blue_wool" : "minecraft:red_wool"),
-                false, originalA ? 65 : 40, 5, 6, originalA ? 218L : -401L, 0, 7, false, "", "", "",
-                BrushSettings.Shape.FULL, BrushSettings.Tuning.DEFAULT, false);
+        return BrushSettings.defaults("paint", List.of(originalA ? "minecraft:blue_wool" : "minecraft:red_wool"),
+                originalA ? 218L : -401L);
     }
 
     @Override protected ItemStack tool(boolean originalA, boolean changed) {
         var brush = BuiltInRegistries.ITEM.getValue(Identifier.parse("block_and_brush:paintbrush"));
         var stack = named(new ItemStack(brush), originalA ? "A" : "B");
-        if (!changed) BrushMemory.save(stack, preset(originalA));
+        if (!changed) require(BrushMemory.save(stack, preset(originalA)), "save Paintbrush preset");
         return stack;
     }
 
     @Override protected void readSettings(boolean changed) {
-        var actual = BrushMemory.read(a.getMainHandItem());
-        require(changed ? actual == null : preset(false).equals(actual), "A's acquired preset");
-        require(preset(true).equals(BrushMemory.read(b.getMainHandItem())), "B's acquired preset");
+        var acquiredByA = a.getMainHandItem();
+        var acquiredByB = b.getMainHandItem();
+        var red = preset(false);
+        var blue = preset(true);
+        require(changed ? BrushMemory.read(acquiredByA) == null : red.equals(BrushMemory.read(acquiredByA)),
+                "A's acquired preset");
+        require(BrushMemory.mixes(acquiredByA).equals(changed ? List.of() : List.of(red)), "A's saved palettes");
+        require(blue.equals(BrushMemory.read(acquiredByB)), "B's acquired preset");
+        require(BrushMemory.mixes(acquiredByB).equals(List.of(blue)), "B's saved palettes");
     }
 
     @Override protected void changeRestoredTool() {
-        BrushMemory.reset(a.getMainHandItem(), "paint");
+        require(BrushMemory.deleteMix(a.getMainHandItem(), preset(false)), "delete A's restored red preset");
     }
 }
