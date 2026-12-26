@@ -550,6 +550,8 @@ def main():
     import workbench_changes
     workbench_changes.register(sub, extra)
     workbench_integrations.register(sub, extra)
+    import workbench_storage
+    workbench_storage.register(sub, extra)
     for module in (workbench_release, workbench_dependencies, workbench_marketing, workbench_watch, workbench_metrics):
         module.register(sub, extra)
     sub.add_parser("queue", help="Schedule checks and inspect or recover attempts")

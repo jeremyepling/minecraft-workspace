@@ -23,7 +23,7 @@ class WorkbenchTest(unittest.TestCase):
         self.home = Path(temp.name) / "workspace"
         (self.home / "tools").mkdir(parents=True)
         for path in ["ecosystem.json", "tools/workbench.html", "tools/workbench.py", "tools/workbench_integrations.py",
-                     "tools/workbench_changes.py", "tools/workbench_java.py", "tools/workbench_survival.py",
+                     "tools/workbench_changes.py", "tools/workbench_storage.py", "tools/workbench_java.py", "tools/workbench_survival.py",
                      "tools/workbench_mcp.py", "tools/workbench_analysis.py", "tools/workbench_ownership.py", "tools/workbench_queue.py",
                      "tools/workbench_evidence.py", "tools/workbench_flow.py", "tools/workbench_regression.py",
                      "tools/workbench_maintenance.py", "tools/workbench_release.py", "tools/workbench_watch.py",

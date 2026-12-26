@@ -120,3 +120,7 @@ Keep Jeremy's agent instructions and skill guidance for upstream forks in this w
   - Use `feature/chalk-extrude` for Chalk, colored guides, and Extrude behavior, including their shared targeting and rendering fixes. Build and test this branch on its own.
   - Keep `feature/paintbrush` stacked on `feature/chalk-extrude`. Use the upper branch for Paintbrush, Palette, pigment atlases, and integrations that specifically depend on the Paintbrush. For a change that spans both, commit and verify the lower part on `feature/chalk-extrude`, update the upper branch from that dependency, then commit and verify the Paintbrush or Palette part there.
 - **Powah.** Use [item custody](workspace/skills/minecraft-item-custody/SKILL.md) for Energizing Orb recipes and interrupted batches. Use [mod compatibility](workspace/skills/minecraft-mod-compatibility/SKILL.md) for cables, energy transfer, and interactions with particular machines or providers.
+
+## Hosted Gradle dependency failures
+
+Frenchies pins the [reusable build workflow](.github/workflows/ci.yml) by commit. Its [build driver](ci/build.py) streams Gradle output and allows two retries, after 15 and 45 seconds, when Maven Central returns HTTP 429 during configuration classpath resolution before task execution. Once a task starts, the command's failure is final. Server and client test processes are never retried by the driver. Run `python -B -m unittest discover -s ci` to verify the retry boundaries.

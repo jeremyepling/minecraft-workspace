@@ -22,6 +22,11 @@ def register(sub, extra):
     memory.add_argument("--days", type=int, default=7)
     memory.add_argument("--runs", action="store_true", help="Include individual traces and checkout names")
     extra["memory-stats"] = memory_stats
+    trial = sub.add_parser("commit-trial", help="Replay low Windows commit decisions without delaying any job")
+    trial.add_argument("--since", required=True, help="Inclusive ISO timestamp with UTC offset")
+    trial.add_argument("--until", required=True, help="Exclusive ISO timestamp with UTC offset")
+    trial.add_argument("--floor", type=int, default=8, help="Trial free commit floor in GiB")
+    extra["commit-trial"] = commit_trial
     cost = sub.add_parser("record-cost", help="Record one measured agent charge from a billing receipt")
     cost.add_argument("--mod", choices=sorted(SCENARIOS), required=True)
     for field in ("agent", "reference", "usd"):
@@ -106,6 +111,48 @@ def memory_stats(days=7, runs=False):
         items.append(item)
     return dict(since=since.isoformat(), asOf=end.isoformat(), peakConcurrentChecks=peak,
                 unreadable=sorted(unreadable), items=items)
+
+
+def commit_trial(since, until, floor=8):
+    """Shadow decisions using only pre-launch readings. Never simulate reclaimed memory."""
+    start, end = map(datetime.fromisoformat, (since, until))
+    if not start.tzinfo or not end.tzinfo or start >= end or not 1 <= floor <= 128:
+        raise ValueError("Expected ordered timestamps with offsets and a floor of 1 to 128 GiB")
+    groups, unknown, excluded = defaultdict(list), [], 0
+    for path in sorted((wb.DATA / "memory").glob("*.jsonl")):
+        try:
+            with path.open(encoding="utf-8-sig") as stream:
+                events = [json.loads(line) for line in stream if line.strip()]
+            admission = next((e for e in events if e["event"] == "admitted"), None)
+            if not admission or not start <= datetime.fromisoformat(admission["utc"]) < end:
+                continue
+            if (admission.get("policy") != "pack-only" or admission.get("packMode")
+                    or admission["requestedGiB"] or admission["reservedGiB"]):
+                excluded += 1
+                continue
+            free = admission["freeCommitGiB"]
+            if type(free) not in (float, int) or not 0 <= free < float("inf"):
+                raise ValueError("Invalid measurement")
+            last = events[-1]
+            complete = last["event"] in ("returned", "error")
+            groups[admission["kind"], free < floor].append(dict(
+                trace=path.stem, freeCommitGiB=free, outcome=last["event"] if complete else "open",
+                runMs=last.get("runMs"), sharedWaitMs=last.get("resourceWaitMs"),
+                minimum=last.get("minFreeCommitGiB")))
+        except (KeyError, OSError, ValueError, TypeError):
+            unknown.append(path.stem)
+    items = []
+    for (kind, pause), rows in sorted(groups.items()):
+        lows = [r["minimum"] for r in rows if r["minimum"] is not None]
+        items.append(dict(kind=kind, wouldPause=pause, starts=len(rows),
+                          outcomes=dict(Counter(r["outcome"] for r in rows)),
+                          runMs=sum(r["runMs"] or 0 for r in rows),
+                          sharedWaitMs=sum(r["sharedWaitMs"] or 0 for r in rows),
+                          minFreeCommitGiB=min(lows, default=None),
+                          traces=[r["trace"] for r in rows] if pause else []))
+    return dict(since=since, until=until, observationOnly=True, floorGiB=floor, excluded=excluded,
+                unavailable=unknown, starts=sum(i["starts"] for i in items),
+                wouldPause=sum(i["starts"] for i in items if i["wouldPause"]), items=items)
 
 
 def record_cost(mod, agent, reference, usd):

@@ -24,6 +24,28 @@ class EfficiencyTest(unittest.TestCase):
     def item(self):
         return mcp.call("minecraft_metrics", {"mod":"hammer","days":1})["items"][0]
 
+    def test_commit_trial_uses_admission_only_and_excludes_leases(self):
+        folder = wb.DATA / "memory"
+        folder.mkdir(parents=True, exist_ok=True)
+        def trace(name, free, minute=1, reserve=0, request=0):
+            values = dict(kind="ScriptedClient", utc=self.stamp(minute), event="admitted",
+                          policy="pack-only", reservedGiB=reserve, requestedGiB=request, freeCommitGiB=free)
+            events = [dict(values, event="waiting", freeCommitGiB=1), values,
+                      dict(values, event="error", minFreeCommitGiB=0.01, runMs=50)]
+            (folder / (name + ".jsonl")).write_text("".join(json.dumps(e) + "\n" for e in events))
+        trace("below", 7.99, minute=0)
+        trace("equal", 8)
+        trace("active", 1, reserve=12)
+        trace("pack", 1, request=14)
+        trace("boundary", 0.01, minute=2)
+        trace("missing", None)
+        trial = metrics.commit_trial(self.stamp(0), self.stamp(2))
+        self.assertEqual((trial["starts"], trial["wouldPause"], trial["excluded"]), (2, 1, 2))
+        self.assertEqual(trial["unavailable"], ["missing"])
+        self.assertEqual(trial["items"][1]["traces"], ["below"])
+        self.assertEqual(trial["items"][1]["outcomes"], {"error": 1})
+        self.assertFalse(wb.DB.exists())
+
     def test_empty_and_measured_charges(self):
         self.assertIsNone(self.item()["costUsd"])
         self.assertFalse(wb.DB.exists())

@@ -26,6 +26,8 @@ The queue delegates game launches to the guarded runners. Keep independent world
 
 ## Factory efficiency
 
+Use `python -B tools/workbench.py commit-trial --since 2026-12-25T03:00:00-05:00 --until 2026-12-26T03:00:00-05:00 --floor 8` to replay a free Windows commit floor in GiB. Supply timestamps with offsets. The start is inclusive and the end is exclusive. This observation uses the admission snapshot for ordinary checks without an active pack reservation. Waiting and completion samples cannot trigger a simulated pause. The report groups launcher outcomes, elapsed time and shared waits by kind. Compare the listed IDs with the actual test receipts. No job is delayed. A flagged start gives no estimate of the eventual wait or the memory a delay might have saved.
+
 Open **Efficiency** in the refreshed dashboard for the last 30 days. Filter by project and expand a mod to inspect repeat runs, mixed outcomes, costs and delivery times. The read-only `minecraft_metrics` tool accepts optional `mod` and `days` arguments. Use the CLI for the same view.
 
 ```powershell
@@ -131,6 +133,8 @@ python -B tools/workbench.py pack-memory $clientZip pair
 - [ATM guidance](https://allthemods.github.io/alltheguides/) suggests 8–12 GiB for most clients. Check the [server guidance](https://allthemods.github.io/alltheguides/help/server/) and release files too. ATM11 1.0.0 uses 10 GiB client and 8 GiB server for these tests. The local 4 GiB allowance per JVM for native allocations makes 26 GiB for a pair. The pair requires 26 GiB of available RAM and 26 GiB of free Windows commit at launch. Revisit estimates against measured use before expanding coverage.
 
 ## Integration checks
+
+Run `python -B tools/workbench.py storage-compare <before-sha> <after-sha>` with full Block & Brush commit IDs. The command compares the latest storage attempts, verifies receipt hashes, and checks the changed paths, test sets, provider pins, observed versions, mod build hashes, launcher and selected JDK fingerprints. The only eligible source difference is PalettePlaytest.java. Any missing proof, stale result or newer unfinished attempt prevents a match. Older receipts lack environment fingerprints. The comparison flags candidates for review only. It cannot attest to every external runtime byte or replace the palette client run, an integration pass or the merge preflight.
 
 Build and install the standalone mod even when an integration is unavailable. Workbench skips that integration and shows which features must stay hidden. Adding a compatible official provider on a later launch enables the features automatically. Provider checks start without the extra mods and repeat with them. Workbench rejects a changed build between these launches. A selection containing only unavailable integrations exits cleanly and records no pass.
 
