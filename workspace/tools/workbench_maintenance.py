@@ -1,6 +1,9 @@
 """Rank actionable gaps from the current primary revisions without dispatching work."""
 from datetime import datetime, timezone
+import hashlib
+import io
 import json
+import zipfile
 import re
 
 import workbench as wb
@@ -9,6 +12,60 @@ SCENARIOS = {"builders-workshop": "brush", "hammer": "hammer", "frenchies": "fre
              "florafauna": "florafauna"}
 CLI = "python -B tools/workbench.py "
 TARGET = "26.3-fabric"
+
+
+def patch_pair(before, after, mod_id, target):
+    """Compare archived jar contents, allowing only the declared mod version to change."""
+    from workbench_queue import artifact_path
+    fabric = target.endswith("-fabric")
+    manifest = "fabric.mod.json" if fabric else "META-INF/neoforge.mods.toml"
+
+    def contents(artifact):
+        name = re.fullmatch(re.escape(f"{mod_id}-{target}-") + r"(\d+\.\d+\.\d+)\.jar", artifact["name"])
+        if not name:
+            raise ValueError("Unexpected artifact name")
+        version = name[1].encode()
+        raw = artifact_path(artifact["sha512"]).read_bytes()
+        if hashlib.sha512(raw).hexdigest() != artifact["sha512"]:
+            raise ValueError("Archive digest mismatch")
+        with zipfile.ZipFile(io.BytesIO(raw)) as jar:
+            names = jar.namelist()
+            if len(set(names)) != len(names):
+                raise ValueError("Duplicate entry")
+            entries = {key: jar.read(key) for key in names}
+        field = (b'"version": "' if fabric else b'version="') + version + b'"'
+        if entries[manifest].count(field) != 1:
+            raise ValueError("Unrecognized version field")
+        entries[manifest] = entries[manifest].replace(field, b'<version>')
+        return name[1], entries
+
+    old, left = contents(before)
+    new, right = contents(after)
+    if old != new and left == right:
+        return old, new
+
+
+def restart_context(data, mod, source):
+    previous = next((r for r in data["restarts"] if r["mod"] == mod and r.get("target") == TARGET
+                     and r["players"] >= 2 and not r.get("dirty") and not r.get("local")), None)
+    if not previous or previous["outcome"] != "PASS" or not previous.get("source"):
+        return ""
+    jobs = {j["id"]: j for j in data["queue"] if j["kind"] == "parity" and j["mod"] == mod
+            and j["state"] == "PASS" and not j["spec"]["dirty"]}
+    try:
+        prior = jobs[previous["source"]]
+        old = prior["artifacts"][TARGET]
+        if (prior["spec"]["revision"] != previous["revision"]
+                or previous["jars"].get(old["name"]) != old["sha512"]):
+            return ""
+        versions = patch_pair(old, jobs[source]["artifacts"][TARGET], previous["modId"], TARGET)
+        if versions:
+            return (f" {previous['id']} passed on {previous['revision'][:12]}. Verified {TARGET} jar"
+                    f" entries differ only in declared version ({versions[0]} to {versions[1]})."
+                    " Exact-version check remains due.")
+    except (KeyError, OSError, ValueError, zipfile.BadZipFile, RuntimeError):
+        pass
+    return ""
 
 
 def suggestions(data):
@@ -106,7 +163,8 @@ def suggestions(data):
                 yield issue(3, "Verify two-player restart", "Check both teams and cargo.",
                             "./Invoke-WorkbenchEndurance.ps1 -Ticks 1600")
             elif source:
-                yield issue(3, "Verify two-player restart", "Check ownership in a reopened world.",
+                reason = "Check ownership in a reopened world." + restart_context(data, mod, source)
+                yield issue(3, "Verify two-player restart", reason,
                             f"./Invoke-WorkbenchPersistence.ps1 -SourceId {source} -TwoPlayers", source)
         if not frenchies and "field-day-station" not in latest and source:
             yield issue(5, "Verify station persistence", "Check the independent zero-player case.",

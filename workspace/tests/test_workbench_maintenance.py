@@ -2,6 +2,7 @@ import hashlib
 from pathlib import Path
 import sys
 import tempfile
+import zipfile
 import unittest
 from unittest.mock import patch
 
@@ -95,6 +96,40 @@ class MaintenanceTest(unittest.TestCase):
         self.row["revision"] += "+dirty"
         only, = maintenance.rank(self.data)
         self.assertIsNone(only["command"])
+
+    def test_patch_context_preserves_exact_restart_and_checks_archive_and_prior_receipt(self):
+        import workbench_queue as queue
+        target = maintenance.TARGET
+        with tempfile.TemporaryDirectory() as tmp, patch.object(wb, "DATA", Path(tmp)):
+            def archive(version, code=b"test"):
+                path = Path(tmp) / "temp.jar"
+                with zipfile.ZipFile(path, "w") as jar:
+                    jar.writestr("fabric.mod.json", '{"version": "' + version + '"}')
+                    jar.writestr("case.class", code)
+                sha = hashlib.sha512(path.read_bytes()).hexdigest()
+                dest = queue.artifact_path(sha)
+                dest.parent.mkdir(exist_ok=True)
+                path.replace(dest)
+                return dict(name=f"hammer-{target}-{version}.jar", sha512=sha)
+            before, after = archive("1.0.0"), archive("1.0.1")
+            job = self.data["queue"][0]
+            job["artifacts"][target] = after
+            self.data["queue"].append(dict(job, id="old", spec=dict(revision="old", dirty=None),
+                                           artifacts={target: before}))
+            run = dict(mod="hammer", modId="hammer", revision="old", outcome="PASS", players=2,
+                       id="restart-abc", target=target, source="old", jars={before["name"]:before["sha512"]})
+            self.data["restarts"] = [run]
+            first = maintenance.rank(self.data)[0]
+            self.assertIn("restart-abc", first["reason"])
+            self.assertIn("-TwoPlayers", first["command"])
+            job["artifacts"][target] = archive("1.0.1", b"edited")
+            self.assertNotIn("restart-abc", maintenance.rank(self.data)[0]["reason"])
+            job["artifacts"][target] = after
+            run["jars"] = {}
+            self.assertNotIn("restart-abc", maintenance.rank(self.data)[0]["reason"])
+            run["jars"] = {before["name"]:before["sha512"]}
+            queue.artifact_path(after["sha512"]).write_bytes(b"damaged")
+            self.assertNotIn("restart-abc", maintenance.rank(self.data)[0]["reason"])
 
     def test_no_duplicate_build_or_false_clear(self):
         self.row["builds"] = {}
