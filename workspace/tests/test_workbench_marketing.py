@@ -44,8 +44,12 @@ class MarketingTest(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
-        self.checkout = self.root / "hammer"
-        self.checkout.mkdir()
+        # The installed workspace can have a real Hammer checkout alongside it.
+        home = self.root / "workspace"
+        home.mkdir()
+        (home / "ecosystem.json").write_bytes((WORKSPACE / "ecosystem.json").read_bytes())
+        self.checkout = self.root / "hammer" / "main"
+        self.checkout.mkdir(parents=True)
         self.git("init", "-q")
         self.git("config", "user.name", "Marketing fixture")
         self.git("config", "user.email", "fixture@example.com")
@@ -56,7 +60,7 @@ class MarketingTest(unittest.TestCase):
         self.write("versions/26.3-fabric/gradle.properties", "minecraft_version=26.3\n")
         self.write("versions/26.3-neoforge/gradle.properties", "minecraft_version=26.3\n")
         self.commit("Previous release")
-        self.enterContext(patch.multiple(marketing.wb, HOME=WORKSPACE, DATA=self.root / "data", DB=self.root / "empty.db"))
+        self.enterContext(patch.multiple(marketing.wb, HOME=home, DATA=self.root / "data", DB=self.root / "empty.db"))
 
     def git(self, *args):
         subprocess.run(["git", "-C", str(self.checkout), *args], check=True, capture_output=True)
@@ -73,6 +77,13 @@ class MarketingTest(unittest.TestCase):
     def audit(self):
         result = marketing.report("hammer", checkout=self.checkout)
         return result, {row["id"]: row for row in result["items"]}
+
+    def test_unrelated_checkout_cannot_stand_in_for_the_registered_mod(self):
+        other = self.root / "unrelated"
+        subprocess.run(["git", "clone", "-q", "--local", str(self.checkout), str(other)], check=True)
+        result = marketing.report("hammer", checkout=other)
+        self.assertEqual(result["status"], "UNKNOWN")
+        self.assertIn("registered", str(result["items"]))
 
     def test_audit_pins_tree_and_leaves_media_for_review(self):
         self.write("README.md", README + "\n[Broken](not-committed.md)\n")
