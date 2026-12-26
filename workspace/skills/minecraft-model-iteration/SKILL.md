@@ -1,6 +1,6 @@
 ---
 name: minecraft-model-iteration
-description: Create and refine Minecraft tool models and textures, including Hammer and Block & Brush. Compare inventory, both hands and dropped tools to vanilla. Check Frenchie outfit and carrier fit and apply saved Blockbench edits.
+description: Create, refine or review Minecraft models and textures for blocks, entities, outfits, carriers, equipment and tools. Choose vanilla-style shapes, fit and pixel details, compare in-game views, and apply saved Blockbench edits.
 ---
 
 For the standalone mods, follow the [version parity scope](../minecraft-version-parity/SKILL.md). Keep previews on the feature branch for 26.3 Fabric. Before merging, verify all supported targets. Route unclear scope to the coordinator.
@@ -8,6 +8,19 @@ For the standalone mods, follow the [version parity scope](../minecraft-version-
 For save-based Field Day captures use fresh matching copies and keep station, lighting and camera consistent across revisions. Follow [the Field Day workflow](C:/code/minecraft/workspace/docs/test-worlds.md).
 
 Keep Jeremy's mouse free during automated tests. Start with headless checks. For rendering, use `workspace/Invoke-MinecraftCheck.ps1 -Kind ScriptedClient` with in-game input and framebuffer capture. A visible check uses `-Kind Client` with capture still disabled. Only add `-RequireMouseCapture` for the specific step that needs real mouse capture. If protected rendering fails, use an isolated display or report the gap. Never retry with capture merely to get a test running.
+
+## Choosing shape and detail
+
+Use this starting point across projects. Preserve the player's explicit style choices, approved exceptions and hand-authored details. Keep unrelated variants intact when they share geometry or a texture.
+
+- **Start with the silhouette.** Compare a nearby vanilla model at normal gameplay distance. Match its scale, pixel size and level of detail. Use a few clear shapes for the parts that change the outline, move independently or communicate a function. A projecting lamp housing, a hanging strap or a distinctive hat brim can earn that depth.
+- **Paint surface detail.** Put badges, seams, borders, highlights, lens colors and trim on the supporting face. Use the texture or flush color bands with a common outline. Avoid stacked plates, tiny raised cubes and overlapping faces for color changes. A lamp can have a single housing with a painted rim and light. A boot can have a contrasting cuff and sole with straight sides.
+- **Fit layers closely.** Extend coverage along the underlying surface. Keep just enough clearance to avoid flicker and clipping through the relevant poses. A wrap that needs to cross the chest can reach farther around the body while staying close to the coat. Adjust the band separately from an approved knot or loose end.
+- **Check the result in context.** Look at the normal player view first. Use a side or low angle to reveal gaps and protrusions, then check any pose that changes the fit. For a revision, match the earlier camera, scale, lighting and pose. Check an unaffected variant when reusing a shared part.
+
+Use the simple treatment without asking when it reads clearly. If it hides an important cue, clips during movement or needs substantial extra geometry to work, try one representative part first. Show the simplest viable version and, when practical, a matched view with the smallest useful increase in depth. Explain the visible tradeoff, recommend one option and ask one concrete question before carrying the extra detail across variants. For example, “At walking distance the painted latch disappears. Should I keep it flat or give just the latch a raised block?” Continue independent work while waiting. Keep an already approved decorative exception unless the player asks to revisit it.
+
+## Applying an edit
 
 Translate the requested change into something visible in a particular pose. Use body landmarks and the requested direction. "Cover more of the dog's side" changes the panel's height or length. "Sit closer to the chest" changes its offset. For a Hammer tier recolor, keep the existing silhouette and inspect the color on the held item. Proceed when the intended edit is clear.
 

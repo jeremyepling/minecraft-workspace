@@ -94,7 +94,7 @@ The installer manages tracked paths and leaves other local files alone. Global p
 | [Mod review](workspace/skills/minecraft-mod-review/SKILL.md) | Review gameplay, progression, or integration changes for regressions. |
 | [Release readiness](workspace/skills/minecraft-release-readiness/SKILL.md) | Inspect a pinned standalone release and its open checks. |
 | [Release marketing](workspace/skills/minecraft-release-marketing/SKILL.md) | Prepare README, release copy, gameplay clips and guide updates. |
-| [Model iteration](workspace/skills/minecraft-model-iteration/SKILL.md) | Iterate on Frenchie outfits and carriers or Hammer item models and textures. |
+| [Model iteration](workspace/skills/minecraft-model-iteration/SKILL.md) | Fit Minecraft models, choose painted or raised details, apply Blockbench edits and compare gameplay views. |
 | [Playtest profile](workspace/skills/minecraft-playtest-profile/SKILL.md) | Package and verify local builds in the installed 26.1.2 Fabric and NeoForge profiles. Manage settings and refresh versioned pack exports. |
 | [Release maintenance](workspace/skills/minecraft-release-maintenance/SKILL.md) | Verify version coverage and releases for the four standalone mods. |
 | [State lifecycle](workspace/skills/minecraft-state-lifecycle/SKILL.md) | Test a retained action across travel, interruption, owner changes and reloads. |
