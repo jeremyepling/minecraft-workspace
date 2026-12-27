@@ -20,13 +20,19 @@ public final class PlaytestAgent {
             }
             return;
         }
-        if (!"hidden".equals(mode) && !"visible".equals(mode)) throw new IllegalArgumentException(mode);
+        if (!"hidden".equals(mode) && !"visible".equals(mode) && !"capture".equals(mode)) {
+            throw new IllegalArgumentException(mode);
+        }
         if (installed) return;
         installed = true;
         URL self = PlaytestAgent.class.getProtectionDomain().getCodeSource().getLocation();
         var loader = new URLClassLoader(new URL[]{self, new URL(self, "asm.jar")}, ClassLoader.getPlatformClassLoader());
-        var transformer = loader.loadClass("minecraft.playtest.WindowTransformer").getConstructor(boolean.class)
-                .newInstance("hidden".equals(mode));
-        instrumentation.addTransformer((ClassFileTransformer) transformer);
+        instrumentation.addTransformer((ClassFileTransformer) loader.loadClass("minecraft.playtest.MusicTransformer")
+                .getConstructor().newInstance());
+        if (!"capture".equals(mode)) {
+            var transformer = loader.loadClass("minecraft.playtest.WindowTransformer").getConstructor(boolean.class)
+                    .newInstance("hidden".equals(mode));
+            instrumentation.addTransformer((ClassFileTransformer) transformer);
+        }
     }
 }

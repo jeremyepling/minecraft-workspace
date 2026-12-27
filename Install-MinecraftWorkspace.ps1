@@ -78,9 +78,9 @@ if ($different.Count) {
     throw ("Installed workspace files differ from this checkout: " + ($different -join ', '))
 }
 
-if ($InstallCodex -and ($Check -or $PSCmdlet.ShouldProcess($MinecraftRoot, 'Build the scripted playtest mouse guard'))) {
+if ($InstallCodex -and ($Check -or $PSCmdlet.ShouldProcess($MinecraftRoot, 'Build the Minecraft playtest guard'))) {
     $builder = Join-Path $MinecraftRoot 'workspace/tools/playtest/mouse/build_guard.py'
     $options = @(if ($Check) { '--check' })
     & python -B $builder @options
-    if ($LASTEXITCODE) { throw 'Minecraft playtest mouse guard is unavailable.' }
+    if ($LASTEXITCODE) { throw 'Minecraft playtest guard is unavailable.' }
 }

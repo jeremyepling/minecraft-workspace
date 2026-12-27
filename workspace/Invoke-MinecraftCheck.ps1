@@ -48,8 +48,8 @@ if ($MinecraftVersion -or $GradleTarget -or $standalone) {
     if ($LASTEXITCODE -or !$javaPlan.home) { throw 'Workbench Java preflight failed. Check the required JDK above.' }
     Write-Host "Workbench Java $($javaPlan.launch) at $($javaPlan.home) for $($javaPlan.targets | ConvertTo-Json -Compress)"
 }
-$protectInput = $Kind -in 'Client','ScriptedClient' -and !$RequireMouseCapture
-if ($MinecraftVersion -or $protectInput) {
+$clientCheck = $Kind -in 'Client','ScriptedClient'
+if ($MinecraftVersion -or $clientCheck) {
     $guard = Join-Path $PSScriptRoot '.tools/mouse/mouse.jar'
     & python -B "$PSScriptRoot/tools/playtest/mouse/build_guard.py" --check
     if ($LASTEXITCODE) { throw 'Install the Workbench Java guard before launching.' }
@@ -168,16 +168,16 @@ while ($true) {
                         $env:_JAVA_OPTIONS = "$previousHeap -Xmx$($packPlan.heapsGiB.$PackMode)G".Trim()
                     }
                 }
-                if ($Kind -in 'Client','ScriptedClient') {
+                if ($clientCheck) {
                     if ($RequireMouseCapture) {
                         if ($previousInput -in 'hidden','visible') { throw 'Cannot enable capture inside a protected run.' }
-                        $env:MINECRAFT_PLAYTEST_INPUT = 'capture'
+                        $mode = 'capture'
                     } else {
                         $mode = if ($Kind -eq 'ScriptedClient') { 'hidden' } else { 'visible' }
-                        $env:MINECRAFT_PLAYTEST_INPUT = $mode
-                        # Cover direct JVM launches and snapshots of generated client launchers.
-                        $env:JAVA_TOOL_OPTIONS = ($previousOptions + ' "-javaagent:' + $guard + '=' + $mode + '"').Trim()
                     }
+                    $env:MINECRAFT_PLAYTEST_INPUT = $mode
+                    # Cover direct JVM launches and snapshots of generated client launchers.
+                    $env:JAVA_TOOL_OPTIONS = ($previousOptions + ' "-javaagent:' + $guard + '=' + $mode + '"').Trim()
                 }
                 if ($MinecraftVersion) {
                     $env:JAVA_TOOL_OPTIONS = ($env:JAVA_TOOL_OPTIONS + ' "-javaagent:' + $guard +

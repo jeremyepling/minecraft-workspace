@@ -25,6 +25,8 @@ Follow the [assigned scope](../minecraft-version-parity/SKILL.md) and send quest
 
 For controls, rendering, HUD or client save/rejoin, check for the guard startup message in each client log. A scripted click, GUI screenshot, model pose, or simulated key press does not require physical mouse capture. Do not launch a client that bypasses the guard on the shared desktop. For a genuine mouse-lock test, explain why it needs capture, use the desktop lock only for that step, and close the disposable client afterward.
 
+Keep music off in all Codex test clients, including offscreen rendering and visible captures. Workbench mutes the music category for the test JVM. Verify `Minecraft playtest: music muted` in its log. For an unsupported client mapping, set `soundCategory_music:0.0` in the disposable game's `options.txt` before launch. Leave personal profiles alone.
+
 For a reconstruction training capture, verify the requested shapes and block states against server readback, capture native RGB and the actual pose and lighting, and spot-check first-hit labels and hashes. Use the requested frame IDs and immutable family split from the scenario author. See `training/TARGETED_CAPTURES.md` in the reconstruction checkout.
 
 For [Frenchies restart verification](C:/code/minecraft/workspace/docs/workbench.md#save-and-multiplayer-checks), run Invoke-WorkbenchEndurance.ps1 from the installed workspace. It acquires the headless lock itself. Verify the two results and runtime pins. Use [matched comparisons](C:/code/minecraft/workspace/docs/workbench.md#visual-and-performance-comparisons) for existing captures or equivalent timing runs. Return receipt IDs and any gaps to the coordinator.

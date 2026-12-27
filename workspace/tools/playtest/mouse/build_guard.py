@@ -1,4 +1,4 @@
-"""Build the local test-only GLFW guard with the pinned ASM dependency from Gradle."""
+"""Build the local test-only input and music guard with the pinned ASM dependency from Gradle."""
 import argparse
 import hashlib
 import os
@@ -26,7 +26,7 @@ def build(output, check):
             and manifest.read_text() == stamp + "\n" + digest(jar)):
         return
     if check:
-        raise SystemExit("Missing or stale mouse guard. Run Install-MinecraftWorkspace.ps1 -InstallCodex.")
+        raise SystemExit("Missing or stale playtest guard. Run Install-MinecraftWorkspace.ps1 -InstallCodex.")
     home = Path(os.environ.get("GRADLE_USER_HOME") or Path.home() / ".gradle")
     cache = home / "caches/modules-2/files-2.1/org.ow2.asm/asm/9.9.1"
     dependency = next((file for file in cache.glob("*/asm-9.9.1.jar") if digest(file) == ASM_SHA256), None)

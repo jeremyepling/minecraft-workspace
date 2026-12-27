@@ -9,6 +9,7 @@ $before = $env:JAVA_TOOL_OPTIONS
 $prior = $env:MINECRAFT_PLAYTEST_INPUT
 & python -B "$workspace/tools/playtest/mouse/build_guard.py"
 & javac --release 17 -d "$classes/stub" "$PSScriptRoot/mouse/GLFW.java" "$PSScriptRoot/mouse/SDLVideo.java" "$PSScriptRoot/mouse/SDLMouse.java" "$PSScriptRoot/mouse/VerifySdl.java"
+& javac --release 17 -d "$classes/stub" "$PSScriptRoot/mouse/Options.java" "$PSScriptRoot/mouse/SoundSource.java" "$PSScriptRoot/mouse/LegacyOptions.java" "$PSScriptRoot/mouse/VerifyMusic.java"
 & javac --release 17 -d "$classes/real" "$PSScriptRoot/mouse/VerifyBindings.java"
 & $launcher -Checkout $checkout -Kind ScriptedClient -Run {
     & java -Xverify:all -cp "$classes/real;$classes/stub" VerifyBindings stub
@@ -18,8 +19,12 @@ foreach ($case in 'hidden','visible','capture') {
     & $launcher -Checkout $checkout -Kind $kind -RequireMouseCapture:($case -eq 'capture') -Run {
         & java -Xverify:all -cp "$classes/stub" org.lwjgl.glfw.GLFW $case
         if ($case -ne 'capture') { & java -Xverify:all -cp "$classes/stub" VerifySdl $case }
+        & java -Xverify:all -cp "$classes/stub" VerifyMusic muted
     }
     if ($before -cne $env:JAVA_TOOL_OPTIONS -or $prior -cne $env:MINECRAFT_PLAYTEST_INPUT) { throw 'Leaked launcher settings' }
+}
+& $launcher -Checkout $checkout -Kind Headless -Run {
+    & java -Xverify:all -cp "$classes/stub" VerifyMusic normal
 }
 try {
     & $launcher -Checkout $checkout -Kind ScriptedClient -RequireMouseCapture -Run { throw 'Unsafe override' }

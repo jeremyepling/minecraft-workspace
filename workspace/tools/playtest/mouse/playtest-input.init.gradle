@@ -1,4 +1,4 @@
-// Protect scripted launches even when a mod script is called directly.
+// Protect input and mute music even when a mod's scripted client is launched directly.
 // Ordinary builds, personal profiles and dedicated servers stay unchanged.
 if (gradle.parent != null) return
 def parameters = gradle.startParameter.projectProperties
@@ -7,8 +7,7 @@ def root = new File(System.getenv('MINECRAFT_WORKSPACE') ?: 'C:/code/minecraft')
 gradle.settingsEvaluated { settings ->
     if (!settings.settingsDir.canonicalFile.toPath().startsWith(root.toPath())) return
     def mode = System.getenv('MINECRAFT_PLAYTEST_INPUT') ?: 'hidden'
-    if (mode == 'capture') return
-    if (!(mode in ['hidden', 'visible'])) throw new GradleException('Unknown Minecraft playtest input mode')
+    if (!(mode in ['hidden', 'visible', 'capture'])) throw new GradleException('Unknown Minecraft playtest input mode')
     def guard = new File(root, 'workspace/.tools/mouse/mouse.jar')
     if (!guard.isFile()) throw new GradleException('Run Install-MinecraftWorkspace.ps1 -InstallCodex before client playtests')
     def option = '-javaagent:' + guard.absolutePath + '=' + mode
