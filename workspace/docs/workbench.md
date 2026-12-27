@@ -76,6 +76,7 @@ On Windows, the first checkout retired at least seven days after the last cleanu
 | Retired Gradle and Loom cache jars, Loom jar backups, local cache entries, compiled classes, compilation state and development jars | Remove after 24 hours |
 | Retired standalone mod builds matching the normal versioned filename in `build/libs` | Remove after 14 days |
 | Registered worktrees | Retire with `Feature.ps1` after a verified merge and completed handoff. Review large checkouts after 14 quiet days. Never retire based on age alone |
+| Third-party test packs, including staged clients and servers | Keep all versions indefinitely, wherever stored. See [test pack retention](#third-party-test-packs) |
 | Workspace scratch and claim test folders | Review after seven quiet days. Preserve worlds, settings and evidence until individually assessed |
 | Source, saves, profiles, logs, screenshots, test reports, Workbench artifacts and user-wide dependency caches | Outside automatic cleanup |
 
@@ -145,6 +146,16 @@ python -B tools/workbench.py java --direct 1.21.1
 ```
 
 Use `-GradleTarget 1.21.1-fabric` when launching the wrapper for a specific target. For a direct game JVM, use `-MinecraftVersion 1.21.1`. With `-Modpack` the launcher derives the version from the reviewed manifest for the server, client or pair. Use the inherited environment and run `java` by name. The Java agent checks the running JVM before game startup even with an absolute Java path. The launcher records the Java selection alongside memory measurements and restores the caller's environment on exit.
+
+### Third-party test packs
+
+Keep each version as a local regression baseline. Preserve the original exports, complete client and server installations, local dependencies, scripts, settings, worlds and matching memory profiles. An export alone can require downloading mods again. Keep baselines outside generated output directories. If storing a copy in a retired archive, pin the archive with `.workbench-keep`. Disk cleanup also skips trees with pack manifests, ZIP or MRPACK archives, or common runtime markers such as `mods` and `server.properties`. A size listing is informational.
+
+- **Routine checks** use a disposable copy of the requested local version with downloads and updates disabled. If it cannot run from local files, report the missing inputs and skip that pack. Never substitute a different version.
+- **Release preparation** is the only time to check for newer official stable releases. Compare published metadata with the local versions and report differences. Do not fetch pack files, launch an installer or change the library. A newer version does not invalidate a result for an older one.
+- **Explicit additions** go in a separate version directory only when Jeremy requests one. Append the reviewed manifest and heap settings for the new version. Keep every older entry and installation. Never prune packs based on age, disk use or a replacement release.
+
+This policy covers third-party compatibility packs. The workspace's own playtest profile exports follow their [profile workflow](../skills/minecraft-playtest-profile/SKILL.md).
 
 ### Modpack memory
 

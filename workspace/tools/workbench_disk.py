@@ -31,7 +31,17 @@ RULES = (
 )
 DAYS = {"cache": 1, "intermediate": 1, "package": 14}
 PROTECTED = {".git", PIN, "level.dat", "level.dat_old", "session.lock"}
+PACK_MARKERS = {"manifest.json", "modrinth.index.json", "mods", "defaultconfigs", "kubejs", "server.properties"}
 KEEP_DIRS = {"saves", "world", "worlds", "logs", "reports", "test-results", "evidence", "screenshots", "backups"}
+
+
+def protected(names):
+    # A staged pack can include a launcher and libraries that look like generated JARs.
+    for name in names:
+        key = name.casefold()
+        if key in PROTECTED or key in PACK_MARKERS or key.endswith((".mrpack", ".zip")):
+            return True
+    return False
 
 
 def longpath(path):
@@ -77,7 +87,7 @@ def retired(folder, main, active, cutoff):
     contents = {name.casefold(): info for name, info in entries(folder)}
     info = contents.get(POINTER)
     if (not info or not stat.S_ISREG(info.st_mode) or linked(info) or info.st_size > 4096
-            or info.st_mtime > cutoff or PROTECTED.intersection(contents)):
+            or info.st_mtime > cutoff or protected(contents)):
         return False
     path = folder.resolve()
     if any(path == p or p.is_relative_to(path) or path.is_relative_to(p) for p in active):
@@ -90,7 +100,7 @@ def retired(folder, main, active, cutoff):
 
 
 def traversable(path):
-    return directory(path) and not any(os.path.lexists(path / name) for name in (".git", PIN, "level.dat"))
+    return directory(path) and not protected(os.listdir(path))
 
 
 def candidates(folder):
@@ -105,7 +115,7 @@ def candidates(folder):
 
 def walk(path, match, cutoff, recursive):
     listing = entries(path)
-    if any(name.casefold() in PROTECTED for name, _ in listing):
+    if protected(name for name, _ in listing):
         return
     for name, info in listing:
         if linked(info):
@@ -219,7 +229,7 @@ def review(root, now):
         if directory(parent):
             for child in parent.iterdir():
                 if directory(child):
-                    inspect(child, 7, "Review pack files and saves before removing anything")
+                    inspect(child, 7, "Inventory only. Keep all test pack versions and saves")
     for mod in PROJECTS:
         main, other = root / mod / "main", root / mod / "worktrees"
         if not (directory(root / mod) and directory(main) and directory(other)):

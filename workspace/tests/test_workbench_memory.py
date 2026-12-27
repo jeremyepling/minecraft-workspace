@@ -29,6 +29,17 @@ class PackTest(unittest.TestCase):
         self.profile["manifestSha256"] = packs.fingerprint(self.manifest)
         self.config.write_text(json.dumps(self.policy))
 
+    def test_new_release_keeps_older_manifest_selectable(self):
+        newer = dict(self.manifest, version="1.0.1")
+        profile = dict(self.profile, pack="All the Mods 11 1.0.1",
+                       manifestSha256=packs.fingerprint(newer))
+        self.policy["profiles"].insert(0, profile)
+        self.config.write_text(json.dumps(self.policy))
+        self.assertEqual(packs.plan(newer, "pair", self.config)["pack"], profile["pack"])
+        self.assertEqual(packs.plan(self.manifest, "pair", self.config)["pack"], self.profile["pack"])
+        with self.assertRaises(ValueError):
+            packs.plan(dict(newer, version="unknown"), "pair", self.config)
+
     def test_profiles_and_pair(self):
         rows = self.policy["profiles"]
         self.assertEqual(len(rows), len({r["manifestSha256"] for r in rows}))

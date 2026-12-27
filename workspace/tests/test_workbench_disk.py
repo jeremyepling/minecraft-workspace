@@ -138,6 +138,26 @@ class RetentionTest(unittest.TestCase):
             self.assertTrue(disk.run(due=True)["errors"])
         self.assertTrue(self.jar.exists() and self.main.is_dir())
 
+    def test_due_keeps_pack_versions_inside_generated_outputs(self):
+        kept = []
+        for version, marker in (("v1", "MODS/provider.jar"), ("v2", "manifest.json"),
+                                ("v3", "modrinth.index.json"), ("v4", "server.properties"),
+                                ("v5", "client.ZIP"), ("v6", "client.mrpack")):
+            base = f"build/moddev/{version}/"
+            kept.extend((self.put(base + marker), self.put(base + "libraries/a.jar"),
+                         self.put(base + "server.jar")))
+        kept.append(self.put("versions/26.3-fabric/build/kubejs/startup_scripts/a.js"))
+        kept.append(self.put("versions/26.3-fabric/build/dev-mods/companion.jar"))
+        self.assertEqual(disk.run()["eligibleBytes"], self.jar.stat().st_size)
+        self.assertEqual(disk.run(due=True)["removedFiles"], 1)
+        self.assertFalse(self.jar.exists())
+        self.assertTrue(all(p.read_bytes() == b"old" for p in kept))
+
+    def test_pack_at_retired_root_blocks_cleanup(self):
+        self.put("defaultconfigs/config.toml")
+        self.assertEqual(disk.run(apply=True)["removedFiles"], 0)
+        self.assertTrue(self.jar.is_file())
+
     def test_review_is_advisory_and_does_not_delay_cleanup(self):
         scratch = self.home / ".tmp/pack"
         scratch.mkdir(parents=True)
@@ -148,6 +168,7 @@ class RetentionTest(unittest.TestCase):
             result = disk.run(inventory=True)
         self.assertEqual({i["path"] for i in result["items"]},
                          {"workspace/.tmp/pack", "hammer/worktrees/feature"})
+        self.assertIn("Keep all test pack versions", next(i["reason"] for i in result["items"] if not i["mod"]))
         self.assertIsNone(disk.latest())
         self.assertEqual(disk.latest("disk-review"), result)
         self.assertTrue(self.jar.is_file())
