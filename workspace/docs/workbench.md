@@ -155,7 +155,7 @@ Use `python -B tools/workbench.py runtime-library verify` from the installed wor
 
 Only compact closed standalone servers from a reviewed local inventory with no jobs using those directories. Use `runtime-library preview --inventory-path <audit.jsonl.gz> --sha256 <reviewed-digest>` and check the path list and expected savings before running `apply` with the same arguments. The first application pins the compressed inventory in `.workbench/runtime-library`. A retry uses the identical inventory and skips completed links. Keep the inventory and library together. Verification reports changed inputs. Investigate those before retrying. Eligible bytes describe the original audit and do not accumulate across runs.
 
-Only groups of three or more independent matching files in the reviewed standalone test roots qualify. The inventory records workspace paths, file IDs, sizes, timestamps, allocations, link counts and SHA-256 values. Exclude all pack installations, scratch and staging folders, mod JARs, saves, configuration, evidence reports, installed profiles and development checkouts.
+Only groups of three or more independent matching files in the reviewed standalone test roots qualify. The inventory records workspace paths, file IDs, sizes, timestamps, allocations, link counts and SHA-256 values. Include a `streams` mapping of Windows stream names to SHA-256 digests where present. Loom cache metadata (`:ETag:$DATA` and `:LoomHash:$DATA`) must match within a group and survives recovery. Unknown streams block replacement. Exclude all pack installations, scratch and staging folders, mod JARs, saves, configuration, evidence reports, installed profiles and development checkouts.
 
 ### Third-party test packs
 

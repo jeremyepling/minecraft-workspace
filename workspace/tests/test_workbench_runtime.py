@@ -124,6 +124,31 @@ class RuntimeLibrary(unittest.TestCase):
         self.assertEqual(self.jar.read_bytes(), b"same")
         self.assertFalse(self.jar.samefile(self.backup))
 
+    @unittest.skipUnless(os.name == "nt", "Windows cache metadata")
+    def test_server_cache_metadata_partitions_identical_jars_and_restores(self):
+        values = {":ETag:$DATA": b"etag", ":LoomHash:$DATA": b"cache"}
+        for path, row in zip(self.jars[:3], self.rows):
+            for name, data in values.items():
+                Path(str(path) + name).write_bytes(data)
+            row["streams"] = {k: hashlib.sha256(v).hexdigest() for k, v in values.items()}
+            row["modifiedNs"] = str(path.stat().st_mtime_ns)
+        self.assertEqual(self.command()["linked"], 3)
+        self.assertFalse(self.jar.samefile(self.jars[-1]))
+        self.assertEqual(rt.streams(self.jars[-1]), {})
+        self.assertEqual(rt.streams(self.jar), values)
+        self.assertEqual(rt.run("verify")["shared"], 3)
+        rt.run("restore", folder=self.folder)
+        self.assertEqual(rt.streams(self.jar), values)
+
+    @unittest.skipUnless(os.name == "nt", "Windows cache metadata")
+    def test_unknown_stream_preserved_and_blocks_replacement(self):
+        extra = Path(str(self.jars[-1]) + ":private")
+        extra.write_bytes(b"private")
+        with self.assertRaises(ValueError):
+            self.command()
+        self.assertEqual(extra.read_bytes(), b"private")
+        self.assertEqual(self.jar.stat().st_nlink, 1)
+
     def test_resume_interrupted_group(self):
         original = rt.stage_link
         def interrupt(source, dest, info):

@@ -73,6 +73,52 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def streams(path):
+    """Only carry reviewed Loom cache metadata. Never discard unknown NTFS streams."""
+    if os.name != "nt":
+        return {}
+    import ctypes as c
+    from ctypes import wintypes as w
+
+    class Stream(c.Structure):
+        _fields_ = [("size", c.c_longlong), ("name", w.WCHAR * 296)]
+
+    dll = c.WinDLL("kernel32", use_last_error=True)
+    first = dll.FindFirstStreamW
+    first.argtypes = [w.LPCWSTR, w.DWORD, c.c_void_p, w.DWORD]
+    first.restype = w.HANDLE
+    dll.FindNextStreamW.argtypes = [w.HANDLE, c.c_void_p]
+    dll.FindClose.argtypes = [w.HANDLE]
+    info = Stream()
+    result = {}
+    handle = first("\\\\?\\" + os.path.abspath(path), 0, c.byref(info), 0)
+    if handle == w.HANDLE(-1).value:
+        raise c.WinError(c.get_last_error())
+    try:
+        while True:
+            if info.name != "::$DATA":
+                if info.name not in (":ETag:$DATA", ":LoomHash:$DATA") or info.size > 1024:
+                    raise ValueError(f"Unexpected stream on {path}")
+                result[info.name] = Path(str(path) + info.name).read_bytes()
+            if not dll.FindNextStreamW(handle, c.byref(info)):
+                if c.get_last_error() != 38:  # ERROR_HANDLE_EOF
+                    raise c.WinError(c.get_last_error())
+                return result
+    finally:
+        dll.FindClose(handle)
+
+
+def object_key(content, metadata):
+    if not metadata:
+        return content
+    return content + "-" + hashlib.sha256(json.dumps(metadata, sort_keys=True).encode()).hexdigest()
+
+
+def identity(path):
+    return object_key(digest(path), {name: hashlib.sha256(value).hexdigest()
+                                    for name, value in streams(path).items()})
+
+
 def inventory(blob):
     by_hash = defaultdict(list)
     seen = set()
@@ -88,7 +134,7 @@ def inventory(blob):
         if rel.casefold() in seen or not HEX.fullmatch(key) or row["bytes"] <= 0:
             raise ValueError(f"Invalid inventory entry: {rel}")
         seen.add(rel.casefold())
-        by_hash[key].append((rel, base, row))
+        by_hash[object_key(key, row.get("streams"))].append((rel, base, row))
     return {key: rows for key, rows in by_hash.items() if len(rows) >= 3}
 
 
@@ -117,7 +163,9 @@ def checked_copy(source, dest, key, *, private_time=None):
             shutil.copyfileobj(inp, out, 1024**2)
             out.flush()
             os.fsync(out.fileno())
-        if digest(tmp) != key:
+        for name, data in streams(source).items():
+            Path(str(tmp) + name).write_bytes(data)
+        if identity(tmp) != key:
             raise ValueError(f"Copy verification failed: {source}")
         if private_time is None:
             tmp.chmod(stat.S_IREAD)
@@ -163,7 +211,7 @@ def checked_blob(path, key):
     if not os.path.lexists(path):
         return False
     info = check_node(path)
-    if info.st_mode & stat.S_IWRITE or digest(path) != key:
+    if info.st_mode & stat.S_IWRITE or identity(path) != key:
         raise ValueError(f"Damaged or writable library file: {path}")
     return True
 
@@ -222,7 +270,7 @@ def process(home, store, key, rows, operation, prefix, report):
             else:
                 report["shared"] += 1
             continue
-        if digest(path) != key or not unchanged(path, info):
+        if identity(path) != key or not unchanged(path, info):
             raise ValueError(f"Content changed: {path}")
         if restoring:
             continue
