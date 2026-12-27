@@ -191,6 +191,8 @@ def report(states, projects, contracts, history):
                 previous = latest.get(row.get("key"))
                 if previous:
                     row = previous
+                    if row["status"] == "RUNNING" and wb.launcher_exited(row.get("runnerPid"), row["stamp"]):
+                        row = dict(row, status="INTERRUPTED", reason="Integration launcher exited without a receipt")
                     if row["status"] == "PASS":
                         try:
                             verify_evidence(row)
@@ -298,6 +300,8 @@ def save(row, contracts, specs=None):
                 for mod in row["mods"]:
                     queue.assert_pinned(specs[mod])
                 verify_evidence(row)
+            except queue.Superseded as exc:
+                row.update(status="SUPERSEDED", staleMod=mod, reason=str(exc))
             except ERRORS as exc:
                 row.update(status="FAIL", reason=f"Receipt changed during save: {exc}")
 
@@ -330,7 +334,7 @@ def execute(row, specs, contracts, offline):
     work.mkdir(parents=True)
     evidence = work / "result.json" if row["kind"] == "combined" else work / "evidence/result.json"
     log = work / "run.log"
-    row = dict(row, status="RUNNING", log=str(log), evidence=str(evidence))
+    row = dict(row, status="RUNNING", log=str(log), evidence=str(evidence), runnerPid=os.getpid())
     for key in ("stamp", "id", "tests", "absentTests", "reason", "providers", "sha256", "buildSha256",
                 "staleMod", "failure"):
         row.pop(key, None)
@@ -358,6 +362,12 @@ def execute(row, specs, contracts, offline):
             evidence = archive_combined(evidence, result, paths)
         check_inputs()
         row.update(status="PASS", evidence=str(evidence), sha256=digest(evidence), **details)
+    except KeyboardInterrupt:
+        row.update(status="INTERRUPTED", reason="Integration launcher interrupted")
+        save(row, contracts)
+        raise
+    except queue.Superseded as exc:
+        row.update(status="SUPERSEDED", reason=str(exc))
     except ERRORS as exc:
         row.update(status="FAIL", reason=str(exc))
         if marker := failure_marker(log):
@@ -418,7 +428,7 @@ def integrations(mod=None, suite=None, target=None, branch="main", run=False, of
                         continue
                     if row["status"] == "PASS" and not fresh:
                         continue
-                    if row["status"] in ("RUNNING", "FAIL") and not (fresh or retry):
+                    if row["status"] in ("RUNNING", "INTERRUPTED", "SUPERSEDED", "FAIL") and not (fresh or retry):
                         continue
                     items[index] = dispatch(row, specs, contracts, offline, stale)
             # Server checks in separate checkouts can overlap. The combined client owns all four.

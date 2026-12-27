@@ -43,6 +43,8 @@ SIGNALS = [
 def hint(job):
     if job["state"] == "BLOCKED":
         return "dependency", "Inspect the source attempt first."
+    if job["state"] == "SUPERSEDED":
+        return "superseded", "Inspect the newer revision before submitting a replacement."
     if job["state"] == "INTERRUPTED":
         return "interrupted", "Check for surviving workers and incomplete output."
     if re.fullmatch("[0-9a-f]{32}", job["id"]):
@@ -76,7 +78,7 @@ def failures(jobs, queue, reports, comparisons, restarts=(), multiplayer=()):
                                      else "Inspect saved teams and the phase 2 log.")))
     linked = {j["id"] for j in queue}
     for job in queue:
-        if job["state"] not in ("FAIL", "INTERRUPTED", "BLOCKED"):
+        if job["state"] not in ("FAIL", "INTERRUPTED", "SUPERSEDED", "BLOCKED"):
             continue
         spec = job["spec"]
         category, action = hint(job)

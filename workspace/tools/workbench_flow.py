@@ -1,4 +1,5 @@
 """Local coordinator handoffs. No model calls, profile changes or publication."""
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -126,16 +127,47 @@ def report(key, submission, step, result, owner, note, decision=None):
     return row
 
 
-def close(key, note):
+def incomplete_evidence(con, work, state):
+    # A retired checkout cannot be planned again. Keep observed attempts only
+    # as historical context. Unlaunched targets belong in the coordinator note.
+    stamp = next(r["stamp"] for r in state["history"] if r["id"] == state["submission"])
+    attempts = {}
+    for row in wb.rows(con, "integration"):
+        if row["stamp"] < stamp:
+            break
+        if row["revisions"].get(work["mod"]) != state["revision"]:
+            continue
+        key = (row["suite"], row["target"])
+        attempts.setdefault(key, dict(suite=row["suite"], target=row["target"],
+                                       status="UNFINISHED" if row["status"] == "RUNNING" else row["status"],
+                                       event=row["id"], log=row.get("log")))
+    return list(attempts.values())
+
+
+def close(key, note, partial=None):
     required(note)
     with wb.database() as con:
         con.execute("BEGIN IMMEDIATE")
         work = dict(lookup(con,"workflow",key), id=key)
         state = status(con,work)
-        if state["status"] not in ("HANDOFF","ITERATED"):
+        if partial is not None:
+            if not partial or partial != state.get("submission") or state["status"] in ("CLOSED", "PARTIAL"):
+                raise ValueError("Partial closure requires the latest open submission")
+            if state["build"] in queue.PENDING:
+                raise ValueError("Wait for the active build or cancel its queued attempt")
+            lease = hashlib.sha256(work["branch"].casefold().encode()).hexdigest()
+            with queue.exclusive(wb.DATA / f"integrations-{lease}.lock") as idle:
+                if not idle or any(r["status"] == "RUNNING" for r in state.get("integrations", [])):
+                    raise ValueError("Wait for the active integration checks")
+        elif state["status"] not in ("HANDOFF","ITERATED"):
             raise ValueError("Resolve outstanding checks and handoffs first")
         row = dict(workflow=key, step="close", submission=state["submission"], revision=state["revision"],
                    mod=work["mod"], owner=work["owner"], note=note)
+        if partial is not None:
+            # Keep the original incomplete submission and its evidence. Never write a pass.
+            row.update(partial=True, priorStatus=state["status"], build=state["build"],
+                       checks=state["checks"], integrations=state.get("integrations", []),
+                       attempts=incomplete_evidence(con, work, state))
         wb.append(con,"handoff",wb.now(),row)
     return row
 
@@ -151,6 +183,11 @@ def status(con, work):
         return row
     row.update(revision=last["revision"], submission=last["id"])
     if history[0]["step"] == "close":
+        closed = history[0]
+        if closed.get("partial"):
+            return dict(row, status="PARTIAL", next=[], reason=closed["note"],
+                        build=closed["build"], checks=closed["checks"], integrations=closed["integrations"],
+                        attempts=closed["attempts"])
         return dict(row,status="CLOSED",next=[])
     build = queue.lookup(con,last["queueId"])["state"] if last["queueId"] else "PASS"
     row["build"] = build
@@ -272,6 +309,7 @@ def commands(sub):
     done = modes.add_parser("close")
     done.add_argument("key")
     done.add_argument("--note",required=True)
+    done.add_argument("--partial", metavar="SUBMISSION", help="Archive stopped work with gaps in the note")
     note = sub.add_parser("remember")
     note.add_argument("mod")
     note.add_argument("category",choices=("decision","regression","approach","pitfall"))

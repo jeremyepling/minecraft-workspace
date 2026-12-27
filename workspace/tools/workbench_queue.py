@@ -97,10 +97,14 @@ def build_spec(mod, branch, scope, offline):
                 resources=["checkout:" + admin])
 
 
+class Superseded(ValueError):
+    """A real checkout was found, but its inputs no longer match this request."""
+
+
 def assert_pinned(spec):
     current = build_spec(spec["mod"], spec["branch"], spec["scope"], spec["offline"])
     if current != spec:
-        raise ValueError("Build inputs changed. Enqueue a new attempt for the current checkout.")
+        raise Superseded(f"Build inputs changed since {spec['revision']}. Enqueue the current checkout.")
 
 
 def reusable_parity(con, spec, equivalent=None, needs_jar=False):
@@ -261,7 +265,7 @@ def complete(con, job, state, reason=None):
     end = wb.now()
     duration = seconds(job["started"], end) if job.get("started") else None
     save(con, job, state, completed=end, elapsedSeconds=duration, reason=reason)
-    if state == "INTERRUPTED":
+    if state in ("INTERRUPTED", "SUPERSEDED"):
         for parity in wb.rows(con, "parity"):
             if parity.get("queueId") == job["id"]:
                 wb.append(con, "finish", end, dict(outcome=state, changed=True, counts={}), "end-" + parity["id"])
@@ -269,6 +273,18 @@ def complete(con, job, state, reason=None):
 
 def worker(key, action, lock_ms=0):
     """Transitions called by the worker that holds this attempt's exclusive file."""
+    try:
+        return _transition(key, action, lock_ms)
+    except Superseded as error:
+        # Commit the rejection separately, even though the launch must exit nonzero.
+        with wb.database() as con:
+            job = lookup(con, key)
+            if job["state"] in ACTIVE:
+                complete(con, job, "SUPERSEDED", str(error))
+        raise
+
+
+def _transition(key, action, lock_ms):
     with wb.database() as con:
         job = lookup(con, key)
         spec = job["spec"]
@@ -284,6 +300,8 @@ def worker(key, action, lock_ms=0):
             save(con, job, "RUNNING", **materialize(job, lookup(con, spec["source"])))
         elif action == "pass" and job["state"] == "RUNNING" and ("artifacts" in job or "gameDir" in job):
             complete(con, job, "PASS")
+        elif action == "fail" and job["state"] == "SUPERSEDED":
+            return  # PowerShell cleanup after the pinned check rejected the request.
         elif action == "fail" and job["state"] in ACTIVE:
             complete(con, job, "FAIL", "See run.log")
         else:
@@ -393,6 +411,16 @@ def run(recover_only=False, *, build=None):
             watched.update(interrupted)
             watched.update(blocked)
             for key in launch:
+                with wb.database(True) as con:
+                    job = lookup(con, key)
+                if job["kind"] == "parity":
+                    try:
+                        assert_pinned(job["spec"])
+                    except (ValueError, OSError, subprocess.CalledProcessError) as exc:
+                        with wb.database() as con:
+                            state = "SUPERSEDED" if isinstance(exc, Superseded) else "FAIL"
+                            complete(con, job, state, str(exc))
+                        continue
                 directory = job_dir(key)
                 try:
                     directory.mkdir(parents=True, exist_ok=True)

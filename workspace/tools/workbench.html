@@ -80,7 +80,8 @@ select{border:1px solid var(--line);padding:3px 7px;border-radius:6px;background
 .review,.decision,.REVIEW,.OPEN,.WAITING,.CHANGED,.MIXED,.STALE{color:var(--warn)}
 .active,.RUNNING,.NEXT{color:var(--blue)}
 .done,.Merged,.READY,.PASS,.CLOSED,.MATCH{color:var(--green)}
-.FAIL,.INTERRUPTED,.BLOCKED,.UNSTABLE{color:var(--red)}
+.FAIL,.BLOCKED,.UNSTABLE{color:var(--red)}
+.PARTIAL,.SUPERSEDED,.INTERRUPTED{color:var(--warn)}
 .planned,.Unknown,.At{color:var(--muted)}
 .Not,.accent{color:var(--accent)}
 .empty{padding:14px 45px;color:var(--muted);border-bottom:1px solid var(--line)}
@@ -217,7 +218,7 @@ const exploration = r => [(names[r.mod]||r.mod)+' / '+r.scenario+' · seed '+r.s
 const resolved = new Set(data.explorations.filter(r=>r.control && r.outcome==='PASS' && !r.dirty).map(r=>r.replayOf));
 inbox.push(...data.explorations.filter(r=>!r.historical && !r.replayOf && r.outcome!=='PASS' && !resolved.has(r.id)).map(exploration));
 for(const w of data.warnings) inbox.push(['Import warning','UNKNOWN',w,{}]);
-const handoffs=data.workflows.map(w=>[w.title,w.status,[names[w.mod],w.branch,w.scope,w.owner,w.acceptance,...w.next].join(' · '),w]);
+const handoffs=data.workflows.map(w=>[w.title,w.status,[names[w.mod],w.branch,w.scope,w.owner,w.acceptance,...(w.reason?[w.reason]:[]),...w.next].join(' · '),w]);
 inbox.push(...handoffs.filter(([,state])=>['BLOCKED','STALE','HANDOFF'].includes(state)));
 const restart = r => r.mod!=='frenchies'
   ? [r.title,r.outcome,[r.target,r.players+' players',r.loaded[r.modId],r.revision.slice(0,8),r.failure || 'Saved and reopened · '+r.assertions.join(', '),date(r.stamp)].join(' · '),r]

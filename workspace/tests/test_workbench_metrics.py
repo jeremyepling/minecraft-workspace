@@ -18,6 +18,22 @@ class EfficiencyTest(unittest.TestCase):
         self.enterContext(patch.multiple(wb, DATA=root, DB=root / "history.sqlite3"))
         self.start = datetime.now(timezone.utc) - timedelta(hours=1)
 
+    def test_missing_end_is_only_interrupted_for_a_known_dead_launcher(self):
+        import os
+        import subprocess
+        stamp = wb.now()
+        self.assertFalse(wb.launcher_exited(os.getpid(), stamp))
+        self.assertFalse(wb.launcher_exited(None, stamp))
+        child = subprocess.Popen([sys.executable, "-B", "-c", "pass"])
+        pid = child.pid
+        child.wait(timeout=15)
+        del child
+        self.assertTrue(wb.launcher_exited(pid, stamp))
+        for event, expected in [("waiting", "interrupted"), ("admitted", "interrupted"),
+                                ("timeout", "timeout"), ("error", "error"), ("returned", "returned")]:
+            self.assertEqual(metrics.launcher_outcome(dict(event=event, utc=stamp, pid=pid)), expected)
+        self.assertEqual(metrics.launcher_outcome(dict(event="waiting", utc=stamp)), "open")
+
     def stamp(self, minute):
         return (self.start + timedelta(minutes=minute)).isoformat()
 

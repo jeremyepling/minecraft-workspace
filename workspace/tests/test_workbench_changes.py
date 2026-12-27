@@ -85,6 +85,27 @@ class ChangeTests(unittest.TestCase):
             self.assertEqual(result["items"], [])
             launch.assert_not_called()
 
+    def test_commit_after_planning_preserves_original_sha_and_blocks_merge(self):
+        self.start("hammer")
+        write(self.feature, "README.md")
+        original = commit(self.feature)
+        def new_tip(*args):
+            write(self.feature, "src/main/java/Tool.java")
+            commit(self.feature)
+            return "plan"
+        with patch.object(changes, "describe_launch", side_effect=new_tip):
+            result = changes.change(self.mod, self.branch, run=True)
+        self.assertFalse(result["passed"])
+        self.assertEqual(result["revision"], original)
+        self.assertEqual(result["superseded"], ["hammer"])
+        self.assertEqual(result["items"], [])
+
+    def test_launch_list_only_includes_checks_that_can_start(self):
+        rows = [dict(status=state, suite="mining-light", target=state.lower())
+                for state in ("UNAVAILABLE", "PASS", "BLOCKED", "INTERRUPTED", "PENDING", "SUPERSEDED")]
+        self.assertEqual(changes.describe_launch("frenchies", "f"*40, rows),
+                         "Workbench plan for frenchies ffffffffffff: mining-light (3): interrupted, pending, superseded")
+
     @unittest.skipUnless(shutil.which("pwsh"), "Requires PowerShell 7")
     def test_powershell_preflight_passes_docs_but_stops_on_missing_companions(self):
         self.start("hammer")
@@ -99,6 +120,7 @@ class ChangeTests(unittest.TestCase):
         commit(self.feature)
         passed = subprocess.run(command, capture_output=True, text=True)
         self.assertEqual(passed.returncode, 0, passed.stderr)
+        self.assertIn("no new launches", passed.stdout)
         write(self.feature, "src/main/java/Tool.java")
         commit(self.feature)
         blocked = subprocess.run(command, capture_output=True, text=True)

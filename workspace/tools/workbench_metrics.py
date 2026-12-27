@@ -34,6 +34,12 @@ def register(sub, extra):
     extra.update({"metrics": report, "record-cost": record_cost})
 
 
+def launcher_outcome(last):
+    if last["event"] in ("returned", "error", "timeout"):
+        return last["event"]
+    return "interrupted" if wb.launcher_exited(last.get("pid"), last["utc"]) else "open"
+
+
 def _memory_run(path):
     events = []
     for line in path.read_text(encoding="utf-8-sig").splitlines():
@@ -43,7 +49,7 @@ def _memory_run(path):
             break  # A launcher may still be writing its last record.
     last = events[-1]
     start = next((e["utc"] for e in events if e["event"] == "admitted"), None)
-    outcome = last["event"] if last["event"] in ("returned", "error", "timeout") else "open"
+    outcome = launcher_outcome(last)
     row = dict(id=path.stem, kind=last["kind"], packMode=last.get("packMode") or "",
                pack=last.get("pack") or "", requestedGiB=last["requestedGiB"],
                policy=last.get("policy", "with-margins" if "keepCommitGiB" in last else "pack-only"),
@@ -53,7 +59,7 @@ def _memory_run(path):
                minFreeCommitGiB=last.get("minFreeCommitGiB"))
     # Completed traces already contain the minima. Recover unfinished runs from durable samples.
     samples = path.with_suffix(".csv")
-    if outcome == "open" and start and samples.exists():
+    if outcome in ("open", "interrupted") and start and samples.exists():
         with samples.open(encoding="utf-8", newline="") as data:
             for sample in csv.DictReader(data):
                 try:
@@ -134,9 +140,8 @@ def commit_trial(since, until, floor=8):
             if type(free) not in (float, int) or not 0 <= free < float("inf"):
                 raise ValueError("Invalid measurement")
             last = events[-1]
-            complete = last["event"] in ("returned", "error")
             groups[admission["kind"], free < floor].append(dict(
-                trace=path.stem, freeCommitGiB=free, outcome=last["event"] if complete else "open",
+                trace=path.stem, freeCommitGiB=free, outcome=launcher_outcome(last),
                 runMs=last.get("runMs"), sharedWaitMs=last.get("resourceWaitMs"),
                 minimum=last.get("minFreeCommitGiB")))
         except (KeyError, OSError, ValueError, TypeError):
@@ -283,7 +288,7 @@ def summarize(mod, history, since):
             outcomes[identity].setdefault(r["outcome"], r["id"])
     mixed = [dict(kind=k[0], revision=k[1], check=k[2], outcomes=result)
              for k, result in outcomes.items() if "UNSTABLE" in result or
-             ("PASS" in result and set(result) - {"PASS", "INTERRUPTED", "OPEN"})]
+             ("PASS" in result and set(result) - {"PASS", "INTERRUPTED", "SUPERSEDED", "OPEN"})]
     mixed.extend(integration_retries(mod, history["integration"], since))
     latest = {}
     for event in history["watch"]:

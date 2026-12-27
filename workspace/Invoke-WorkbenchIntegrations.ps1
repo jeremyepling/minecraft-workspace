@@ -15,7 +15,13 @@ $folder = [IO.Directory]::CreateDirectory("$PSScriptRoot/.workbench/integrations
 $options = @('integration-change', $Mod, '--branch', $Branch, '--run')
 if ($Offline) { $options += '--offline' }
 $log = Join-Path $folder ("change-{0}.log" -f [guid]::NewGuid().ToString('N'))
-& python -B "$PSScriptRoot/tools/workbench.py" @options *> $log
+# Keep the JSON receipt separate from the launch preview and Python diagnostics.
+& python -B "$PSScriptRoot/tools/workbench.py" @options 2>&1 | ForEach-Object {
+    if ($_ -is [System.Management.Automation.ErrorRecord]) {
+        if ($_.ToString().StartsWith('Workbench plan for ')) { Write-Host $_ }
+        else { $_.ToString() }
+    } else { $_ }
+} | Set-Content -LiteralPath $log -Encoding utf8
 if ($LASTEXITCODE) { throw "Integration checks blocked the merge. See $log" }
 $result = Get-Content -LiteralPath $log -Raw | ConvertFrom-Json
 if (!$result.passed) { throw "Missing successful integration result. See $log" }

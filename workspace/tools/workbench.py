@@ -20,6 +20,39 @@ DB = DATA / "history.sqlite3"
 STAGES = ("planned", "active", "decision", "review", "done")
 
 
+def launcher_exited(pid, stamp):
+    """Only classify a missing end when the original process is demonstrably gone."""
+    if type(pid) is not int or not 0 < pid < 2**32:
+        return False
+    if os.name != "nt":
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        except (OSError, OverflowError):
+            pass
+        return False
+
+    import ctypes
+    from ctypes import wintypes
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    handle = kernel.OpenProcess(0x1000 | 0x100000, False, pid)  # limited query and synchronize
+    if not handle:
+        return ctypes.get_last_error() == 87  # invalid PID, not access denied
+    handle = wintypes.HANDLE(handle)
+    try:
+        if kernel.WaitForSingleObject(handle, 0) == 0:
+            return True
+        times = [ctypes.c_uint64() for _ in range(4)]
+        if kernel.GetProcessTimes(handle, *(ctypes.byref(t) for t in times)):
+            created = times[0].value / 10_000_000 - 11644473600
+            return created > datetime.fromisoformat(stamp).timestamp() + 1
+        return False
+    finally:
+        kernel.CloseHandle(handle)
+
+
 def now():
     return datetime.now(timezone.utc).isoformat()
 

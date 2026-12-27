@@ -81,6 +81,28 @@ class QueueTest(unittest.TestCase):
         queue.worker(client, "fail")
         self.assertEqual(self.step(second, other, isolated)[0], [visible])
 
+    def test_superseded_before_dispatch_never_starts_a_worker(self):
+        key = self.put()
+        child = self.command("verify", key)
+        with patch.object(queue, "assert_pinned", side_effect=queue.Superseded("changed")), \
+                patch.object(queue.subprocess, "Popen") as launch:
+            self.assertEqual(queue.run(), {key: "SUPERSEDED", child: "BLOCKED"})
+        launch.assert_not_called()
+        self.assertEqual(self.get(key)["spec"]["revision"], "abc")
+
+    def test_change_while_waiting_keeps_superseded_through_worker_cleanup(self):
+        key = self.put()
+        self.step()
+        with wb.database() as con:
+            wb.append(con, "parity", wb.now(), dict(queueId=key, dirty=False), "waiting")
+        with patch.object(queue, "assert_pinned", side_effect=queue.Superseded("changed")), \
+                self.assertRaises(queue.Superseded):
+            queue.worker(key, "start")
+        queue.worker(key, "fail")
+        self.assertEqual(self.get(key)["state"], "SUPERSEDED")
+        with wb.database(True) as con:
+            self.assertEqual(next(wb.history(con))["outcome"], "SUPERSEDED")
+
     def test_failed_dependency_and_cancel_never_launch(self):
         parent = self.put()
         child = self.command("verify", parent)

@@ -36,6 +36,36 @@ class FlowTest(unittest.TestCase):
         self.enterContext(patch.object(flow.analysis,"regress",return_value={"checks":["control"]}))
         self.key = flow.start("hammer","main","Full","Transfer","Stone survives","owner")["id"]
 
+    def test_explicit_partial_close_pins_latest_submission_without_creating_success(self):
+        sub = flow.submit(self.key)
+        with self.assertRaisesRegex(ValueError, "active build"):
+            flow.close(self.key, "stopped", partial=sub["id"])
+        with wb.database() as con:
+            queue.complete(con, queue.lookup(con, sub["queueId"]), "INTERRUPTED")
+        (self.root / "dirty").write_text("later work")
+        self.assertEqual(flow.show(self.key)["status"], "STALE")
+        with self.assertRaises(ValueError):
+            flow.close(self.key, "wrong", partial="old")
+        with wb.database() as con:
+            for target, revision, status in [("first", self.spec["revision"], "PASS"),
+                                             ("second", self.spec["revision"], "RUNNING"),
+                                             ("other", "unrelated", "PASS")]:
+                wb.append(con, "integration", wb.now(), dict(suite="test", target=target,
+                          status=status, revisions={"hammer": revision}))
+        with patch.object(queue, "exclusive") as busy, self.assertRaisesRegex(ValueError, "active integration"):
+            busy.return_value.__enter__.return_value = False
+            flow.close(self.key, "busy", partial=sub["id"])
+        flow.close(self.key, "stopped before restart", partial=sub["id"])
+        result = flow.show(self.key)
+        self.assertEqual(result["status"], "PARTIAL")
+        self.assertEqual(result["reason"], "stopped before restart")
+        self.assertEqual({r["target"]: r["status"] for r in result["attempts"]},
+                         {"first": "PASS", "second": "UNFINISHED"})
+        self.assertEqual(result["build"], "INTERRUPTED")
+        self.assertEqual(result["next"], [])
+        with self.assertRaises(ValueError):
+            flow.close(self.key, "again", partial=sub["id"])
+
     def test_pinned_submission_invalidation_and_handoff(self):
         key = self.key
         self.assertEqual(flow.show(key)["status"],"IMPLEMENT")

@@ -125,6 +125,36 @@ class IntegrationTest(unittest.TestCase):
         log.write_text("Failed playtests: mininglight phase 1. Logs: private")
         self.assertEqual(checks.failure_marker(log), "mininglight phase 1")
 
+    def test_superseded_inputs_never_count_as_assertions_or_dispatch_dependents(self):
+        checks.queue.assert_pinned.side_effect = checks.queue.Superseded("revision changed")
+        result = checks.integrations(suite="workshop-storage", run=True)
+        self.assertFalse(result["passed"])
+        applicable = [r for r in result["items"] if r["status"] != "UNAVAILABLE"]
+        self.assertEqual(applicable[0]["status"], "SUPERSEDED")
+        self.assertIn("revisions", applicable[0])
+        self.assertTrue(all(r["status"] == "BLOCKED" for r in applicable[1:]))
+        self.launch.assert_not_called()
+
+    def test_interrupted_launcher_needs_an_explicit_retry(self):
+        self.launch.side_effect = KeyboardInterrupt()
+        with self.assertRaises(KeyboardInterrupt):
+            checks.integrations(**self.scope, run=True)
+        self.assertEqual(checks.integrations(**self.scope, run=True)["items"][0]["status"], "INTERRUPTED")
+        self.launch.assert_called_once()
+        self.launch.side_effect = None
+        self.assertEqual(checks.integrations(**self.scope, run=True, retry=True)["items"][0]["status"], "FAIL")
+
+    def test_vanished_integration_owner_is_interrupted_without_rewriting_history(self):
+        row = checks.integrations(**self.scope)["items"][0]
+        checks.save(dict(row, status="RUNNING", runnerPid=451), self.contracts)
+        for gone, status in [(False, "RUNNING"), (True, "INTERRUPTED")]:
+            with patch.object(wb, "launcher_exited", return_value=gone):
+                result = checks.integrations(**self.scope)
+                self.assertEqual(result["items"][0]["status"], status)
+                self.assertFalse(result["passed"])
+        with wb.database(True) as con:
+            self.assertEqual(next(wb.rows(con, "integration"))["status"], "RUNNING")
+
     def test_stale_checkout_blocks_dependent_rows_only(self):
         checks.queue.assert_pinned.side_effect = ValueError("changed")
         rows = checks.integrations(suite="workshop-storage", run=True)["items"]

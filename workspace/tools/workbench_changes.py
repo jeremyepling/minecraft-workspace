@@ -3,6 +3,7 @@ from contextlib import contextmanager
 import hashlib
 import json
 import os
+import sys
 from pathlib import Path
 import subprocess
 
@@ -192,7 +193,20 @@ def plan(mod, branch, offline=False):
     return base, specs, contracts, rows
 
 
+LAUNCH_STATES = {"PENDING", "FAIL", "RUNNING", "INTERRUPTED", "SUPERSEDED"}
+
+
+def describe_launch(mod, revision, rows):
+    pending = {}
+    for row in rows:
+        if row["status"] in LAUNCH_STATES:
+            pending.setdefault(row["suite"], []).append(row["target"])
+    details = " | ".join(f"{suite} ({len(targets)}): {', '.join(targets)}" for suite, targets in pending.items())
+    return f"Workbench plan for {mod} {revision[:12]}: " + (details or "no new launches")
+
+
 def change(mod, branch, run=False, offline=False):
+    superseded = set()
     if run:
         wb.DATA.mkdir(exist_ok=True)
         lease = hashlib.sha256(branch.casefold().encode()).hexdigest()
@@ -200,18 +214,23 @@ def change(mod, branch, run=False, offline=False):
             if not owner:
                 raise ValueError("Integration run already active for " + branch)
             base, specs, contracts, rows = plan(mod, branch, offline)
+            print(describe_launch(mod, specs[mod]["revision"], rows), file=sys.stderr, flush=True)
             stale = set()
             for i, row in enumerate(rows):
-                if row["status"] in ("PENDING", "FAIL", "RUNNING"):
+                if row["status"] in LAUNCH_STATES:
                     rows[i] = checks.dispatch(row, {m: specs[m] for m in row["mods"]}, contracts, offline, stale)
-            for spec in specs.values():
-                queue.assert_pinned(spec)
+            for name, spec in specs.items():
+                try:
+                    queue.assert_pinned(spec)
+                except queue.Superseded:
+                    superseded.add(name)
             if main_snapshot(wb.catalog()[0][mod]) != base:
-                raise ValueError("Main changed during integration checks")
+                superseded.add(mod)
     else:
         base, specs, contracts, rows = plan(mod, branch, offline)
     return dict(mod=mod, branch=branch, base=base["revision"], revision=specs[mod]["revision"],
-                passed=all(r["status"] in ("PASS", "UNAVAILABLE") for r in rows), items=rows)
+                superseded=sorted(superseded), items=rows,
+                passed=not superseded and all(r["status"] in ("PASS", "UNAVAILABLE") for r in rows))
 
 
 @contextmanager
