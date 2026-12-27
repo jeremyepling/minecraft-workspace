@@ -57,6 +57,34 @@ Maintenance reads each mod's local retirement records and flags [expired Minecra
 
 Failures and unresolved comparisons come first. Missing builds, two-player restarts, generated actions, live GameTests, independent station checks and baseline gaps follow. A dirty checkout prompts inspection. Pending builds appear once. A different revision must earn its own results. These suggestions cover the registered scenarios. They do not establish full gameplay coverage across loaders. Planning has no scheduling, retry or publishing side effects.
 
+## Disk retention
+
+Open **Disk** to see the latest cleanup, large folders to review and clean feature branches already merged locally. Expand a cleanup row for the byte counts and any errors. From the installed workspace run
+
+```powershell
+python -B tools/workbench.py disk
+python -B tools/workbench.py disk --review
+python -B tools/workbench.py disk --apply
+```
+
+The first command previews eligible files. The second records a size and age inventory without deleting anything. The last command checks the directories again, removes eligible files and refreshes Workbench. `minecraft_disk` reads the latest cleanup receipt without starting a scan.
+
+On Windows, the first checkout retired at least seven days after the last cleanup starts a hidden `disk --due` sweep and review. Idle weeks do no work. A file lock prevents overlapping sweeps. The dashboard and regular refreshes never trigger deletions. Create `.workbench/pause-disk-cleanup` to pause automatic runs and remove it to resume.
+
+| Material | Retention |
+| --- | --- |
+| Retired Gradle and Loom cache jars, Loom jar backups, local cache entries, compiled classes, compilation state and development jars | Remove after 24 hours |
+| Retired standalone mod builds matching the normal versioned filename in `build/libs` | Remove after 14 days |
+| Registered worktrees | Retire with `Feature.ps1` after a verified merge and completed handoff. Review large checkouts after 14 quiet days. Never retire based on age alone |
+| Workspace scratch and claim test folders | Review after seven quiet days. Preserve worlds, settings and evidence until individually assessed |
+| Source, saves, profiles, logs, screenshots, test reports, Workbench artifacts and user-wide dependency caches | Outside automatic cleanup |
+
+Only direct children of a known project's `archive` with a retired pointer for that project's current primary checkout enter cleanup. Both the archive and each generated file must meet the age threshold. Put an empty `.workbench-keep` in an archive before a sweep to preserve it. Workbench skips registered checkouts, unknown layouts and links. It never follows a pointer to a Git directory or deletes an entire checkout. The files it removes are disposable. Rebuilding may require downloading dependencies again.
+
+Review covers local project `worktrees` plus direct children of `workspace/.tmp` and `workspace/claim-gameplay` of at least 512 MiB. The newest file or directory write sets the quiet period. Check the branch, local changes, active jobs and any saves before retiring or archiving anything. The report is advisory. An old timestamp alone does not establish that a file is safe to remove.
+
+The last results live in `.workbench/disk-cleanup.json` and `.workbench/disk-review.json`. Byte counts are logical file sizes. Shared storage, sparse files and other disk activity can change the observed free-space gain. Resolve a reported error and rerun `disk` to preview any remaining candidates.
+
 ## Install and inspect
 
 Use the [workspace installer](../../README.md) first. Run these commands in the **installed workspace** in PowerShell 7 with Python 3.11 or newer.

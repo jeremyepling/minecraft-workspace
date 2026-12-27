@@ -8,6 +8,7 @@ import workbench as wb
 VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 MOD = {"type": "string", "description": "Registered project key"}
 TOOLS = {
+    "minecraft_disk": ("Last Workbench cleanup totals for retired worktrees. No scans or deletions.", {}, []),
     "minecraft_integrations": ("Read provider and combined gameplay coverage across the supported targets. No launches.",
                                {"mod": MOD}, []),
     "minecraft_metrics": ("Read local build time, reuse, possible flakes, recorded costs and feature lead times.",
@@ -59,6 +60,9 @@ def call(name, args):
         elif not isinstance(value, str) or ("enum" in spec and value not in spec["enum"]):
             raise ValueError("Invalid " + key)
     mod = args.get("mod")
+    if name == "minecraft_disk":
+        import workbench_disk
+        return workbench_disk.latest() or {"status": "No cleanup recorded"}
     if name == "minecraft_integrations":
         import workbench_integrations
         return workbench_integrations.coverage(mod)

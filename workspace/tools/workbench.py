@@ -518,6 +518,7 @@ def publish_dashboard(template, data):
 
 
 def dashboard():
+    import workbench_disk
     import workbench_release as release
     import workbench_metrics as metrics
     projects, _ = catalog()
@@ -527,6 +528,8 @@ def dashboard():
     review = release.gather(data, projects)
     data.update(releases=review["items"], dependencies=review["dependencies"])
     data["efficiency"] = metrics.report()["items"]
+    data["disk"] = workbench_disk.latest()
+    data["diskReview"] = workbench_disk.latest("disk-review")
     data["warnings"] = issues
     template = (HOME / "tools/workbench.html").read_text(encoding="utf-8")
     output = publish_dashboard(template, data)
@@ -585,6 +588,8 @@ def main():
     workbench_integrations.register(sub, extra)
     import workbench_storage
     workbench_storage.register(sub, extra)
+    import workbench_disk
+    workbench_disk.register(sub, extra)
     for module in (workbench_release, workbench_dependencies, workbench_marketing, workbench_watch, workbench_metrics):
         module.register(sub, extra)
     sub.add_parser("queue", help="Schedule checks and inspect or recover attempts")
@@ -630,12 +635,15 @@ def main():
         func = {**extra, "refresh": dashboard, "track": track, "status": snapshot, "plan": plan,
                 "triage": analysis.triage, "compare": analysis.compare, "regress": analysis.regress}[action]
         result = func(**args)
-        if action == "track" or (action == "workflow" and args["operation"] == "start"):
+        if (action == "track" or (action == "workflow" and args["operation"] == "start")
+                or (action == "disk" and result.get("mode") in ("apply", "review"))):
             try:
                 dashboard()
             except (OSError, ValueError, sqlite3.Error, RuntimeError, subprocess.CalledProcessError) as exc:
                 print(f"Saved to Workbench. Dashboard refresh failed. Retry refresh: {exc}", file=sys.stderr)
         print(json.dumps(result, indent=2))
+        if action == "disk" and result.get("errors"):
+            raise SystemExit(1)
         if action == "integration-change" and args["run"] and not result["passed"]:
             raise SystemExit(1)
         if action == "integrations" and args["run"] and not (result["passed"] or result["skipped"]):

@@ -146,3 +146,15 @@ if (git -C $main config --local --name-only --get-regexp ('^branch\.' + [regex]:
 }
 Write-FeatureHistory done
 Write-Output "Retired merged branch $Branch"
+
+# A retirement is the only automatic trigger. Keep the publishing path independent of disk scans.
+if ($IsWindows -and $hasCheckout -and !(Test-Path -LiteralPath "$PSScriptRoot/.workbench/pause-disk-cleanup")) {
+    try {
+        $receipt = Join-Path $PSScriptRoot '.workbench/disk-cleanup.json'
+        if (!(Test-Path -LiteralPath $receipt) -or
+                (Get-Item -LiteralPath $receipt).LastWriteTimeUtc -le [DateTime]::UtcNow.AddDays(-7)) {
+            Start-Process -FilePath python -ArgumentList '-B','tools/workbench.py','disk','--due' `
+                -WorkingDirectory $PSScriptRoot -WindowStyle Hidden
+        }
+    } catch { Write-Warning "Workbench storage cleanup could not start. $_" }
+}

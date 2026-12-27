@@ -23,7 +23,8 @@ class WorkbenchTest(unittest.TestCase):
         self.home = Path(temp.name) / "workspace"
         (self.home / "tools").mkdir(parents=True)
         for path in ["ecosystem.json", "tools/workbench.html", "tools/workbench.py", "tools/workbench_integrations.py",
-                     "tools/workbench_changes.py", "tools/workbench_storage.py", "tools/workbench_java.py", "tools/workbench_survival.py",
+                     "tools/workbench_changes.py", "tools/workbench_storage.py", "tools/workbench_disk.py",
+                     "tools/workbench_java.py", "tools/workbench_survival.py",
                      "tools/workbench_mcp.py", "tools/workbench_analysis.py", "tools/workbench_ownership.py", "tools/workbench_queue.py",
                      "tools/workbench_evidence.py", "tools/workbench_flow.py", "tools/workbench_regression.py",
                      "tools/workbench_maintenance.py", "tools/workbench_release.py", "tools/workbench_watch.py",
@@ -256,6 +257,9 @@ class WorkbenchTest(unittest.TestCase):
         subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
                         "commit", "--no-gpg-sign", "-qm", "fixture"], cwd=root, check=True, env=env)
         for action, stage in (("Start", "active"), ("Retire", "done")):
+            if action == "Retire":
+                # Do not start a background process that outlives this disposable checkout.
+                (wb.DATA / "pause-disk-cleanup").touch()
             result = subprocess.run(["pwsh", "-NoProfile", "-File", "Feature.ps1", action, "hammer", "test"],
                                     cwd=self.home, capture_output=True, text=True, timeout=30, env=env)
             self.assertEqual(result.returncode, 0, result.stderr)

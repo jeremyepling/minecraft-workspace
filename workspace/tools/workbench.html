@@ -237,6 +237,20 @@ for(const r of data.multiplayer){
 const advice=data.maintenance.map((r,i)=>[names[r.mod]+' / '+r.title,r.priority===0?'REVIEW':i===0?'NEXT':'OPEN',
   [r.revision?.slice(0,8),r.reason,r.command].filter(Boolean).join(' · '),r]);
 inbox.push(...advice.filter(([,state])=>state==='REVIEW'));
+const disk=data.disk;
+const gib=n=>(n/1073741824).toFixed(2)+' GiB';
+const storage=disk ? [
+  ['Retired worktrees',disk.errors.length?'REVIEW':'DONE',
+    [gib(disk.removedBytes)+' removed',disk.removedFiles.toLocaleString()+' files',date(disk.stamp)].join(' · '),disk],
+  ...disk.projects.map(r=>[names[r.project]||r.project,'ARCHIVE',
+    [gib(r.removedBytes)+' removed',r.scanned+' scanned',r.protected+' skipped'].join(' · '),{...r,mod:r.project}])
+] : [];
+for(const b of data.branches.filter(b=>b.checkout && b.status==='Merged' && b.dirty===false && b.branch.startsWith('feature/'))){
+  storage.push([b.branch,'REVIEW',names[b.mod]+' · Clean and merged locally. Confirm handoff before retirement.',b]);
+}
+for(const item of data.diskReview?.items||[]){
+  storage.push([item.path,'KEPT',[gib(item.bytes),item.daysIdle+' days since last write',item.reason].join(' · '),item]);
+}
 const comparisons = data.regressions.map(r=>{
   const frames=data.visuals.find(v=>v.id===r.comparison)?.frames;
   const summary=r.reason || (r.metrics ? Object.entries(r.metrics).map(([key,m])=>
@@ -318,7 +332,8 @@ views.push(
   data.branches.map(b=>[b.branch,b.status,names[b.mod],b])],
  ['Upcoming','Upcoming work','Planned goals from conversations. Work can be recorded before a branch exists.',upcoming.map(feature)],
  ['History','Completed work','Latest completions first. Expand a feature for the decisions that led to it.',completed.map(feature)],
- ['Diagnostics','Engineering alerts','Check attempts, handoff issues and import warnings. Earlier failures can outlive a feature.',inbox]
+ ['Diagnostics','Engineering alerts','Check attempts, handoff issues and import warnings. Earlier failures can outlive a feature.',inbox],
+ ['Disk','Workspace storage','Last cleanup by logical file size. Preview with python -B tools/workbench.py disk. Weekly cleanup runs after feature retirement. Saves, registered checkouts and test evidence stay in place.',storage]
 );
 let view=Number(location.hash.slice(1));
 if(!Number.isInteger(view)||!views[view]) view=0;
