@@ -25,13 +25,14 @@ public final class PlaytestAgent {
         }
         if (installed) return;
         installed = true;
+        boolean hidden = "hidden".equals(mode);
         URL self = PlaytestAgent.class.getProtectionDomain().getCodeSource().getLocation();
         var loader = new URLClassLoader(new URL[]{self, new URL(self, "asm.jar")}, ClassLoader.getPlatformClassLoader());
         instrumentation.addTransformer((ClassFileTransformer) loader.loadClass("minecraft.playtest.MusicTransformer")
-                .getConstructor().newInstance());
+                .getConstructor(boolean.class).newInstance(hidden));
         if (!"capture".equals(mode)) {
             var transformer = loader.loadClass("minecraft.playtest.WindowTransformer").getConstructor(boolean.class)
-                    .newInstance("hidden".equals(mode));
+                    .newInstance(hidden);
             instrumentation.addTransformer((ClassFileTransformer) transformer);
         }
     }

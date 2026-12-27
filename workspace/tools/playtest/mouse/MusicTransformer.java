@@ -10,9 +10,14 @@ import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import static org.objectweb.asm.Opcodes.*;
 
-/** Override the playback volume for the MUSIC category in this test JVM only. */
+/** Override playback volume in this test JVM without writing game options. */
 public final class MusicTransformer implements ClassFileTransformer {
     private final java.io.PrintStream launchLog = System.err;
+    private final boolean muteAllSound;
+
+    public MusicTransformer(boolean muteAllSound) {
+        this.muteAllSound = muteAllSound;
+    }
 
     @Override public byte[] transform(ClassLoader loader, String name, Class<?> type, ProtectionDomain domain, byte[] bytes) {
         if (name == null) name = new ClassReader(bytes).getClassName();
@@ -39,6 +44,14 @@ public final class MusicTransformer implements ClassFileTransformer {
                 if (!target.methods.contains(method) || !desc.equals("(L" + target.soundSource + ";)F")
                         || (access & (ACC_STATIC | ACC_NATIVE | ACC_ABSTRACT)) != 0) return out;
                 matches++;
+                if (muteAllSound) {
+                    out.visitCode();
+                    out.visitInsn(FCONST_0);
+                    out.visitInsn(FRETURN);
+                    out.visitMaxs(0, 0);
+                    out.visitEnd();
+                    return null;
+                }
                 return new MethodVisitor(ASM9, out) {
                     @Override public void visitCode() {
                         super.visitCode();
@@ -59,7 +72,7 @@ public final class MusicTransformer implements ClassFileTransformer {
 
             byte[] result() {
                 if (matches == 0) return null;
-                launchLog.println("Minecraft playtest: music muted");
+                launchLog.println(muteAllSound ? "Minecraft playtest: all sound muted" : "Minecraft playtest: music muted");
                 return writer.toByteArray();
             }
         };

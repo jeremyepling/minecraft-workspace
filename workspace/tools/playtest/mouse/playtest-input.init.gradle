@@ -1,4 +1,4 @@
-// Protect input and mute music even when a mod's scripted client is launched directly.
+// Protect input and apply the client sound policy during direct scripted launches too.
 // Ordinary builds, personal profiles and dedicated servers stay unchanged.
 if (gradle.parent != null) return
 def parameters = gradle.startParameter.projectProperties
@@ -15,10 +15,16 @@ gradle.settingsEvaluated { settings ->
     gradle.beforeProject { p ->
         p.afterEvaluate {
             p.extensions.findByName('neoForge')?.runs?.configureEach { run ->
-                if (run.name in clients) run.jvmArgument(option)
+                if (run.name in clients) {
+                    run.jvmArgument(option)
+                    if (mode == 'hidden') run.environment('ALSOFT_DRIVERS', 'null')
+                }
             }
             p.extensions.findByName('loom')?.runs?.configureEach { run ->
-                if (run.name in clients) run.vmArg(option)
+                if (run.name in clients) {
+                    run.vmArg(option)
+                    if (mode == 'hidden') run.environmentVariable('ALSOFT_DRIVERS', 'null')
+                }
             }
         }
     }

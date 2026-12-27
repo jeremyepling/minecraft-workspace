@@ -1,3 +1,3 @@
 package net.minecraft.sounds;
 
-public enum SoundSource { MUSIC, BLOCKS, RECORDS }
+public enum SoundSource { MASTER, MUSIC, BLOCKS, RECORDS }

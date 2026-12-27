@@ -7,6 +7,7 @@ $launcher = Join-Path $workspace 'Invoke-MinecraftCheck.ps1'
 $classes = Join-Path $workspace '.tools/mouse-tests'
 $before = $env:JAVA_TOOL_OPTIONS
 $prior = $env:MINECRAFT_PLAYTEST_INPUT
+$audioDriver = $env:ALSOFT_DRIVERS
 & python -B "$workspace/tools/playtest/mouse/build_guard.py"
 & javac --release 17 -d "$classes/stub" "$PSScriptRoot/mouse/GLFW.java" "$PSScriptRoot/mouse/SDLVideo.java" "$PSScriptRoot/mouse/SDLMouse.java" "$PSScriptRoot/mouse/VerifySdl.java"
 & javac --release 17 -d "$classes/stub" "$PSScriptRoot/mouse/Options.java" "$PSScriptRoot/mouse/SoundSource.java" "$PSScriptRoot/mouse/LegacyOptions.java" "$PSScriptRoot/mouse/VerifyMusic.java"
@@ -19,9 +20,14 @@ foreach ($case in 'hidden','visible','capture') {
     & $launcher -Checkout $checkout -Kind $kind -RequireMouseCapture:($case -eq 'capture') -Run {
         & java -Xverify:all -cp "$classes/stub" org.lwjgl.glfw.GLFW $case
         if ($case -ne 'capture') { & java -Xverify:all -cp "$classes/stub" VerifySdl $case }
-        & java -Xverify:all -cp "$classes/stub" VerifyMusic muted
+        $expectedDriver = if ($case -eq 'hidden') { 'null' } else { $audioDriver }
+        if ($expectedDriver -cne $env:ALSOFT_DRIVERS) { throw "Unexpected OpenAL driver for $case" }
+        $soundMode = if ($case -eq 'hidden') { 'hidden' } else { 'music' }
+        & java -Xverify:all -cp "$classes/stub" VerifyMusic $soundMode
     }
-    if ($before -cne $env:JAVA_TOOL_OPTIONS -or $prior -cne $env:MINECRAFT_PLAYTEST_INPUT) { throw 'Leaked launcher settings' }
+    if ($before -cne $env:JAVA_TOOL_OPTIONS -or $prior -cne $env:MINECRAFT_PLAYTEST_INPUT -or $audioDriver -cne $env:ALSOFT_DRIVERS) {
+        throw 'Leaked launcher settings'
+    }
 }
 & $launcher -Checkout $checkout -Kind Headless -Run {
     & java -Xverify:all -cp "$classes/stub" VerifyMusic normal
@@ -37,7 +43,9 @@ try {
 } catch {
     if ($_.Exception.Message -ne 'Test interrupted launch') { throw }
 }
-if ($before -cne $env:JAVA_TOOL_OPTIONS -or $prior -cne $env:MINECRAFT_PLAYTEST_INPUT) { throw 'Leaked options after error' }
+if ($before -cne $env:JAVA_TOOL_OPTIONS -or $prior -cne $env:MINECRAFT_PLAYTEST_INPUT -or $audioDriver -cne $env:ALSOFT_DRIVERS) {
+    throw 'Leaked options after error'
+}
 $gradle = if ($env:GRADLE_USER_HOME) { $env:GRADLE_USER_HOME } else { "$HOME/.gradle" }
 $cache = "$gradle/caches/modules-2/files-2.1/org.lwjgl"
 foreach ($lib in Get-ChildItem "$cache/lwjgl-glfw/*/*/lwjgl-glfw-*.jar" | Where-Object Name -Match '^lwjgl-glfw-[\d.]+\.jar$') {

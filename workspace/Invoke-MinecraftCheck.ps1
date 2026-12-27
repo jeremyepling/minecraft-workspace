@@ -141,6 +141,7 @@ while ($true) {
             $previousGradleOptions = $env:GRADLE_OPTS
             $previousInput = $env:MINECRAFT_PLAYTEST_INPUT
             $previousOptions = $env:JAVA_TOOL_OPTIONS
+            $previousAudioDriver = $env:ALSOFT_DRIVERS
             $previousPack = $env:WORKBENCH_PACK_PLAN
             $previousHeap = $env:_JAVA_OPTIONS
             try {
@@ -176,6 +177,8 @@ while ($true) {
                         $mode = if ($Kind -eq 'ScriptedClient') { 'hidden' } else { 'visible' }
                     }
                     $env:MINECRAFT_PLAYTEST_INPUT = $mode
+                    # Keep native audio off the user's output even if sound bypasses Minecraft's mixer.
+                    if ($mode -eq 'hidden') { $env:ALSOFT_DRIVERS = 'null' }
                     # Cover direct JVM launches and snapshots of generated client launchers.
                     $env:JAVA_TOOL_OPTIONS = ($previousOptions + ' "-javaagent:' + $guard + '=' + $mode + '"').Trim()
                 }
@@ -197,6 +200,7 @@ while ($true) {
                 }
                 $env:JAVA_TOOL_OPTIONS = $previousOptions
                 $env:MINECRAFT_PLAYTEST_INPUT = $previousInput
+                $env:ALSOFT_DRIVERS = $previousAudioDriver
                 Pop-Location
                 $summary = @{ runMs = $lockTimer.ElapsedMilliseconds - $workbenchLockMilliseconds }
                 if ($probe) {
