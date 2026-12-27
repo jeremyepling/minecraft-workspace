@@ -147,6 +147,16 @@ python -B tools/workbench.py java --direct 1.21.1
 
 Use `-GradleTarget 1.21.1-fabric` when launching the wrapper for a specific target. For a direct game JVM, use `-MinecraftVersion 1.21.1`. With `-Modpack` the launcher derives the version from the reviewed manifest for the server, client or pair. Use the inherited environment and run `java` by name. The Java agent checks the running JVM before game startup even with an absolute Java path. The launcher records the Java selection alongside memory measurements and restores the caller's environment on exit.
 
+### Standalone test server storage
+
+The local runtime library keeps two independent copies of repeated server and library JARs on this drive. Closed servers retain each path through a read-only hard link. The backup is separate from all linked paths. Neither copy protects against drive failure. New tests still start with private writable files. The weekly cleanup never extends this library.
+
+Use `python -B tools/workbench.py runtime-library verify` from the installed workspace to verify the stored inventory, both SHA-256 hashes per group and every server path. Before modifying or reusing a shared server in place, run `python -B tools/workbench.py runtime-library restore --folder <server-folder>` with the exact workspace-relative server directory and forward slashes. This copies the JARs back from the independent recovery files and marks that server private. Never clear read-only flags on shared links. For normal testing make a disposable copy using `shutil.copyfile` for private writable files.
+
+Only compact closed standalone servers from a reviewed local inventory with no jobs using those directories. Use `runtime-library preview --inventory-path <audit.jsonl.gz> --sha256 <reviewed-digest>` and check the path list and expected savings before running `apply` with the same arguments. The first application pins the compressed inventory in `.workbench/runtime-library`. A retry uses the identical inventory and skips completed links. Keep the inventory and library together. Verification reports changed inputs. Investigate those before retrying. Eligible bytes describe the original audit and do not accumulate across runs.
+
+Only groups of three or more independent matching files in the reviewed standalone test roots qualify. The inventory records workspace paths, file IDs, sizes, timestamps, allocations, link counts and SHA-256 values. Exclude all pack installations, scratch and staging folders, mod JARs, saves, configuration, evidence reports, installed profiles and development checkouts.
+
 ### Third-party test packs
 
 Keep each version as a local regression baseline. Preserve the original exports, complete client and server installations, local dependencies, scripts, settings, worlds and matching memory profiles. An export alone can require downloading mods again. Keep baselines outside generated output directories. If storing a copy in a retired archive, pin the archive with `.workbench-keep`. Disk cleanup also skips trees with pack manifests, ZIP or MRPACK archives, or common runtime markers such as `mods` and `server.properties`. A size listing is informational.

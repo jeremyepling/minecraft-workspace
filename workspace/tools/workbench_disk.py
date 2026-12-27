@@ -285,7 +285,19 @@ def run(apply=False, due=False, inventory=False):
         return result
 
 
+def runtime_library(**args):
+    from workbench_runtime import run as maintain
+    return maintain(**args)
+
+
 def register(sub, extra):
+    library = sub.add_parser("runtime-library", help="Manage reviewed standalone test server JARs")
+    library.add_argument("operation", choices=("preview", "apply", "verify", "restore"))
+    library.add_argument("--inventory-path", help="Reviewed local JAR inventory (.jsonl.gz)")
+    library.add_argument("--sha256", help="SHA-256 of the reviewed inventory")
+    library.add_argument("--folder", help="Server folder relative to workspace for private restoration")
+    extra["runtime-library"] = runtime_library
+
     cli = sub.add_parser("disk", help="Preview retention in retired worktrees")
     group = cli.add_mutually_exclusive_group()
     group.add_argument("--review", dest="inventory", action="store_true", help="List large old scratch folders and quiet worktrees without removing files")

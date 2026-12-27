@@ -78,6 +78,8 @@ Use public visibility for Minecraft repositories synced to Jeremy's account. Fol
 
 - For disk maintenance use [Workbench retention](workspace/docs/workbench.md#disk-retention). Preview with `python -B tools/workbench.py disk` from the installed workspace. The first retirement due each week trims recognized build products in retired archives. Keep active checkouts, mixed scratch folders, saves and evidence out of automatic deletion. Use `.workbench-keep` in an archived checkout to retain all its outputs.
 
+- For closed standalone test servers follow [runtime library recovery](workspace/docs/workbench.md#standalone-test-server-storage). Never clear read-only flags or overwrite shared runtime JARs. Restore private files before editing a compacted server, or test a fresh private copy.
+
 ## Checks on one PC
 
 For Frenchies, Hammer, Block & Brush and FloraFauna, follow the [Field Day test world workflow](workspace/docs/test-worlds.md). For manual and save-based scripted tests, prefer a fresh copy of the matching closed baseline. Check the exact Minecraft version, loader and providers actually loaded. Build missing targets from the shared recipe and owning mod's adapter with [the shared runner](workspace/tools/playtest/field_day.py). Never automatically upgrade or downgrade a save. Keep generated worlds out of Git. Update the recipe and its checks when behavior changes. Continue using isolated GameTests for cases that need controlled setup.
