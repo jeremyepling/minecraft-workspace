@@ -25,7 +25,7 @@ Follow the [assigned scope](../minecraft-version-parity/SKILL.md) and send quest
 
 For controls, rendering, HUD or client save/rejoin, check for the guard startup message in each client log. A scripted click, GUI screenshot, model pose, or simulated key press does not require physical mouse capture. Do not launch a client that bypasses the guard on the shared desktop. For a genuine mouse-lock test, explain why it needs capture, use the desktop lock only for that step, and close the disposable client afterward.
 
-Keep music off in all Codex test clients, including offscreen rendering and visible captures. Workbench mutes the music category for the test JVM. Verify `Minecraft playtest: music muted` in its log. For an unsupported client mapping, set `soundCategory_music:0.0` in the disposable game's `options.txt` before launch. Leave personal profiles alone.
+Use ScriptedClient for background and offscreen tests. Verify `Minecraft playtest: all sound muted` in the log. The launcher mutes every sound category and routes OpenAL Soft to a silent device. Visible tests mute music and silence all audio on focus loss or minimization. Look for `Minecraft playtest: background audio guard active` on visible runs. For unsupported mappings set `soundCategory_master:0.0` in the disposable game directory before launch. Leave personal profiles and system audio unchanged.
 
 For a reconstruction training capture, verify the requested shapes and block states against server readback, capture native RGB and the actual pose and lighting, and spot-check first-hit labels and hashes. Use the requested frame IDs and immutable family split from the scenario author. See `training/TARGETED_CAPTURES.md` in the reconstruction checkout.
 

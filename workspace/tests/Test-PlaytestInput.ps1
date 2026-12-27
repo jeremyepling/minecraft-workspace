@@ -11,6 +11,7 @@ $audioDriver = $env:ALSOFT_DRIVERS
 & python -B "$workspace/tools/playtest/mouse/build_guard.py"
 & javac --release 17 -d "$classes/stub" "$PSScriptRoot/mouse/GLFW.java" "$PSScriptRoot/mouse/SDLVideo.java" "$PSScriptRoot/mouse/SDLMouse.java" "$PSScriptRoot/mouse/VerifySdl.java"
 & javac --release 17 -d "$classes/stub" "$PSScriptRoot/mouse/Options.java" "$PSScriptRoot/mouse/SoundSource.java" "$PSScriptRoot/mouse/LegacyOptions.java" "$PSScriptRoot/mouse/VerifyMusic.java"
+& javac --release 17 -d "$classes/stub" "$PSScriptRoot/mouse/Window.java" "$PSScriptRoot/mouse/Minecraft.java" "$PSScriptRoot/mouse/AL10.java" "$PSScriptRoot/mouse/ALC10.java"
 & javac --release 17 -d "$classes/real" "$PSScriptRoot/mouse/VerifyBindings.java"
 & $launcher -Checkout $checkout -Kind ScriptedClient -Run {
     & java -Xverify:all -cp "$classes/real;$classes/stub" VerifyBindings stub
@@ -24,6 +25,7 @@ foreach ($case in 'hidden','visible','capture') {
         if ($expectedDriver -cne $env:ALSOFT_DRIVERS) { throw "Unexpected OpenAL driver for $case" }
         $soundMode = if ($case -eq 'hidden') { 'hidden' } else { 'music' }
         & java -Xverify:all -cp "$classes/stub" VerifyMusic $soundMode
+        if ($case -ne 'hidden') { & java -Xverify:all -cp "$classes/stub" net.minecraft.client.Minecraft }
     }
     if ($before -cne $env:JAVA_TOOL_OPTIONS -or $prior -cne $env:MINECRAFT_PLAYTEST_INPUT -or $audioDriver -cne $env:ALSOFT_DRIVERS) {
         throw 'Leaked launcher settings'
