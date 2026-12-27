@@ -1,6 +1,7 @@
 package net.j40climb.mallet;
 
 import java.util.List;
+import net.j40climb.mallet.brush.BrushPreset;
 import net.j40climb.mallet.brush.BrushSettings;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
@@ -36,6 +37,21 @@ public final class Workshop extends Exchange {
     }
 
     @Override protected void changeRestoredTool() {
-        require(BrushMemory.deleteMix(a.getMainHandItem(), preset(false)), "delete A's restored red preset");
+        var restoredA = a.getMainHandItem().copy();
+        var restoredB = b.getMainHandItem().copy();
+        var red = new BrushPreset(preset(false));
+        var deletions = new BrushMemory.Deletions();
+        require(deletions.delete(a.getMainHandItem(), red), "delete A's restored red preset");
+        readSettings(true);
+        inventory(a, 0, tool(false, true));
+        inventory(b, 0, restoredB);
+
+        require(deletions.undo(a.getMainHandItem()), "undo A's palette deletion");
+        readSettings(false);
+        inventory(a, 0, restoredA);
+        inventory(b, 0, restoredB);
+        require(!deletions.available(), "one Undo exhausted A's deletion history");
+
+        require(deletions.delete(a.getMainHandItem(), red), "delete A's red preset again after Undo");
     }
 }
