@@ -29,9 +29,7 @@ def build(output, check):
         raise SystemExit("Missing or stale playtest guard. Run Install-MinecraftWorkspace.ps1 -InstallCodex.")
     home = Path(os.environ.get("GRADLE_USER_HOME") or Path.home() / ".gradle")
     cache = home / "caches/modules-2/files-2.1/org.ow2.asm/asm/9.9.1"
-    # A restored workstation can have a verified local copy before the first Gradle run.
-    dependency = asm if asm.is_file() and digest(asm) == ASM_SHA256 else next(
-        (file for file in cache.glob("*/asm-9.9.1.jar") if digest(file) == ASM_SHA256), None)
+    dependency = next((file for file in cache.glob("*/asm-9.9.1.jar") if digest(file) == ASM_SHA256), None)
     if not dependency:
         raise SystemExit(f"Expected ASM 9.9.1 in {cache}. Populate the Gradle cache before client tests.")
     output.mkdir(exist_ok=True, parents=True)

@@ -105,6 +105,20 @@ if ($different.Count) {
 if ($InstallCodex -and ($Check -or $PSCmdlet.ShouldProcess($MinecraftRoot, 'Build the Minecraft playtest guard'))) {
     $builder = Join-Path $MinecraftRoot 'workspace/tools/playtest/mouse/build_guard.py'
     $options = @(if ($Check) { '--check' })
-    & python -B $builder @options
-    if ($LASTEXITCODE) { throw 'Minecraft playtest guard is unavailable.' }
+    $originalHome = $env:GRADLE_USER_HOME
+    try {
+        if ($ReleaseTools -and !$Check) {
+            # Supply the pinned bootstrap jar to the existing builder without editing the shared Gradle cache.
+            $env:GRADLE_USER_HOME = Join-Path $MinecraftRoot 'workspace/.tools/recovery-cache'
+            $asm = Join-Path $MinecraftRoot 'workspace/.tools/mouse/asm.jar'
+            $cache = Join-Path $env:GRADLE_USER_HOME 'caches/modules-2/files-2.1/org.ow2.asm/asm/9.9.1/recovery'
+            [IO.Directory]::CreateDirectory($cache) | Out-Null
+            $dependency = Join-Path $cache 'asm-9.9.1.jar'
+            if (!(Test-Path -LiteralPath $dependency)) { [IO.File]::Copy($asm, $dependency, $false) }
+        }
+        & python -B $builder @options
+        if ($LASTEXITCODE) { throw 'Minecraft playtest guard is unavailable.' }
+    } finally {
+        $env:GRADLE_USER_HOME = $originalHome
+    }
 }
