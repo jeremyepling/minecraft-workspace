@@ -13,7 +13,7 @@ TOOLS = {
                                {"mod": MOD}, []),
     "minecraft_metrics": ("Read local build time, reuse, possible flakes, recorded costs and feature lead times.",
                           {"mod": MOD, "days": {"type": "integer", "minimum": 1, "maximum": 3650}}, []),
-    "minecraft_release": ("Inspect local release readiness and evidence for a standalone mod. Never publishes.",
+    "minecraft_release": ("Check local release evidence and whether this revision has a marketing plan. Never starts production or publishes.",
                           {"mod": MOD}, ["mod"]),
     "minecraft_dependencies": ("Inspect minimums, development pins, runtime receipts and cached candidates. No network.",
                                {"mod": MOD}, ["mod"]),

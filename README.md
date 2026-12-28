@@ -126,3 +126,7 @@ Keep Jeremy's agent instructions and skill guidance for upstream forks in this w
 ## Hosted Gradle dependency failures
 
 Frenchies pins the [reusable build workflow](.github/workflows/ci.yml) by commit. Its [build driver](ci/build.py) streams Gradle output and allows two retries, after 15 and 45 seconds, when Maven Central returns HTTP 429 during configuration classpath resolution before task execution. Once a task starts, the command's failure is final. Server and client test processes are never retried by the driver. Run `python -B -m unittest discover -s ci` to verify the retry boundaries.
+
+## Recover a release workstation
+
+[Restore the tools and private marketing library](workspace/docs/release-recovery.md) on a fresh machine. Use [Prepare marketing](workspace/docs/release-marketing.md#prepare-marketing) separately from a release check.

@@ -555,3 +555,7 @@ Run `python -B -m unittest discover -s workspace/tests` in the configuration che
 ## Trailer production
 
 Under Marketing, expand a mod's showcase to download the shot list or copy a request to Codex. Use [the trailer workflow](release-marketing.md#reusable-trailer-production) to start an edit, capture or reuse clips, preserve an edition in OneDrive and rebuild a reviewed package.
+
+### Prepare marketing
+
+Use the separate [Prepare marketing task](release-marketing.md#prepare-marketing) before launch. The release report checks the local plan for the candidate. Use [media recovery](release-recovery.md) to restore creative work on another installation.

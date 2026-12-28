@@ -13,7 +13,7 @@ from workbench_queue import artifact_path
 
 
 def register(sub, extra):
-    release = sub.add_parser("release", help="Check release evidence and optionally write a local review packet")
+    release = sub.add_parser("release", help="Check evidence and plan presence. Use marketing prepare separately for production.")
     release.add_argument("--mod")
     release.add_argument("--export", action="store_true")
     release.add_argument("--base", help="Previous shipped revision for a single mod export")
@@ -261,6 +261,8 @@ def inspect(data, project, coverage, reviews, dependency):
     except (KeyError, OSError, ValueError, subprocess.CalledProcessError) as exc:
         return dict(mod=mod, revision=rev, status="BLOCKED", blocked=["inputs"], pending=[],
                     gates={"inputs": dict(status="BLOCKED", reason=str(exc)[:500])})
+    from workbench_campaign import plan_status
+    gates["marketingPlan"] = plan_status(mod, rev)
     result = evaluate(data, coverage, gates, review)
     result.update(version=version, branch=project["branch"], repository=project["repository"],
                   actions=[r for r in data["maintenance"] if r["mod"] == mod])

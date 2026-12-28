@@ -446,13 +446,20 @@ def production_brief(mod, revision, files, read):
         except (KeyError, ValueError, TypeError):
             brief["error"] = "Check the committed production recipe"
     verb = "Refresh" if brief.get("edition") else "Create"
-    brief["request"] = (f"{verb} the {title} marketing kit from the current main checkout using Workbench. "
+    brief["request"] = (f"{verb} the {title} pre-release marketing kit using Workbench marketing prepare {mod}. "
+                        "Draft the launch plan, listing copy and private outreach tracker. "
                         "Prepare a 14-second cut, 26-second trailer, thumbnail, subtitles and script. "
                         "Preserve private sources in OneDrive. Show me the verified drafts before publication.")
     return brief
 
 
 def marketing(mode, **args):
+    if mode == "prepare":
+        from workbench_campaign import prepare
+        return prepare(**args)
+    if mode in ("backup", "restore"):
+        import workbench_media_backup
+        return getattr(workbench_media_backup, mode)(**args)
     if mode in ("start", "index"):
         from workbench_production import start, index
         if mode == "index":
@@ -494,6 +501,18 @@ def register(sub, extra):
     family = sub.add_parser("marketing", help="Audit a README and prepare a local marketing draft")
     commands = family.add_subparsers(dest="mode", required=True)
     showcase.register(commands)
+    prep = commands.add_parser("prepare", help="Prepare the pre-release launch plan, copy, shot list and available films")
+    prep.add_argument("mod", choices=PROFILES)
+    prep.add_argument("--checkout")
+    prep.add_argument("--base")
+    prep.add_argument("--library", dest="library_root", type=Path)
+    prep.add_argument("--ffmpeg", type=Path)
+    prep.add_argument("--plan-only", action="store_true", help="Skip rendering an existing production")
+    for mode in ("backup", "restore"):
+        task = commands.add_parser(mode, help=f"{mode.title()} local plans, takes and drafts in a private snapshot")
+        task.add_argument("mod", choices=PROFILES)
+        task.add_argument("--edition", required=True)
+        task.add_argument("--library", dest="library_root", type=Path)
     starter = commands.add_parser("start", help="Create a new local trailer plan with both timelines")
     starter.add_argument("mod", choices=PROFILES)
     starter.add_argument("--checkout")

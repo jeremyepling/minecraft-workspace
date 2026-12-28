@@ -49,3 +49,7 @@ python -B tools/workbench.py release-review hammer <revision> changes --area wat
 Review a dependency candidate or a completed watch's flagged gaps against the actual change. Use the corresponding gate's `reviewKey` and cite the matching evidence. An altered candidate set, new watch attempt or changed revision invalidates the previous decision. The original findings stay in the report. Approval never supplies missing runtime evidence. Do not approve a check that still needs execution.
 
 A focused watch leaves full release coverage outstanding. Use the [version workflow](release-management.md) for the actual release, inspect current hosted CI separately and check the applicable manual or client cases. Workbench does not issue tags or releases.
+
+## Marketing plan check
+
+The marketingPlan row checks for a nonempty local plan with a completed receipt matching this mod and exact revision. Missing or outdated plans show REVIEW. The check never launches a client, produces a film, reads OneDrive or starts outreach. It runs independently of editorial review. Use [Prepare marketing](release-marketing.md#prepare-marketing) as a separate pre-release task. A present plan can still have missing footage.

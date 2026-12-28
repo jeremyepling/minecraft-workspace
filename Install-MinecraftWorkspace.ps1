@@ -4,6 +4,7 @@ param(
     [string]$MinecraftRoot = (Split-Path -Parent $PSScriptRoot),
     [switch]$InstallCodex,
     [string]$CodexHome,
+    [string]$ReleaseTools,
     [Parameter(ParameterSetName = 'Check')]
     [switch]$Check,
     [Parameter(ParameterSetName = 'List')]
@@ -11,6 +12,29 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+if ($ReleaseTools) {
+    if ($List) { throw 'Use -ReleaseTools with Install or Check.' }
+    $recovery = @{
+        'mouse/asm.jar' = '6f3828a215c920059a5efa2fb55c233d6c54ec5cadca99ce1b1bdd10077c7ddd'
+        'showcase/ffmpeg.exe' = 'e9fd5e711debab9d680955fc1e38a2c1160fd280b144476cc3f62bc43ef49db1'
+    }
+    foreach ($name in $recovery.Keys) {
+        $inputFile = Join-Path $ReleaseTools (Split-Path -Leaf $name)
+        $localTool = Join-Path $MinecraftRoot "workspace/.tools/$name"
+        if ((Get-FileHash -LiteralPath $inputFile -Algorithm SHA256).Hash -ne $recovery[$name]) {
+            throw "Recovery file differs from the recorded tool: $inputFile"
+        }
+        if (!(Test-Path -LiteralPath $localTool)) {
+            if ($Check) { throw "Missing $localTool" }
+            if (!$PSCmdlet.ShouldProcess($localTool, 'Restore verified release tool')) { continue }
+            [IO.Directory]::CreateDirectory((Split-Path -Parent $localTool)) | Out-Null
+            [IO.File]::Copy($inputFile, $localTool, $false)
+        }
+        if ((Get-FileHash -LiteralPath $localTool -Algorithm SHA256).Hash -ne $recovery[$name]) {
+            throw "Different tool already present, preserved $localTool"
+        }
+    }
+}
 if ($InstallCodex -and !$CodexHome) {
     $CodexHome = if ($env:CODEX_HOME) {
         $env:CODEX_HOME

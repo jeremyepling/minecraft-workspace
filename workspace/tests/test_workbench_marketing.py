@@ -78,6 +78,22 @@ class MarketingTest(unittest.TestCase):
         result = marketing.report("hammer", checkout=self.checkout)
         return result, {row["id"]: row for row in result["items"]}
 
+    def test_prepare_is_separate_and_plan_is_revision_specific(self):
+        from workbench_campaign import plan_status
+        rev = marketing.report("hammer")["revision"]
+        self.assertEqual(plan_status("hammer", rev)["status"], "REVIEW")
+        with patch("workbench_production.render") as renderer:
+            result = marketing.marketing("prepare", mod="hammer")
+            renderer.assert_not_called()
+        folder = Path(result["folder"])
+        self.assertTrue((folder / "draft.json").is_file())
+        self.assertTrue((folder / "Listing-and-shots.md").is_file())
+        self.assertIn("Hammer", (folder / "Launch-plan.md").read_text(encoding="utf-8"))
+        self.assertEqual(plan_status("hammer", rev)["status"], "PASS")
+        self.assertEqual(plan_status("hammer", "a"*40)["status"], "REVIEW")
+        (folder / "Launch-plan.md").write_text(" ")
+        self.assertEqual(plan_status("hammer", rev)["status"], "REVIEW")
+
     def test_unrelated_checkout_cannot_stand_in_for_the_registered_mod(self):
         other = self.root / "unrelated"
         subprocess.run(["git", "clone", "-q", "--local", str(self.checkout), str(other)], check=True)

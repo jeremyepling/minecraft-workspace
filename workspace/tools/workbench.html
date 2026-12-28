@@ -316,9 +316,11 @@ const views=[
  ['Watch','Automatic regressions','Checks on primary revisions. Inspect completed steps, gaps and log paths before requesting a retry.',
    data.releases.map(r=>{const w=r.gates.watch||r.gates.inputs;return [names[r.mod],w.status,
      [r.revision?.slice(0,8),...(w.completed||[]),...(w.gaps||[]),w.reason].filter(Boolean).join(' · '),{...w,mod:r.mod}]})],
- ['Marketing','Trailers and media','Expand a showcase to start a trailer, copy a request for Codex or review existing footage.',
+ ['Marketing','Prepare marketing','Before release, expand a showcase to prepare the launch plan, trailer, thumbnail and outreach drafts.',
    data.releases.flatMap(r=>{const m=r.gates.marketing||r.gates.inputs;return [
      [names[r.mod],m.status,[r.revision?.slice(0,8),r.gates.editorial?.review?.decision||'Awaiting review',m.reason].filter(Boolean).join(' · '),{...m,mod:r.mod}],
+     ...(r.gates.marketingPlan?[[names[r.mod]+' / Launch plan',r.gates.marketingPlan.status,
+       r.gates.marketingPlan.reason,{...r.gates.marketingPlan,mod:r.mod}]]:[]),
      ...(m.items||[]).map(i=>[names[r.mod]+' / '+i.id,i.status,i.detail,{...i,mod:r.mod}])]})],
  ['Efficiency','Factory efficiency · 30 days','Local parity minutes add across parallel runs. Repeat passes may be intentional. Mixed outcomes need investigation. Expand a mod for evidence IDs and delivery times.',
    data.efficiency.map(r=>[names[r.mod],r.possibleFlakes.length?'REVIEW':'HISTORY',
@@ -637,6 +639,7 @@ function render(){
        row.append(text('b',key),text('span',g.status,'badge '+g.status));
        block.append(row);
        if(g.reason) block.append(text('div',g.reason,'meta'));
+       if(key==='marketingPlan' && g.command) block.append(text('pre',g.command));
      }
      if(record.id==='showcase' && record.evidence){
        const p=record.evidence.production;
@@ -665,8 +668,7 @@ function render(){
            block.append(text('div',[p.source.slice(0,8),p.assets+' inputs',...p.films.map(f=>f.seconds+' s'),
              p.pinned?'Reference hashes saved':'Draft'].join(' · '),'meta'));
          }
-         const steps=p.edition?['render','verify','package']:['start'];
-         block.append(text('pre',steps.map(k=>'python -B tools/workbench.py marketing '+k+' '+record.mod).join('\n')));
+         block.append(text('b','Prepare marketing'),text('pre','python -B tools/workbench.py marketing prepare '+record.mod));
        }
        const gallery=text('div','','frames');
        for(const asset of record.evidence.assets){

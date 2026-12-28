@@ -72,6 +72,30 @@ class ProductionTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             lib.archive("hammer", "private", folder, dest)
 
+    def test_marketing_recovery_is_scoped_checked_and_repeatable(self):
+        import workbench_media_backup as snapshots
+        library = self.root / "drive"
+        self.plan("hammer")
+        self.plan("florafauna")
+        source = self.root / "marketing/hammer/first/Launch-plan.md"
+        source.parent.mkdir(parents=True)
+        source.write_text("Launch plan")
+        receipt = snapshots.backup("hammer", "first", library)
+        self.assertTrue(Path(receipt["folder"]).exists())
+        fresh = self.root / "clean"
+        with patch.multiple(wb, DATA=fresh, DB=fresh / "history.sqlite3"):
+            self.assertGreater(snapshots.restore("hammer", "first", library)["restored"], 0)
+            self.assertEqual(snapshots.restore("hammer", "first", library)["restored"], 0)
+            self.assertFalse((fresh / "productions/florafauna").exists())
+            plan = fresh / source.relative_to(self.root)
+            plan.write_text("work in progress")
+            with self.assertRaises(ValueError):
+                snapshots.restore("hammer", "first", library)
+            self.assertEqual(plan.read_text(), "work in progress")
+        with self.assertRaises(ValueError):
+            snapshots.allowed("marketing/hammer/../side.txt", "hammer")
+        self.assertFalse(snapshots.allowed("marketing/hammer/first/script.ps1", "hammer"))
+
     def test_package_is_allowlisted(self):
         folder, recipe = self.plan("hammer")
         for name in prod.outputs(recipe):

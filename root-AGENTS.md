@@ -6,6 +6,8 @@ Read the [architecture map](workspace/ARCHITECTURE.md). For shared changes use [
 
 ## Coordinator and model selection
 
+Treat **Prepare marketing** as its own pre-release task for any standalone mod. A request to create a mod's marketing kit uses `python -B tools/workbench.py marketing prepare <mod>` and the marketing skill. Complete or clearly identify missing footage, review the actual cuts and keep a private backup. A readiness question, release check or export only checks for a matching plan. Never infer authorization to produce or publish from a release check.
+
 For trailer production and reusable media, use [Workbench marketing](workspace/docs/release-marketing.md#reusable-trailer-production). Keep public recipes in the mod, shared tools here and large inputs and private outreach in the personal OneDrive media library. Preserve source editions before cleanup. Review both cuts against their actual capture revisions. Local packaging does not publish.
 
 For standalone releases use [minecraft-release-readiness](workspace/skills/minecraft-release-readiness/SKILL.md) and [minecraft-release-marketing](workspace/skills/minecraft-release-marketing/SKILL.md). The release editor prepares player-facing material and the release reviewer checks the exact candidate. Look up existing [watch results](workspace/docs/regression-watch.md) before launching duplicate checks. Workbench release reports and editorial decisions do not publish downloads.
