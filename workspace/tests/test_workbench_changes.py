@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import ecosystem
 import workbench as wb
 import workbench_changes as changes
+import workbench_flow as flow
 import workbench_integrations as checks
 from versioning import bump_patch
 
@@ -259,9 +260,41 @@ class ChangeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Affected integrations"):
             merge()
         self.assertEqual(git(self.main, "rev-parse", "HEAD"), self.before)
-        self.assertTrue(run(False)["passed"])
+        current = run(False)
+        self.assertTrue(current["passed"])
+        with patch.object(flow.analysis, "regress", return_value={}):
+            key = flow.start(self.mod, self.branch, "Full", "Tool", "Select tool", "owner")["id"]
+            attempt = flow.submit(key)
+        with wb.database() as con:
+            changes.queue.save(con, changes.queue.lookup(con, attempt["queueId"]), "PASS")
+        flow.report(key, attempt["id"], "review", "pass", "reviewer", "reviewed")
+        self.assertFalse(flow.capture_handoffs(changes.change(self.mod, self.branch)))
+        flow.report(key, attempt["id"], "verify", "pass", "tester", "checked")
+        with self.assertRaisesRegex(RuntimeError, "interrupted"):
+            with changes.verified_merge(self.projects[self.mod]["repository"], self.branch, self.before, after):
+                raise RuntimeError("interrupted")
+        self.assertNotIn("landing", flow.show(key))
         merge()
         self.assertEqual(git(self.main, "rev-parse", "HEAD^"), after)
+        with patch.object(changes, "change", side_effect=AssertionError("Replanned against moved main")):
+            handoff = flow.show(key)
+            self.assertEqual(handoff["status"], "HANDOFF")
+            self.assertEqual(handoff["landing"]["base"], self.before)
+            self.assertEqual(handoff["landing"]["localMain"], git(self.main, "rev-parse", "HEAD"))
+            self.assertEqual(handoff["integrations"][0]["sha256"], current["items"][0]["sha256"])
+            flow.close(key, "Delivered")
+            self.assertEqual(flow.show(key)["status"], "CLOSED")
+
+    def test_misleading_patch_marker_cannot_cover_other_changes(self):
+        self.start("hammer")
+        original = Path.cwd()
+        self.addCleanup(os.chdir, original)
+        os.chdir(self.main)
+        self.assertEqual(bump_patch.verified_landing(self.before), self.before)
+        write(self.main, "gradle.properties", "mod_id=hammer\nmod_version=0.0.2\nother=changed\n")
+        git(self.main, "commit", "-qam", "Minecraft-Patch-For: " + self.before)
+        with self.assertRaisesRegex(ValueError, "Unexpected local main"):
+            bump_patch.verified_landing(self.before)
 
     def test_unavailable_slot_does_not_launch(self):
         self.start("builders-workshop")

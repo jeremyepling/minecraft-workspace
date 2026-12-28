@@ -1,3 +1,4 @@
+import hashlib
 import json
 import sys
 import tempfile
@@ -78,6 +79,33 @@ class EfficiencyTest(unittest.TestCase):
             mcp.call("minecraft_metrics", {"days":0})
         with self.assertRaises(ValueError):
             mcp.call("minecraft_metrics", {"usd":"1"})
+
+    def test_jar_matches_are_verified_per_target_and_advisory_only(self):
+        import workbench_queue as queue
+        sha = hashlib.sha512(b"jar").hexdigest()
+        archive = queue.artifact_path(sha)
+        archive.parent.mkdir()
+        archive.write_bytes(b"jar")
+        target = "26.3-fabric"
+        with wb.database() as con:
+            for rev, loader, dirty in [("first", target, None), ("same", target, None),
+                                       ("dirty", target, "edit"), ("other", "26.3-neoforge", None)]:
+                spec = dict(mod="hammer", kind="parity", revision=rev, targets=[loader], dirty=dirty)
+                job = queue.lookup(con, queue.insert(con, spec))
+                queue.save(con, job, "PASS", artifacts={loader: dict(sha512=sha)})
+                wb.append(con, "integration", wb.now(), dict(status="PASS", suite="lights",
+                          revisions={"hammer":rev}, target=loader))
+        match, = self.item()["jarMatches"]
+        self.assertEqual((match["before"], match["after"], match["target"]), ("first", "same", target))
+        self.assertTrue(match["advisoryOnly"])
+        self.assertEqual(match["repeatedSuites"][0]["suite"], "lights")
+        self.assertEqual(self.item()["repeatPasses"], 0)
+        with wb.database() as con:
+            wb.append(con, "integration", wb.now(), dict(status="RUNNING", suite="lights",
+                      revisions={"hammer":"same"}, target=target))
+        self.assertEqual(self.item()["jarMatches"][0]["repeatedSuites"], [])
+        archive.write_bytes(b"corrupt")
+        self.assertFalse(self.item()["jarMatches"])
 
     def test_repeats_and_inconsistent_attempts_are_distinct(self):
         with wb.database() as con:

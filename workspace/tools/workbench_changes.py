@@ -228,6 +228,10 @@ def change(mod, branch, run=False, offline=False):
                 superseded.add(mod)
     else:
         base, specs, contracts, rows = plan(mod, branch, offline)
+    return assessment(mod, branch, base, specs, rows, superseded)
+
+
+def assessment(mod, branch, base, specs, rows, superseded=()):
     return dict(mod=mod, branch=branch, base=base["revision"], revision=specs[mod]["revision"],
                 superseded=sorted(superseded), items=rows,
                 passed=not superseded and all(r["status"] in ("PASS", "UNAVAILABLE") for r in rows))
@@ -244,7 +248,18 @@ def verified_merge(repository, branch, before, after):
     with queue.exclusive(wb.DATA / "integration-merge.lock") as owner:
         if not owner:
             raise ValueError("Another Workbench merge is in progress")
-        result = change(mod, branch)
+        import workbench_flow as flow
+        from versioning.bump_patch import verified_landing
+        base, specs, _, rows = plan(mod, branch, False)
+        result = assessment(mod, branch, base, specs, rows)
         if (result["base"], result["revision"]) != (before, after) or not result["passed"]:
             raise ValueError("Affected integrations are missing, stale or unsuccessful. Run the Workbench preflight.")
+        ready = flow.capture_handoffs(result)
         yield
+        if ready:
+            for spec in specs.values():
+                queue.assert_pinned(spec)
+            for row in rows:
+                if row["status"] == "PASS":
+                    checks.verify_evidence(row)
+            flow.record_landing(ready, verified_landing(after))

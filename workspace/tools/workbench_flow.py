@@ -163,6 +163,8 @@ def close(key, note, partial=None):
             raise ValueError("Resolve outstanding checks and handoffs first")
         row = dict(workflow=key, step="close", submission=state["submission"], revision=state["revision"],
                    mod=work["mod"], owner=work["owner"], note=note)
+        if state.get("landing"):
+            row["landing"] = state["landing"]["id"]
         if partial is not None:
             # Keep the original incomplete submission and its evidence. Never write a pass.
             row.update(partial=True, priorStatus=state["status"], build=state["build"],
@@ -172,7 +174,42 @@ def close(key, note, partial=None):
     return row
 
 
-def status(con, work):
+def capture_handoffs(result):
+    """Snapshot only fully attested submissions while the original base is still checked out."""
+    ready = []
+    if not wb.DB.exists() or not result["passed"]:
+        return ready
+    with wb.database(readonly=True) as con:
+        con.execute("BEGIN")
+        for work in wb.rows(con, "workflow"):
+            if (work["mod"], work["branch"], work["scope"]) != (result["mod"], result["branch"], "Full"):
+                continue
+            state = status(con, work, result)
+            if state["status"] != "HANDOFF" or state.get("landing") or state["revision"] != result["revision"]:
+                continue
+            last = next(r for r in state["history"] if r["id"] == state["submission"])
+            fields = ("suite", "target", "status", "reason", "id", "sha256", "key", "revisions")
+            ready.append(dict(workflow=work["id"], mod=work["mod"], step="landed", owner=work["owner"],
+                              submission=last["id"], revision=last["revision"], base=result["base"],
+                              previous=state["history"][0]["id"], checks=state["checks"],
+                              queueId=last["queueId"], parityId=last["parityId"],
+                              integrations=[{k: r[k] for k in fields if k in r} for r in result["items"]]))
+    return ready
+
+
+def record_landing(ready, head):
+    # No SQLite write lock is held while Git changes main.
+    with wb.database() as con:
+        con.execute("BEGIN IMMEDIATE")
+        for snapshot in ready:
+            if steps(con, snapshot["workflow"])[0]["id"] != snapshot["previous"]:
+                raise ValueError("Handoff changed during merge. Review the local landing.")
+            if snapshot["queueId"] and queue.lookup(con, snapshot["queueId"])["state"] != "PASS":
+                raise ValueError("Build changed during merge")
+            wb.append(con, "handoff", wb.now(), dict(snapshot, localMain=head))
+
+
+def status(con, work, assessment=None):
     history = steps(con,work["id"])
     last = next((r for r in history if r["step"] == "submit"), None)
     row = dict(work, history=history, status="IMPLEMENT", next=["implementation","minecraft_regression_planner"])
@@ -182,6 +219,12 @@ def status(con, work):
             row["next"].insert(0, "minecraft_ecosystem_reviewer")
         return row
     row.update(revision=last["revision"], submission=last["id"])
+    landed = next((r for r in history if r["step"] == "landed" and r["submission"] == last["id"]), None)
+    if landed and history[0]["step"] in ("landed", "close"):
+        row.update(landing={k: landed[k] for k in ("id", "base", "revision", "localMain", "queueId", "parityId")},
+                   build="PASS", checks=landed["checks"], integrations=landed["integrations"])
+        if history[0] == landed:
+            return dict(row, status="HANDOFF", next=["coordinator"])
     if history[0]["step"] == "close":
         closed = history[0]
         if closed.get("partial"):
@@ -193,7 +236,7 @@ def status(con, work):
     row["build"] = build
     checks = {}
     for step in history:
-        if step.get("submission") == last["id"]:
+        if step.get("submission") == last["id"] and "result" in step:
             checks.setdefault(step["step"],step["result"])
     row["checks"] = checks
     if not current(work,last["revision"]):
@@ -209,7 +252,7 @@ def status(con, work):
     if work["scope"] == "Full" and work["branch"].startswith("feature/"):
         import workbench_changes
         try:
-            result = workbench_changes.change(work["mod"], work["branch"])
+            result = assessment or workbench_changes.change(work["mod"], work["branch"])
             row["integrations"] = [{"suite": r["suite"], "target": r["target"], "status": r["status"]}
                                    for r in result["items"]]
             if result["revision"] != last["revision"] or not result["passed"]:

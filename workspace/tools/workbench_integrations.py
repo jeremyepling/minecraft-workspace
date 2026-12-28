@@ -314,14 +314,37 @@ def java_environment():
     return env
 
 
-def failure_marker(log):
-    # Only retain a named test and tick or phase. Raw launcher text stays local.
+def log_tail(log):
     try:
         with log.open("rb") as handle:
             handle.seek(max(0, log.stat().st_size - 256 * 1024))
-            tail = handle.read().decode("utf8", errors="replace")
+            return handle.read().decode("utf8", errors="replace")
     except OSError:
-        return None
+        return ""
+
+
+def generated_source(log, paths, target):
+    """Fingerprint only the first javac diagnostic inside a pinned generated source tree."""
+    for match in re.finditer(r"(?m)^([^\r\n]+\.java):(\d+): error:", log_tail(log)):
+        path = Path(match[1].strip())
+        if not path.is_absolute() or ".." in path.parts:
+            continue
+        for mod, checkout in paths.items():
+            root = checkout / "versions" / target / "build/generated/stonecutter"
+            if not path.is_relative_to(root):
+                continue
+            try:
+                # Never follow junctions or links from a compiler diagnostic.
+                if path.resolve(strict=True) == checkout.resolve() / path.relative_to(checkout):
+                    return dict(mod=mod, path=path.relative_to(checkout).as_posix(),
+                                line=int(match[2]), sha256=digest(path))
+            except (OSError, ValueError, RuntimeError):
+                continue
+
+
+def failure_marker(log):
+    # Only retain a named test and tick or phase. Raw launcher text stays local.
+    tail = log_tail(log)
     match = re.search(r" - ([a-z0-9_]+:[a-z0-9_./-]+): [^\r\n]*? on tick (\d+)", tail)
     if match:
         return f"{match[1]} at tick {match[2]}"
@@ -336,7 +359,7 @@ def execute(row, specs, contracts, offline):
     log = work / "run.log"
     row = dict(row, status="RUNNING", log=str(log), evidence=str(evidence), runnerPid=os.getpid())
     for key in ("stamp", "id", "tests", "absentTests", "reason", "providers", "sha256", "buildSha256",
-                "staleMod", "failure"):
+                "staleMod", "failure", "generatedSource", "exitCode", "pinError"):
         row.pop(key, None)
     save(row, contracts)
     paths = {m: Path(specs[m]["checkout"]) for m in row["mods"]}
@@ -351,11 +374,23 @@ def execute(row, specs, contracts, offline):
 
     try:
         check_inputs()
-        with log.open("xb") as out:
-            subprocess.run(command(row, paths, evidence, offline), cwd=wb.HOME,
-                           stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, check=True,
-                           env=java_environment(),
-                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        args, env = command(row, paths, evidence, offline), java_environment()
+        try:
+            with log.open("xb") as out:
+                subprocess.run(args, cwd=wb.HOME, stdout=out, stderr=subprocess.STDOUT,
+                               stdin=subprocess.DEVNULL, check=True, env=env,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except subprocess.CalledProcessError as failure:
+            row["exitCode"] = failure.returncode
+            if source := generated_source(log, paths, row["target"]):
+                row["generatedSource"] = source
+            try:
+                check_inputs()
+            except queue.Superseded:
+                raise
+            except ERRORS as exc:
+                row["pinError"] = str(exc)
+            raise
         result = read(evidence)
         details = validate(row, result)
         if row["kind"] == "combined":

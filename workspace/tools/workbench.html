@@ -218,7 +218,9 @@ const exploration = r => [(names[r.mod]||r.mod)+' / '+r.scenario+' · seed '+r.s
 const resolved = new Set(data.explorations.filter(r=>r.control && r.outcome==='PASS' && !r.dirty).map(r=>r.replayOf));
 inbox.push(...data.explorations.filter(r=>!r.historical && !r.replayOf && r.outcome!=='PASS' && !resolved.has(r.id)).map(exploration));
 for(const w of data.warnings) inbox.push(['Import warning','UNKNOWN',w,{}]);
-const handoffs=data.workflows.map(w=>[w.title,w.status,[names[w.mod],w.branch,w.scope,w.owner,w.acceptance,...(w.reason?[w.reason]:[]),...w.next].join(' · '),w]);
+const handoffs=data.workflows.map(w=>[w.title,w.status,[names[w.mod],w.branch,w.scope,w.owner,w.acceptance,
+ ...(w.landing?['Verified '+w.landing.revision.slice(0,8)+' → local main '+w.landing.localMain.slice(0,8)]:[]),
+ ...(w.reason?[w.reason]:[]),...w.next].join(' · '),w]);
 inbox.push(...handoffs.filter(([,state])=>['BLOCKED','STALE','HANDOFF'].includes(state)));
 const restart = r => r.mod!=='frenchies'
   ? [r.title,r.outcome,[r.target,r.players+' players',r.loaded[r.modId],r.revision.slice(0,8),r.failure || 'Saved and reopened · '+r.assertions.join(', '),date(r.stamp)].join(' · '),r]
@@ -320,7 +322,7 @@ const views=[
      ...(m.items||[]).map(i=>[names[r.mod]+' / '+i.id,i.status,i.detail,{...i,mod:r.mod}])]})],
  ['Efficiency','Factory efficiency · 30 days','Local parity minutes add across parallel runs. Repeat passes may be intentional. Mixed outcomes need investigation. Expand a mod for evidence IDs and delivery times.',
    data.efficiency.map(r=>[names[r.mod],r.possibleFlakes.length?'REVIEW':'HISTORY',
-     [r.buildMinutes+' build min',r.repeatPasses+' repeat passes',r.reusedWatches.length+' watches with reuse',
+     [r.buildMinutes+' build min',r.repeatPasses+' repeat passes',(r.jarMatches||[]).length+' JAR matches',r.reusedWatches.length+' watches with reuse',
       r.reusedHandoffs.length+' handoffs with reuse',r.possibleFlakes.length+' inconsistent checks',
       r.medianLeadMinutes==null?'No completed features':r.medianLeadMinutes.toFixed(1)+' min median to done',
       r.costUsd==null?'Cost unknown':'$'+r.costUsd+' recorded'].join(' · '),r])]
@@ -617,6 +619,12 @@ function render(){
    block.append(head);
    block.ontoggle=()=>{
      if(!block.open || block.children.length!==1) return;
+     for(const match of record.jarMatches||[]){
+       const suites=match.repeatedSuites.map(s=>s.suite).join(', ');
+       block.append(text('b',match.target+' · '+match.before.slice(0,8)+' → '+match.after.slice(0,8)));
+       block.append(text('div','Identical JAR · report only'+(suites?' · repeated suites include '+suites:''),'meta'));
+       block.append(text('div',match.jobs.join(' / '),'meta'));
+     }
      for(const check of record.possibleFlakes||[]){
        if(check.kind!=='integration') continue;
        block.append(text('b',check.check+' · '+check.revision.slice(0,8)));

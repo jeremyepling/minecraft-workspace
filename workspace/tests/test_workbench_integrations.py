@@ -125,6 +125,34 @@ class IntegrationTest(unittest.TestCase):
         log.write_text("Failed playtests: mininglight phase 1. Logs: private")
         self.assertEqual(checks.failure_marker(log), "mininglight phase 1")
 
+    def test_compiler_failure_rechecks_pins_and_keeps_generated_source(self):
+        root = Path(self.specs["builders-workshop"]["checkout"])
+        source = root / "versions/26.3-neoforge/build/generated/stonecutter/main/java/BrushService.java"
+        source.parent.mkdir(parents=True)
+        source.write_text("class BrushService {}")
+
+        def compiler(args, **kwargs):
+            self.assertEqual(kwargs["stderr"], checks.subprocess.STDOUT)
+            kwargs["stdout"].write(f"{source}:142: error: cannot find symbol\n".encode())
+            raise checks.subprocess.CalledProcessError(2, args)
+
+        self.launch.side_effect = compiler
+        for error, expected in [(None, "FAIL"), (checks.queue.Superseded("moved"), "SUPERSEDED"),
+                                (OSError("Git unavailable"), "FAIL")]:
+            checks.queue.assert_pinned.side_effect = [None, error]
+            row = checks.integrations(**self.scope, run=True, fresh=True)["items"][0]
+            self.assertEqual((row["status"], row["exitCode"]), (expected, 2))
+            self.assertEqual(row["generatedSource"]["sha256"], checks.digest(source))
+            self.assertEqual(row["generatedSource"]["line"], 142)
+            self.assertIn("cannot find symbol", Path(row["log"]).read_text())
+            self.assertEqual("pinError" in row, isinstance(error, OSError))
+        self.assertEqual(checks.queue.assert_pinned.call_count, 6)
+        outside = root / "Secret.java"
+        outside.write_text("not generated")
+        log = self.home / "other.log"
+        log.write_text(f"{outside}:10: error: missing")
+        self.assertIsNone(checks.generated_source(log, {"mod": root}, self.scope["target"]))
+
     def test_superseded_inputs_never_count_as_assertions_or_dispatch_dependents(self):
         checks.queue.assert_pinned.side_effect = checks.queue.Superseded("revision changed")
         result = checks.integrations(suite="workshop-storage", run=True)

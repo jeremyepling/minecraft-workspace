@@ -1,6 +1,7 @@
 """Read local Workbench receipts. Only record-cost writes an event."""
 from collections import Counter, defaultdict
 import csv
+import hashlib
 import json
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -252,6 +253,64 @@ def integration_retries(mod, history, since):
                        check=row["target"] + " / " + row["suite"], outcomes=outcomes, attempts=attempts)
 
 
+def archived_builds(jobs, mod, since=""):
+    """Latest clean queue attempt per revision and target, newest first."""
+    latest = {}
+    for job in jobs:
+        if job.get("kind") != "parity":
+            continue
+        spec = job["spec"]
+        if (spec["mod"] != mod or spec.get("dirty")
+                or job.get("completed", job["queued"]) < since):
+            continue
+        for target in spec["targets"]:
+            latest.setdefault((spec["revision"], target), job)
+    return latest
+
+
+def verified_jar(job, target):
+    import workbench_queue as queue
+    if not job or job["state"] != "PASS":
+        return None
+    try:
+        checksum = job["artifacts"][target]["sha512"]
+        with queue.artifact_path(checksum).open("rb") as jar:
+            if hashlib.file_digest(jar, "sha512").hexdigest() == checksum:
+                return checksum
+    except (OSError, KeyError, TypeError, ValueError):
+        return None
+
+
+def repeated_jars(mod, history, since):
+    """Report matching archives and observed suite names. No gate consumes these leads."""
+    builds = archived_builds(history["queue"], mod, since)
+    suites = defaultdict(dict)
+    for row in history["integration"]:
+        rev = row.get("revisions", {}).get(mod)
+        if row["stamp"] >= since and (rev, row["target"]) in builds:
+            suites[rev, row["target"]].setdefault(row["suite"], row)
+    previous, checked = {}, {}
+    for (rev, target), job in reversed(builds.items()):
+        sha = job.get("artifacts", {}).get(target, {}).get("sha512")
+        if job["state"] != "PASS" or not sha:
+            continue
+        key = (target, sha)
+        old = previous.get(key)
+        previous[key] = rev
+        if not old:
+            continue
+        if sha not in checked:
+            checked[sha] = verified_jar(job, target)
+        if not checked[sha]:
+            continue
+        before, after = suites[old, target], suites[rev, target]
+        repeated = [dict(suite=name, receipts=[before[name]["id"], after[name]["id"]])
+                    for name in sorted(before.keys() & after.keys())
+                    if before[name]["status"] == after[name]["status"] == "PASS"]
+        yield dict(before=old, after=rev, target=target, sha512=sha, advisoryOnly=True,
+                   jobs=[builds[old, target]["id"], job["id"]], repeatedSuites=repeated)
+
+
 def summarize(mod, history, since):
     def rows(kind):
         return [r for r in history[kind] if r["mod"] == mod and r["stamp"] >= since]
@@ -303,6 +362,7 @@ def summarize(mod, history, since):
         costs[r["agent"]] += r["microUsd"]
     return dict(mod=mod, builds=len(builds), buildMinutes=round(elapsed, 2),
                 repeatPasses=len(repeats), repeatMinutes=round(sum(r["minutes"] for r in repeats), 2),
+                jarMatches=list(repeated_jars(mod, history, since)),
                 repeats=repeats, verifiedWatches=len(watched), reusedWatches=saved, reusedHandoffs=handoffs,
                 possibleFlakes=mixed, deliveries=delivered,
                 medianLeadMinutes=median(r["minutes"] for r in delivered) if delivered else None,
@@ -320,6 +380,7 @@ def report(mod=None, days=30):
         with wb.database(readonly=True) as con:
             con.execute("BEGIN")
             history["parity"] = list(wb.history(con))
+            history["queue"] = list(wb.queue_rows(con))
             for kind in ("feature", "handoff", "watch", "junit", "exploration", "sequence-case",
                          "restart", "multiplayer", "agent-cost", "integration"):
                 history[kind] = list(wb.rows(con, kind))

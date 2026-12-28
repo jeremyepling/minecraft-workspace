@@ -53,12 +53,16 @@ def eligible(event, repository):
     return any(map(shipped, paths))
 
 
-def increment(content):
+def patched(content):
     major, minor, patch = version(content)
-    path = Path(PROPERTIES)
     updated = f"{major}.{minor}.{patch + 1}"
     start, end = VERSION.search(content).span(1)
-    path.write_bytes(content[:start] + updated.encode() + content[end:])
+    return updated, content[:start] + updated.encode() + content[end:]
+
+
+def increment(content):
+    updated, data = patched(content)
+    Path(PROPERTIES).write_bytes(data)
     return updated
 
 
@@ -80,6 +84,21 @@ def wide_check(record=False, now=None):
     git("config", "--local", key, f"{start} {count} {reminded}")
 
 
+def verified_landing(candidate):
+    head = git("rev-parse", "HEAD").decode().strip()
+    if git("branch", "--show-current").strip() != b"main" or git("status", "--porcelain"):
+        raise ValueError("Expected clean local main after merge")
+    if head == candidate:
+        return head
+    if (git("rev-list", "--parents", "-1", head).decode().split() != [head, candidate]
+            or git("diff", "--name-only", "-z", candidate, head) != b"gradle.properties\0"
+            or git("diff", "--summary", candidate, head)
+            or "Minecraft-Patch-For: " + candidate not in git("log", "-1", "--format=%B", head).decode().splitlines()
+            or git("show", head + ":" + PROPERTIES) != patched(git("show", candidate + ":" + PROPERTIES))[1]):
+        raise ValueError("Unexpected local main change after the verified feature")
+    return head
+
+
 def merge_local(repository, branch):
     """Fast-forward a verified local feature, committing the patch before packaging."""
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -98,10 +117,11 @@ def merge_local(repository, branch):
         if git("status", "--porcelain") or git("rev-parse", "HEAD").decode().strip() != before:
             raise ValueError("Main changed during the integration check")
         git("merge", "--ff-only", after)
+        if bump:
+            updated = increment(Path(PROPERTIES).read_bytes())
+            git("commit", "-m", "Bump patch to " + updated, "-m", "Minecraft-Patch-For: " + after,
+                "--", PROPERTIES)
     if bump:
-        updated = increment(Path(PROPERTIES).read_bytes())
-        git("commit", "-m", "Bump patch to " + updated, "-m", "Minecraft-Patch-For: " + after,
-            "--", PROPERTIES)
         try:
             wide_check()
         except (ValueError, subprocess.CalledProcessError) as error:
