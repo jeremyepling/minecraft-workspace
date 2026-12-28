@@ -42,3 +42,31 @@ For archived 26.3 Fabric footage, use `marketing import frenchies bubbles --sour
 ## Review before a release
 
 Open **Marketing** in the [dashboard](workbench.md) and expand the mod’s **showcase** row. It previews the latest local GIF and still per scene, offers repeatable commands and lists changed paths. The audit compares a draft’s source revision or a committed README asset’s last edit with the candidate. That edit date only establishes a comparison point. Runtime source, resources and build changes prompt review. README edits and test-only changes leave existing footage alone. Review any missing, altered or unverified draft. Inspect each flagged visual before deciding whether to recapture it. The audit, dashboard and release export never launch the game or publish media.
+
+## Reusable trailer production
+
+Open **Marketing → showcase** for a mod. Download its shot list or copy a request for Codex. The dashboard and `minecraft_marketing` report the creative brief, recorded source revision, durations and reference hash availability. They never start Minecraft, read cloud files, enqueue a job or publish. Run commands from the installed workspace. Substitute `hammer`, `builders-workshop`, `florafauna` or `frenchies`.
+
+### Rebuild an existing production
+
+```powershell
+python -B tools/workbench.py marketing render frenchies --output .workbench/productions/frenchies/take-1
+python -B tools/workbench.py marketing verify frenchies --output .workbench/productions/frenchies/take-1
+python -B tools/workbench.py marketing package frenchies --output .workbench/productions/frenchies/take-1
+```
+
+Use a fresh output folder for each render. Omitting `--output` uses `.workbench/productions/<mod>/<edition>`. All three commands read the committed `docs/marketing/production.json` and the script from the registered checkout. Pass `--checkout` for a feature worktree. Outputs stay local. A failed render may leave partial results. Keep them for diagnosis and use a new directory.
+
+Use Windows with PowerShell 7, Python 3.11 or newer and a trusted FFmpeg build with libx264. Install it at `.tools/showcase/ffmpeg.exe` or pass `--ffmpeg`. Check its SHA-256 against the recipe first. Frenchies uses FFmpeg 6.0 essentials. The default private library root is `Minecraft Mod Media` inside OneDriveConsumer, falling back to OneDrive. Use `--library` to point to that folder in a restored copy. Ensure the files are locally readable. The renderer never executes tools from the library.
+
+### Create a production
+
+1. Run `python -B tools/workbench.py marketing start hammer`. Inspect the new draft folder. The shot plan uses the mod's own highlights. The suggested 14- and 26-second timelines share the same clips and a two-second end card. Edit the cuts, captions, palette, edition, provenance and script before recording. The plan alone supplies no footage.
+2. Check `marketing scenes hammer` and `marketing takes hammer`. Have the assigned playtester run `marketing capture hammer throw-input` for new material. This aliases the guarded record command. Confirm the hidden input guard, all-sound mute marker and the correct build. Keep actual scene results separate from staged footage. Use the scenario author for missing fixtures.
+3. Run `marketing render <take-id> --clip --start 0 --duration 5` to export a silent 1280×720 H.264 source at 30 fps. A still uses `--still`. The default remains GIF. Keep source takes and their provenance. Use an original or authorized soundtrack and a PNG thumbnail. The last clip supplies the animated title. Each mix is a cut-length AAC track in M4A. Review both mixes and both end cards.
+4. Collect the named inputs in a flat folder separate from the mod checkout. In `draft.json`, specify zero-based start frames and positive frame counts. Use `null` for no caption, `title` for the pre-rendered logo, or a caption ID. Adjacent equal IDs share a card. The pixel cards accept short lines at bottom left or top right. Keep the script and shot provenance accurate for mixed revisions.
+5. Run `marketing index hammer --draft <draft-folder> --source <inputs>` to generate an unapproved `production.json`. It hashes the selected files and encoder. Review and commit only that file, `Script.txt` and public notes under the owning mod's `docs/marketing/`. Keep secrets, personal paths, contacts, binaries, logs and private release plans out of Git.
+6. Run `marketing preserve hammer --checkout <worktree> --source <inputs>`. This copies only pinned inputs to `<mod>/sources/<edition>` with SHA-256 readback. Repeating checks existing content. Use a new edition to change inputs. For curated raw footage, editable art and private planning files use `marketing archive hammer --edition <new-id> --source <curated-folder>`. This writes a separate private snapshot and checksum index. Check the local OneDrive client's sync status separately. Never delete the originals based solely on copy success.
+7. Render the draft. Review the decoded films, script, subtitles, thumbnail, provenance and rights. After editorial selection, commit the reported hashes under `approved` in the recipe. This records the chosen files only. Verify and package the same directory. The ZIP allowlist contains only the thumbnail, script, named MP4s and SRTs. Missing or changed files stop packaging. Recheck any changed shots before reusing a previous production. Public distribution is a separate decision.
+
+The dashboard also offers **Download edit plan**. This saves the starter JSON for the selected mod. Rename it to `draft.json` and pair it with the shot list as `Script.txt` when working outside the CLI. The palette comes from `marketingPalette` in the ecosystem registry. Adjust it in the draft before indexing. The dashboard plan always starts a new edit. Use the committed production file to reproduce an existing cut.

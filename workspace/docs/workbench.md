@@ -551,3 +551,7 @@ The MCP tools query existing history. The refresh command ingests archived files
 ### Development
 
 Run `python -B -m unittest discover -s workspace/tests` in the configuration checkout. Verify the installed dashboard and test the MCP stdio handshake. Future changes should preserve the read-only interface until a separately reviewed command vocabulary and resource scheduler are available.
+
+## Trailer production
+
+Under Marketing, expand a mod's showcase to download the shot list or copy a request to Codex. Use [the trailer workflow](release-marketing.md#reusable-trailer-production) to start an edit, capture or reuse clips, preserve an edition in OneDrive and rebuild a reviewed package.

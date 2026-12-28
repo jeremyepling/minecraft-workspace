@@ -29,6 +29,7 @@ class WorkbenchTest(unittest.TestCase):
                      "tools/workbench_evidence.py", "tools/workbench_flow.py", "tools/workbench_regression.py",
                      "tools/workbench_maintenance.py", "tools/workbench_release.py", "tools/workbench_watch.py",
                      "tools/workbench_marketing.py", "tools/workbench_showcase.py", "tools/workbench_dependencies.py",
+                     "tools/workbench_production.py", "tools/marketing_library.py",
                      "tools/ecosystem.py", "tools/workbench_metrics.py", "worlds/field-day.json"]:
             (self.home / path).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(WORKSPACE / path, self.home / path)

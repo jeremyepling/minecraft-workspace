@@ -156,6 +156,9 @@ def loaded(log, mod):
 
 
 def save_take(directory, mod, scene, revision, frames, log, **details):
+    if (details.get("origin") == "scripted" and
+            "Minecraft playtest: all sound muted" not in log.read_text(encoding="utf-8", errors="replace")):
+        raise ValueError(f"Missing background audio guard in {log}")
     if not frames:
         raise ValueError(f"No recorded frames in {directory}")
     entries = [dict(ms=ms, file=path.relative_to(directory).as_posix(), sha256=digest(path))
@@ -268,7 +271,9 @@ def import_frames(mod, scene, source, prefix, fps):
     return save_take(dest, mod, scene, None, frames, log, origin="archive", source=str(root), fps=fps)
 
 
-def render(take, start=0, duration=6, still=False, width=640, ffmpeg=None):
+def render(take, start=0, duration=6, still=False, width=640, ffmpeg=None, clip=False):
+    if clip and still:
+        raise ValueError("Choose a clip or a still")
     if (not re.fullmatch("[a-f0-9]{32}", take) or not 0 <= start < 3600
             or not 1 <= duration <= 30 or not 160 <= width <= 1920):
         raise ValueError("Choose a take ID, start time, 1–30 seconds and a width from 160 to 1920")
@@ -280,7 +285,11 @@ def render(take, start=0, duration=6, still=False, width=640, ffmpeg=None):
     last = first if still else first + duration * 1000 - 100
     if first < times[0] or last > times[-1] + (0 if still else 100):
         raise ValueError(f"Choose a cut inside the recording ({times[-1]} ms)")
-    indexes = [bisect_right(times, ms) - 1 for ms in range(first, last + 1, 100)]
+    if clip:
+        width = 1280
+        indexes = [bisect_right(times, first + round(i * 1000 / 30)) - 1 for i in range(duration * 30)]
+    else:
+        indexes = [bisect_right(times, ms) - 1 for ms in range(first, last + 1, 100)]
     if not still and len(set(indexes)) < 2:
         raise ValueError("The cut contains fewer than two recorded frames")
     paths = []
@@ -290,7 +299,7 @@ def render(take, start=0, duration=6, still=False, width=640, ffmpeg=None):
             raise ValueError("Source frame changed since capture")
         paths.append(path)
     dest = new_dir("drafts")
-    ext = "png" if still else "gif"
+    ext = "png" if still else ("mp4" if clip else "gif")
     output = dest / ("preview." + ext)
     if still:
         shutil.copyfile(paths[0], output)
@@ -301,8 +310,13 @@ def render(take, start=0, duration=6, still=False, width=640, ffmpeg=None):
         # Feed only verified frames. Sample by time so low FPS and pauses retain their duration.
         filters = (f"scale=min({width}\\,iw):-1:flags=lanczos,split[a][b];"
                    "[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=sierra2_4a")
-        cmd = [str(tool), "-v", "error", "-n", "-f", "image2pipe", "-framerate", "10",
-               "-c:v", "png", "-i", "pipe:0", "-filter_complex", filters, "-loop", "0", str(output)]
+        encode = ["-filter_complex", filters, "-loop", "0"]
+        if clip:
+            encode = ["-vf", "scale=1280:720:force_original_aspect_ratio=decrease:flags=lanczos,"
+                      "pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1", "-an", "-c:v", "libx264",
+                      "-pix_fmt", "yuv420p", "-crf", "10", "-threads", "5"]
+        cmd = [str(tool), "-v", "error", "-n", "-f", "image2pipe", "-framerate", "30" if clip else "10",
+               "-c:v", "png", "-i", "pipe:0", *encode, str(output)]
         with subprocess.Popen(cmd, stdin=subprocess.PIPE) as proc:
             with proc.stdin as pipe:
                 for path in paths:
@@ -331,15 +345,20 @@ def register(commands):
         ("scenes", "List repeatable standalone scenes without launching a client"),
         ("takes", "Find recorded takes that can be trimmed without running the game again"),
         ("record", "Run a hidden 26.3 Fabric scene and save timestamped frames"),
+        ("capture", "Alias for record using the same guarded client"),
         ("import", "Copy an earlier guarded PNG sequence as historical footage"),
-        ("render", "Cut a local GIF or extract a still from a saved take"),
+        ("render", "Render a mod production or trim a recorded take"),
     ):
         parser = commands.add_parser(name, help=help_text)
         if name == "render":
-            parser.add_argument("take")
+            parser.add_argument("take", help="Standalone mod key or recorded take ID")
+            parser.add_argument("--library", dest="library_root", type=Path)
+            parser.add_argument("--output", type=Path)
+            parser.add_argument("--checkout")
             parser.add_argument("--start", type=float, default=0, help="Seconds from the first recorded frame")
             parser.add_argument("--duration", type=int, default=6)
             parser.add_argument("--still", action="store_true")
+            parser.add_argument("--clip", action="store_true", help="Silent 1280x720 MP4 at 30 fps for a production")
             parser.add_argument("--width", type=int, default=640)
             parser.add_argument("--ffmpeg", type=Path)
             continue
@@ -347,7 +366,7 @@ def register(commands):
         if name in ("scenes", "takes"):
             continue
         parser.add_argument("scene")
-        if name == "record":
+        if name in ("record", "capture"):
             parser.add_argument("--checkout")
             parser.add_argument("--offline", action="store_true")
             parser.add_argument("--delay", type=int, default=0, help="Wait 0–600 seconds after joining before recording")

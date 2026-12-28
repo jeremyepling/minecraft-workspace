@@ -6,6 +6,8 @@ Read the [architecture map](workspace/ARCHITECTURE.md). For shared changes use [
 
 ## Coordinator and model selection
 
+For trailer production and reusable media, use [Workbench marketing](workspace/docs/release-marketing.md#reusable-trailer-production). Keep public recipes in the mod, shared tools here and large inputs and private outreach in the personal OneDrive media library. Preserve source editions before cleanup. Review both cuts against their actual capture revisions. Local packaging does not publish.
+
 For standalone releases use [minecraft-release-readiness](workspace/skills/minecraft-release-readiness/SKILL.md) and [minecraft-release-marketing](workspace/skills/minecraft-release-marketing/SKILL.md). The release editor prepares player-facing material and the release reviewer checks the exact candidate. Look up existing [watch results](workspace/docs/regression-watch.md) before launching duplicate checks. Workbench release reports and editorial decisions do not publish downloads.
 
 For coordinated standalone features, consult [Workbench handoffs](workspace/docs/workbench.md#feature-handoffs) and [engineering knowledge](workspace/docs/workbench.md#engineering-knowledge). Look up prior decisions with `minecraft_recall` and active assignments with `minecraft_workflows` when available. The installed CLI provides the same local context. Use the agreed scope and observable acceptance, keep one publishing owner and link reusable findings to their evidence. Historical notes inform the current task and do not override Jeremy's instructions.

@@ -52,3 +52,5 @@ Use Get-MinecraftRelationships for a project and Get-MinecraftImpact for a mod o
 - [Decisions](docs/decisions/001-independent-mods.md)
 
 The registry applies to this mod family and the Wands testing fork. Other upstream forks remain independent. No runtime discovery service or workspace install is required to play.
+
+[Trailer production](docs/release-marketing.md#reusable-trailer-production) reads each standalone mod's committed text recipe. Workbench owns editing tools and local drafts. The private library stores named inputs and archive snapshots. [Production boundaries](docs/decisions/010-trailer-production.md) keep private files separate from the public ZIP.

@@ -19,7 +19,7 @@ TOOLS = {
                                {"mod": MOD}, ["mod"]),
     "minecraft_watch": ("Show the last automatic regression result for the current primary revision.",
                         {"mod": MOD}, ["mod"]),
-    "minecraft_marketing": ("Audit a standalone README, guides and showcase media without editing files.",
+    "minecraft_marketing": ("Audit guides and media, read the trailer brief, shot list, draft timelines and pinned production metadata.",
                             {"mod": MOD}, ["mod"]),
     "minecraft_maintenance": ("Rank current revision gaps and recommend the next check without running it.",
                               {"mod": MOD}, []),

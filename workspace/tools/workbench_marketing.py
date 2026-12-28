@@ -266,6 +266,11 @@ def load(mod, checkout=None):
         items.extend(checks)
         media = next(c["evidence"] for c in checks if c["id"] == "media")
         result["showcase"] = showcase.inventory(result, media, files, git)
+        result["showcase"]["production"] = production_brief(mod, revision, files, read)
+        if project.get("marketingPalette"):
+            from workbench_production import template
+            brief = result["showcase"]["production"]
+            brief["starter"] = template(mod, brief, project["marketingPalette"])
         items.append(item("showcase", "REVIEW", result["showcase"]["summary"], result["showcase"]))
         result["targets"] = sorted(match[1] for path in files
                                    if (match := re.fullmatch(r"versions/([^/]+-(?:fabric|neoforge))/gradle\.properties", path)))
@@ -423,8 +428,64 @@ def packet(mod, base=None, output=None, checkout=None):
     return result
 
 
+def production_brief(mod, revision, files, read):
+    """Expose public creative choices only. Dashboard refresh never touches OneDrive."""
+    profile = PROFILES[mod]
+    title = profile["name"]
+    brief = dict(title=title, revision=revision, direction=profile["direction"],
+                 shots=[dict(caption=c, action=a) for c, a, _ in profile["shots"]])
+    if "docs/marketing/production.json" in files:
+        try:
+            recipe = json.loads(read("docs/marketing/production.json"))
+            if recipe["mod"] != mod:
+                raise ValueError("Wrong mod")
+            brief.update(edition=recipe["edition"], source=recipe["revision"],
+                         assets=len(recipe["sources"]), pinned=bool(recipe["approved"]),
+                         films=[dict(name=f["name"], seconds=sum(c["frames"] for c in f["cuts"]) / 30)
+                                for f in recipe["films"]])
+        except (KeyError, ValueError, TypeError):
+            brief["error"] = "Check the committed production recipe"
+    verb = "Refresh" if brief.get("edition") else "Create"
+    brief["request"] = (f"{verb} the {title} marketing kit from the current main checkout using Workbench. "
+                        "Prepare a 14-second cut, 26-second trailer, thumbnail, subtitles and script. "
+                        "Preserve private sources in OneDrive. Show me the verified drafts before publication.")
+    return brief
+
+
 def marketing(mode, **args):
-    if mode in ("scenes", "takes", "record", "import", "render"):
+    if mode in ("start", "index"):
+        from workbench_production import start, index
+        if mode == "index":
+            return index(**args)
+        info = report(**args)
+        if not info.get("showcase"):
+            raise ValueError("Choose an available registered mod checkout")
+        return start(args["mod"], info["showcase"]["production"])
+    if mode == "capture":
+        mode = "record"
+    if mode == "archive":
+        from marketing_library import archive
+        return archive(**args)
+    if mode == "render":
+        if args["take"] in PROFILES:
+            args["mod"] = args.pop("take")
+            for opt, default in (("start", 0), ("duration", 6), ("still", False), ("width", 640), ("clip", False)):
+                if args.pop(opt, default) != default:
+                    raise ValueError("Trim options apply only to recorded takes")
+        else:
+            for opt in ("library_root", "output", "checkout"):
+                if args.pop(opt, None) is not None:
+                    raise ValueError("Production options require a mod key")
+            return showcase.run(mode, **args)
+    if mode in ("preserve", "render", "verify", "package"):
+        from workbench_production import production
+        mod = args.pop("mod")
+        info, _, files, read = load(mod, args.pop("checkout", None))
+        if not read or "docs/marketing/production.json" not in files:
+            raise ValueError("Commit docs/marketing/production.json in a registered checkout first")
+        result = production(mode, mod, read, **args)
+        return dict(result, recipeRevision=info["revision"])
+    if mode in ("scenes", "takes", "record", "import"):
         return showcase.run(mode, **args)
     return (report if mode == "audit" else packet)(**args)
 
@@ -433,6 +494,32 @@ def register(sub, extra):
     family = sub.add_parser("marketing", help="Audit a README and prepare a local marketing draft")
     commands = family.add_subparsers(dest="mode", required=True)
     showcase.register(commands)
+    starter = commands.add_parser("start", help="Create a new local trailer plan with both timelines")
+    starter.add_argument("mod", choices=PROFILES)
+    starter.add_argument("--checkout")
+    index = commands.add_parser("index", help="Pin only the selected sources in an unapproved recipe")
+    index.add_argument("mod", choices=PROFILES)
+    index.add_argument("--source", type=Path, required=True)
+    index.add_argument("--draft", type=Path, required=True)
+    index.add_argument("--ffmpeg", type=Path)
+    for mode, help_text in (
+        ("preserve", "Copy the committed recipe's pinned inputs to OneDrive"),
+        ("archive", "Save a curated private folder to a new OneDrive archive edition"),
+        ("verify", "Check production inputs and decode the existing films"),
+        ("package", "Verify and ZIP only approved public outputs locally"),
+    ):
+        command = commands.add_parser(mode, help=help_text)
+        command.add_argument("mod", choices=PROFILES)
+        command.add_argument("--library", dest="library_root", type=Path)
+        if mode == "archive":
+            command.add_argument("--edition", required=True)
+        else:
+            command.add_argument("--checkout")
+        if mode in ("preserve", "archive"):
+            command.add_argument("--source", type=Path, required=True)
+        else:
+            command.add_argument("--output", type=Path)
+            command.add_argument("--ffmpeg", type=Path)
     for mode in ("audit", "packet"):
         command = commands.add_parser(mode)
         command.add_argument("mod", choices=PROFILES)
