@@ -24,6 +24,8 @@ The deadline is one calendar month after that first successor's UTC release time
 
 ## GitHub checks
 
+FloraFauna, Hammer and Frenchies pin the reusable build, prerelease and production workflows to one published Minecraft workspace commit on main. Update all three callers in each mod together. The release workflows call the build at their own revision and load its [publishing action](https://github.com/jeremyepling/minecraft-workspace/blob/main/publishing/README.md) from the same commit. Keep the caller's release approvals, environment secrets and manual triggers intact. Run the CI and publishing unit suites, then verify the caller matrices and artifact metadata before changing pins. Workflow migration does not dispatch a release.
+
 Hammer, Frenchies, FloraFauna and Block & Brush run their hosted matrices on main and numbered Minecraft branches, on pull requests, and on manual dispatch. The existing tag and manual release workflows keep their own behavior. Ordinary feature pushes use local verification until a PR opens or the change lands on main. Select **Run workflow** on the desired branch to request an earlier hosted build.
 
 Changes confined to root Markdown, root reStructuredText or `docs/` skip automatic checks and the main patch job. Mixed changes still qualify. On a PR the filter considers the whole PR diff. A documentation update to a PR that already includes code can still qualify.

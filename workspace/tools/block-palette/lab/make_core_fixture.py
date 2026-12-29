@@ -80,7 +80,7 @@ def main(out):
     jars=classpath()[0]
     registry_path=out/'registry.json'
     subprocess.run(['java','--enable-native-access=ALL-UNNAMED','--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED',
-                    '-cp',os.pathsep.join(map(str,jars)),str(HERE/'CoreRegistry.java'),str(registry_path)],cwd=out,check=True)
+                    '-cp',os.pathsep.join(map(str,jars)),str(HERE/'CoreRegistry.java'),str(registry_path)],cwd=out,check=True,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
     registry=json.loads(registry_path.read_text())
     create_world(world, {'minecraft:random_tick_speed':0})
     pack=world/'datapacks'/PACK

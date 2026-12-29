@@ -1,0 +1,83 @@
+name: Modrinth testing upload
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      config-path:
+        default: .github/mod-publishing.json
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mod-publishing
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the release request
+        env:
+          VERSION: ${{ inputs.version }}
+          EVENT: ${{ github.event_name }}
+          PROTECTED: ${{ github.ref_protected }}
+          REF: ${{ github.ref }}
+          ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          if [[ "$EVENT" != workflow_dispatch || "$PROTECTED" != true || "$ATTEMPT" != 1 ||
+                ! "$REF" =~ ^refs/heads/(main|[0-9]+\.[0-9]+)$ ||
+                ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-(alpha|beta|rc)\.[0-9]+$ ]]; then
+            echo 'Dispatch a fresh run on protected main or a protected numbered branch with a prerelease version.'
+            exit 1
+          fi
+
+  build:
+    needs: validate
+    uses: ./.github/workflows/ci.yml
+    with:
+      version: ${{ inputs.version }}
+
+  plan:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: shared
+          persist-credentials: false
+      - uses: ./shared/publishing
+      - name: Show release plan
+        env:
+          CHANNEL: prerelease
+          MOD_VERSION: ${{ inputs.version }}
+          CONFIG_PATH: ${{ inputs.config-path }}
+          PUBLISH: 'false'
+        run: python3 -I shared/publishing/publish.py
+
+  publish:
+    needs: plan
+    runs-on: ubuntu-latest
+    environment: prerelease
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: shared
+          persist-credentials: false
+      - uses: ./shared/publishing
+      - name: Publish the approved artifacts
+        env:
+          CHANNEL: prerelease
+          MOD_VERSION: ${{ inputs.version }}
+          CONFIG_PATH: ${{ inputs.config-path }}
+          PUBLISH: 'true'
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+        run: python3 -I shared/publishing/publish.py
