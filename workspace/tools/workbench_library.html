@@ -117,15 +117,21 @@ function ask(title,html,action,proceed,danger=false){
 function choose(r){
  const targets=r.targets.map(id=>db.rows.find(p=>p.id===id)).sort((a,b)=>
    (b.id===r.parent)-(a.id===r.parent)||b.game.localeCompare(a.game,undefined,{numeric:true}))
- const body='<strong>'+esc(r.title)+' · '+esc(r.saved)+'</strong><p>Close the source world first. Workbench verifies a new copy, then asks Modrinth to open it. Only the copy may be upgraded.</p>'+
+ targets.push(...r.imports.map(v=>({id:'import-'+v,game:v,title:'New vanilla profile',loader:'Import',fresh:true})))
+ const body='<strong>'+esc(r.title)+' · '+esc(r.saved)+'</strong><p>Close the source world first. Workbench sends a separate copy to Modrinth. Only the copy may be upgraded.</p>'+
  '<label>Game version and profile<select id="target">'+targets.map(p=>opt(p.id,join([p.game,p.title,p.id===r.parent?'Current profile':p.loader]))).join('')+'</select></label>'+
- '<p id="impact"></p><small>For another version, create a Modrinth instance, label it Test and refresh. Only installed releases at or above the saved version with Quick Play are listed.</small>'
+ '<p id="impact"></p><small>Existing profiles use Quick Play. New vanilla profiles require confirmation in Modrinth. For another release, install it in Modrinth, label the profile Test and refresh.</small>'
  ask('Open a copy in…',body,'Copy & open',()=>{
   const dest=targets.find(p=>p.id===$('target').value)
-  run('playcopy',{target:dest.id,version:dest.game})
+  run(dest.fresh?'import':'playcopy',{target:dest.id,version:dest.game})
  })
  function explain(){
   const p=targets.find(p=>p.id===$('target').value)
+  $('accept').textContent=p.fresh?'Prepare & import':'Copy & open'
+  if(p.fresh){
+   $('impact').textContent='Create a local .mrpack for vanilla '+p.game+' with this save only. No mods are included. Confirm the import in Modrinth and use Quick Play there. A copy will remain in Archive.'
+   return
+  }
   $('impact').textContent=(p.game===r.saved?'Same game version. ':'Upgrade '+r.saved+' → '+p.game+'. ')+
    (p.id===r.parent?'The copy appears in the same launcher profile under a unique folder, labeled Test in Workbench. ':'Check that the target has the necessary mods and datapacks. ')+
    (['26.1.2 Fabric','26.1.2 NeoForge'].includes(p.title)?'The PC’s world watcher can also copy this save to the other 26.1.2 profile.':'')
@@ -150,16 +156,16 @@ function detail(){
  if(r.warning)html+='<p>'+esc(r.warning)+'</p>'
  if(r.guide)html+='<a class="guide" href="'+esc(r.guide)+'" target="_blank" rel="noopener noreferrer">Open Factory Guide ↗</a>'
  if(r.saved&&r.game&&r.saved!==r.game)html+='<p>The version on the left is the saved version. Back up first. Test upgrades on a copy and avoid opening a newer save in an older game.</p>'
- if(r.direct||r.targets?.length)html+='<div class="actions">'+(r.direct?btn('open','Open world','primary'):'')+(r.targets?.length?btn('choose','Open a copy in…',r.direct?'':'primary'):'')+'</div>'
- if(r.source==='Modrinth'&&r.kind==='World'&&!r.direct&&r.targets?.length)html+='<p>Open a copy to preserve the original version.</p>'
+ if(r.direct||(r.targets?.length||r.imports?.length))html+='<div class="actions">'+(r.direct?btn('open','Open world','primary'):'')+((r.targets?.length||r.imports?.length)?btn('choose','Open a copy in…',r.direct?'':'primary'):'')+'</div>'
+ if(r.source==='Modrinth'&&r.kind==='World'&&!r.direct&&(r.targets?.length||r.imports?.length))html+='<p>Open a copy to preserve the original version.</p>'
  html+='<div class="actions">'+(r.launch?btn('launcher','Open '+(r.source==='Java'?'Minecraft Launcher':r.source)):'')+btn('folder','Show folder')+'</div>'
- if(r.launch&&!r.direct&&!r.targets?.length)html+='<small>Choose the matching profile in the launcher. Manage mod installs and updates there.</small>'
+ if(r.launch&&!r.direct&&!(r.targets?.length||r.imports?.length))html+='<small>Choose the matching profile in the launcher. Manage mod installs and updates there.</small>'
  if(worlds.length)html+='<hr><div class="eyebrow">Worlds in this profile</div><div class="actions">'+worlds.map(w=>btn('jump:'+w.id,w.title+' · '+w.role)).join('')+'</div>'
  if(r.kind==='World'){
   html+='<div class="actions">'+btn('backup','Back up')+btn('test','Save test copy')+'</div>'
   if(r.parent)html+=btn('jump:'+r.parent,'View profile')
   if(r.original)html+='<p>Source</p><span class="path">'+esc(r.original)+'</span>'
-  if(r.original&&r.role==='Test'&&!r.targets?.length)html+='<p>Use this world folder in a separate test instance with the same version, loader and mods. The original stays in place.</p>'
+  if(r.original&&r.role==='Test'&&!(r.targets?.length||r.imports?.length))html+='<p>Use this world folder in a separate test instance with the same version, loader and mods. The original stays in place.</p>'
   let others=db.rows.filter(x=>x.kind==='World'&&x.id!==r.id&&x.bedrock===r.bedrock).sort((a,b)=>(b.title===r.title)-(a.title===r.title))
   if(others.length)html+='<details><summary>Compare file contents</summary><select id="other" aria-label="Compare with">'+others.map(x=>opt(x.id,join([x.title,ver(x),x.pack,x.role,x.path.split(/[\\/]/).slice(-3,-2)[0]]))).join('')+'</select>'+btn('compare','Compare SHA-256')+'<small>Close both worlds. Large saves can take a few minutes.</small></details>'
  }
@@ -173,7 +179,7 @@ async function run(op,extra={}){
  if(busy)return
  busy=true
  const id=selected
- message(({playcopy:'Verifying the copy before launch…',open:'Requesting Quick Play…',review:'Checking the selected save…',recycle:'Moving to the Recycle Bin…',index:'Indexing local test worlds…',compare:'Reading both saves…',backup:'Copying and verifying…',test:'Preparing a separate test copy…'})[op]||'Working…',0)
+ message(({import:'Packaging the local world for Modrinth…',playcopy:'Verifying the copy before launch…',open:'Requesting Quick Play…',review:'Checking the selected save…',recycle:'Moving to the Recycle Bin…',index:'Indexing local test worlds…',compare:'Reading both saves…',backup:'Copying and verifying…',test:'Preparing a separate test copy…'})[op]||'Working…',0)
  try{
   const api=async body=>{
    const res=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json','X-Workbench':'TOKEN_HERE'},body:JSON.stringify(body)})
@@ -185,6 +191,7 @@ async function run(op,extra={}){
    ask('Are you sure?', '<p>Move this '+(kind==='ZIP'?'archive':'world')+' to the Windows Recycle Bin?</p><strong>'+esc(data.name)+'</strong><p>'+esc(join([data.role,data.pack,data.version]))+'</p><span class="path">'+esc(data.path)+'</span><p>Only this item will be removed. The profile and other copies stay in place.</p>', 'Move to Recycle Bin',()=>run('recycle',{confirm:data.review}),true)
   }
   if(data.rows){db=data;const r=db.rows.find(x=>x.id===id);if(op==='label'&&r)go(r.role,group(r),r.id);else render()}
+  if(data.archive){db=await api({op:'scan'});go('Archive','ZIP',data.archive)}
   if(data.created){db=await api({op:'scan'});go(op==='backup'?'Archive':'Test','World',data.created)}
   message([data.message,...(data.differences||[])].filter(Boolean).join('\n'),data.differences?20000:6500)
  }catch(e){message(e.message,18000)}finally{busy=false}

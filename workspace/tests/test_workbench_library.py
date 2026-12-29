@@ -164,6 +164,25 @@ class LibraryTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 lib.actions.quick_play(self.lib.local, "local:test", "../Map")
 
+    def test_vanilla_import_is_a_local_pack_with_a_copy(self):
+        java = self.lib.roaming / ".minecraft/versions/26.4"
+        java.mkdir(parents=True)
+        (java / "26.4.json").write_text("{}")
+        with (patch.object(lib, "metadata", return_value=dict(title="Build", saved="26.3")),
+              patch.object(lib.subprocess, "Popen") as open_app):
+            with self.assertRaises(ValueError):
+                self.act("import", version="../../oops")
+            result = self.act("import", version="26.4")
+            item = self.row(result["archive"])
+            self.assertEqual(item["count"], 1)
+            self.assertEqual(open_app.call_args.args[0][1], item["path"])
+            with zipfile.ZipFile(item["path"]) as archive:
+                manifest = json.loads(archive.read("modrinth.index.json"))
+                self.assertEqual(manifest["dependencies"], {"minecraft": "26.4"})
+                self.assertEqual(archive.read("overrides/saves/WB-Build/level.dat"), self.level.read_bytes())
+                self.assertEqual(len(archive.namelist()), 2)
+            self.assertFalse(any(r["source"] == "Java" for r in self.lib.scan()["rows"]))
+
     def test_loopback_requests(self):
         with lib.server(self.lib, 0) as server:
             thread = threading.Thread(target=server.serve_forever, daemon=True)

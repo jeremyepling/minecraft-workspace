@@ -189,7 +189,7 @@ class Library:
 
         def archives(folder, source, name):
             for path in children(folder):
-                if path.suffix.lower() not in (".zip", ".mcworld") or not path.is_file():
+                if path.suffix.lower() not in (".zip", ".mcworld", ".mrpack") or not path.is_file():
                     continue
                 try:
                     with zipfile.ZipFile(path) as z:
@@ -232,6 +232,8 @@ class Library:
         if available(java):
             item = add(java, "Profile", "Minecraft Java", "Java", "Play")
             saves(java / "saves", item["title"], item["role"], "Java", parent=item["id"])
+            if not any(entry.get("parent") == item["id"] for entry in rows.values()):
+                del rows[item["id"]]  # A shared launcher home is not an installed pack.
             archives(java / "backups", "Java", "Minecraft Java")
         for base, role in [(self.roaming / "Minecraft Bedrock", "Play"),
                            (self.root / "Bedrock-Backup/Roaming", "Archive")]:
@@ -254,6 +256,7 @@ class Library:
                 saves(folder / path, folder.name, "Archive", source, fixed=True)
                 for sub in ("backups", "simplebackups"):
                     archives(folder / sub, source, folder.name)
+        archives(self.store / "Imports", "Workbench", "Local Modrinth import")
         for sub, role in [("Backups", "Archive"), ("Tests", "Test")]:
             for folder in children(self.store / sub):
                 receipt = folder / "source.json"
@@ -275,10 +278,18 @@ class Library:
                 parent = rows[row["parent"]]
                 parent["count"] = parent.get("count", 0) + 1
                 row["direct"] = bool(parent.get("quick") and row.get("saved") == parent.get("game"))
+        releases = sorted((p.name for p in children(java / "versions")
+                           if actions.release(p.name) >= (1, 20, 0) and available(p / (p.name + ".json"))),
+                          key=actions.release, reverse=True)
         targets = [r for r in rows.values() if r.get("quick")]
         for row in rows.values():
             if row["kind"] == "World":
                 row["targets"] = [p["id"] for p in targets if actions.eligible(row, p)]
+                saved = actions.release(row.get("saved"))
+                row["imports"] = [v for v in releases if saved and not row["bedrock"]
+                                  and actions.release(v) >= saved and not any(
+                                      p["id"] in row["targets"] and p["game"] == v
+                                      and p["loader"] == "vanilla" for p in targets)]
         pins = json.loads((self.home / "modpack-memory.json").read_text(encoding="utf-8"))
         return dict(rows=list(rows.values()), warnings=warnings, pins=pins["profiles"],
                     indexed=bool(self.dev), overhead=pins["nativeGiBPerJvm"])
@@ -335,6 +346,8 @@ class Library:
                                   "shell:AppsFolder\\" + target])
                 return {"message": "Requested launcher. Choose " + (row.get("pack") or row["title"])}
             if row["kind"] == "World":
+                if op == "import" and req["version"] in row["imports"]:
+                    return self.package(row, req["version"])
                 if op == "open" and row.get("direct"):
                     with unlocked(path):
                         pass
@@ -352,6 +365,41 @@ class Library:
                     if other["kind"] == "World" and other["bedrock"] == row["bedrock"] and other != row:
                         return compare(path, Path(other["path"]))
             raise ValueError("Unsupported library action")
+
+    def package(self, row, version):
+        """Stage an unmodified save for a fresh vanilla instance through Modrinth's import dialog."""
+        path = Path(row["path"])
+        folder = self.store / "Imports"
+        if folder.resolve() != folder:
+            raise ValueError("Unexpected import folder")
+        folder.mkdir(parents=True, exist_ok=True)
+        title = re.sub(r"[^A-Za-z0-9_-]+", "-", row["title"])[:36] or "World"
+        name = f"Workbench Test {version} {title} {secrets.token_hex(4)}"
+        manifest = dict(formatVersion=1, game="minecraft", name=name, versionId="1.0.0",
+                        files=[], dependencies={"minecraft": version})
+        target = folder / (name + ".mrpack")
+        with unlocked(path), tempfile.TemporaryDirectory(dir=folder) as temp:
+            archive = Path(temp) / "save.mrpack"
+            entries = inventory(path)
+            if shutil.disk_usage(folder).free < sum(v[0] for v in entries.values()) + 1048576:
+                raise ValueError("Insufficient space to prepare import")
+            with zipfile.ZipFile(archive, "x", zipfile.ZIP_DEFLATED, compresslevel=1) as pack:
+                pack.writestr("modrinth.index.json", json.dumps(manifest))
+                for rel in entries:
+                    if (path / rel).resolve() != path / rel or not available(path / rel):
+                        raise ValueError("Linked or changed save")
+                    pack.write(path / rel, "overrides/saves/WB-" + title + "/" + rel.as_posix())
+            with zipfile.ZipFile(archive) as pack:
+                if pack.testzip() or entries != inventory(path):
+                    raise ValueError("Invalid archive or save changed. Close the world and retry.")
+            archive.rename(target)
+        exe = self.local / "Modrinth App/Modrinth App.exe"
+        try:
+            subprocess.Popen([str(exe), str(target)], cwd=exe.parent)
+            message = "Confirm import in Modrinth, then refresh Workbench and select the new Test profile."
+        except OSError:
+            message = "Open this local pack with Modrinth to finish importing."
+        return dict(message=message + " " + str(target), archive=identity(target))
 
     def launch(self, profile, path):
         instance = Path(profile["path"])
@@ -547,7 +595,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.server.icons = {r["id"]: Path(r["path"]) / ("world_icon.jpeg" if r["bedrock"] else "icon.png")
                                      for r in data["rows"] if r.get("icon")}
             self.reply(data)
-        except (OSError, ValueError, KeyError, TypeError, shutil.Error, sqlite3.Error) as exc:
+        except (OSError, ValueError, KeyError, TypeError, shutil.Error, sqlite3.Error, zipfile.BadZipFile) as exc:
             self.reply({"error": "Close any open world and refresh. " + str(exc)}, status=400)
 
 
