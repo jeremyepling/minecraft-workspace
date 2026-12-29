@@ -6,6 +6,7 @@ param(
     [string]$CoreDir,
     [string]$HammerDir,
     [string]$FrenchiesDir,
+    [string]$WorldStudioDir,
     [string]$Workspace = (Join-Path $PSScriptRoot '../../..'),
     [switch]$SkipBuild,
     [Alias('WorkshopDir')][string]$BuildersWorkshopDir
@@ -25,6 +26,10 @@ foreach ($key in $checkouts.Keys) {
     if (!$SkipBuild) {
         if (git -C $checkout status --porcelain) {
             throw "Local source edits in $checkout. Use a clean checkout or -SkipBuild for a prebuilt jar."
+        }
+        if ($key -eq 'world-studio') {
+            & (Join-Path $PSScriptRoot 'Build-StudioExport.ps1') $Workspace $checkout '26.1.2' 'fabric'
+            continue
         }
         & (Join-Path $Workspace 'Invoke-MinecraftCheck.ps1') -Kind Build -Checkout $checkout -Run {
             # FloraFauna's Fabric processResources task generates data through its NeoForge sibling.

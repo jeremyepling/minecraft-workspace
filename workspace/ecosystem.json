@@ -132,6 +132,18 @@
       "modId": "wands"
     },
     {
+      "key": "world-studio",
+      "kind": "studio",
+      "repository": "jeremyepling/minecraft-world-studio",
+      "checkout": "minecraft-world-studio",
+      "branch": "main",
+      "modId": "worldstudio_menu",
+      "owns": "World Studio client and local voice assistant",
+      "profiles": true,
+      "exports": true,
+      "clientOnly": true
+    },
+    {
       "key": "minecraft-workspace",
       "kind": "workspace",
       "repository": "jeremyepling/minecraft-workspace",

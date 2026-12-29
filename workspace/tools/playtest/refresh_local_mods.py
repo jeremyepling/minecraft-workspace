@@ -10,15 +10,16 @@ from pathlib import Path
 import shutil
 import sys
 import tempfile
-import tomllib
 from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile
 
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from tools.playtest.sync_jar import LOCAL_MODS, digest, pack_filename, read_mod_ids
+from tools.playtest.sync_jar import (CLIENT_ONLY_MODS, LOCAL_MODS, STUDIO_MOD_ID, digest, pack_filename,
+                                    read_mod_ids, targets_game, validate_studio_jar)
 
 
 TARGETS = {("26.1.2", "fabric"), ("26.1.2", "neoforge"), ("26.3", "fabric")}
+STUDIO_EXPORT_TARGETS = TARGETS | {("26.3", "neoforge")}
 LOADER_KEYS = {"fabric": "fabric-loader", "neoforge": "neoforge"}
 OVERRIDE_ROOTS = {"overrides", "client-overrides", "server-overrides"}
 
@@ -39,15 +40,7 @@ def local_id(jar, name, minecraft, loader):
     mod = next(iter(local))
     if claimed and mod not in claimed:
         raise ValueError(f"Filename and mod ID disagree in {name}")
-    if loader == "fabric":
-        metadata = json.loads(jar.read("fabric.mod.json"))
-        matches = metadata.get("depends", {}).get("minecraft") == minecraft
-    else:
-        metadata = tomllib.loads(jar.read("META-INF/neoforge.mods.toml").decode("utf-8-sig"))
-        dependencies = metadata.get("dependencies", {}).get(mod, [])
-        matches = any(dep["modId"] == "minecraft" and dep["versionRange"] == f"[{minecraft}]"
-                      for dep in dependencies)
-    if not matches:
+    if not targets_game(jar, mod, minecraft, loader):
         raise ValueError(f"Expected a build for Minecraft {minecraft} in {name}")
     return mod
 
@@ -105,6 +98,7 @@ def archive_layout(archive, minecraft, loader, jars):
 
     previous = {}
     local_hashes = {digest(jar) for jar in jars.values()}
+    managed = jars.keys()
     for key, entry in entries.items():
         root, _, install_path = key.partition("/")
         if (entry.is_dir() or root not in OVERRIDE_ROOTS
@@ -113,14 +107,15 @@ def archive_layout(archive, minecraft, loader, jars):
         data = archive.read(entry)
         with ZipFile(BytesIO(data)) as jar:
             mod = local_id(jar, entry.filename, minecraft, loader)
-        if mod is not None:
+        if mod in managed:
             if mod in previous:
                 raise ValueError(f"Multiple overrides for {mod}")
-            if root != "overrides" or install_path.count("/") != 1:
+            expected_root = "client-overrides" if mod in CLIENT_ONLY_MODS else "overrides"
+            if root != expected_root or install_path.count("/") != 1:
                 raise ValueError(f"Unexpected override location for {mod}: {entry.filename}")
             previous[mod] = entry.filename
             local_hashes.add(hashlib.sha512(data).hexdigest())
-    missing = LOCAL_MODS - previous.keys()
+    missing = managed - previous.keys() - CLIENT_ONLY_MODS
     if minecraft == "26.1.2":
         missing.discard("block_and_brush")  # The earlier exports predate its inclusion.
     if missing:
@@ -130,10 +125,13 @@ def archive_layout(archive, minecraft, loader, jars):
         key = path_key(entry["path"])
         if not key.startswith("mods/") or not key.endswith(".jar"):
             continue
-        if filename_ids(key) or entry["hashes"].get("sha512", "").lower() in local_hashes:
+        if filename_ids(key) & managed or entry["hashes"].get("sha512", "").lower() in local_hashes:
             raise ValueError(f"Local mod is managed by the pack index: {entry['path']}")
 
-    desired = {mod: f"overrides/mods/{jar.name}" for mod, jar in jars.items()}
+    desired = {
+        mod: f"{'client-overrides' if mod in CLIENT_ONLY_MODS else 'overrides'}/mods/{jar.name}"
+        for mod, jar in jars.items()
+    }
     remaining = entries.keys() - {path_key(name) for name in previous.values()}
     for name in desired.values():
         filename = Path(name).name.casefold()
@@ -147,15 +145,22 @@ def file_revision(path):
     return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
 
 
-def refresh(pack, profile, minecraft, loader, backup_dir):
-    if (minecraft, loader) not in TARGETS:
+def refresh(pack, profile, minecraft, loader, backup_dir, studio_jar=None):
+    targets = STUDIO_EXPORT_TARGETS if studio_jar else TARGETS
+    if (minecraft, loader) not in targets:
         raise ValueError(f"Unsupported playtest target: {minecraft} {loader}")
     if pack.suffix.lower() != ".mrpack" or not pack.is_file() or pack.is_symlink():
         raise ValueError(f"Expected an existing .mrpack file: {pack}")
     original = file_revision(pack)
     with tempfile.TemporaryDirectory(dir=pack.parent) as directory:
         staging = Path(directory)
-        jars = profile_jars(profile, staging, minecraft, loader)
+        if studio_jar is None:
+            jars = profile_jars(profile, staging, minecraft, loader)
+        else:
+            staged = staging / studio_jar.name
+            shutil.copyfile(studio_jar, staged)
+            validate_studio_jar(staged, minecraft, loader)
+            jars = {STUDIO_MOD_ID: staged}
         updated = staging / "updated.mrpack"
         with ZipFile(pack) as source:
             previous, desired = archive_layout(source, minecraft, loader, jars)
@@ -199,7 +204,9 @@ def refresh(pack, profile, minecraft, loader, backup_dir):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pack", required=True, type=Path)
-    parser.add_argument("--profile", required=True, type=Path, help="Installed profile with verified local builds")
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--profile", type=Path, help="Installed profile with verified local builds")
+    source.add_argument("--studio-jar", type=Path, help="Update only the World Studio client override")
     parser.add_argument("--minecraft", required=True, choices=["26.1.2", "26.3"])
     parser.add_argument("--loader", required=True, choices=LOADER_KEYS)
     parser.add_argument("--backup-dir", required=True, type=Path, help="Private local directory for the backup")

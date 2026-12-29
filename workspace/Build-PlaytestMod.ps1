@@ -8,11 +8,15 @@ param(
     [ValidateSet('both', 'fabric', 'neoforge')][string]$Loader,
     [ValidateSet('26.3', '26.1.2')][string]$Target,
     [switch]$AllProfiles,
+    [switch]$UltimateSelection,
     [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $enrolled = (Get-Content "$PSScriptRoot/ecosystem.json" -Raw | ConvertFrom-Json).projects | Where-Object profiles
+if ($UltimateSelection -and ($Mod -ne 'world-studio' -or $Loader -or $Target -or $AllProfiles -or $MergeFrom)) {
+    throw 'Use -UltimateSelection by itself with world-studio.'
+}
 if ($AllProfiles -and ($Loader -or $Target)) { throw 'Use -AllProfiles alone or specify a target and loader.' }
 if ($MergeFrom -and ($Mod -eq 'all' -or $Mod -eq 'wands' -or $AllProfiles -or $Target -or $Loader)) {
     throw 'Use -MergeFrom with a single standalone mod and the default 26.3 Fabric target.'
@@ -35,6 +39,66 @@ $Checkout = (Resolve-Path -LiteralPath $Checkout).Path
 $project = $enrolled | Where-Object { $Checkout -eq [IO.Path]::GetFullPath((Join-Path $root $_.checkout)) }
 if ($project -and (git -C $Checkout branch --show-current) -ne $project.branch) {
     throw "Profile checkout $Checkout must be on $($project.branch)."
+}
+if ($project.kind -eq 'studio' -or (!$project -and (Test-Path -LiteralPath "$Checkout/scripts/Build-PackClient.ps1" -PathType Leaf))) {
+    if ($MergeFrom) { throw 'Merge the verified Studio revision separately before updating its profiles.' }
+    $targets = if ($UltimateSelection) {
+        @{ Game = '1.21.1'; Loader = 'neoforge'; Ultimate = $true }
+    } elseif ($AllProfiles) {
+        @{ Game = '26.1.2'; Loader = 'fabric'; Profile = '26.1.2 Fabric' }
+        @{ Game = '26.1.2'; Loader = 'neoforge'; Profile = '26.1.2 NeoForge' }
+        @{ Game = '26.3'; Loader = 'fabric'; Profile = '26.3 Fabric' }
+        if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'builds/playtest-profiles/26.3 NeoForge.mrpack') -PathType Leaf) {
+            @{ Game = '26.3'; Loader = 'neoforge'; Export = '26.3 NeoForge' }
+        }
+        @{ Game = '1.21.1'; Loader = 'neoforge'; Ultimate = $true }
+    } else {
+        if (!$Loader) { $Loader = 'fabric' }
+        if (!$Target) { $Target = if ($Loader -eq 'fabric') { '26.3' } else { '26.1.2' } }
+        $loaders = if ($Loader -eq 'both') { 'fabric', 'neoforge' } else { $Loader }
+        foreach ($platform in $loaders) {
+            if ($Target -eq '26.3' -and $platform -eq 'neoforge') { throw 'No managed 26.3 NeoForge profile.' }
+            $label = if ($platform -eq 'fabric') { 'Fabric' } else { 'NeoForge' }
+            @{ Game = $Target; Loader = $platform; Profile = "$Target $label" }
+        }
+    }
+    $profiles = if ($env:PLAYTEST_PROFILES_DIR) { $env:PLAYTEST_PROFILES_DIR } else { Join-Path $env:APPDATA 'ModrinthApp/profiles' }
+    $versionFile = Join-Path $Checkout 'pack-client/version.txt'
+    $modVersion = (Get-Content -Raw -LiteralPath $versionFile).Trim()
+    if ($modVersion -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Invalid World Studio pack client version.' }
+    $PSNativeCommandUseErrorActionPreference = $true
+    $failures = @()
+    foreach ($entry in $targets) {
+        $game = $entry.Game
+        $platform = $entry.Loader
+        $destination = if ($entry.Ultimate) { 'Ultimate Selection' } elseif ($entry.Export) { $entry.Export } else { $entry.Profile }
+        Write-Host "Building World Studio $modVersion for $game $platform -> $destination"
+        if ($DryRun) { continue }
+        try {
+            & "$PSScriptRoot/Invoke-MinecraftCheck.ps1" -MinecraftVersion $game -Kind Build -Checkout $Checkout -Run {
+                & .\scripts\Build-PackClient.ps1 -Target $game -Loader $platform -Version $modVersion
+                $artifact = Join-Path $Checkout "pack-client/build/libs/worldstudio_menu-$game-$platform-$modVersion.jar"
+                if ($entry.Ultimate) {
+                    python -B "$PSScriptRoot/tools/playtest/sync_ultimate_studio.py" $artifact
+                } else {
+                    if ($entry.Profile) {
+                        python -B "$PSScriptRoot/tools/playtest/sync_jar.py" --install-studio $platform $artifact (Join-Path $profiles $entry.Profile)
+                    }
+                    if ($AllProfiles) {
+                        $archive = Join-Path $PSScriptRoot "builds/playtest-profiles/$destination.mrpack"
+                        if (Test-Path -LiteralPath $archive -PathType Leaf) {
+                            python -B "$PSScriptRoot/tools/playtest/refresh_local_mods.py" --pack $archive --studio-jar $artifact `
+                                --minecraft $game --loader $platform --backup-dir (Join-Path $PSScriptRoot '.tmp/pack-backups')
+                        }
+                    }
+                }
+            }
+        } catch {
+            $failures += "World Studio $destination failed. $($_.Exception.Message)"
+        }
+    }
+    if ($failures) { throw ($failures -join [Environment]::NewLine) }
+    return
 }
 $wands = $Checkout.StartsWith((Join-Path $root 'wands') + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)
 if ($AllProfiles -and !$project) { throw 'Use the registered main or playtest checkout for -AllProfiles.' }

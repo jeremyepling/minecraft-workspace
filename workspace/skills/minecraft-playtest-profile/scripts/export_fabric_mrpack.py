@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from export_mrpack import WORKSPACE, add_checkout_arguments, local_export_jars, pack_filename, playtest_overrides
+from export_mrpack import WORKSPACE, add_checkout_arguments, local_export_jars, mod_override_path, pack_filename, playtest_overrides
 
 
 def export(args: argparse.Namespace) -> None:
@@ -54,8 +54,8 @@ def export(args: argparse.Namespace) -> None:
     try:
         with ZipFile(temporary, mode="w", compression=ZIP_DEFLATED) as archive:
             archive.writestr("modrinth.index.json", json.dumps(index, indent=2))
-            for jar in local_mods.values():
-                archive.write(jar, f"overrides/mods/{pack_filename(jar, minecraft, 'fabric')}")
+            for mod, jar in local_mods.items():
+                archive.write(jar, mod_override_path(jar, minecraft, "fabric", mod))
             for path, data in playtest_overrides(args.workspace, minecraft, "fabric").items():
                 archive.writestr(path, data)
         with ZipFile(temporary) as archive:

@@ -45,7 +45,7 @@ class RefreshLocalModsTest(unittest.TestCase):
             data = mod_jar(mod, "2", minecraft, loader)
             self.new_jars[filename] = data
             (self.mods / filename).write_bytes(data)
-            if minecraft != "26.1.2" or mod != "block_and_brush":
+            if mod != refresher.STUDIO_MOD_ID and (minecraft != "26.1.2" or mod != "block_and_brush"):
                 self.old_jars[f"overrides/mods/legacy-{mod}.jar"] = mod_jar(mod, "1", minecraft, loader)
         self.wands = "overrides/mods/BuildingWands_release.jar"
         self.index = {
@@ -94,13 +94,28 @@ class RefreshLocalModsTest(unittest.TestCase):
                 with ZipFile(self.pack) as archive:
                     self.assertIsNone(archive.testzip())
                     self.assertEqual(archive.comment, b"archive comment")
-                    desired = {f"overrides/mods/{name}": data for name, data in self.new_jars.items()}
+                    desired = {
+                        f"{'client-overrides' if name.startswith('worldstudio_menu-') else 'overrides'}/mods/{name}": data
+                        for name, data in self.new_jars.items()
+                    }
                     expected = self.other_entries | desired
                     self.assertEqual({entry: archive.read(entry) for entry in archive.namelist()}, expected)
                     for entry in self.other_entries:
                         self.assertEqual(archive.getinfo(entry).comment, b"original entry comment")
                 self.assertIsNone(self.refresh())
                 self.assertEqual(list(self.backups.iterdir()), [backup])
+
+    def test_studio_only_updates_client_override_and_preserves_other_installed_mods(self):
+        self.fixture("26.3", "neoforge")
+        source = self.mods / "worldstudio_menu-26.3-neoforge-2.jar"
+        original = self.write_pack()
+        install = lambda: refresher.refresh(self.pack, None, self.minecraft, self.loader, self.backups, source)
+        self.assertEqual(install().read_bytes(), original)
+        with ZipFile(self.pack) as archive:
+            contents = {entry: archive.read(entry) for entry in archive.namelist()}
+            expected = self.old_jars | self.other_entries | {f"client-overrides/mods/{source.name}": source.read_bytes()}
+            self.assertEqual(contents, expected)
+        self.assertIsNone(install())
 
     def test_refuses_wrong_game_or_loader_before_replacing_archive(self):
         for dependencies in ({"minecraft": "26.3", "fabric-loader": "test"},

@@ -17,7 +17,8 @@ WORKSPACE = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(WORKSPACE))
 from tools.ecosystem import registry, validate_profile, validate_standalone_jar
 from tools.playtest.client_settings import client_settings
-from tools.playtest.sync_jar import LOCAL_MODS, mod_ids, pack_filename, profile_lock, read_mod_ids
+from tools.playtest.sync_jar import (CLIENT_ONLY_MODS, LOCAL_MODS, mod_ids, pack_filename, profile_lock,
+                                    read_mod_ids, validate_studio_jar)
 from tools.playtest.world_defaults import AUTOMATIC_JAR, world_defaults
 
 
@@ -103,7 +104,15 @@ def local_export_jars(args: argparse.Namespace, minecraft: str, loader: str) -> 
         key = "core" if project["key"] == "florafauna" else project["key"].replace("-", "_")
         checkout = getattr(args, f"{key}_dir", None) or WORKSPACE.parent / project["checkout"]
         override = getattr(args, "frenchies_jar", None) if mod_id == "frenchies" else None
-        jar = override or built_jar(checkout, mod_id, target)
+        if project["kind"] == "studio":
+            directory = checkout / "pack-client"
+            version = (directory / "version.txt").read_text(encoding="utf-8").strip()
+            if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+                raise ValueError(f"Invalid Studio version in {directory / 'version.txt'}")
+            jar = directory / "build/libs" / f"{mod_id}-{target}-{version}.jar"
+            validate_studio_jar(jar, minecraft, loader)
+        else:
+            jar = override or built_jar(checkout, mod_id, target)
         ids = mod_ids(jar, loader)
         if ids != {mod_id} or mod_id in jars:
             raise ValueError(f"Expected a unique {loader} mod ID {mod_id} in {jar}, got {ids}")
@@ -112,6 +121,11 @@ def local_export_jars(args: argparse.Namespace, minecraft: str, loader: str) -> 
         validate_standalone_jar(jar, mod_id, target)
         jars[mod_id] = jar
     return jars
+
+
+def mod_override_path(jar, minecraft, loader, mod=None):
+    root = "client-overrides" if mod in CLIENT_ONLY_MODS else "overrides"
+    return f"{root}/mods/{pack_filename(jar, minecraft, loader)}"
 
 
 def pack_name(minecraft: str) -> str:
@@ -173,8 +187,10 @@ def export(args: argparse.Namespace, manifest: dict, output: Path) -> None:
     output.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(output, "w", ZIP_DEFLATED) as pack:
         pack.writestr("modrinth.index.json", json.dumps(index, indent=2) + "\n")
-        for jar in local_jars:
-            pack.write(jar, f"overrides/mods/{pack_filename(jar, minecraft, loader)}")
+        for mod, jar in builds.items():
+            pack.write(jar, mod_override_path(jar, minecraft, loader, mod))
+        for jar in (wands, *bundled_mods):
+            pack.write(jar, mod_override_path(jar, minecraft, loader))
         for name, data in playtest_overrides(WORKSPACE, minecraft, loader).items():
             pack.writestr(name, data)
 
@@ -204,7 +220,7 @@ def managed_files(pack_path: Path, cache: Path, minecraft: str, include_contents
                 raise ValueError(f"Checksum mismatch for {name}")
             files[folder, name] = (digest, data)
         for entry in pack.namelist():
-            if entry.startswith("overrides/mods/") and entry.endswith(".jar"):
+            if entry.startswith(("overrides/mods/", "client-overrides/mods/")) and entry.endswith(".jar"):
                 name = Path(entry).name
                 data = pack.read(entry)
                 if ("mods", name) in files:

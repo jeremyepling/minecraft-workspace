@@ -605,3 +605,7 @@ Under Marketing, expand a mod's showcase to download the shot list or copy a req
 ### Prepare marketing
 
 Use the separate [Prepare marketing task](release-marketing.md#prepare-marketing) before launch. The release report checks the local plan for the candidate. Use [media recovery](release-recovery.md) to restore creative work on another installation.
+
+## World Studio deployment
+
+Use [the Studio handoff](world-studio.md) to inspect or renew automatic updates to personal test profiles.

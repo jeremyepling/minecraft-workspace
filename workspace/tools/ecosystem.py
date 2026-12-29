@@ -266,13 +266,15 @@ def installed(folder, projects, root, loader, target="26.1.2"):
     profile = folder / (target + " " + ("Fabric" if loader == "fabric" else "NeoForge"))
     index = {jar: mod_ids(jar, loader) for jar in (profile / "mods").glob("*.jar")}
     for p in projects.values():
-        if not p["profiles"] or (target == "26.3" and p["kind"] != "mod"):
+        if not p["profiles"] or (target == "26.3" and p["kind"] not in {"mod", "studio"}):
             continue
         mod = p["modId"]
         hits = [j for j, ids in index.items() if mod in ids]
         status = "FAIL"
         if len(hits) == 1:
-            source = root / p["checkout"] / f"versions/{target}-{loader}/build/libs" / hits[0].name
+            build_dir = ("pack-client/build/libs" if p["kind"] == "studio"
+                         else f"versions/{target}-{loader}/build/libs")
+            source = root / p["checkout"] / build_dir / hits[0].name
             receipt = profile / ".playtest-builds" / (mod + ".sha512")
             if source.is_file() and receipt.is_file():
                 status = "PASS" if digest(hits[0]) == digest(source) == receipt.read_text().strip() else "STALE"

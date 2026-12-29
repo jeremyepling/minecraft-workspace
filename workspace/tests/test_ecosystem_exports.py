@@ -16,13 +16,19 @@ SKILL = Path("skills/minecraft-playtest-profile")
 MODS = ("florafauna", "hammer", "block_and_brush", "frenchies")
 
 
-def write_jar(path, mod, loader):
+def write_jar(path, mod, loader, minecraft=None, version="2"):
     path.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(path, "w") as jar:
         if loader == "fabric":
-            jar.writestr("fabric.mod.json", json.dumps({"id": mod, "version": "2"}))
+            metadata = {"id": mod, "version": version}
+            if minecraft:
+                metadata["depends"] = {"minecraft": minecraft}
+            jar.writestr("fabric.mod.json", json.dumps(metadata))
         else:
-            jar.writestr("META-INF/neoforge.mods.toml", f'[[mods]]\nmodId="{mod}"\nversion="2"')
+            metadata = f'[[mods]]\nmodId="{mod}"\nversion="{version}"'
+            if minecraft:
+                metadata += f'\n[[dependencies.{mod}]]\nmodId="minecraft"\nversionRange="[{minecraft}]"\n'
+            jar.writestr("META-INF/neoforge.mods.toml", metadata)
         if mod == "florafauna":
             for name in ("items/driftwood_planks", "blockstates/driftwood_planks", "blockstates/storage_anchor"):
                 jar.writestr(f"assets/florafauna/{name}.json", "{}")
@@ -98,6 +104,12 @@ if ($Feature) { $params.WorkshopDir = $Feature }
                     path = checkout / "versions" / target / "build/libs" / f"{mod}-{target}-1.jar"
                     expected[f"overrides/mods/{mod}-{target}-2.jar"] = write_jar(path, mod, loader).read_bytes()
                     (checkout / "gradle.properties").write_text("mod_version=1")
+                studio = self.root / "minecraft-world-studio/pack-client"
+                name = f"worldstudio_menu-{target}-2.0.0.jar"
+                # Pack filenames and the version file must agree with jar metadata.
+                studio_jar = write_jar(studio / "build/libs" / name, "worldstudio_menu", loader, minecraft, "2.0.0")
+                (studio / "version.txt").write_text("2.0.0")
+                expected[f"client-overrides/mods/{name}"] = studio_jar.read_bytes()
                 docs = self.root / "frenchies/main/docs"
                 docs.mkdir(exist_ok=True)
                 (docs / "optional-integrations.md").touch()
@@ -118,6 +130,38 @@ if ($Feature) { $params.WorkshopDir = $Feature }
                         wands = next(pin["filename"] for pin in pins if pin["project"] == "building-wands")
                         downloads = json.loads(pack.read("modrinth.index.json"))["files"]
                         self.assertIn("mods/" + wands, [file["path"] for file in downloads])
+
+    def test_studio_build_routes_match_managed_profiles_and_ultimate_selection(self):
+        shutil.copyfile(WORKSPACE / "Build-PlaytestMod.ps1", self.workspace / "Build-PlaytestMod.ps1")
+        studio = self.root / "minecraft-world-studio/pack-client"
+        studio.mkdir(parents=True)
+        (studio / "version.txt").write_text("0.1.1")
+        (self.workspace / "builds/playtest-profiles").mkdir(parents=True)
+        (self.workspace / "builds/playtest-profiles/26.3 NeoForge.mrpack").touch()
+        runner = self.root / "routing.ps1"
+        runner.write_text("""
+param([string]$Script, [switch]$Ultimate)
+$ErrorActionPreference = 'Stop'
+function git { 'main' }
+if ($Ultimate) {
+    & $Script world-studio -UltimateSelection -DryRun
+} else {
+    & $Script world-studio -AllProfiles -DryRun
+}
+""")
+        command = ["pwsh", "-NoProfile", "-File", runner, self.workspace / "Build-PlaytestMod.ps1"]
+        result = subprocess.run(command, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        expected = {
+            "26.1.2 fabric -> 26.1.2 Fabric", "26.1.2 neoforge -> 26.1.2 NeoForge",
+            "26.3 fabric -> 26.3 Fabric", "26.3 neoforge -> 26.3 NeoForge",
+            "1.21.1 neoforge -> Ultimate Selection",
+        }
+        self.assertEqual(set(result.stdout.splitlines()),
+                         {f"Building World Studio 0.1.1 for {line}" for line in expected})
+        result = subprocess.run([*command, "-Ultimate"], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout.strip(), "Building World Studio 0.1.1 for 1.21.1 neoforge -> Ultimate Selection")
 
     def test_historical_pack_needs_only_combined_checkout(self):
         self.neo_pins("1.21.11")

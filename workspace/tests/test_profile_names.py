@@ -48,6 +48,21 @@ class ProfileNamesTest(unittest.TestCase):
             self.assertFalse(old.exists())
             self.assertEqual((self.receipts / f"{mod}.sha512").read_text(), updater.digest(source))
 
+    def test_studio_first_install_replaces_only_its_enabled_identity(self):
+        unrelated = self.jar(self.mods / "hammer.jar")
+        for version in ("0.1.1", "0.1.2"):
+            name = f"worldstudio_menu-26.1.2-fabric-{version}.jar"
+            source = self.jar(self.root / name, "worldstudio_menu", version)
+            updater.sync_studio("fabric", source, self.profile)
+            self.assertCountEqual([path.name for path in self.mods.iterdir()], [name, unrelated.name])
+            self.assertEqual((self.receipts / "worldstudio_menu.sha512").read_text(), updater.digest(source))
+        installed = self.mods / name
+        disabled = installed.with_suffix(".jar.disabled")
+        installed.rename(disabled)
+        with self.assertRaisesRegex(ValueError, "disabled"):
+            updater.sync_studio("fabric", source, self.profile)
+        self.assertCountEqual([path.name for path in self.mods.iterdir()], [disabled.name, unrelated.name])
+
     def test_neoforge_export_uses_metadata_and_target(self):
         jar = self.jar(self.root / "frenchies-26.1-0.0.6.jar", "frenchies", "0.0.16", "neoforge")
         self.assertEqual(updater.pack_filename(jar, "26.3", "neoforge"), "frenchies-26.3-neoforge-0.0.16.jar")

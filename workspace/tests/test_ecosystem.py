@@ -36,7 +36,7 @@ class EcosystemTest(unittest.TestCase):
     def test_scopes(self):
         family = {k for k, p in self.projects.items() if p["kind"] == "mod"}
         self.assertEqual(family, {"florafauna", "hammer", "frenchies", "builders-workshop"})
-        self.assertEqual({p["key"] for p in self.projects.values() if p["profiles"]}, family | {"wands"})
+        self.assertEqual({p["key"] for p in self.projects.values() if p["profiles"]}, family | {"wands", "world-studio"})
         for c in self.contracts:
             if c["scenario"] == "companions":
                 self.assertEqual(set(c["projects"]), family)
@@ -110,7 +110,7 @@ class EcosystemTest(unittest.TestCase):
             def checks(target, loader):
                 return {row["check"] for row in ecosystem.installed(
                     Path(folder), self.projects, Path(folder), loader, target)}
-            owned = {"installed/" + p["modId"] for p in self.projects.values() if p["kind"] == "mod"}
+            owned = {"installed/" + p["modId"] for p in self.projects.values() if p["kind"] in {"mod", "studio"}}
             self.assertEqual(checks("26.3", "fabric"), owned)
             self.assertEqual(checks("26.1.2", "neoforge"), owned | {"installed/wands"})
             with self.assertRaises(ValueError):

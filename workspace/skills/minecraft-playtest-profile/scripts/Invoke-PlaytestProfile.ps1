@@ -8,6 +8,7 @@ param(
     [string]$GameDir,
     [string]$Save,
     [string]$FrenchiesDir,
+    [string]$WorldStudioDir,
     [switch]$RestoreSettings,
     [string]$CoreDir,
     [string]$HammerDir,
@@ -115,7 +116,7 @@ if ($Action -eq 'Refresh') {
     if (!$PackVersion) { throw 'Specify -PackVersion for the refreshed exports.' }
     $historical = $minecraft -eq '1.21.11'
     if ($historical) {
-        if ($HammerDir -or $FrenchiesDir -or $BuildersWorkshopDir) { throw 'The 1.21.11 export uses only the historical FloraFauna checkout.' }
+        if ($HammerDir -or $FrenchiesDir -or $BuildersWorkshopDir -or $WorldStudioDir) { throw 'The 1.21.11 export uses only the historical FloraFauna checkout.' }
         if (!$CoreDir) { $CoreDir = Join-Path $workspace 'builds/playtest-profiles/florafauna-1.21.11' }
         if (!(Test-Path -LiteralPath $CoreDir -PathType Container)) {
             throw 'Create the historical FloraFauna checkout described in the skill, or pass its path with -CoreDir.'
@@ -146,6 +147,10 @@ if ($Action -eq 'Refresh') {
         }
         Write-Host "Source $revision $checkout"
         if (!$SkipBuild) {
+            if ($key -eq 'world-studio') {
+                & (Join-Path $PSScriptRoot 'Build-StudioExport.ps1') $workspace $checkout $minecraft $loader
+                continue
+            }
             $dataTask = if ($key -eq 'core') { $buildTask -replace ':jar$', ':runData' }
             & (Join-Path $workspace 'Invoke-MinecraftCheck.ps1') -Kind Build -Checkout $checkout -Run {
                 # A second Gradle invocation picks up FloraFauna's generated resource files.

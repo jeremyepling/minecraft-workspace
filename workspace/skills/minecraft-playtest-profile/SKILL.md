@@ -94,3 +94,7 @@ git -C florafauna/main worktree add --detach C:/code/minecraft/workspace/builds/
 Keep exports with the saved settings snapshot local.
 
 For completed edits to versioned profile tooling, follow the GitHub publishing in `C:/code/minecraft/AGENTS.md`. Keep local profiles, saves, and build artifacts out of Git.
+
+## World Studio
+
+Use [the Studio profile workflow](../../docs/world-studio.md) to build the additional client-only package. The routine profile is 26.3 Fabric. Use `./Build-PlaytestMod.ps1 world-studio -UltimateSelection` for the personal 1.21.1 NeoForge instance. For a published main refresh use `./Sync-WorldStudio.ps1 -Force` to include matching host scripts. Never copy lab credentials, saves or MCP endpoints into packs.

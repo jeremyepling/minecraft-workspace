@@ -48,8 +48,31 @@ def profile_lock(profile):
 
 
 _REGISTRY = Path(__file__).resolve().parents[2] / "ecosystem.json"
-LOCAL_MODS = {p["modId"] for p in json.loads(_REGISTRY.read_text(encoding="utf-8"))["projects"]
-              if p["profiles"] and p["kind"] == "mod"}
+_PROJECTS = json.loads(_REGISTRY.read_text(encoding="utf-8"))["projects"]
+LOCAL_MODS = {p["modId"] for p in _PROJECTS if p["profiles"] and p["kind"] in {"mod", "studio"}}
+CLIENT_ONLY_MODS = {p["modId"] for p in _PROJECTS if p["exports"] and p.get("clientOnly")}
+STUDIO_MOD_ID = "worldstudio_menu"
+
+
+def targets_game(jar, mod, minecraft, loader):
+    """Check the built artifact's exact Minecraft dependency."""
+    if loader == "fabric":
+        metadata = json.loads(jar.read("fabric.mod.json"))
+        return metadata.get("depends", {}).get("minecraft") == minecraft
+    metadata = tomllib.loads(jar.read("META-INF/neoforge.mods.toml").decode("utf-8-sig"))
+    dependencies = metadata.get("dependencies", {}).get(mod, [])
+    return any(dep["modId"] == "minecraft" and dep["versionRange"] == f"[{minecraft}]"
+               for dep in dependencies)
+
+
+def validate_studio_jar(source, minecraft, loader):
+    other = "neoforge" if loader == "fabric" else "fabric"
+    with ZipFile(source) as jar:
+        if (read_mod_ids(jar, loader) != {STUDIO_MOD_ID} or read_mod_ids(jar, other)
+                or not targets_game(jar, STUDIO_MOD_ID, minecraft, loader) or jar.testzip()):
+            raise ValueError(f"Expected a valid World Studio build for Minecraft {minecraft} {loader}: {source}")
+    if source.name != pack_filename(source, minecraft, loader):
+        raise ValueError(f"Unexpected World Studio jar filename: {source.name}")
 
 
 def pack_filename(source: Path, minecraft: str, loader: str) -> str:
@@ -130,7 +153,7 @@ def finish_pending(profile, mod, loader, dest):
             time.sleep(15)
 
 
-def sync(loader, source, profile, *, required_id=None):
+def sync(loader, source, profile, *, required_id=None, allow_first_install=False):
     mods = profile / "mods"
     if not mods.is_dir():
         if required_id:
@@ -145,10 +168,10 @@ def sync(loader, source, profile, *, required_id=None):
     if any(not re.fullmatch(r"[a-z][a-z0-9_\-]*", mod) for mod in ids):
         raise ValueError(f"Invalid mod ID in {source}")
     with profile_lock(profile):
-        replace_enrolled(loader, source, profile, ids, required_id=required_id)
+        replace_enrolled(loader, source, profile, ids, required_id=required_id, allow_first_install=allow_first_install)
 
 
-def replace_enrolled(loader, source, profile, ids, *, required_id=None):
+def replace_enrolled(loader, source, profile, ids, *, required_id=None, allow_first_install=False):
     minecraft = "26.1.2"
     if profile.name == "26.3 Fabric":
         if not ids <= LOCAL_MODS:
@@ -169,15 +192,21 @@ def replace_enrolled(loader, source, profile, ids, *, required_id=None):
     # Use the installed manifest identity so renamed/versioned archives do not accumulate.
     mods = profile / "mods"
     matches = [jar for jar in mods.glob("*.jar") if ids & mod_ids(jar, loader)]
-    if not matches:
+    if allow_first_install:
+        if ids != {STUDIO_MOD_ID}:
+            raise ValueError("Initial profile installation is only supported for Studio")
+        if any(ids & mod_ids(jar, loader) for jar in mods.glob("*.jar.disabled")):
+            raise ValueError(f"Review the disabled Studio build in {mods} before updating")
+    dest = None
+    if not matches and not allow_first_install:
         if required_id:
             raise FileNotFoundError(f"No enabled {', '.join(sorted(ids))} jar in {mods}")
         else:
             print(f"Skipping {source.name}: {', '.join(sorted(ids))} is not enabled in {profile.name}")
             return
-    elif len(matches) != 1 or ids != mod_ids(matches[0], loader):
+    elif matches and (len(matches) != 1 or ids != mod_ids(matches[0], loader)):
         raise ValueError(f"Ambiguous installed mod identity for {source}: {matches}")
-    else:
+    elif matches:
         dest = matches[0]
     # Other enrolled mods keep their names.
     if ids <= LOCAL_MODS or ids == {"wands"}:
@@ -193,7 +222,11 @@ def replace_enrolled(loader, source, profile, ids, *, required_id=None):
         staged = Path(staging) / "artifact"
         shutil.copyfile(source, staged)
         checksum = digest(staged)
-        if target != dest or digest(dest) != checksum:
+        if dest is None:
+            if target.exists() or target.with_suffix(".jar.disabled").exists():
+                raise FileExistsError(target)
+            staged.rename(target)
+        elif target != dest or digest(dest) != checksum:
             try:
                 install(staged, dest, target)
             except PermissionError as error:
@@ -222,7 +255,22 @@ def sync_main_profiles(mod, profiles, fabric, neoforge, fabric_263=None):
         sync("fabric", fabric_263, profiles / "26.3 Fabric", required_id=mod)
 
 
+def sync_studio(loader, source, profile):
+    profile_name = {"fabric": "Fabric", "neoforge": "NeoForge"}[loader]
+    allowed = {f"26.1.2 {profile_name}": "26.1.2"}
+    if loader == "fabric":
+        allowed["26.3 Fabric"] = "26.3"
+    if profile.name not in allowed:
+        raise ValueError(f"No Studio update target for {profile.name} with {loader}")
+    validate_studio_jar(source, allowed[profile.name], loader)
+    sync(loader, source, profile, required_id=STUDIO_MOD_ID, allow_first_install=True)
+
+
 if __name__ == "__main__":
+    if sys.argv[1] == "--install-studio":
+        loader, source, profile = sys.argv[2:]
+        sync_studio(loader, Path(source), Path(profile))
+        sys.exit(0)
     if sys.argv[1] == "--finish-pending":
         profile, mod, loader, filename = sys.argv[2:]
         finish_pending(Path(profile), mod, loader, Path(profile) / "mods" / filename)
