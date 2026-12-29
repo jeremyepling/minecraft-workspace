@@ -20,6 +20,9 @@ if ($Listen) {
     $env:BRINE_REVISION_FILE = $revision
     $env:BRINE_REVISION = $previous
     $hostDir = Join-Path $base $previous
+    # During the ID migration, the old host may still serve an open game until the profile handoff.
+    # It uses a different revision signal. Never start a second copy that cannot stop on upgrade.
+    if (!(Test-Path -LiteralPath "$hostDir/scripts/brine-voice.mjs" -PathType Leaf)) { return }
     & node "$hostDir/scripts/pack-voice.mjs" "$hostDir/profiles.json"
     exit $LASTEXITCODE
 }

@@ -2,6 +2,8 @@
 import json
 from pathlib import Path
 import sys
+import subprocess
+import shutil
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -42,6 +44,20 @@ class BrineWorkbench(unittest.TestCase):
         self.pins.write_text(self.pins.read_text().replace("neo:'x'", "", 1))
         self.assertTrue(any("neoforge" in issue for issue in ecosystem.parity_issues(
             self.checkout, ecosystem.declared_targets(self.checkout), ecosystem.supported_games())))
+
+    @unittest.skipUnless(shutil.which("pwsh"), "PowerShell required")
+    def test_listener_does_not_restart_a_legacy_snapshot(self):
+        workspace = self.checkout.parent / "workspace"
+        workspace.mkdir()
+        script = workspace / "Sync-Brine.ps1"
+        shutil.copyfile(HOME / script.name, script)
+        base = self.checkout / "local/pack-deploy"
+        rev = "a" * 40
+        host = base / rev / "scripts"
+        host.mkdir(parents=True)
+        (base / "installed.txt").write_text(rev)
+        (host / "pack-voice.mjs").write_text("process.exit(1)")
+        subprocess.run(["pwsh", "-NoProfile", "-File", str(script), "-Listen"], check=True)
 
     def test_client_jar_identity(self):
         target = "26.3-fabric"
