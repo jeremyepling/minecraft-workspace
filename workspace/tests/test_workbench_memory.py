@@ -29,6 +29,21 @@ class PackTest(unittest.TestCase):
         self.profile["manifestSha256"] = packs.fingerprint(self.manifest)
         self.config.write_text(json.dumps(self.policy))
 
+    def test_both_create_exports_retain_their_reviewed_loader_and_heaps(self):
+        for name, checksum, loader, client, server, ram in (
+                ("Create New World 4.1.3", "06afca0da284dd808f05308a98ba312ce876074d461921e0323696353df1207c",
+                 "neoforge-21.1.267", 8, 8, None),
+                ("Create Ultimate Selection 2 14.1.0", "20aca9b3965458f36d65d675624f555637fc0619a4020cc5655b26ff1c328179",
+                 "neoforge-21.1.268", 12, 4, 12032)):
+            manifest = dict(minecraft=dict(version="1.21.1", modLoaders=[dict(id=loader)], recommendedRam=ram))
+            with self.subTest(pack=name), patch.object(packs, "fingerprint", return_value=checksum):
+                plan = packs.plan(manifest, "pair")
+                self.assertEqual(plan["pack"], name)
+                self.assertEqual(plan["heapsGiB"], dict(client=client, server=server))
+                manifest["minecraft"]["modLoaders"] = [dict(id="unknown")]
+                with self.assertRaisesRegex(ValueError, "mismatched"):
+                    packs.plan(manifest, "client")
+
     def test_new_release_keeps_older_manifest_selectable(self):
         newer = dict(self.manifest, version="1.0.1")
         profile = dict(self.profile, pack="All the Mods 11 1.0.1",

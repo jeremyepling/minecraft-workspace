@@ -37,6 +37,10 @@ python -B tools/workbench.py refresh
 
 Use each mod's actual snapshot ID. Restore checks paths, hashes and collisions before copying. It rebuilds the local showcase draft index. A repeat skips identical files and rejects conflicting ones. Use a new folder for older snapshots. Reconnect archival footage to the original Git revisions when comparing releases. For a committed production use `marketing render <mod> --output <fresh-folder> --library <library-root>` and verify the approved digests. Historical edit projects and contact sheets stay in private archives.
 
+## Check separately restored Workbench records
+
+When the database and test archives have also been restored, [verify restored evidence](workbench.md#verify-restored-evidence) before scheduling replays. Check the relevant date range first if older logs predate recorded hashes.
+
 ## Scope
 
 These steps restore the release tools and saved marketing work. They omit general Codex chat history, credentials, unrelated working trees, active queues, most test logs, the live Workbench database, cached build artifacts, third-party packs, local profiles and game worlds. Back those up separately if needed. Old packets provide historical context only. Rebuild release evidence on the restored workstation.

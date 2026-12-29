@@ -552,6 +552,17 @@ def main():
     analysis.commands(sub)
     import workbench_evidence as evidence
     extra = evidence.commands(sub)
+    audit = sub.add_parser("recovery-audit", help="Verify restored integration evidence and parity JARs without launching checks")
+    audit.add_argument("--mod")
+    audit.add_argument("--since", help="Inclusive ISO timestamp with offset")
+    audit.add_argument("--until", help="Exclusive ISO timestamp with offset")
+    def recovery_audit(**options):
+        from workbench_recovery import audit
+        try:
+            return audit(**options)
+        except (OSError, sqlite3.Error, ValueError) as exc:
+            ap.error(str(exc))
+    extra["recovery-audit"] = recovery_audit
     pack = sub.add_parser("pack-memory", help="Check a pack export against reviewed testing budgets")
     pack.add_argument("manifest", type=Path)
     pack.add_argument("mode", choices=["client", "server", "pair"])
@@ -642,6 +653,8 @@ def main():
             except (OSError, ValueError, sqlite3.Error, RuntimeError, subprocess.CalledProcessError) as exc:
                 print(f"Saved to Workbench. Dashboard refresh failed. Retry refresh: {exc}", file=sys.stderr)
         print(json.dumps(result, indent=2))
+        if action == "recovery-audit" and not result["verified"]:
+            raise SystemExit(1)
         if action == "disk" and result.get("errors"):
             raise SystemExit(1)
         if action == "integration-change" and args["run"] and not result["passed"]:

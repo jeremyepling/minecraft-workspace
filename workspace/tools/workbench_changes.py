@@ -215,10 +215,10 @@ def change(mod, branch, run=False, offline=False):
                 raise ValueError("Integration run already active for " + branch)
             base, specs, contracts, rows = plan(mod, branch, offline)
             print(describe_launch(mod, specs[mod]["revision"], rows), file=sys.stderr, flush=True)
-            stale = set()
+            stale, denied = set(), {}
             for i, row in enumerate(rows):
                 if row["status"] in LAUNCH_STATES:
-                    rows[i] = checks.dispatch(row, {m: specs[m] for m in row["mods"]}, contracts, offline, stale)
+                    rows[i] = checks.dispatch(row, {m: specs[m] for m in row["mods"]}, contracts, offline, stale, denied)
             for name, spec in specs.items():
                 try:
                     queue.assert_pinned(spec)

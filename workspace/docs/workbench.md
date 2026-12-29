@@ -103,6 +103,19 @@ Open `.workbench/index.html` locally. **Live** means the page can see the local 
 
 Drop `-RegisterCodex` to initialize only the local data and dashboard. The project registration creates the parent Minecraft folder's `.codex/config.toml` only if absent. Existing settings are preserved. If the file already contains other settings, the script prints the section for review. In a new trusted Minecraft session, check `codex mcp get minecraft_workbench` from the project root. Remove just the named section to disconnect.
 
+### Verify restored evidence
+
+After restoring the Workbench database, integrations and artifact cache, run the read-only audit from the installed workspace before deciding which checks need a replay.
+
+```powershell
+python -B tools/workbench.py recovery-audit
+python -B tools/workbench.py recovery-audit --mod builders-workshop --since 2026-12-28T03:00:00-05:00 --until 2026-12-28T22:00:00-05:00
+```
+
+The optional window uses completion times with an inclusive start and exclusive end. The mod filter includes companion checks involving that mod. The command verifies SHA-256 for each passing integration receipt and its recorded phase logs. It also checks every target of each passing queued parity build against its full SHA-512. JAR counts are per target reference. Raw launcher output without a recorded digest is outside the audit.
+
+Inspect `verifiedIntegrations` and `verifiedJobs` alongside `issues`. A matching receipt can still have missing or changed logs. Restore missing files from a trusted copy and investigate differences before retrying the audit. Older combined receipts without phase hashes appear as `unhashedPhaseLogs` and cannot establish log integrity. The command returns nonzero if no qualifying records match or any evidence is unverified. It never launches tests, issues receipts, changes files or approves an old revision for release.
+
 ### Optional private Site sync
 
 An owner-only Workbench Site can display a read-only copy on other devices. The local publisher includes feature goals, notes, tasks, Codex thread IDs, branch revisions and summarized release gates. Keep notes appropriate for the hosted audience. Raw reports, checkout paths, local commands and test logs stay on this PC. Never make this Site public.
@@ -224,6 +237,8 @@ The preview starts nothing. Full submissions and merge preflights list the revis
 | companions | Matching four-mod world, overlay callback, ownership after reload and held-tool wheel switching |
 
 The [registry](../ecosystem.json) and each owner's `gradle/providers.json` determine the server combinations. Workbench checks runtime coordinates against the official projects in `officialProviders` before starting Gradle. Verify the publisher and loader support before adding a project. Pin only official releases for that Minecraft version and loader. Leave unsupported cells empty. API-only entries never count as runtime coverage. Review new releases when refreshing pins. The CLI only runs the fixed repository adapters.
+
+When the Gradle wrapper reports access denied on its exact distribution ZIP lock, the first attempt remains FAIL with its log. Workbench marks later launches needing that same lock BLOCKED for this batch and names the original attempt. Independent caches and distributions can continue. After resolving access, use the normal retry or repeat the feature preflight. All affected targets still need current evidence. Never remove a live cache lock.
 
 ### Change-driven integration checks
 

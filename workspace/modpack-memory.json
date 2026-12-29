@@ -173,6 +173,21 @@
         "https://www.curseforge.com/minecraft/modpacks/createnewworld/files/9740573"
       ],
       "basis": "The client manifest omits recommended RAM. Allow 8 GiB for the 1.21.1 client with Create add-ons and resource packs. Both heaps are local estimates. The server distribution is not cached, so verify its startup flags before a server run."
+    },
+    {
+      "pack": "Create Ultimate Selection 2 14.1.0",
+      "minecraft": "1.21.1",
+      "loader": "neoforge-21.1.268",
+      "manifestSha256": "20aca9b3965458f36d65d675624f555637fc0619a4020cc5655b26ff1c328179",
+      "manifestMiB": 12032,
+      "clientGiB": 12,
+      "serverGiB": 4,
+      "reviewed": "2026-12-28",
+      "sources": [
+        "https://www.curseforge.com/minecraft/modpacks/create-ultimate-selection-2/files/10657086",
+        "https://www.curseforge.com/minecraft/modpacks/create-ultimate-selection-2/files/10657097"
+      ],
+      "basis": "Client rounds the official manifest recommendation of 12032 MiB up to 12 GiB. The matching server archive sets -Xmx4G -Xms4G in variables.txt."
     }
   ]
 }

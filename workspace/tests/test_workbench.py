@@ -26,7 +26,7 @@ class WorkbenchTest(unittest.TestCase):
                      "tools/workbench_changes.py", "tools/workbench_storage.py", "tools/workbench_disk.py",
                      "tools/workbench_java.py", "tools/workbench_survival.py",
                      "tools/workbench_mcp.py", "tools/workbench_analysis.py", "tools/workbench_ownership.py", "tools/workbench_queue.py",
-                     "tools/workbench_evidence.py", "tools/workbench_flow.py", "tools/workbench_regression.py",
+                     "tools/workbench_evidence.py", "tools/workbench_recovery.py", "tools/workbench_flow.py", "tools/workbench_regression.py",
                      "tools/workbench_maintenance.py", "tools/workbench_release.py", "tools/workbench_watch.py",
                      "tools/workbench_marketing.py", "tools/workbench_showcase.py", "tools/workbench_dependencies.py",
                      "tools/workbench_production.py", "tools/marketing_library.py",
@@ -37,6 +37,28 @@ class WorkbenchTest(unittest.TestCase):
         data = self.home / ".workbench"
         self.enterContext(patch.multiple(wb, HOME=self.home, DATA=data, DB=data / "history.sqlite3"))
         self.projects, self.contracts = wb.catalog()
+
+    def test_recovery_command_requires_verified_records_and_writes_no_history(self):
+        def run(code):
+            proc = subprocess.run([sys.executable, "-B", "tools/workbench.py", "recovery-audit"],
+                                  cwd=self.home, capture_output=True, text=True)
+            self.assertEqual(proc.returncode, code, proc.stderr)
+            return json.loads(proc.stdout)
+        with wb.database():
+            pass
+        self.assertFalse(run(1)["verified"])
+        file = wb.DATA / "integrations/one/result.json"
+        file.parent.mkdir(parents=True)
+        file.write_bytes(b"{}")
+        import workbench_integrations as checks
+        with wb.database() as con:
+            wb.append(con, "integration", wb.now(), dict(status="PASS", kind="providers",
+                      target="26.3-neoforge", evidence=str(file), sha256=checks.digest(file)))
+        original = wb.DB.read_bytes()
+        self.assertTrue(run(0)["verified"])
+        file.unlink()
+        self.assertEqual(run(1)["problems"], {"missing": 1})
+        self.assertEqual(wb.DB.read_bytes(), original)
 
     def test_dashboard_signal_follows_completed_page_and_ignores_late_older_refresh(self):
         with wb.database():

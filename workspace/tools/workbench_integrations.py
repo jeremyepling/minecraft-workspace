@@ -16,6 +16,7 @@ import workbench as wb
 import workbench_queue as queue
 
 ERRORS = (KeyError, TypeError, ValueError, OSError, subprocess.SubprocessError)
+WRAPPER_DENIED = "Gradle wrapper lock access denied"
 
 
 def register(sub, extra):
@@ -77,18 +78,21 @@ def archive_combined(evidence, result, paths):
     return archive
 
 
+def phase_hashes(result):
+    hashes = result["logSha256"]
+    logs = [p for group in log_groups(result) for p in group]
+    if not logs or set(logs) != set(hashes):
+        raise ValueError("Incomplete integration log manifest")
+    return hashes
+
+
 def verify_evidence(row):
     evidence = Path(row["evidence"])
     if digest(evidence) != row["sha256"]:
         raise ValueError("Evidence hash changed")
     if row["kind"] == "combined":
-        result = read(evidence)
-        hashes = result["logSha256"]
-        logs = [p for group in log_groups(result) for p in group]
-        if not logs or set(logs) != set(hashes):
-            raise ValueError("Incomplete integration log manifest")
-        for path in logs:
-            if digest(Path(path)) != hashes[path]:
+        for path, expected in phase_hashes(read(evidence)).items():
+            if digest(Path(path)) != expected:
                 raise ValueError(f"Integration log hash changed: {path}")
 
 
@@ -342,6 +346,47 @@ def generated_source(log, paths, target):
                 continue
 
 
+def wrapper_lock(checkout):
+    """Resolve the Gradle wrapper ZIP lock for standard workspace distributions only."""
+    try:
+        props = ecosystem.properties(checkout / "gradle/wrapper/gradle-wrapper.properties")
+        url = props["distributionUrl"].replace(r"\:", ":")
+        if not re.fullmatch(r"https://services\.gradle\.org/distributions/gradle-[\w.-]+\.zip", url):
+            return None
+        if any("gradle.user.home" in os.environ.get(key, "") for key in
+               ("GRADLE_OPTS", "JAVA_OPTS", "_JAVA_OPTIONS", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS")):
+            return None
+        if props.get("zipStoreBase", "GRADLE_USER_HOME") == "PROJECT":
+            base = checkout
+        elif props.get("zipStoreBase", "GRADLE_USER_HOME") == "GRADLE_USER_HOME":
+            base = Path(os.environ.get("GRADLE_USER_HOME") or Path.home() / ".gradle")
+        else:
+            return None
+        if not base.is_absolute():
+            return None
+        # Gradle's PathAssembler uses the distribution URL as a base-36 directory ID.
+        value = int.from_bytes(hashlib.md5(url.encode(), usedforsecurity=False).digest(), "big")
+        key = ""
+        while value:
+            value, digit = divmod(value, 36)
+            key = "0123456789abcdefghijklmnopqrstuvwxyz"[digit] + key
+        name = url.rsplit("/", 1)[1]
+        return base / props.get("zipStorePath", "wrapper/dists") / name[:-4] / key / (name + ".lck")
+    except (KeyError, OSError, UnicodeError):
+        return None
+
+
+def denied_wrapper_lock(log, lock):
+    if lock is None:
+        return False
+    tail = log_tail(log)
+    match = re.search(r'(?m)^Exception in thread "main" java\.io\.FileNotFoundException: '
+                      r'([^\r\n]+\.zip\.lck) \((?:Access is denied|Permission denied)\)\r?$', tail)
+    return bool(match and Path(match[1]) == lock and
+                re.search(r"(?m)^\s*at org\.gradle\.wrapper\.GradleWrapperMain\.main\(",
+                          tail[match.end():match.end() + 2048]))
+
+
 def failure_marker(log):
     # Only retain a named test and tick or phase. Raw launcher text stays local.
     tail = log_tail(log)
@@ -405,17 +450,25 @@ def execute(row, specs, contracts, offline):
         row.update(status="SUPERSEDED", reason=str(exc))
     except ERRORS as exc:
         row.update(status="FAIL", reason=str(exc))
-        if marker := failure_marker(log):
+        if row.get("exitCode") and denied_wrapper_lock(log, wrapper_lock(paths[row["mod"]])):
+            row["failure"] = WRAPPER_DENIED
+        elif marker := failure_marker(log):
             row["failure"] = marker
     save(row, contracts, specs)
     return row
 
 
-def dispatch(row, specs, contracts, offline, stale):
+def dispatch(row, specs, contracts, offline, stale, denied):
     changed = stale.intersection(row["mods"])
     if changed:
         return dict(row, status="BLOCKED", reason="Superseded inputs: " + ", ".join(sorted(changed)))
+    # Shared by the current batch only. Already-running checks finish independently.
+    lock = wrapper_lock(Path(specs[row["mod"]]["checkout"]))
+    if first := denied.get(lock):
+        return dict(row, status="BLOCKED", reason=f"{WRAPPER_DENIED} in attempt {first}")
     result = execute(row, specs, contracts, offline)
+    if lock and result["status"] == "FAIL" and result.get("failure") == WRAPPER_DENIED:
+        denied.setdefault(lock, Path(result["log"]).parent.name)
     if result.get("staleMod"):
         stale.add(result["staleMod"])
     return result
@@ -456,6 +509,7 @@ def integrations(mod=None, suite=None, target=None, branch="main", run=False, of
         with queue.exclusive(wb.DATA / f"integrations-{lease}.lock") as owner:
             if not owner:
                 raise ValueError("An integration run is already active")
+            denied = {}
             def run_group(group):
                 stale = set()
                 for index, row in enumerate(items):
@@ -465,7 +519,7 @@ def integrations(mod=None, suite=None, target=None, branch="main", run=False, of
                         continue
                     if row["status"] in ("RUNNING", "INTERRUPTED", "SUPERSEDED", "FAIL") and not (fresh or retry):
                         continue
-                    items[index] = dispatch(row, specs, contracts, offline, stale)
+                    items[index] = dispatch(row, specs, contracts, offline, stale, denied)
             # Server checks in separate checkouts can overlap. The combined client owns all four.
             with ThreadPoolExecutor() as pool:
                 list(pool.map(run_group, sorted({r["mod"] for r in items if r["kind"] != "combined"})))

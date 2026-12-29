@@ -118,6 +118,63 @@ class IntegrationTest(unittest.TestCase):
                 checks.save(row, self.contracts, self.specs)
             self.assertEqual(write.call_count, expected)
 
+    def wrapper(self, mod, version="9.8.1"):
+        folder = Path(self.specs[mod]["checkout"])
+        props = folder / "gradle/wrapper/gradle-wrapper.properties"
+        props.parent.mkdir(exist_ok=True)
+        props.write_text(f"distributionUrl=https\\://services.gradle.org/distributions/gradle-{version}-bin.zip\n")
+        return checks.wrapper_lock(folder)
+
+    def test_wrapper_access_denial_blocks_only_same_cache_for_one_batch(self):
+        self.enterContext(patch.dict(checks.os.environ, GRADLE_USER_HOME=str(self.home / "gradle cache"),
+                                     GRADLE_OPTS="", JAVA_OPTS="", JAVA_TOOL_OPTIONS="", _JAVA_OPTIONS="",
+                                     JDK_JAVA_OPTIONS=""))
+        lock = self.wrapper("builders-workshop")
+        self.assertEqual(lock.parent.name, "a2l6ltp3k1vth6lwipzm5p2jp")
+        self.wrapper("florafauna")
+        def denied(args, **kwargs):
+            kwargs["stdout"].write((f'Exception in thread "main" java.io.FileNotFoundException: {lock} '
+                                    '(Access is denied)\n\tat org.gradle.wrapper.GradleWrapperMain.main(SourceFile:67)\n').encode())
+            raise checks.subprocess.CalledProcessError(1, args)
+        self.launch.side_effect = denied
+        result = checks.integrations(suite="workshop-storage", run=True)
+        self.assertFalse(result["passed"])
+        targets = [r for r in result["items"] if r["status"] != "UNAVAILABLE"]
+        self.assertEqual([r["status"] for r in targets], ["FAIL"] + ["BLOCKED"] * (len(targets)-1))
+        self.assertEqual(targets[0]["failure"], "Gradle wrapper lock access denied")
+        self.assertIn(Path(targets[0]["log"]).parent.name, targets[1]["reason"])
+        self.launch.assert_called_once()
+        with wb.database(True) as con:
+            self.assertEqual([r["status"] for r in wb.rows(con, "integration")], ["FAIL", "RUNNING"])
+        # The next batch must retry and a gameplay assertion cannot cancel other tests.
+        def assertion(args, **kwargs):
+            kwargs["stdout"].write(b" - workshop:store: failed on tick 7\n")
+            raise checks.subprocess.CalledProcessError(1, args)
+        self.launch.side_effect = assertion
+        retry = checks.integrations(suite="workshop-storage", run=True, retry=True)
+        self.assertEqual(self.launch.call_count, len(targets) + 1)
+        self.assertTrue(all(r.get("failure") == "workshop:store at tick 7" for r in retry["items"]
+                            if r["status"] != "UNAVAILABLE"))
+
+        combined = checks.integrations(suite="companions", target="26.3-fabric")["items"][0]
+        blocked = {lock: "original"}
+        def dispatch():
+            return checks.dispatch(combined, self.specs, self.contracts, True, set(), blocked)
+        self.assertEqual(dispatch()["status"], "BLOCKED")
+        with patch.dict(checks.os.environ, GRADLE_USER_HOME=str(self.home / "other")):
+            self.assertEqual(dispatch()["status"], "FAIL")
+        self.wrapper("florafauna", "9.8.2")
+        self.assertEqual(dispatch()["status"], "FAIL")
+
+    def test_unrelated_file_errors_do_not_block_a_wrapper(self):
+        path = self.home / "gradle-9.8.1-bin.zip.lck"
+        log = self.home / "error.log"
+        line = f'Exception in thread "main" java.io.FileNotFoundException: {path} (Access is denied)\n'
+        log.write_text(line)
+        self.assertFalse(checks.denied_wrapper_lock(log, path))
+        log.write_text(line + "  at org.gradle.wrapper.GradleWrapperMain.main(SourceFile:67)\n")
+        self.assertFalse(checks.denied_wrapper_lock(log, self.home / "other.zip.lck"))
+
     def test_failure_marker_does_not_expose_raw_log(self):
         log = self.home / "test.log"
         log.write_text(" - frenchies:agility: private diagnostic on tick 51\n")
@@ -191,7 +248,7 @@ class IntegrationTest(unittest.TestCase):
         checks.queue.assert_pinned.assert_called_once()
         self.launch.assert_not_called()
         with patch.object(checks, "execute", return_value={"status":"PASS"}) as run:
-            checks.dispatch({"mods":["hammer"]}, {}, [], True, {"builders-workshop"})
+            checks.dispatch({"mods":["hammer"], "mod":"hammer"}, self.specs, [], True, {"builders-workshop"}, {})
             run.assert_called_once()
 
     def test_runner_newlines_only_are_ignored(self):
