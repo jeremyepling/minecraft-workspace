@@ -71,6 +71,28 @@ def validate_profile(manifest):
                 raise ValueError(f"Unverified distribution of {project} in the {target} profile")
 
 
+def verify_package(path, mod_id, target, version):
+    if mod_id != "brine":
+        return validate_standalone_jar(path, mod_id, target)
+    game, loader = target.split("-")
+    with ZipFile(path) as jar:
+        props = dict(line.split("=", 1) for line in jar.read("brine.properties").decode().splitlines() if "=" in line)
+        if props != dict(minecraft=game, loader=loader, version=version):
+            raise ValueError(f"Wrong brine build metadata for {target}")
+        if loader == "fabric":
+            meta = json.loads(jar.read("fabric.mod.json"))
+            valid = (meta["id"] == mod_id and meta["version"] == version and meta["environment"] == "client"
+                     and meta["depends"]["minecraft"] == game and "dev/brine/pack/BrineFabric.class" in jar.namelist())
+        else:
+            meta = tomllib.loads(jar.read("META-INF/neoforge.mods.toml").decode("utf-8-sig"))
+            valid = ([(m["modId"], m["version"]) for m in meta["mods"]] == [(mod_id, version)]
+                     and "dev/brine/pack/BrineNeoForge.class" in jar.namelist()
+                     and any(d["modId"] == "minecraft" and d["versionRange"] == f"[{game}]" and d["side"] == "CLIENT"
+                             for d in meta["dependencies"][mod_id]))
+        if not valid:
+            raise ValueError(f"Wrong brine client manifest or entry point for {target}")
+
+
 def validate_standalone_jar(path, mod_id, target):
     """Check packaged visibility and optionality independently of the provider GameTests."""
     policy = integration_policy()
@@ -145,7 +167,38 @@ def properties(path):
                 if "=" in line and not line.lstrip().startswith("#"))
 
 
+def pack_client(directory):
+    return (directory / "pack-client/shared.gradle").is_file()
+
+
+def mod_metadata(directory):
+    if not pack_client(directory):
+        return properties(directory / "gradle.properties")
+    root = directory / "pack-client"
+    manifest = json.loads((root / "src/fabric/resources/fabric.mod.json").read_text(encoding="utf-8"))
+    return {"mod_id": manifest["id"], "mod_version": (root / "version.txt").read_text().strip()}
+
+
+def build_path(directory, target):
+    if pack_client(directory):
+        return directory / "pack-client/build" / target
+    return directory / "versions" / target / "build"
+
+
+def package_path(directory, target, name):
+    build = build_path(directory, target)
+    return (build.parent if pack_client(directory) else build) / "libs" / name
+
+
 def declared_targets(directory):
+    if pack_client(directory):
+        # Read the real loader pins. The shared workspace contract supplies the expected matrix.
+        pins = (directory / "pack-client/shared.gradle").read_text(encoding="utf-8")
+        rows = re.findall(r"(?m)^\s*'([0-9.]+)'\s*:\s*\[([^\]\n]+)\]", pins)
+        return sorted(f"{game}-{loader}" for game, row in rows
+                      for loader, key in (("fabric", "fabric"), ("neoforge", "neo"))
+                      if re.search(rf"\b{key}\s*:\s*'[^']+'", row))
+
     return sorted(f.parent.name for f in directory.glob("versions/*/gradle.properties"))
 
 
@@ -165,6 +218,14 @@ def parity_issues(directory, targets, games):
         issues.append(f"missing {target}")
     for target in sorted(actual - expected):
         issues.append(f"missing Field Day target for {target}")
+    if pack_client(directory):
+        if len(actual) != len(targets):
+            issues.append("duplicate pack-client pins")
+        for name in ("scripts/Build-PackClient.ps1", "pack-client/src/neoforge/resources/META-INF/neoforge.mods.toml",
+                     "pack-client/src/fabric/resources/fabric.mod.json", "pack-client/version.txt"):
+            if not (directory / name).is_file():
+                issues.append(f"missing {name}")
+        return issues
     for target in targets:
         props = properties(directory / "versions" / target / "gradle.properties")
         if props.get("minecraft_version") != target.rsplit("-", 1)[0]:
@@ -248,6 +309,10 @@ def check_layout(root, p, target):
         for name in ("ARCHITECTURE.md", "INTEGRATIONS.md", "AGENTS.md", "docs/testing.md"):
             if not (directory / name).is_file():
                 problems.append(f"missing {name}")
+    if p["kind"] == "client":
+        problems.extend(parity_issues(directory, p["targets"], supported_games()))
+        if not problems and mod_metadata(directory)["mod_id"] != p["modId"]:
+            problems.append("wrong client mod ID")
     if p["kind"] == "mod":
         if properties(directory / "gradle.properties").get("mod_id") != p["modId"]:
             problems.append("wrong mod ID")
@@ -266,13 +331,13 @@ def installed(folder, projects, root, loader, target="26.1.2"):
     profile = folder / (target + " " + ("Fabric" if loader == "fabric" else "NeoForge"))
     index = {jar: mod_ids(jar, loader) for jar in (profile / "mods").glob("*.jar")}
     for p in projects.values():
-        if not p["profiles"] or (target == "26.3" and p["kind"] not in {"mod", "studio"}):
+        if not p["profiles"] or (target == "26.3" and p["kind"] not in {"mod", "client"}):
             continue
         mod = p["modId"]
         hits = [j for j, ids in index.items() if mod in ids]
         status = "FAIL"
         if len(hits) == 1:
-            build_dir = ("pack-client/build/libs" if p["kind"] == "studio"
+            build_dir = ("pack-client/build/libs" if p["kind"] == "client"
                          else f"versions/{target}-{loader}/build/libs")
             source = root / p["checkout"] / build_dir / hits[0].name
             receipt = profile / ".playtest-builds" / (mod + ".sha512")
@@ -292,7 +357,11 @@ def evidence_status(record, revisions, definition):
     return record["status"]
 
 
-def parity_tasks(targets):
+def parity_tasks(targets, client=False):
+    if client:
+        return ["node --experimental-strip-types --test scripts/*.test.mjs packages/geometry/*.test.mjs"] + [
+            f"scripts/Build-PackClient.ps1 -Target {game} -Loader {loader}"
+            for game, loader in (t.rsplit("-", 1) for t in targets)]
     return [f":{target}:{task}" for target in targets for task in ("test", "assemble", "compilePlaytestJava")]
 
 
@@ -347,7 +416,7 @@ def checks(args, projects, contracts):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["matrix", "relationships", "impact", "health", "snapshot", "record", "profile"])
+    parser.add_argument("action", choices=["matrix", "targets", "relationships", "impact", "health", "snapshot", "record", "profile"])
     parser.add_argument("--manifest", type=Path)
     parser.add_argument("--verify-jars", action="store_true")
     parser.add_argument("--root", type=Path, default=WORKSPACE.parent)
@@ -370,11 +439,18 @@ def main():
     if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,2}", args.target):
         parser.error("Invalid Minecraft target")
     projects, contracts = registry(WORKSPACE / "ecosystem.json")
+    if args.action == "targets":
+        if not args.checkout:
+            parser.error("Specify a checkout")
+        print(json.dumps(declared_targets(args.checkout)))
+        return
     if args.action == "matrix":
         if not args.checkout:
             parser.error("Specify a standalone mod checkout")
-        mod_id = properties(args.checkout / "gradle.properties").get("mod_id")
-        if not any(p["kind"] == "mod" and p["modId"] == mod_id for p in projects.values()):
+        client = pack_client(args.checkout)
+        metadata = mod_metadata(args.checkout)
+        mod_id = metadata.get("mod_id")
+        if not any(p["kind"] == ("client" if client else "mod") and p["modId"] == mod_id for p in projects.values()):
             parser.error("Expected a standalone mod checkout")
         targets = declared_targets(args.checkout)
         issues = parity_issues(args.checkout, targets, supported_games())
@@ -385,12 +461,15 @@ def main():
                 parser.error("Missing integration target 26.3-fabric")
             targets = ["26.3-fabric"]
         if args.verify_jars:
-            version = properties(args.checkout / "gradle.properties")["mod_version"]
+            version = metadata["mod_version"]
             for target in targets:
-                path = args.checkout / "versions" / target / "build/libs" / f"{mod_id}-{target}-{version}.jar"
-                validate_standalone_jar(path, mod_id, target)
+                path = package_path(args.checkout, target, f"{mod_id}-{target}-{version}.jar")
+                verify_package(path, mod_id, target, version)
             return
-        print(json.dumps(dict(targets=targets, tasks=parity_tasks(targets)) if args.scope else targets))
+        plan = dict(targets=targets, tasks=parity_tasks(targets, client))
+        if client:
+            plan["adapter"] = "pack-client"
+        print(json.dumps(plan if args.scope else targets))
         return
     describe(projects, contracts, args.root)
     if args.action in ("snapshot", "record") and not args.scenario:

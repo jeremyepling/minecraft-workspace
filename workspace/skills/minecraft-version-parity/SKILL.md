@@ -24,3 +24,7 @@ Use **26.3 Fabric** for fast integration. Run a focused test or use `./Invoke-Mi
 For a completed implementation or backport, follow the GitHub publishing in `C:/code/minecraft/AGENTS.md` and verify the feature-branch push if you own publishing.
 
 For a cross-mod change use [minecraft-ecosystem](../minecraft-ecosystem/SKILL.md) to check consumers and scenario coverage. The full FloraFauna development set includes Hammer, Frenchies and Block & Brush.
+
+## brine client
+
+Use the registered brine checkout or its assigned worktree and workspace/docs/brine.md. Invoke-MinecraftParity.ps1 runs shared Node tests and pack-client builds on the selected targets. Use a matching private host and disposable singleplayer client for gameplay. Keep the 26.3 Fabric lab separate. Field Day, integrated mod suites and toolkit pins apply to the gameplay mods.

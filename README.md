@@ -111,7 +111,7 @@ The shared roles are [mod reviewer](workspace/agents/minecraft_mod_reviewer.toml
 
 Jeremy's own project READMEs explain which skills apply and where to find their definitions.
 
-[FloraFauna](https://github.com/jeremyepling/florafauna/blob/main/README.md) · [Hammer](https://github.com/jeremyepling/hammer/blob/main/README.md) · [Frenchies](https://github.com/jeremyepling/frenchies/blob/main/README.md) · [Block & Brush](https://github.com/jeremyepling/block-and-brush) · [Image Reconstruction](https://github.com/jeremyepling/minecraft-image-reconstruction/blob/main/README.md) · [Reconstruction Review](https://github.com/jeremyepling/minecraft-reconstruction-review/blob/main/README.md) · [World Studio](https://github.com/jeremyepling/minecraft-world-studio/blob/main/README.md)
+[FloraFauna](https://github.com/jeremyepling/florafauna/blob/main/README.md) · [Hammer](https://github.com/jeremyepling/hammer/blob/main/README.md) · [Frenchies](https://github.com/jeremyepling/frenchies/blob/main/README.md) · [Block & Brush](https://github.com/jeremyepling/block-and-brush) · [Image Reconstruction](https://github.com/jeremyepling/minecraft-image-reconstruction/blob/main/README.md) · [Reconstruction Review](https://github.com/jeremyepling/minecraft-reconstruction-review/blob/main/README.md) · [brine](https://github.com/jeremyepling/brine/blob/main/README.md)
 
 ### Working on upstream forks
 

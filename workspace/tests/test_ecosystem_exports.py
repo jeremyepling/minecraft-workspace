@@ -104,12 +104,12 @@ if ($Feature) { $params.WorkshopDir = $Feature }
                     path = checkout / "versions" / target / "build/libs" / f"{mod}-{target}-1.jar"
                     expected[f"overrides/mods/{mod}-{target}-2.jar"] = write_jar(path, mod, loader).read_bytes()
                     (checkout / "gradle.properties").write_text("mod_version=1")
-                studio = self.root / "minecraft-world-studio/pack-client"
-                name = f"worldstudio_menu-{target}-2.0.0.jar"
+                brine = self.root / "brine/pack-client"
+                name = f"brine-{target}-2.0.0.jar"
                 # Pack filenames and the version file must agree with jar metadata.
-                studio_jar = write_jar(studio / "build/libs" / name, "worldstudio_menu", loader, minecraft, "2.0.0")
-                (studio / "version.txt").write_text("2.0.0")
-                expected[f"client-overrides/mods/{name}"] = studio_jar.read_bytes()
+                brine_jar = write_jar(brine / "build/libs" / name, "brine", loader, minecraft, "2.0.0")
+                (brine / "version.txt").write_text("2.0.0")
+                expected[f"client-overrides/mods/{name}"] = brine_jar.read_bytes()
                 docs = self.root / "frenchies/main/docs"
                 docs.mkdir(exist_ok=True)
                 (docs / "optional-integrations.md").touch()
@@ -131,11 +131,11 @@ if ($Feature) { $params.WorkshopDir = $Feature }
                         downloads = json.loads(pack.read("modrinth.index.json"))["files"]
                         self.assertIn("mods/" + wands, [file["path"] for file in downloads])
 
-    def test_studio_build_routes_match_managed_profiles_and_ultimate_selection(self):
+    def test_brine_build_routes_match_managed_profiles_and_ultimate_selection(self):
         shutil.copyfile(WORKSPACE / "Build-PlaytestMod.ps1", self.workspace / "Build-PlaytestMod.ps1")
-        studio = self.root / "minecraft-world-studio/pack-client"
-        studio.mkdir(parents=True)
-        (studio / "version.txt").write_text("0.1.1")
+        brine = self.root / "brine/pack-client"
+        brine.mkdir(parents=True)
+        (brine / "version.txt").write_text("0.1.1")
         (self.workspace / "builds/playtest-profiles").mkdir(parents=True)
         (self.workspace / "builds/playtest-profiles/26.3 NeoForge.mrpack").touch()
         runner = self.root / "routing.ps1"
@@ -144,9 +144,9 @@ param([string]$Script, [switch]$Ultimate)
 $ErrorActionPreference = 'Stop'
 function git { 'main' }
 if ($Ultimate) {
-    & $Script world-studio -UltimateSelection -DryRun
+    & $Script brine -UltimateSelection -DryRun
 } else {
-    & $Script world-studio -AllProfiles -DryRun
+    & $Script brine -AllProfiles -DryRun
 }
 """)
         command = ["pwsh", "-NoProfile", "-File", runner, self.workspace / "Build-PlaytestMod.ps1"]
@@ -158,10 +158,10 @@ if ($Ultimate) {
             "1.21.1 neoforge -> Ultimate Selection",
         }
         self.assertEqual(set(result.stdout.splitlines()),
-                         {f"Building World Studio 0.1.1 for {line}" for line in expected})
+                         {f"Building brine 0.1.1 for {line}" for line in expected})
         result = subprocess.run([*command, "-Ultimate"], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(result.stdout.strip(), "Building World Studio 0.1.1 for 1.21.1 neoforge -> Ultimate Selection")
+        self.assertEqual(result.stdout.strip(), "Building brine 0.1.1 for 1.21.1 neoforge -> Ultimate Selection")
 
     def test_historical_pack_needs_only_combined_checkout(self):
         self.neo_pins("1.21.11")

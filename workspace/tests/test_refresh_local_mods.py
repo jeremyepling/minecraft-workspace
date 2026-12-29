@@ -45,7 +45,7 @@ class RefreshLocalModsTest(unittest.TestCase):
             data = mod_jar(mod, "2", minecraft, loader)
             self.new_jars[filename] = data
             (self.mods / filename).write_bytes(data)
-            if mod != refresher.STUDIO_MOD_ID and (minecraft != "26.1.2" or mod != "block_and_brush"):
+            if mod != refresher.BRINE_MOD_ID and (minecraft != "26.1.2" or mod != "block_and_brush"):
                 self.old_jars[f"overrides/mods/legacy-{mod}.jar"] = mod_jar(mod, "1", minecraft, loader)
         self.wands = "overrides/mods/BuildingWands_release.jar"
         self.index = {
@@ -95,7 +95,7 @@ class RefreshLocalModsTest(unittest.TestCase):
                     self.assertIsNone(archive.testzip())
                     self.assertEqual(archive.comment, b"archive comment")
                     desired = {
-                        f"{'client-overrides' if name.startswith('worldstudio_menu-') else 'overrides'}/mods/{name}": data
+                        f"{'client-overrides' if name.startswith('brine-') else 'overrides'}/mods/{name}": data
                         for name, data in self.new_jars.items()
                     }
                     expected = self.other_entries | desired
@@ -105,9 +105,9 @@ class RefreshLocalModsTest(unittest.TestCase):
                 self.assertIsNone(self.refresh())
                 self.assertEqual(list(self.backups.iterdir()), [backup])
 
-    def test_studio_only_updates_client_override_and_preserves_other_installed_mods(self):
+    def test_brine_only_updates_client_override_and_preserves_other_installed_mods(self):
         self.fixture("26.3", "neoforge")
-        source = self.mods / "worldstudio_menu-26.3-neoforge-2.jar"
+        source = self.mods / "brine-26.3-neoforge-2.jar"
         original = self.write_pack()
         install = lambda: refresher.refresh(self.pack, None, self.minecraft, self.loader, self.backups, source)
         self.assertEqual(install().read_bytes(), original)
@@ -116,6 +116,30 @@ class RefreshLocalModsTest(unittest.TestCase):
             expected = self.old_jars | self.other_entries | {f"client-overrides/mods/{source.name}": source.read_bytes()}
             self.assertEqual(contents, expected)
         self.assertIsNone(install())
+
+    def test_brine_update_replaces_old_override_by_manifest_even_with_custom_name(self):
+        self.fixture("26.3", "neoforge")
+        source = self.mods / "brine-26.3-neoforge-2.jar"
+        legacy = "client-overrides/mods/old-companion.jar"
+        old = self.write_pack({legacy: mod_jar(refresher.LEGACY_BRINE_MOD_ID, "1", self.minecraft, self.loader)})
+        backup = refresher.refresh(self.pack, None, self.minecraft, self.loader, self.backups, source)
+        self.assertEqual(backup.read_bytes(), old)
+        with ZipFile(self.pack) as archive:
+            self.assertNotIn(legacy, archive.namelist())
+            self.assertEqual(archive.read(f"client-overrides/mods/{source.name}"), source.read_bytes())
+
+    def test_duplicate_brine_overrides_and_old_index_pin_are_not_replaced(self):
+        self.fixture()
+        legacy = "client-overrides/mods/old-companion.jar"
+        data = mod_jar(refresher.LEGACY_BRINE_MOD_ID, "1", self.minecraft, self.loader)
+        source = self.mods / "brine-26.1.2-fabric-2.jar"
+        self.write_pack({legacy: data, f"client-overrides/mods/{source.name}": source.read_bytes()})
+        self.assert_rejected(ValueError, "Multiple overrides for brine")
+        self.write_pack({legacy + ".disabled": data})
+        self.assert_rejected(ValueError, "Review the disabled brine override")
+        self.index["files"].append({"path": f"mods/{refresher.LEGACY_BRINE_MOD_ID}-1.jar", "hashes": {}})
+        self.write_pack({legacy: data})
+        self.assert_rejected(ValueError, "Local mod is managed by the pack index")
 
     def test_refuses_wrong_game_or_loader_before_replacing_archive(self):
         for dependencies in ({"minecraft": "26.3", "fabric-loader": "test"},

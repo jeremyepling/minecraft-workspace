@@ -2,14 +2,14 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidateSet('Start','Retire')][string]$Action,
-    [Parameter(Mandatory)][ValidateSet('florafauna','hammer','builders-workshop','frenchies','minecraft-toolkit','wands','powah')][string]$Mod,
+    [Parameter(Mandatory)][ValidateSet('florafauna','hammer','builders-workshop','frenchies','minecraft-toolkit','wands','powah','brine')][string]$Mod,
     [Parameter(Mandatory)][ValidatePattern('^[a-z0-9][a-z0-9.-]*$')][string]$Name,
     [string]$Base, [string]$Branch
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 function Write-FeatureHistory([string]$Stage) {
-    if ($Mod -notin @('hammer','builders-workshop','frenchies','florafauna')) { return }
+    if ($Mod -notin @('hammer','builders-workshop','frenchies','florafauna','brine')) { return }
     $previousExit = $LASTEXITCODE
     try {
         $tracking = @('--base', $Base)
@@ -22,8 +22,13 @@ function Write-FeatureHistory([string]$Stage) {
 $root = Split-Path $PSScriptRoot -Parent
 $project = Join-Path $root $Mod
 $main = Join-Path $project 'main'
-$folder = [IO.Path]::GetFullPath((Join-Path $project "worktrees/$Name"))
-if ([IO.Path]::GetDirectoryName($folder) -ne (Join-Path $project 'worktrees')) { throw 'Unexpected feature directory.' }
+$worktrees = Join-Path $project 'worktrees'
+if ($Mod -eq 'brine') {
+    $main = $project
+    $worktrees = $project = Join-Path $root 'brine-worktrees'
+}
+$folder = [IO.Path]::GetFullPath((Join-Path $worktrees $Name))
+if ([IO.Path]::GetDirectoryName($folder) -ne $worktrees) { throw 'Unexpected feature directory.' }
 function GitAt([string]$repo) {
     $result = git -C $repo @args
     if ($LASTEXITCODE) { throw "git $args failed in $repo" }
@@ -39,7 +44,7 @@ if ($Action -eq 'Start') {
     if (Test-Path -LiteralPath $folder) { throw "$folder already exists." }
     [IO.Directory]::CreateDirectory((Split-Path $folder -Parent)) | Out-Null
     GitAt $main worktree add --no-track -b $Branch $folder $baseRef
-    if (!(Test-Path -LiteralPath "$folder/AGENTS.override.md")) {
+    if ($Mod -ne 'brine' -and !(Test-Path -LiteralPath "$folder/AGENTS.override.md")) {
         Copy-Item -LiteralPath "$PSScriptRoot/checkout-guide.txt" -Destination "$folder/AGENTS.override.md"
     }
     Write-FeatureHistory active

@@ -95,6 +95,6 @@ Keep exports with the saved settings snapshot local.
 
 For completed edits to versioned profile tooling, follow the GitHub publishing in `C:/code/minecraft/AGENTS.md`. Keep local profiles, saves, and build artifacts out of Git.
 
-## World Studio
+## brine
 
-Use [the Studio profile workflow](../../docs/world-studio.md) to build the additional client-only package. The routine profile is 26.3 Fabric. Use `./Build-PlaytestMod.ps1 world-studio -UltimateSelection` for the personal 1.21.1 NeoForge instance. For a published main refresh use `./Sync-WorldStudio.ps1 -Force` to include matching host scripts. Never copy lab credentials, saves or MCP endpoints into packs.
+Use [the brine profile workflow](../../docs/brine.md) to build the additional client-only package. The routine profile is 26.3 Fabric. Use `./Build-PlaytestMod.ps1 brine -UltimateSelection` for the personal 1.21.1 NeoForge instance. For a published main refresh use `./Sync-Brine.ps1 -Force` to include matching host scripts. When updating a profile from a legacy build, the updater replaces the old mod ID, verifies the new jar and saves the old one outside the mods folder. Close Minecraft to let a locked jar update. Never copy lab credentials, saves or MCP endpoints into packs.

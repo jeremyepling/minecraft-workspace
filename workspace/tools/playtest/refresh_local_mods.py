@@ -14,24 +14,25 @@ from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile
 
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from tools.playtest.sync_jar import (CLIENT_ONLY_MODS, LOCAL_MODS, STUDIO_MOD_ID, digest, pack_filename,
-                                    read_mod_ids, targets_game, validate_studio_jar)
+from tools.playtest.sync_jar import (BRINE_IDENTITIES, BRINE_MOD_ID, CLIENT_ONLY_MODS, LEGACY_BRINE_MOD_ID, LOCAL_MODS,
+                                    digest, pack_filename, read_mod_ids, targets_game, validate_brine_jar)
 
 
 TARGETS = {("26.1.2", "fabric"), ("26.1.2", "neoforge"), ("26.3", "fabric")}
-STUDIO_EXPORT_TARGETS = TARGETS | {("26.3", "neoforge")}
+BRINE_EXPORT_TARGETS = TARGETS | {("26.3", "neoforge")}
 LOADER_KEYS = {"fabric": "fabric-loader", "neoforge": "neoforge"}
 OVERRIDE_ROOTS = {"overrides", "client-overrides", "server-overrides"}
 
 
 def filename_ids(name):
     stem = Path(name).stem.casefold().replace("-", "_")
-    return {mod for mod in LOCAL_MODS if stem == mod or stem.startswith(mod + "_")}
+    return {mod for mod in LOCAL_MODS | {LEGACY_BRINE_MOD_ID}
+            if stem == mod or stem.startswith(mod + "_")}
 
 
 def local_id(jar, name, minecraft, loader):
     ids = {kind: read_mod_ids(jar, kind) for kind in LOADER_KEYS}
-    local = LOCAL_MODS & (ids["fabric"] | ids["neoforge"])
+    local = (LOCAL_MODS | {LEGACY_BRINE_MOD_ID}) & (ids["fabric"] | ids["neoforge"])
     claimed = filename_ids(name)
     if not local and not claimed:
         return None
@@ -55,6 +56,8 @@ def profile_jars(profile, staging, minecraft, loader):
             mod = local_id(jar, source.name, minecraft, loader)
         if mod is None:
             continue
+        if mod == LEGACY_BRINE_MOD_ID:
+            raise ValueError(f"Update the installed brine jar in {mods} before refreshing this pack")
         if mod in jars:
             raise ValueError(f"Multiple enabled jars for {mod} in {mods}")
         staged = staging / source.name
@@ -101,12 +104,27 @@ def archive_layout(archive, minecraft, loader, jars):
     managed = jars.keys()
     for key, entry in entries.items():
         root, _, install_path = key.partition("/")
-        if (entry.is_dir() or root not in OVERRIDE_ROOTS
-                or not install_path.startswith("mods/") or not key.endswith(".jar")):
+        if entry.is_dir() or root not in OVERRIDE_ROOTS or not install_path.startswith("mods/"):
+            continue
+        if BRINE_MOD_ID in managed and key.endswith(".jar.disabled"):
+            enabled_name = entry.filename[:-len(".disabled")]
+            disabled_ids = filename_ids(enabled_name)
+            if not disabled_ids & BRINE_IDENTITIES:
+                try:
+                    with ZipFile(BytesIO(archive.read(entry))) as jar:
+                        disabled_ids = read_mod_ids(jar, loader)
+                except BadZipFile:
+                    pass
+            if disabled_ids & BRINE_IDENTITIES:
+                raise ValueError(f"Review the disabled brine override before refreshing: {entry.filename}")
+            continue
+        if not key.endswith(".jar"):
             continue
         data = archive.read(entry)
         with ZipFile(BytesIO(data)) as jar:
             mod = local_id(jar, entry.filename, minecraft, loader)
+        if mod == LEGACY_BRINE_MOD_ID:
+            mod = BRINE_MOD_ID
         if mod in managed:
             if mod in previous:
                 raise ValueError(f"Multiple overrides for {mod}")
@@ -121,11 +139,14 @@ def archive_layout(archive, minecraft, loader, jars):
     if missing:
         raise ValueError(f"Missing existing overrides: {', '.join(sorted(missing))}")
 
+    claimed_ids = set(managed)
+    if BRINE_MOD_ID in managed:
+        claimed_ids.add(LEGACY_BRINE_MOD_ID)
     for entry in index["files"]:
         key = path_key(entry["path"])
         if not key.startswith("mods/") or not key.endswith(".jar"):
             continue
-        if filename_ids(key) & managed or entry["hashes"].get("sha512", "").lower() in local_hashes:
+        if filename_ids(key) & claimed_ids or entry["hashes"].get("sha512", "").lower() in local_hashes:
             raise ValueError(f"Local mod is managed by the pack index: {entry['path']}")
 
     desired = {
@@ -145,8 +166,8 @@ def file_revision(path):
     return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
 
 
-def refresh(pack, profile, minecraft, loader, backup_dir, studio_jar=None):
-    targets = STUDIO_EXPORT_TARGETS if studio_jar else TARGETS
+def refresh(pack, profile, minecraft, loader, backup_dir, brine_jar=None):
+    targets = BRINE_EXPORT_TARGETS if brine_jar else TARGETS
     if (minecraft, loader) not in targets:
         raise ValueError(f"Unsupported playtest target: {minecraft} {loader}")
     if pack.suffix.lower() != ".mrpack" or not pack.is_file() or pack.is_symlink():
@@ -154,13 +175,13 @@ def refresh(pack, profile, minecraft, loader, backup_dir, studio_jar=None):
     original = file_revision(pack)
     with tempfile.TemporaryDirectory(dir=pack.parent) as directory:
         staging = Path(directory)
-        if studio_jar is None:
+        if brine_jar is None:
             jars = profile_jars(profile, staging, minecraft, loader)
         else:
-            staged = staging / studio_jar.name
-            shutil.copyfile(studio_jar, staged)
-            validate_studio_jar(staged, minecraft, loader)
-            jars = {STUDIO_MOD_ID: staged}
+            staged = staging / brine_jar.name
+            shutil.copyfile(brine_jar, staged)
+            validate_brine_jar(staged, minecraft, loader)
+            jars = {BRINE_MOD_ID: staged}
         updated = staging / "updated.mrpack"
         with ZipFile(pack) as source:
             previous, desired = archive_layout(source, minecraft, loader, jars)
@@ -206,7 +227,7 @@ def main():
     parser.add_argument("--pack", required=True, type=Path)
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--profile", type=Path, help="Installed profile with verified local builds")
-    source.add_argument("--studio-jar", type=Path, help="Update only the World Studio client override")
+    source.add_argument("--brine-jar", type=Path, help="Update only the brine client override")
     parser.add_argument("--minecraft", required=True, choices=["26.1.2", "26.3"])
     parser.add_argument("--loader", required=True, choices=LOADER_KEYS)
     parser.add_argument("--backup-dir", required=True, type=Path, help="Private local directory for the backup")

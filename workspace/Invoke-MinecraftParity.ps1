@@ -1,12 +1,12 @@
 #Requires -Version 7
 <#
 .SYNOPSIS
-Validate standalone target metadata and check one integration target or the full matrix.
+Validate registered mod target metadata and check one integration target or the full matrix.
 .PARAMETER Scope
 Iterate runs only 26.3 Fabric. Full (the default) checks every declared version and loader.
-Both scopes run JUnit, assemble and compile scripted clients without changing profiles.
+Both run JUnit and assemble without changing profiles. brine also checks Node. Gameplay mods compile scripted clients.
 .PARAMETER Plan
-Return just the Gradle task names for the selected scope without launching Gradle.
+Return the planned checks for the selected scope without launching Gradle.
 #>
 [CmdletBinding()]
 param(
@@ -47,7 +47,18 @@ try {
   & "$PSScriptRoot/Invoke-MinecraftCheck.ps1" -Kind Build -GradleTarget $targets -Checkout $path -Run {
     if ($QueueId) { & python -B $queueWorker $QueueId start $workbenchLockMilliseconds }
     $started = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-    & .\gradlew.bat @parityTasks
+    if ($matrix.adapter -eq 'pack-client') {
+        $tests = Get-ChildItem packages/geometry,scripts -Filter '*.test.mjs' -File
+        & node --experimental-strip-types --test $tests.FullName
+        if ($LASTEXITCODE) { throw 'brine Node tests failed' }
+        foreach ($target in $targets) {
+            $game, $platform = $target.Split('-')
+            & ./scripts/Build-PackClient.ps1 -Target $game -Loader $platform -Offline:$Offline
+            if ($LASTEXITCODE) { throw "brine build failed for $target" }
+        }
+    } else {
+        & .\gradlew.bat @parityTasks
+    }
     $gradleExit = $LASTEXITCODE
     if ($jobId) {
         # Snapshot only newly written test reports under the same checkout lock.
@@ -60,9 +71,10 @@ try {
     }
     if ($gradleExit) { throw "Target verification failed in $path" }
     & python -B "$PSScriptRoot/tools/ecosystem.py" matrix --checkout $path --scope $Scope --verify-jars
-    if ($LASTEXITCODE) { throw "Standalone package check failed in $path" }
+    if ($LASTEXITCODE) { throw "Mod package check failed in $path" }
     foreach ($target in $targets) {
-        $reports = Get-ChildItem -LiteralPath "versions/$target/build/test-results/test" -Filter 'TEST-*.xml'
+        $build = if ($matrix.adapter -eq 'pack-client') { "pack-client/build/$target" } else { "versions/$target/build" }
+        $reports = Get-ChildItem -LiteralPath "$build/test-results/test" -Filter 'TEST-*.xml'
         $total = 0
         $skipped = 0
         foreach ($report in $reports) {
@@ -73,7 +85,7 @@ try {
         }
         if ($total -le $skipped) { throw "$target ran no JUnit cases" }
         $counts[$target] = $total - $skipped
-        Write-Host "$target  JUnit $($total - $skipped) passed, $skipped skipped. Assembled and compiled scripted fixtures."
+        Write-Host "$target  JUnit $($total - $skipped) passed, $skipped skipped. Package verified."
     }
     if ($QueueId) { & python -B $queueWorker $QueueId capture }
   }

@@ -31,7 +31,7 @@ def required(*values):
 def start(mod, branch, scope, title, acceptance, owner, create=False):
     required(title, acceptance, owner)
     if mod not in analysis.RULES or not re.fullmatch(r"main|feature/[a-z0-9][a-z0-9.-]*", branch):
-        raise ValueError("Use a standalone mod and main or feature/name")
+        raise ValueError("Use a registered mod and main or feature/name")
     if create:
         if branch == "main":
             raise ValueError("Choose a new feature name")
@@ -81,7 +81,7 @@ def submit(key, parity=None, offline=False, fresh=False):
                    parityId=parity, queueId=None if parity else queue.insert(con,spec))
         attempt = "submission-" + uuid.uuid4().hex
         wb.append(con,"handoff",wb.now(),row,attempt)
-    if scope == "Full" and branch.startswith("feature/"):
+    if mod != "brine" and scope == "Full" and branch.startswith("feature/"):
         # Release the database write transaction before starting guarded integration runners.
         import workbench_changes
         result = workbench_changes.change(mod, branch, run=True, offline=offline)
@@ -249,7 +249,7 @@ def status(con, work, assessment=None):
         missing.insert(0, "minecraft_ecosystem_reviewer")
     if build != "PASS":
         missing.append("parity")
-    if work["scope"] == "Full" and work["branch"].startswith("feature/"):
+    if work["mod"] != "brine" and work["scope"] == "Full" and work["branch"].startswith("feature/"):
         import workbench_changes
         try:
             result = assessment or workbench_changes.change(work["mod"], work["branch"])
@@ -278,7 +278,7 @@ def show(key):
 def remember(mod, category, title, note, source, replaces=None):
     required(title,note)
     if mod not in analysis.RULES:
-        raise ValueError("Choose a registered standalone mod")
+        raise ValueError("Choose a registered mod")
     with wb.database() as con:
         con.execute("BEGIN IMMEDIATE")
         event = con.execute("SELECT kind,detail FROM events WHERE id=?", (source,)).fetchone()

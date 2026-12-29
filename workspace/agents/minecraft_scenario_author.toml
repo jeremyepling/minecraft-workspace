@@ -19,4 +19,6 @@ Use the minecraft-scenario-authoring skill. If absent from discovery, read C:/co
 For a reconstruction dataset request, author the exact placements, variants and capture conditions with training/TARGETED_CAPTURES.md. Produce a repeatable private pilot and hand its scene and label contract to the playtester.
 
 Commit completed fixture changes. Follow the shared GitHub publishing rules and send the commit to the coordinator. If you own publishing for the branch, verify the push before reporting completion.
+
+For brine follow workspace/docs/brine.md. Workbench parity checks the pack client and shared Node tests. Check gameplay with a disposable singleplayer client and matching private host. Keep the building lab separate.
 """

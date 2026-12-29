@@ -1,4 +1,4 @@
-"""Update only the personal Studio pin and the matching Ultimate Selection client."""
+"""Update only the personal brine pin and the matching Ultimate Selection client."""
 import json
 import os
 from pathlib import Path
@@ -7,14 +7,12 @@ import runpy
 import shutil
 import sys
 import tempfile
-import tomllib
-from zipfile import ZipFile
+from zipfile import is_zipfile
 
-from sync_jar import digest, mod_ids
+from sync_jar import BRINE_IDENTITIES, digest, mod_ids, validate_brine_jar
 
 HOME = Path("C:/Minecraft/Ultimate Selection Extras")
 PROFILE = "Create Ultimate Selection 2 _ Create Aeronautics  Create Addons & Aeronautics Addons"
-MOD = "worldstudio_menu"
 
 
 def require(value, message):
@@ -27,8 +25,9 @@ def read_json(path):
 
 
 def version(name):
-    match = re.fullmatch(r"worldstudio_menu-1\.21\.1-neoforge-(\d+\.\d+\.\d+)\.jar", name)
-    require(match, "Expected the 1.21.1 NeoForge Studio client.")
+    ids = "|".join(sorted(BRINE_IDENTITIES))
+    match = re.fullmatch(rf"(?:{ids})-1\.21\.1-neoforge-(\d+\.\d+\.\d+)\.jar", name)
+    require(match, "Expected the 1.21.1 NeoForge brine client.")
     return tuple(map(int, match[1].split(".")))
 
 
@@ -51,35 +50,38 @@ def publish(home, pack, source):
     for addon in info["installedAddons"]:
         if addon.get("isEnabled") is False:
             name = (str(addon.get("name")) + str(addon.get("fileNameOnDisk"))).lower()
-            require(MOD not in name and "world studio" not in name, "Disabled Studio addon.")
+            require(not any(identity in name for identity in BRINE_IDENTITIES | {"world studio"}),
+                    "Disabled brine addon.")
+    validate_brine_jar(source, "1.21.1", "neoforge")
     wanted = version(source.name)
     sha = digest(source)
-    with ZipFile(source) as archive:
-        meta = tomllib.loads(archive.read("META-INF/neoforge.mods.toml").decode("utf-8-sig"))
-        require(mod_ids(source, "neoforge") == {MOD}
-                and meta["mods"][0]["version"] == ".".join(map(str, wanted)), "Wrong Studio release.")
     pins = read_json(pins_file)
-    old = [name for name in pins if name.startswith(MOD + "-")]
-    require(len(old) <= 1, "Duplicate Studio pins.")
+    old = [name for name in pins if name.split("-", 1)[0] in BRINE_IDENTITIES]
+    require(len(old) <= 1, "Duplicate brine pins.")
     matches = []
     for f in mods.iterdir():
         if not f.is_file():
             continue
-        if f.name.lower().startswith(MOD) and f.suffix.lower() != ".jar":
-            raise RuntimeError("Disabled or conflicting Studio file.")
-        if f.suffix.lower() == ".jar" and MOD in mod_ids(f, "neoforge"):
-            matches.append(f)
-    require(len(matches) <= 1, "Duplicate enabled Studio clients.")
+        if f.name.lower().endswith(".jar.disabled"):
+            claimed = any(f.name.lower().startswith(identity + "-") for identity in BRINE_IDENTITIES)
+            if claimed or is_zipfile(f) and mod_ids(f, "neoforge") & BRINE_IDENTITIES:
+                raise RuntimeError("Disabled or conflicting brine file.")
+        if f.suffix.lower() == ".jar":
+            ids = mod_ids(f, "neoforge")
+            if ids & BRINE_IDENTITIES:
+                require(len(ids) == 1, "Conflicting brine mod identity.")
+                matches.append(f)
+    require(len(matches) <= 1, "Duplicate enabled brine clients.")
     if old:
         previous = old[0]
-        require(version(previous) <= wanted, "Refusing to downgrade Studio.")
-        require(digest(pinned / previous) == pins[previous], "Modified previous Studio pin.")
+        require(version(previous) <= wanted, "Refusing to downgrade brine.")
+        require(digest(pinned / previous) == pins[previous], "Modified previous brine pin.")
         if matches:
             require(matches[0].name == previous and digest(matches[0]) == pins[previous],
-                    "Unrecognized Studio build in the pack.")
+                    "Unrecognized brine build in the pack.")
     elif matches:
         require(matches[0].name == source.name and digest(matches[0]) == sha,
-                "Unmanaged Studio build in the pack.")
+                "Unmanaged brine build in the pack.")
     target, pin = mods / source.name, pinned / source.name
     if matches == [target] and pins.get(source.name) == sha:
         return sha
@@ -87,11 +89,12 @@ def publish(home, pack, source):
         if dest.exists():
             require(dest.resolve() == dest and (dest.name in old or digest(dest) == sha),
                     "Destination collision: " + dest.name)
-    backup = Path(tempfile.mkdtemp(prefix="Backup-studio-", dir=home))
+    backup = Path(tempfile.mkdtemp(prefix="Backup-brine-", dir=home))
     # Save distinct copies of both the enabled client and the pin even on same-version refreshes.
     saved = {}
-    for path in dict.fromkeys([pins_file, pin, target, *matches]):
-        require(path.resolve() == path, "Redirected Studio file.")
+    old_pins = [pinned / name for name in old if name != source.name]
+    for path in dict.fromkeys([pins_file, pin, target, *matches, *old_pins]):
+        require(path.resolve() == path, "Redirected brine file.")
         if path.exists():
             saved[path] = Path(shutil.copy2(path, backup / (path.parent.name + "-" + path.name)))
         else:
@@ -100,10 +103,12 @@ def publish(home, pack, source):
         for dest in (pin, target):
             staged = backup / "incoming"
             shutil.copyfile(source, staged)
-            require(digest(staged) == sha, "Studio build changed while copying.")
+            require(digest(staged) == sha, "brine build changed while copying.")
             os.replace(staged, dest)
         if matches and matches[0] != target:
             matches[0].unlink()
+        for previous_pin in old_pins:
+            previous_pin.unlink()
         for key in old:
             del pins[key]
         pins[source.name] = sha
@@ -111,7 +116,7 @@ def publish(home, pack, source):
         stage.write_text(json.dumps(pins, indent=2) + "\n", encoding="utf8")
         os.replace(stage, pins_file)
         require(read_json(pins_file) == pins and digest(target) == digest(pin) == sha,
-                "Studio verification failed.")
+                "brine verification failed.")
     except BaseException:
         for dest, prior in saved.items():
             if prior:
@@ -119,7 +124,7 @@ def publish(home, pack, source):
             elif dest.exists() and digest(dest) == sha:
                 dest.unlink()
         raise
-    print("Studio backup:", backup)
+    print("brine backup:", backup)
     return sha
 
 

@@ -68,3 +68,7 @@ Hand the tested revision and evidence to the publishing owner. For completed rep
 For a cross-mod change use [minecraft-ecosystem](../minecraft-ecosystem/SKILL.md) to check consumers and scenario coverage. The full FloraFauna development set includes Hammer, Frenchies and Block & Brush.
 
 For standalone changes use Workbench `integration-change` to select affected shared checks. Run the full four-mod matrix for explicit requests and release preparation. Keep focused gameplay and standalone parity coverage. Workbench isolates combined clients in temporary detached worktrees. Preserve the checkout guards and keep dependent save and reload phases ordered.
+
+## brine client
+
+Use the registered brine checkout or its assigned worktree and workspace/docs/brine.md. Invoke-MinecraftParity.ps1 runs shared Node tests and pack-client builds on the selected targets. Use a matching private host and disposable singleplayer client for gameplay. Keep the 26.3 Fabric lab separate. Field Day, integrated mod suites and toolkit pins apply to the gameplay mods.

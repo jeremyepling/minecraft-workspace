@@ -14,10 +14,12 @@ import xml.etree.ElementTree as ET
 import workbench as wb
 from workbench_maintenance import SCENARIOS
 
+METRIC_MODS = set(SCENARIOS) | {"brine"}
+
 
 def register(sub, extra):
     cli = sub.add_parser("metrics", help="Show factory efficiency from local receipts")
-    cli.add_argument("--mod", choices=sorted(SCENARIOS))
+    cli.add_argument("--mod", choices=sorted(METRIC_MODS))
     cli.add_argument("--days", type=int, default=30)
     memory = sub.add_parser("memory-stats", help="Summarize local check memory, waits and outcomes")
     memory.add_argument("--days", type=int, default=7)
@@ -29,7 +31,7 @@ def register(sub, extra):
     trial.add_argument("--floor", type=int, default=8, help="Trial free commit floor in GiB")
     extra["commit-trial"] = commit_trial
     cost = sub.add_parser("record-cost", help="Record one measured agent charge from a billing receipt")
-    cost.add_argument("--mod", choices=sorted(SCENARIOS), required=True)
+    cost.add_argument("--mod", choices=sorted(METRIC_MODS), required=True)
     for field in ("agent", "reference", "usd"):
         cost.add_argument("--" + field, required=True)
     extra.update({"metrics": report, "record-cost": record_cost})
@@ -162,7 +164,7 @@ def commit_trial(since, until, floor=8):
 
 
 def record_cost(mod, agent, reference, usd):
-    if (mod not in SCENARIOS or not re.fullmatch(r"[0-9]{1,7}(\.[0-9]{1,6})?", usd)
+    if (mod not in METRIC_MODS or not re.fullmatch(r"[0-9]{1,7}(\.[0-9]{1,6})?", usd)
             or not all(re.fullmatch(r"[\w.-]{1,100}", value) for value in (agent, reference))):
         raise ValueError("Use a standalone mod, simple agent and receipt IDs, and nonnegative USD with up to six decimals")
     key = "cost-" + reference
@@ -190,7 +192,7 @@ def observe_junit(key, started_ms):
                  if r["mod"] == run["mod"] and r["revision"] == run["revision"]}
     observed = {}
     for target in run["targets"]:
-        folder = Path(run["checkout"]) / "versions" / target / "build/test-results/test"
+        folder = wb.ecosystem.build_path(Path(run["checkout"]), target) / "test-results/test"
         for path in folder.glob("TEST-*.xml"):
             if path.stat().st_mtime_ns < started_ms * 1_000_000:
                 continue
@@ -371,8 +373,8 @@ def summarize(mod, history, since):
 
 
 def report(mod=None, days=30):
-    if (mod is not None and mod not in SCENARIOS) or type(days) is not int or not 1 <= days <= 3650:
-        raise ValueError("Expected a standalone mod and a window of 1 to 3650 days")
+    if (mod is not None and mod not in METRIC_MODS) or type(days) is not int or not 1 <= days <= 3650:
+        raise ValueError("Expected a registered mod and a window of 1 to 3650 days")
     end = datetime.now(timezone.utc)
     since = (end - timedelta(days=days)).isoformat()
     history = defaultdict(list)
@@ -385,7 +387,7 @@ def report(mod=None, days=30):
                          "restart", "multiplayer", "agent-cost", "integration"):
                 history[kind] = list(wb.rows(con, kind))
     return dict(days=days, since=since, asOf=end.isoformat(),
-                items=[summarize(m, history, since) for m in ([mod] if mod else sorted(SCENARIOS))])
+                items=[summarize(m, history, since) for m in ([mod] if mod else sorted(METRIC_MODS))])
 
 
 if __name__ == "__main__":

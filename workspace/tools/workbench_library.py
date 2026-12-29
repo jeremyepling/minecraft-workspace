@@ -297,7 +297,7 @@ class Library:
     def index_development(self):
         self.dev.clear()
         for base in [self.home / name for name in (".workbench", ".tmp", "manual-playtests", "evidence",
-                                                  "builds")] + [self.home.parent / "minecraft-world-studio/local",
+                                                  "builds")] + [self.home.parent / "brine/local",
                                                                 *self.home.parent.glob("*/main/versions/*/run")]:
             if not available(base) or base.resolve() != base:
                 continue

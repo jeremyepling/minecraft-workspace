@@ -52,6 +52,6 @@ For building palettes from reference images, start with `tools/block-palette/Run
 
 For standalone changes use Workbench `integration-change` to select affected shared checks. Run the full four-mod matrix for explicit requests and release preparation. Keep focused gameplay and standalone parity coverage. Workbench isolates combined clients in temporary detached worktrees. Preserve the checkout guards and keep dependent save and reload phases ordered.
 
-## Studio test packs
+## Brine test packs
 
-Use the [Studio handoff](docs/world-studio.md) for the extra client-only project. Studio owns its pack version, voice host and client adapters. Workbench owns verified main deployment, the three enrolled Modrinth profiles and the Studio pin for the personal Ultimate Selection installation. Keep its existing overlay, exports and other pins intact.
+Use the [Brine handoff](docs/brine.md) for the extra client-only project. Brine owns its pack version, voice host and client adapters. Workbench owns verified main deployment, the three enrolled Modrinth profiles and the Brine pin for the personal Ultimate Selection installation. Keep its existing overlay, exports and other pins intact.

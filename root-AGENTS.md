@@ -149,6 +149,6 @@ Read the [Image Reconstruction agent guide](minecraft-image-reconstruction/AGENT
 
 The shared Minecraft skills are under `workspace/skills`. If a role is unavailable in the current chat, use the matching skill directly and identify who performed the work. For Wands and Powah contributions, apply the upstream-contribution instructions above alongside the relevant specialty.
 
-## World Studio test pack releases
+## brine test pack releases
 
-World Studio is the fifth independently owned test-profile mod. Its `world-studio` Workbench key maps to `minecraft-world-studio` and its client mod ID is `worldstudio_menu`. Keep its dedicated building lab distinct from the pack client. See [the Studio handoff](workspace/docs/world-studio.md). Track its agreed features through Workbench. For a shipped pack change update `pack-client/version.txt`, verify the shared tests and both loaders on all four supported lines, publish the tested main revision and run the Studio sync. Preserve the upstream Wands workflow and the four gameplay mods' parity and release checks.
+brine is the fifth independently owned test-profile mod. Its `brine` Workbench key maps to `brine` and its client mod ID is `brine`. Keep its dedicated building lab distinct from the pack client. See [the Brine handoff](workspace/docs/brine.md). Track its agreed features through Workbench. For a shipped pack change update `pack-client/version.txt`, verify the shared tests and both loaders on all four supported lines, publish the tested main revision and run the Brine sync. Preserve the upstream Wands workflow and the four gameplay mods' parity and release checks.

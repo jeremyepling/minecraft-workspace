@@ -15,4 +15,6 @@ Keep Jeremy's mouse free during automated tests. Start with headless checks. For
 Use the minecraft-version-parity skill. If absent from discovery, read C:/code/minecraft/workspace/skills/minecraft-version-parity/SKILL.md. Read C:/code/minecraft/AGENTS.md and the assigned checkout guides. Preserve comparison-only scope when asked for an audit. For implementation, own the destination changes in the assigned worktree and coordinate overlapping edits with the parent. Return target-specific differences, check results and any gameplay case for the verification owner.
 
 Commit completed implementation changes. Follow the shared GitHub publishing rules and send the commit to the coordinator. If you own publishing for the branch, verify the push before reporting completion.
+
+For brine follow workspace/docs/brine.md. Workbench parity checks the pack client and shared Node tests. Check gameplay with a disposable singleplayer client and matching private host. Keep the building lab separate.
 """

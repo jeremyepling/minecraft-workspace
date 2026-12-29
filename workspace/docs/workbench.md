@@ -338,7 +338,7 @@ python -B tools/workbench.py explore florafauna --seed 20261220 --steps 128 --ru
 python -B tools/workbench.py refresh
 ```
 
-Each seed generates legal Use, accept, deny, Escape, delayed acknowledgement and reset events from a separate model. Each candidate starts with a fresh request tracker. Workbench copies only the two request classes and the mod-owned test into a temporary directory for compilation. It executes Java from that checkout. No Minecraft client, server, save or profile is involved. Use the guarded Brush Studio runner to verify actual controls or rendering.
+Each seed generates legal Use, accept, deny, Escape, delayed acknowledgement and reset events from a separate model. Each candidate starts with a fresh request tracker. Workbench copies only the two request classes and the mod-owned test into a temporary directory for compilation. It executes Java from that checkout. No Minecraft client, server, save or profile is involved. Use the guarded Brush Brine runner to verify actual controls or rendering.
 
 **Reproduce the historical failure.** The first two commands that exercise the old behavior below intentionally return exit code 1. Run them individually in PowerShell with native exit errors disabled for these expected failures. Copy the first output's `id` to `$id` or open **Explore** in the refreshed dashboard.
 
@@ -449,7 +449,7 @@ Choose a fresh world for each client. Run the owning script under `Invoke-Minecr
 | Hammer | `./scripts/test_hammer.ps1 -Scenario radial -Target 26.3 -Loader fabric` | Both Tempest Hammer wheels with V remapped at 960×540 |
 | Frenchies | `./scripts/test_dev_world.ps1 -Scenario ownermenu -Target 26.3 -Loader fabric` | Pip sitting with the fawn coat, daytime owner menu at 1600×900 |
 | FloraFauna | `./scripts/test_dev_world.ps1 -Scenario barrier -DevMods none -Target 26.3 -Loader fabric` | First-person view of the barrier at 1600×900. Keep the crosshair and target block centered. |
-| Block & Brush | `./scripts/test_brush.ps1 -MaterialPreviewOnly -Target 26.3 -Loader Fabric` | Brush Studio 5×4 Mallet wall, slot 2, default shader and scale at 1280×720 |
+| Block & Brush | `./scripts/test_brush.ps1 -MaterialPreviewOnly -Target 26.3 -Loader Fabric` | Brush Brine 5×4 Mallet wall, slot 2, default shader and scale at 1280×720 |
 
 Example for recording an independent repeat using the active local metadata
 
@@ -606,6 +606,6 @@ Under Marketing, expand a mod's showcase to download the shot list or copy a req
 
 Use the separate [Prepare marketing task](release-marketing.md#prepare-marketing) before launch. The release report checks the local plan for the candidate. Use [media recovery](release-recovery.md) to restore creative work on another installation.
 
-## World Studio deployment
+## brine deployment
 
-Use [the Studio handoff](world-studio.md) to inspect or renew automatic updates to personal test profiles.
+Use [the Brine handoff](brine.md) to inspect or renew automatic updates to personal test profiles.

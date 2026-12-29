@@ -1,4 +1,5 @@
 from contextlib import nullcontext
+import hashlib
 import json
 import sys
 import unittest
@@ -48,20 +49,65 @@ class ProfileNamesTest(unittest.TestCase):
             self.assertFalse(old.exists())
             self.assertEqual((self.receipts / f"{mod}.sha512").read_text(), updater.digest(source))
 
-    def test_studio_first_install_replaces_only_its_enabled_identity(self):
+    def test_brine_first_install_replaces_only_its_enabled_identity(self):
         unrelated = self.jar(self.mods / "hammer.jar")
         for version in ("0.1.1", "0.1.2"):
-            name = f"worldstudio_menu-26.1.2-fabric-{version}.jar"
-            source = self.jar(self.root / name, "worldstudio_menu", version)
-            updater.sync_studio("fabric", source, self.profile)
+            name = f"brine-26.1.2-fabric-{version}.jar"
+            source = self.jar(self.root / name, "brine", version)
+            updater.sync_brine("fabric", source, self.profile)
             self.assertCountEqual([path.name for path in self.mods.iterdir()], [name, unrelated.name])
-            self.assertEqual((self.receipts / "worldstudio_menu.sha512").read_text(), updater.digest(source))
+            self.assertEqual((self.receipts / "brine.sha512").read_text(), updater.digest(source))
         installed = self.mods / name
         disabled = installed.with_suffix(".jar.disabled")
         installed.rename(disabled)
         with self.assertRaisesRegex(ValueError, "disabled"):
-            updater.sync_studio("fabric", source, self.profile)
+            updater.sync_brine("fabric", source, self.profile)
         self.assertCountEqual([path.name for path in self.mods.iterdir()], [disabled.name, unrelated.name])
+
+    def test_brine_upgrade_backs_up_the_old_id_and_keeps_only_the_new_jar(self):
+        old = self.jar(self.mods / "old-companion.jar", updater.LEGACY_BRINE_MOD_ID, "0.1.7")
+        previous = old.read_bytes()
+        source = self.jar(self.root / "brine-26.1.2-fabric-0.1.8.jar", "brine", "0.1.8")
+        updater.sync_brine("fabric", source, self.profile)
+        self.assertFalse(old.exists())
+        self.assertEqual((self.mods / source.name).read_bytes(), source.read_bytes())
+        self.assertEqual(list(self.receipts.glob("backup-brine-*/*.jar"))[0].read_bytes(), previous)
+        self.assertEqual((self.receipts / "brine.sha512").read_text(), updater.digest(source))
+
+    def test_brine_upgrade_rolls_back_on_receipt_failure(self):
+        old = self.jar(self.mods / "legacy-name.jar", updater.LEGACY_BRINE_MOD_ID, "0.1.7")
+        previous = old.read_bytes()
+        source = self.jar(self.root / "brine-26.1.2-fabric-0.1.8.jar", "brine", "0.1.8")
+        with patch.object(updater, "write_receipt", side_effect=OSError("locked")), self.assertRaisesRegex(OSError, "locked"):
+            updater.sync_brine("fabric", source, self.profile)
+        self.assertEqual(list(self.mods.iterdir()), [old])
+        self.assertEqual(old.read_bytes(), previous)
+
+    def test_brine_upgrade_respects_disabled_legacy_and_rejects_duplicate_ids(self):
+        legacy = self.jar(self.mods / "previous.jar.disabled", updater.LEGACY_BRINE_MOD_ID, "0.1.7")
+        source = self.jar(self.root / "brine-26.1.2-fabric-0.1.8.jar", "brine", "0.1.8")
+        with self.assertRaisesRegex(ValueError, "disabled"):
+            updater.sync_brine("fabric", source, self.profile)
+        self.assertEqual(list(self.mods.iterdir()), [legacy])
+        legacy.rename(legacy.with_suffix(""))
+        (self.mods / source.name).write_bytes(source.read_bytes())
+        with self.assertRaisesRegex(ValueError, "Ambiguous"):
+            updater.sync_brine("fabric", source, self.profile)
+        self.assertEqual(set(self.mods.iterdir()), {legacy.with_suffix(""), self.mods / source.name})
+
+    def test_update_installed_pack_renames_legacy_brine_by_manifest(self):
+        old = self.jar(self.mods / "previous.jar", updater.LEGACY_BRINE_MOD_ID, "0.1.7")
+        source = self.jar(self.root / "brine-26.1.2-fabric-0.1.8.jar", "brine", "0.1.8")
+        def manifest(path):
+            data = path.read_bytes()
+            return {("mods", path.name): (hashlib.sha512(data).hexdigest(), data)}
+
+        legacy_manifest = manifest(old)
+        desired = manifest(source)
+        changes = installed_changes(self.profile, legacy_manifest, desired, self.root, "fabric")
+        self.assertEqual(changes, {old: None, self.mods / source.name: source.read_bytes()})
+        updater.sync_brine("fabric", source, self.profile)
+        self.assertEqual(installed_changes(self.profile, legacy_manifest, desired, self.root, "fabric"), {})
 
     def test_neoforge_export_uses_metadata_and_target(self):
         jar = self.jar(self.root / "frenchies-26.1-0.0.6.jar", "frenchies", "0.0.16", "neoforge")

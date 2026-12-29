@@ -10,3 +10,7 @@ Read the installed workspace ARCHITECTURE.md and registry. Run Get-MinecraftStat
 Choose standalone, headless and combined checks from the affected contracts. Use Test-MinecraftEcosystem and the evidence workflow in workspace/docs/testing.md. Report tested commits, loader, real loaded mod IDs and gaps. Keep unrelated repositories untouched.
 
 Follow the [version parity scope](../minecraft-version-parity/SKILL.md) for standalone mods. Keep experiments on 26.3 Fabric. Send scope questions to the coordinator. For a full pass, trace the shared implementation and regression case across every declared target. Check loader registration, target overlays and generated resources for omissions.
+
+## brine client
+
+Use the registered brine checkout or its assigned worktree and workspace/docs/brine.md. Invoke-MinecraftParity.ps1 runs shared Node tests and pack-client builds on the selected targets. Use a matching private host and disposable singleplayer client for gameplay. Keep the 26.3 Fabric lab separate. Field Day, integrated mod suites and toolkit pins apply to the gameplay mods.

@@ -17,8 +17,8 @@ WORKSPACE = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(WORKSPACE))
 from tools.ecosystem import registry, validate_profile, validate_standalone_jar
 from tools.playtest.client_settings import client_settings
-from tools.playtest.sync_jar import (CLIENT_ONLY_MODS, LOCAL_MODS, mod_ids, pack_filename, profile_lock,
-                                    read_mod_ids, validate_studio_jar)
+from tools.playtest.sync_jar import (BRINE_MOD_ID, CLIENT_ONLY_MODS, LEGACY_BRINE_MOD_ID, LOCAL_MODS, mod_ids,
+                                    pack_filename, profile_lock, read_mod_ids, validate_brine_jar)
 from tools.playtest.world_defaults import AUTOMATIC_JAR, world_defaults
 
 
@@ -104,13 +104,13 @@ def local_export_jars(args: argparse.Namespace, minecraft: str, loader: str) -> 
         key = "core" if project["key"] == "florafauna" else project["key"].replace("-", "_")
         checkout = getattr(args, f"{key}_dir", None) or WORKSPACE.parent / project["checkout"]
         override = getattr(args, "frenchies_jar", None) if mod_id == "frenchies" else None
-        if project["kind"] == "studio":
+        if project["kind"] == "client":
             directory = checkout / "pack-client"
             version = (directory / "version.txt").read_text(encoding="utf-8").strip()
             if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
-                raise ValueError(f"Invalid Studio version in {directory / 'version.txt'}")
+                raise ValueError(f"Invalid brine version in {directory / 'version.txt'}")
             jar = directory / "build/libs" / f"{mod_id}-{target}-{version}.jar"
-            validate_studio_jar(jar, minecraft, loader)
+            validate_brine_jar(jar, minecraft, loader)
         else:
             jar = override or built_jar(checkout, mod_id, target)
         ids = mod_ids(jar, loader)
@@ -248,10 +248,13 @@ def matching_build_receipts(profile: Path, name: str, current: bytes, current_ha
         if hashlib.sha512(old_data).hexdigest() != old_hash:
             return []
     expected_ids = jar_mod_ids(old_data, loader)
-    if jar_mod_ids(current, loader) != expected_ids:
+    current_ids = jar_mod_ids(current, loader)
+    if ({current_mod_id(mod_id) for mod_id in current_ids}
+            != {current_mod_id(mod_id) for mod_id in expected_ids}
+            or len(current_ids) != len(expected_ids)):
         return []
     receipts = []
-    for mod_id in sorted(expected_ids):
+    for mod_id in sorted(current_ids):
         if not re.fullmatch(r"[a-z][a-z0-9_\-]*", mod_id):
             return []
         receipt = profile / ".playtest-builds" / f"{mod_id}.sha512"
@@ -259,6 +262,10 @@ def matching_build_receipts(profile: Path, name: str, current: bytes, current_ha
             return []
         receipts.append(receipt)
     return receipts
+
+
+def current_mod_id(mod_id):
+    return BRINE_MOD_ID if mod_id == LEGACY_BRINE_MOD_ID else mod_id
 
 
 def reconcile_local_names(profile, previous, desired, loader):
@@ -269,9 +276,11 @@ def reconcile_local_names(profile, previous, desired, loader):
             if folder != "mods" or data is None:
                 continue
             ids = jar_mod_ids(data, loader)
-            if len(ids) != 1 or not ids <= LOCAL_MODS | {"wands"}:
+            if len(ids) != 1:
                 continue
-            mod = next(iter(ids))
+            mod = current_mod_id(next(iter(ids)))
+            if mod not in LOCAL_MODS | {"wands"}:
+                continue
             if mod in names:
                 raise ValueError(f"Duplicate managed mod ID {mod}")
             names[mod] = name
@@ -284,7 +293,7 @@ def reconcile_local_names(profile, previous, desired, loader):
         if not path.name.endswith((".jar", ".jar.disabled")):
             continue
         ids = mod_ids(path, loader)
-        for mod in ids & names.keys():
+        for mod in {current_mod_id(item) for item in ids} & names.keys():
             if path.name.endswith(".disabled") or len(ids) != 1 or mod in installed:
                 raise ValueError(f"Disabled or ambiguous managed mod {mod} in {profile}")
             installed[mod] = path

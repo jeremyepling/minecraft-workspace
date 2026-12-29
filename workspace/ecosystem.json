@@ -132,13 +132,13 @@
       "modId": "wands"
     },
     {
-      "key": "world-studio",
-      "kind": "studio",
-      "repository": "jeremyepling/minecraft-world-studio",
-      "checkout": "minecraft-world-studio",
+      "key": "brine",
+      "kind": "client",
+      "repository": "jeremyepling/brine",
+      "checkout": "brine",
       "branch": "main",
-      "modId": "worldstudio_menu",
-      "owns": "World Studio client and local voice assistant",
+      "modId": "brine",
+      "owns": "brine client and local voice assistant",
       "profiles": true,
       "exports": true,
       "clientOnly": true
@@ -208,7 +208,7 @@
       "projects": [
         "builders-workshop"
       ],
-      "scenario": "brush-studio",
+      "scenario": "brush-brine",
       "expect": "Paint preserves structural roles. A conflicting world change blocks replay."
     }
   ]

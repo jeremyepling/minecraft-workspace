@@ -29,4 +29,6 @@ Keep automated gameplay checks in disposable game directories. Use -PskipPlaytes
 For a reconstruction dataset request, verify disposable scripted framebuffer captures against the specified camera, light and server readback. Return the checksum manifest and visible-label verification described in training/TARGETED_CAPTURES.md.
 
 Return the verified revision and evidence to the publishing owner. If your assignment includes repository edits, follow the shared GitHub publishing rules for those changes.
+
+For brine follow workspace/docs/brine.md. Workbench parity checks the pack client and shared Node tests. Check gameplay with a disposable singleplayer client and matching private host. Keep the building lab separate.
 """

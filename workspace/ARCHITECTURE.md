@@ -55,6 +55,6 @@ The registry applies to this mod family and the Wands testing fork. Other upstre
 
 [Trailer production](docs/release-marketing.md#reusable-trailer-production) reads each standalone mod's committed text recipe. Workbench owns editing tools and local drafts. The private library stores named inputs and archive snapshots. [Production boundaries](docs/decisions/010-trailer-production.md) keep private files separate from the public ZIP.
 
-## World Studio
+## brine
 
-The [Studio profile handoff](docs/world-studio.md) links a versioned client-only pack jar with private local scripts for each published main revision. The [ownership decision](docs/decisions/011-world-studio.md) keeps pack distribution separate from the dedicated creative lab.
+The [Brine profile handoff](docs/brine.md) links a versioned client-only pack jar with private local scripts for each published main revision. The [ownership decision](docs/decisions/011-brine.md) keeps pack distribution separate from the dedicated creative lab.

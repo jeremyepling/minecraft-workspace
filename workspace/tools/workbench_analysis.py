@@ -177,6 +177,12 @@ def java(*names):
 
 
 RULES = {
+    "brine": [
+        (r"^pack-client/", "JUnit", "BrineChatTest", "Only addressed prompts reach the private client."),
+        (r"^(pack-client/|scripts/|experiments/pack-)", "ScriptedClient", "check-pack-context.py",
+         "Check the loaded client, matching host, typed context, saved results and refusal."),
+        (r"^(packages/|scripts/)", "Node", "pack-voice.test.mjs", "Verify host routing and isolated replies."),
+    ],
     "hammer": [
         ("mining|hammeritem|tunnel|dimension", "GameTest", "HammerMiningGameTests",
          "Check hammer:hammer_mining_cross_dimension and hammer:hammer_tunnel_gaps. A pending cut must stay in its level."),
@@ -306,6 +312,10 @@ def regress(mod, branch="main", base=None, scope="Iterate"):
         if fixture == "create_wrench_reserved":
             targets = [t for t in targets if t == "1.21.1-neoforge"]
         sources = sorted(f for f in files if f.endswith("/" + fixture + ".java"))
+        if mod == "brine" and "." in fixture:
+            sources = sorted(f for f in files if f.endswith("/" + fixture))
+            if runner == "ScriptedClient":
+                targets = [t for t in targets if t == "1.21.1-neoforge"]
         if fixture == "create_wrench_reserved":
             sources = sorted(f for f in files if f.endswith("/CompanionTests.java"))
         if not targets:
@@ -330,10 +340,11 @@ def regress(mod, branch="main", base=None, scope="Iterate"):
         survival = inventory(root, spec["targets"])
     assert_pinned(spec)
     return dict(ownership=ownership, survival=survival, mod=mod, branch=branch, revision=head, dirty=spec["dirty"], base=base, scope=scope,
-                targets=spec["targets"], parityTasks=wb.ecosystem.parity_tasks(spec["targets"]),
+                targets=spec["targets"], parityTasks=wb.ecosystem.parity_tasks(spec["targets"], mod == "brine"),
                 checks=checks, unmapped=sorted(set(changed) - matched),
                 gaps=gaps, candidateContracts=contracts,
-                world=dict(stations=[spec["modId"]], mods=[spec["modId"]],
+                world=dict(stations=[], mods=["brine"], guidance="Use a disposable singleplayer save and private host.")
+                if mod == "brine" else dict(stations=[spec["modId"]], mods=[spec["modId"]],
                            guidance="Use isolated GameTests. For save-based checks use a fresh standalone copy. "
                                     "Add only dependencies and stations required by a selected integration."),
                 status="Suggestions only. Verify fixture applicability and actual loaded providers per target.")

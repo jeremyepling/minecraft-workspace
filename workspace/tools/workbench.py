@@ -90,7 +90,11 @@ def append(con, kind, stamp, detail, key=None):
 
 def rows(con, kind):
     for row in con.execute("SELECT * FROM events WHERE kind=? ORDER BY stamp DESC, rowid DESC", (kind,)):
-        yield dict(json.loads(row["detail"]), stamp=row["stamp"], id=row["id"])
+        event = dict(json.loads(row["detail"]), stamp=row["stamp"], id=row["id"])
+        # Keep feature history discoverable without rewriting old evidence or its original hashes.
+        if kind == "feature" and event.get("mod") == "world-studio":
+            event["mod"] = "brine"
+        yield event
 
 
 def catalog():
@@ -102,8 +106,8 @@ def catalog():
 def plan(mod, scope):
     import workbench_ownership
     projects, contracts = catalog()
-    if projects.get(mod, {}).get("kind") != "mod" or scope not in ("Iterate", "Full"):
-        raise ValueError("Expected a standalone mod and Iterate or Full")
+    if projects.get(mod, {}).get("kind") not in ("mod", "client") or scope not in ("Iterate", "Full"):
+        raise ValueError("Expected a registered mod and Iterate or Full")
     info = projects[mod]
     folder = HOME.parent / info["checkout"]
     issues = ecosystem.parity_issues(folder, info["targets"], ecosystem.supported_games())
@@ -115,8 +119,9 @@ def plan(mod, scope):
     return dict(mod=mod, scope=scope, targets=targets, partners=impact["partners"],
                 gradleJava=workbench_java.GRADLE, gameJava=workbench_java.requirements(targets),
                 ownership=workbench_ownership.review(mod, folder),
-                candidate_scenarios=impact["scenarios"], tasks=ecosystem.parity_tasks(targets),
-                gameplay="Select applicable server and client cases separately. This plan runs nothing.")
+                candidate_scenarios=impact["scenarios"], tasks=ecosystem.parity_tasks(targets, info["kind"] == "client"),
+                gameplay="Check the private client and matching host separately." if info["kind"] == "client" else
+                "Select applicable server and client cases separately. This plan runs nothing.")
 
 
 def thread_id(value):
@@ -174,7 +179,7 @@ def track(mod, branch, *, clear_tasks=False, resolved=False, thread=None, **fiel
 
 def begin(checkout, scope, targets, queue_id=None):
     folder = Path(checkout).resolve()
-    mod_id = ecosystem.properties(folder / "gradle.properties")["mod_id"]
+    mod_id = ecosystem.mod_metadata(folder)["mod_id"]
     projects, _ = catalog()
     mod = next(k for k, p in projects.items() if p.get("modId") == mod_id)
     key = uuid.uuid4().hex
@@ -303,7 +308,7 @@ def matrix(projects, contracts, states, receipts):
 def coverage(projects, states, jobs, restarts, explorations, timings, visuals, multiplayer=()):
     """Evidence for the primary checkout. A clean branch result counts only at the same commit."""
     for mod, project in projects.items():
-        if project["kind"] != "mod":
+        if project["kind"] not in ("mod", "client"):
             continue
         revision = states.get(mod)
 
@@ -351,9 +356,9 @@ def snapshot():
         folder = HOME.parent / p["checkout"]
         if not (folder / ".git").exists():
             continue
-        if p["kind"] in ("mod", "fork"):
+        if p["kind"] in ("mod", "client", "fork"):
             states.update(ecosystem.snapshot(HOME.parent, projects, [key]))
-        if p["kind"] == "mod":
+        if p["kind"] in ("mod", "client"):
             for block in ecosystem.git(folder, "worktree", "list", "--porcelain").split("\n\n"):
                 info = dict(line.split(" ", 1) for line in block.splitlines() if " " in line)
                 ref = info.get("branch", "").removeprefix("refs/heads/")
@@ -431,7 +436,7 @@ def historic_merge(data, feature, log, ancestors):
 def branch_inventory(data, projects):
     """Compare committed tips with the local target. Never fetch or infer merges from task status."""
     for mod, project in projects.items():
-        if project["kind"] != "mod":
+        if project["kind"] not in ("mod", "client"):
             continue
         folder = HOME.parent / project["checkout"]
         primary = project["branch"]

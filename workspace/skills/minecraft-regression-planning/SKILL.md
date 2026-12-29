@@ -20,3 +20,7 @@ Use [generated actions](C:/code/minecraft/workspace/docs/workbench.md#sequence-e
 For Block & Brush request cancellation or delayed replies, include BrushSequenceTest and propose [seeded exploration](C:/code/minecraft/workspace/docs/workbench.md#sequence-exploration). Keep an accepted selection, Escape and immediate Use on the same stack. Verify that the old reply cannot consume the new request. Also plan the protected Brush Studio client when the input path changes.
 
 For standalone changes use Workbench `integration-change` to select affected shared checks. Run the full four-mod matrix for explicit requests and release preparation. Keep focused gameplay and standalone parity coverage. Workbench isolates combined clients in temporary detached worktrees. Preserve the checkout guards and keep dependent save and reload phases ordered.
+
+## brine client
+
+Use the registered brine checkout or its assigned worktree and workspace/docs/brine.md. Invoke-MinecraftParity.ps1 runs shared Node tests and pack-client builds on the selected targets. Use a matching private host and disposable singleplayer client for gameplay. Keep the 26.3 Fabric lab separate. Field Day, integrated mod suites and toolkit pins apply to the gameplay mods.

@@ -1,4 +1,4 @@
-"""Test the private Studio overlay without reading a real profile."""
+"""Test the private Brine overlay without reading a real profile."""
 import json
 from pathlib import Path
 import sys
@@ -8,10 +8,11 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools" / "playtest"))
-import sync_ultimate_studio as sync
+import sync_ultimate_brine as sync
+from sync_jar import LEGACY_BRINE_MOD_ID
 
 
-class StudioOverlay(unittest.TestCase):
+class BrineOverlay(unittest.TestCase):
     def setUp(self):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -31,10 +32,12 @@ class StudioOverlay(unittest.TestCase):
             "gameVersion":"1.21.1","installedAddons":[]}))
         self.source = self.jar("0.1.1")
 
-    def jar(self, v):
-        p = self.root / ("worldstudio_menu-1.21.1-neoforge-" + v + ".jar")
-        with ZipFile(p,"w") as jar:
-            jar.writestr("META-INF/neoforge.mods.toml",'[[mods]]\nmodId="worldstudio_menu"\nversion="'+v+'"\n')
+    def jar(self, v, mod="brine"):
+        p = self.root / f"{mod}-1.21.1-neoforge-{v}.jar"
+        with ZipFile(p, "w") as jar:
+            jar.writestr("META-INF/neoforge.mods.toml",
+                         f'[[mods]]\nmodId="{mod}"\nversion="{v}"\n'
+                         f'[[dependencies.{mod}]]\nmodId="minecraft"\nversionRange="[1.21.1]"\n')
         return p
 
     def install(self, source=None):
@@ -63,8 +66,25 @@ class StudioOverlay(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError,"Unrecognized"):
             self.install()
 
+    def legacy_pin(self):
+        prior = self.jar("0.1.7", LEGACY_BRINE_MOD_ID)
+        (self.mods / prior.name).write_bytes(prior.read_bytes())
+        (self.root / "Pinned" / prior.name).write_bytes(prior.read_bytes())
+        self.pins.write_text(json.dumps({"hammer.jar": "existing", prior.name: sync.digest(prior)}))
+        return prior
+
+    def test_upgrade_migrates_both_the_installed_jar_and_the_pin(self):
+        prior = self.legacy_pin()
+        upgrade = self.jar("0.1.8")
+        sha = self.install(upgrade)
+        self.assertEqual(list(self.mods.iterdir()), [self.mods / upgrade.name])
+        self.assertEqual(list((self.root / "Pinned").iterdir()), [self.root / "Pinned" / upgrade.name])
+        self.assertEqual(json.loads(self.pins.read_bytes()), {"hammer.jar": "existing", upgrade.name: sha})
+        self.assertEqual(len(list(self.root.glob(f"Backup-brine-*/*-{prior.name}"))), 2)
+        self.assertEqual(self.install(upgrade), sha)
+
     def test_rollback(self):
-        self.install()
+        prior = self.legacy_pin()
         previous = self.pins.read_bytes()
         replace = sync.os.replace
         def fail_pin(src, dest):
@@ -72,7 +92,9 @@ class StudioOverlay(unittest.TestCase):
                 raise OSError("locked")
             replace(src,dest)
         with patch.object(sync.os,"replace",side_effect=fail_pin), self.assertRaisesRegex(OSError,"locked"):
-            self.install(self.jar("0.1.2"))
-        self.assertEqual(previous,self.pins.read_bytes())
-        self.assertEqual([self.source.name],[p.name for p in self.mods.iterdir()])
-        self.assertEqual(sync.digest(self.source),sync.digest(self.mods / self.source.name))
+            self.install(self.jar("0.1.8"))
+        self.assertEqual(previous, self.pins.read_bytes())
+        self.assertEqual(list(self.mods.iterdir()), [self.mods / prior.name])
+        self.assertEqual((self.mods / prior.name).read_bytes(), prior.read_bytes())
+        self.assertEqual(list((self.root / "Pinned").iterdir()), [self.root / "Pinned" / prior.name])
+        self.assertEqual((self.root / "Pinned" / prior.name).read_bytes(), prior.read_bytes())

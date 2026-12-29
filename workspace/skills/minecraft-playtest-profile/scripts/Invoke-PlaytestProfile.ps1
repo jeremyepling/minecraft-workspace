@@ -8,7 +8,7 @@ param(
     [string]$GameDir,
     [string]$Save,
     [string]$FrenchiesDir,
-    [string]$WorldStudioDir,
+    [Alias('WorldStudioDir')][string]$BrineDir,
     [switch]$RestoreSettings,
     [string]$CoreDir,
     [string]$HammerDir,
@@ -116,7 +116,7 @@ if ($Action -eq 'Refresh') {
     if (!$PackVersion) { throw 'Specify -PackVersion for the refreshed exports.' }
     $historical = $minecraft -eq '1.21.11'
     if ($historical) {
-        if ($HammerDir -or $FrenchiesDir -or $BuildersWorkshopDir -or $WorldStudioDir) { throw 'The 1.21.11 export uses only the historical FloraFauna checkout.' }
+        if ($HammerDir -or $FrenchiesDir -or $BuildersWorkshopDir -or $BrineDir) { throw 'The 1.21.11 export uses only the historical FloraFauna checkout.' }
         if (!$CoreDir) { $CoreDir = Join-Path $workspace 'builds/playtest-profiles/florafauna-1.21.11' }
         if (!(Test-Path -LiteralPath $CoreDir -PathType Container)) {
             throw 'Create the historical FloraFauna checkout described in the skill, or pass its path with -CoreDir.'
@@ -147,8 +147,8 @@ if ($Action -eq 'Refresh') {
         }
         Write-Host "Source $revision $checkout"
         if (!$SkipBuild) {
-            if ($key -eq 'world-studio') {
-                & (Join-Path $PSScriptRoot 'Build-StudioExport.ps1') $workspace $checkout $minecraft $loader
+            if ($key -eq 'brine') {
+                & (Join-Path $PSScriptRoot 'Build-BrineExport.ps1') $workspace $checkout $minecraft $loader
                 continue
             }
             $dataTask = if ($key -eq 'core') { $buildTask -replace ':jar$', ':runData' }

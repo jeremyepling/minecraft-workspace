@@ -17,8 +17,8 @@ and, for an origin-only fork, its GitHub parent. PR bases are reported by GitHub
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('florafauna','hammer','builders-workshop','frenchies','minecraft-toolkit','wands','powah','ironfurnaces')]
-    [string[]]$Mod = @('florafauna','hammer','builders-workshop','frenchies','minecraft-toolkit','wands','powah','ironfurnaces'),
+    [ValidateSet('florafauna','hammer','builders-workshop','frenchies','minecraft-toolkit','wands','powah','ironfurnaces','brine')]
+    [string[]]$Mod = @('florafauna','hammer','builders-workshop','frenchies','minecraft-toolkit','wands','powah','ironfurnaces','brine'),
     [switch]$Offline
 )
 $ErrorActionPreference = 'Stop'
@@ -32,6 +32,11 @@ function Read-Git([string]$dir) {
 }
 
 function Get-MinecraftTargets([string]$dir) {
+    if (Test-Path -LiteralPath "$dir/pack-client/shared.gradle") {
+        $result = & python -B "$PSScriptRoot/tools/ecosystem.py" targets --checkout $dir
+        if ($LASTEXITCODE) { throw "Failed to inspect pack targets in $dir" }
+        return ($result | ConvertFrom-Json)
+    }
     $properties = Join-Path $dir 'gradle.properties'
     if (Test-Path -LiteralPath $properties) {
         $value = Select-String -LiteralPath $properties -Pattern '^\s*(?:minecraft_version|mc_version)\s*=\s*([^\s#]+)' | Select-Object -First 1
@@ -78,7 +83,7 @@ function Get-OpenPulls($remotes) {
 
 foreach ($name in $Mod) {
     $project = Join-Path $root $name
-    $seed = Join-Path $project 'main'
+    $seed = if ($name -eq 'brine') { $project } else { Join-Path $project 'main' }
     if (!(Test-Path -LiteralPath "$seed/.git")) {
         $seed = Get-ChildItem -LiteralPath "$project/worktrees" -Directory -ErrorAction SilentlyContinue |
             Where-Object { Test-Path -LiteralPath "$($_.FullName)/.git" } | Select-Object -First 1 -ExpandProperty FullName

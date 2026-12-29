@@ -59,8 +59,8 @@ def insert(con, spec, retry=None):
 def build_spec(mod, branch, scope, offline):
     projects, _ = wb.catalog()
     project = projects.get(mod)
-    if not project or project["kind"] != "mod":
-        raise ValueError("Expected a registered standalone mod")
+    if not project or project["kind"] not in ("mod", "client"):
+        raise ValueError("Expected a registered mod")
     main = wb.HOME.parent / project["checkout"]
     entries = ecosystem.git(main, "-c", "core.quotePath=false", "worktree", "list", "--porcelain")
     for entry in entries.split("\n\n"):
@@ -70,7 +70,8 @@ def build_spec(mod, branch, scope, offline):
             break
     else:
         raise ValueError(f"No registered worktree for {mod} on {branch}")
-    if ecosystem.properties(path / "gradle.properties")["mod_id"] != project["modId"]:
+    if (ecosystem.pack_client(path) != (project["kind"] == "client") or
+            ecosystem.mod_metadata(path)["mod_id"] != project["modId"]):
         raise ValueError("Worktree declares the wrong mod ID")
     targets = ecosystem.declared_targets(path)
     issues = ecosystem.parity_issues(path, targets, ecosystem.supported_games())
@@ -146,7 +147,7 @@ def reusable_parity(con, spec, equivalent=None, needs_jar=False):
         from playtest.sync_jar import digest
         try:
             jar = source["artifacts"]["26.3-fabric"]
-            version = ecosystem.properties(Path(spec["checkout"]) / "gradle.properties")["mod_version"]
+            version = ecosystem.mod_metadata(Path(spec["checkout"]))["mod_version"]
             if (jar["name"] != f"{spec['modId']}-26.3-fabric-{version}.jar"
                     or digest(artifact_path(jar["sha512"])) != jar["sha512"]):
                 return None
@@ -162,6 +163,8 @@ def baseline(spec):
 
 def consumer(source, kind, target):
     parent = source["spec"]
+    if parent["mod"] == "brine":
+        raise ValueError("Use the private brine client fixture, not Field Day")
     if parent["kind"] != "parity" or target not in parent["targets"]:
         raise ValueError("Choose a parity job containing the requested target")
     spec = dict(kind=kind, mod=parent["mod"], modId=parent["modId"], target=target,
@@ -198,7 +201,7 @@ def store_artifacts(spec):
     from playtest.sync_jar import digest, mod_ids
     assert_pinned(spec)
     root = Path(spec["checkout"])
-    version = ecosystem.properties(root / "gradle.properties")["mod_version"]
+    version = ecosystem.mod_metadata(root)["mod_version"]
     artifacts = {}
     cache = wb.DATA / "artifacts"
     cache.mkdir(parents=True, exist_ok=True)
@@ -206,10 +209,10 @@ def store_artifacts(spec):
         name = f"{spec['modId']}-{target}-{version}.jar"
         if Path(name).name != name:
             raise ValueError("Invalid jar filename")
-        source = root / "versions" / target / "build/libs" / name
+        source = ecosystem.package_path(root, target, name)
         if mod_ids(source, target.rsplit("-", 1)[1]) != {spec["modId"]}:
             raise ValueError(f"Unexpected mod in {name}")
-        ecosystem.validate_standalone_jar(source, spec["modId"], target)
+        ecosystem.verify_package(source, spec["modId"], target, version)
         checksum = digest(source)
         dest = artifact_path(checksum)
         if not dest.exists():

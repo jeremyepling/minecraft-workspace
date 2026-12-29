@@ -49,9 +49,11 @@ def profile_lock(profile):
 
 _REGISTRY = Path(__file__).resolve().parents[2] / "ecosystem.json"
 _PROJECTS = json.loads(_REGISTRY.read_text(encoding="utf-8"))["projects"]
-LOCAL_MODS = {p["modId"] for p in _PROJECTS if p["profiles"] and p["kind"] in {"mod", "studio"}}
+LOCAL_MODS = {p["modId"] for p in _PROJECTS if p["profiles"] and p["kind"] in {"mod", "client"}}
 CLIENT_ONLY_MODS = {p["modId"] for p in _PROJECTS if p["exports"] and p.get("clientOnly")}
-STUDIO_MOD_ID = "worldstudio_menu"
+BRINE_MOD_ID = "brine"
+LEGACY_BRINE_MOD_ID = "worldstudio_menu"
+BRINE_IDENTITIES = {BRINE_MOD_ID, LEGACY_BRINE_MOD_ID}
 
 
 def targets_game(jar, mod, minecraft, loader):
@@ -65,14 +67,14 @@ def targets_game(jar, mod, minecraft, loader):
                for dep in dependencies)
 
 
-def validate_studio_jar(source, minecraft, loader):
+def validate_brine_jar(source, minecraft, loader):
     other = "neoforge" if loader == "fabric" else "fabric"
     with ZipFile(source) as jar:
-        if (read_mod_ids(jar, loader) != {STUDIO_MOD_ID} or read_mod_ids(jar, other)
-                or not targets_game(jar, STUDIO_MOD_ID, minecraft, loader) or jar.testzip()):
-            raise ValueError(f"Expected a valid World Studio build for Minecraft {minecraft} {loader}: {source}")
+        if (read_mod_ids(jar, loader) != {BRINE_MOD_ID} or read_mod_ids(jar, other)
+                or not targets_game(jar, BRINE_MOD_ID, minecraft, loader) or jar.testzip()):
+            raise ValueError(f"Expected a valid brine build for Minecraft {minecraft} {loader}: {source}")
     if source.name != pack_filename(source, minecraft, loader):
-        raise ValueError(f"Unexpected World Studio jar filename: {source.name}")
+        raise ValueError(f"Unexpected brine jar filename: {source.name}")
 
 
 def pack_filename(source: Path, minecraft: str, loader: str) -> str:
@@ -104,6 +106,22 @@ def install(staged, current, target):
     except OSError:
         target.rename(current)
         raise
+
+
+def migrate_brine_jar(staged, current, target, receipts, checksum):
+    """Keep the retired jar outside the loader's mods directory and restore it on failure."""
+    backup = Path(tempfile.mkdtemp(prefix="backup-brine-", dir=receipts)) / current.name
+    shutil.copy2(current, backup)
+    install(staged, current, target)
+    try:
+        if digest(target) != checksum:
+            raise ValueError(f"brine verification failed in {target.parent}")
+        write_receipt(receipts, BRINE_MOD_ID, checksum)
+    except BaseException:
+        os.replace(target, staged)
+        shutil.copy2(backup, current)
+        raise
+    print(f"brine backup saved to {backup}")
 
 
 def write_receipt(receipts, mod, checksum):
@@ -191,23 +209,28 @@ def replace_enrolled(loader, source, profile, ids, *, required_id=None, allow_fi
             validate_standalone_jar(source, mod_id, f"{minecraft}-{loader}")
     # Use the installed manifest identity so renamed/versioned archives do not accumulate.
     mods = profile / "mods"
-    matches = [jar for jar in mods.glob("*.jar") if ids & mod_ids(jar, loader)]
+    accepted = ids
     if allow_first_install:
-        if ids != {STUDIO_MOD_ID}:
-            raise ValueError("Initial profile installation is only supported for Studio")
-        if any(ids & mod_ids(jar, loader) for jar in mods.glob("*.jar.disabled")):
-            raise ValueError(f"Review the disabled Studio build in {mods} before updating")
+        if ids != {BRINE_MOD_ID}:
+            raise ValueError("Initial profile installation is only supported for brine")
+        accepted = BRINE_IDENTITIES
+        if any(accepted & mod_ids(jar, loader) for jar in mods.glob("*.jar.disabled")):
+            raise ValueError(f"Review the disabled brine build in {mods} before updating")
+    matches = [(jar, installed_ids) for jar in mods.glob("*.jar")
+               if accepted & (installed_ids := mod_ids(jar, loader))]
     dest = None
+    installed_ids = set()
     if not matches and not allow_first_install:
         if required_id:
             raise FileNotFoundError(f"No enabled {', '.join(sorted(ids))} jar in {mods}")
         else:
             print(f"Skipping {source.name}: {', '.join(sorted(ids))} is not enabled in {profile.name}")
             return
-    elif matches and (len(matches) != 1 or ids != mod_ids(matches[0], loader)):
-        raise ValueError(f"Ambiguous installed mod identity for {source}: {matches}")
     elif matches:
-        dest = matches[0]
+        dest, installed_ids = matches[0]
+        legacy_match = allow_first_install and installed_ids == {LEGACY_BRINE_MOD_ID}
+        if len(matches) != 1 or (installed_ids != ids and not legacy_match):
+            raise ValueError(f"Ambiguous installed mod identity for {source}: {matches}")
     # Other enrolled mods keep their names.
     if ids <= LOCAL_MODS or ids == {"wands"}:
         target = mods / pack_filename(source, minecraft, loader)
@@ -222,6 +245,12 @@ def replace_enrolled(loader, source, profile, ids, *, required_id=None, allow_fi
         staged = Path(staging) / "artifact"
         shutil.copyfile(source, staged)
         checksum = digest(staged)
+        if dest is not None and installed_ids == {LEGACY_BRINE_MOD_ID}:
+            # The normal deferred updater expects the same mod ID on both sides.
+            # Leave a locked legacy file in place so deployment can retry after Minecraft closes.
+            migrate_brine_jar(staged, dest, target, receipts, checksum)
+            print(f"Playtest ready: {source.name} -> {target}")
+            return
         if dest is None:
             if target.exists() or target.with_suffix(".jar.disabled").exists():
                 raise FileExistsError(target)
@@ -255,21 +284,21 @@ def sync_main_profiles(mod, profiles, fabric, neoforge, fabric_263=None):
         sync("fabric", fabric_263, profiles / "26.3 Fabric", required_id=mod)
 
 
-def sync_studio(loader, source, profile):
+def sync_brine(loader, source, profile):
     profile_name = {"fabric": "Fabric", "neoforge": "NeoForge"}[loader]
     allowed = {f"26.1.2 {profile_name}": "26.1.2"}
     if loader == "fabric":
         allowed["26.3 Fabric"] = "26.3"
     if profile.name not in allowed:
-        raise ValueError(f"No Studio update target for {profile.name} with {loader}")
-    validate_studio_jar(source, allowed[profile.name], loader)
-    sync(loader, source, profile, required_id=STUDIO_MOD_ID, allow_first_install=True)
+        raise ValueError(f"No brine update target for {profile.name} with {loader}")
+    validate_brine_jar(source, allowed[profile.name], loader)
+    sync(loader, source, profile, required_id=BRINE_MOD_ID, allow_first_install=True)
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "--install-studio":
+    if sys.argv[1] == "--install-brine":
         loader, source, profile = sys.argv[2:]
-        sync_studio(loader, Path(source), Path(profile))
+        sync_brine(loader, Path(source), Path(profile))
         sys.exit(0)
     if sys.argv[1] == "--finish-pending":
         profile, mod, loader, filename = sys.argv[2:]
