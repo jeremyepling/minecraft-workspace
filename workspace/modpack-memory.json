@@ -160,21 +160,6 @@
       "basis": "Round up from the manifest with extra space. Allow 8 GiB over the 4G server variables.txt default."
     },
     {
-      "pack": "Create New World 4.1.3",
-      "minecraft": "1.21.1",
-      "loader": "neoforge-21.1.267",
-      "manifestSha256": "06afca0da284dd808f05308a98ba312ce876074d461921e0323696353df1207c",
-      "manifestMiB": null,
-      "clientGiB": 8,
-      "serverGiB": 8,
-      "reviewed": "2026-12-27",
-      "sources": [
-        "https://www.curseforge.com/minecraft/modpacks/createnewworld/files/9740552",
-        "https://www.curseforge.com/minecraft/modpacks/createnewworld/files/9740573"
-      ],
-      "basis": "The client manifest omits recommended RAM. Allow 8 GiB for the 1.21.1 client with Create add-ons and resource packs. Both heaps are local estimates. The server distribution is not cached, so verify its startup flags before a server run."
-    },
-    {
       "pack": "Create Ultimate Selection 2 14.1.0",
       "minecraft": "1.21.1",
       "loader": "neoforge-21.1.268",
