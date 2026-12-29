@@ -540,6 +540,9 @@ def dashboard():
 
 
 def main():
+    if sys.argv[1:2] == ["library"]:
+        import workbench_library
+        return workbench_library.main(sys.argv[2:])
     if sys.argv[1:2] == ["explore"]:
         import workbench_explore
         raise SystemExit(workbench_explore.main(sys.argv[2:]))
@@ -604,6 +607,7 @@ def main():
     for module in (workbench_release, workbench_dependencies, workbench_marketing, workbench_watch, workbench_metrics):
         module.register(sub, extra)
     sub.add_parser("queue", help="Schedule checks and inspect or recover attempts")
+    sub.add_parser("library", help="Open the local Play and Test library")
     sub.add_parser("explore", help="Explore and replay deterministic mod scenarios")
     for name in ("refresh", "status", "mcp"):
         sub.add_parser(name)

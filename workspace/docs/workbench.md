@@ -116,6 +116,17 @@ The optional window uses completion times with an inclusive start and exclusive 
 
 Inspect `verifiedIntegrations` and `verifiedJobs` alongside `issues`. A matching receipt can still have missing or changed logs. Restore missing files from a trusted copy and investigate differences before retrying the audit. Older combined receipts without phase hashes appear as `unhashedPhaseLogs` and cannot establish log integrity. The command returns nonzero if no qualifying records match or any evidence is unverified. It never launches tests, issues receipts, changes files or approves an old revision for release.
 
+### Local world library
+
+Run `python -B tools/workbench.py library` from the installed Windows workspace. The command opens the library, reusing an existing listener on 127.0.0.1 port 8764. Keep the process running while using the Worlds & modpacks link on the local dashboard. Use `--scan` to print the local inventory without a server, and optionally `--index-dev` for development worlds. Keep this output private.
+
+- **Play** lists personal worlds and profiles. Search by name, folder, game version, or loader. The arrow shows the saved game version followed by the installed profile version. A matching version alone does not establish mod compatibility. Open the launcher to choose the profile, install packs and resolve dependencies.
+- **Test** separates in-game profiles and isolated copies. Run worlds scans local development output on demand, including evidence. Compatibility shows reviewed pack memory requirements and copies a request for the guarded check workflow. It never launches a JVM.
+- **Archive** lists backup folders and local world ZIPs from the configured launcher locations. Compare reads all files by SHA-256 except session locks. Different contents do not identify which world has the progress you want.
+- **Back up** and **Test a copy** require a closed save. Copies are verified and stored in new folders under `D:\Minecraft\Workbench Library` with a source receipt. To play a test copy, duplicate the instance in the launcher, check versions, mods and datapacks, and import the copied world into that separate instance. Copies exclude the modpack itself. The library never deletes worlds or injects test saves into a live profile.
+
+This installation looks under `D:\Minecraft` for Modrinth and CurseForge and in the current Windows account for Java, Bedrock and Modrinth metadata. Labels live in `.workbench/library.json` and do not move files. Optional `.workbench/library-settings.json` accepts a `guides` object mapping CurseForge project IDs to HTTPS guide URLs and a `downloads` array of standalone world directories relative to D:\Downloads. A guide opens separately without sending any save data. No library state is included in the private Site feed.
+
 ### Optional private Site sync
 
 An owner-only Workbench Site can display a read-only copy on other devices. The local publisher includes feature goals, notes, tasks, Codex thread IDs, branch revisions and summarized release gates. Keep notes appropriate for the hosted audience. Raw reports, checkout paths, local commands and test logs stay on this PC. Never make this Site public.

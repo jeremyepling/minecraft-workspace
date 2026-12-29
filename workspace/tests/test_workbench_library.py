@@ -1,0 +1,117 @@
+import gzip
+import http.client
+import json
+from pathlib import Path
+import sys
+import tempfile
+import threading
+import unittest
+from unittest.mock import patch
+import zipfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import workbench_library as lib
+
+
+class LibraryTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        home = Path(temp.name).resolve()
+        (home / "modpack-memory.json").write_text('{"profiles":[],"nativeGiBPerJvm":4}')
+        self.lib = lib.Library(home / "Minecraft", home / "Roaming", home / "Local", home)
+        self.profile = self.lib.root / "Modrinth/profiles/26.3 Fabric"
+        self.world = self.profile / "saves/Test"
+        self.world.mkdir(parents=True)
+        self.level = self.world / "level.dat"
+        self.level.write_bytes(gzip.compress(
+            b"\x0a\0\0\x0a\0\x04Data\x08\0\x09LevelName\0\x05Build\x00\x00"))
+        (self.world / "session.lock").write_bytes(b"abc")
+        self.key = lib.identity(self.world)
+
+    def act(self, op, **kw):
+        return self.lib.action(dict(op=op, id=self.key, **kw))
+
+    def row(self, key=None):
+        return next(r for r in self.lib.scan()["rows"] if r["id"] == (key or self.key))
+
+    def test_roles_do_not_move_files(self):
+        self.assertEqual(self.row()["title"], "Build")
+        self.assertEqual(self.row()["role"], "Test")
+        self.act("label", role="Play")
+        self.assertEqual(self.row()["role"], "Play")
+        self.assertTrue(self.level.exists())
+        self.act("label", role="Auto")
+        self.assertEqual(self.row()["role"], "Test")
+
+    def test_copies_are_independent(self):
+        before = self.level.read_bytes()
+        for op, role in [("test", "Test"), ("backup", "Archive")]:
+            key = self.act(op)["created"]
+            row = self.row(key)
+            self.assertEqual(row["role"], role)
+            path = Path(row["path"])
+            self.assertFalse((path / "session.lock").exists())
+            self.assertFalse(self.act("compare", other=key)["differences"])
+            (path / "level.dat").write_bytes(b"changed")
+            self.assertEqual(self.act("compare", other=key)["differences"], ["level.dat"])
+            self.assertEqual(self.level.read_bytes(), before)
+        self.assertEqual((self.world / "session.lock").read_bytes(), b"abc")
+
+    def test_corrupt_copy_never_published(self):
+        with patch.object(lib.shutil, "copy2", side_effect=lambda a, b: b.write_bytes(b"bad")):
+            with self.assertRaises(ValueError):
+                self.act("backup")
+        self.assertFalse(list((self.lib.store / "Backups").iterdir()))
+
+    def test_unknown_paths_and_roles(self):
+        with self.assertRaises(KeyError):
+            self.lib.action(dict(op="folder", id=str(self.world)))
+        with self.assertRaises(ValueError):
+            self.act("label", role="../../other")
+        with self.assertRaises(ValueError):
+            self.act("delete")
+
+    def test_bedrock_and_archives(self):
+        path = self.lib.roaming / "Minecraft Bedrock/Users/u/games/com.mojang/minecraftWorlds/w"
+        path.mkdir(parents=True)
+        (path / "level.dat").write_bytes(b"\0"*8 + b"\x0a\0\0\x08\x09\0LevelName\x04\0Town\0")
+        self.assertEqual(self.row(lib.identity(path))["title"], "Town")
+        folder = self.profile / "backups"
+        folder.mkdir()
+        with zipfile.ZipFile(folder / "example.zip", "w") as z:
+            z.write(self.level, "Test/level.dat")
+        self.assertEqual(self.row(lib.identity(folder / "example.zip"))["role"], "Archive")
+
+    def test_guide_only_for_expected_project(self):
+        root = self.lib.root / "CurseForge/minecraft/Instances/MyPack"
+        folder = root / "saves/Scout"
+        folder.mkdir(parents=True)
+        (folder / "level.dat").write_bytes(self.level.read_bytes())
+        self.assertFalse(self.row(lib.identity(root))["guide"])
+        self.lib.prefs.parent.mkdir()
+        (self.lib.prefs.parent / "library-settings.json").write_text('{"guides":{"1234":"https://example.org/"}}')
+        (root / "minecraftinstance.json").write_text('{"installedModpack":{"addonID":1234}}')
+        for path in (root, folder):
+            self.assertEqual(self.row(lib.identity(path))["guide"], "https://example.org/")
+
+    def test_loopback_requests(self):
+        with lib.server(self.lib, 0) as server:
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                def send(headers):
+                    conn = http.client.HTTPConnection(server.host, timeout=4)
+                    conn.request("POST", "/api", '{"op":"scan"}', headers)
+                    response = conn.getresponse()
+                    result = response.status, response.read()
+                    conn.close()
+                    return result
+                good = {"Origin": "http://" + server.host, "X-Workbench": server.token}
+                self.assertEqual(send({})[0], 403)
+                self.assertEqual(send(dict(good, Host="example.org"))[0], 403)
+                self.assertEqual(send(dict(good, Origin="https://example.org"))[0], 403)
+                self.assertTrue(json.loads(send(good)[1])["rows"])
+            finally:
+                server.shutdown()
+                thread.join()
