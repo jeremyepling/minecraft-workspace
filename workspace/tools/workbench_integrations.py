@@ -1,5 +1,6 @@
 """Run the local integration matrix. The registry selects suites, never shell commands."""
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager, ExitStack
 import hashlib
 import json
 import os
@@ -171,6 +172,9 @@ def plan_row(name, suite, target, projects, states, contracts):
                 row["standaloneTests"] = suite["standaloneTests"]
         elif suite["kind"] == "combined":
             row["required"] = suite["scenarios"]
+            if row["required"] == ["shared-wheels"]:
+                runner = Path(__file__).resolve().parents[1] / "Invoke-SharedWheels.ps1"
+                row["wheelRunner"] = hashlib.sha256(runner.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
             row["definitions"] = {s: ecosystem.scenario_inputs(contracts, s)[1] for s in row["required"]}
             row["loaded"] = [projects[m]["modId"] for m in mods]
         elif suite["kind"] == "lights":
@@ -183,7 +187,15 @@ def plan_row(name, suite, target, projects, states, contracts):
     return row
 
 
-def report(states, projects, contracts, history):
+def scoped_suite(suite, scenarios):
+    if not scenarios:
+        return suite
+    if scenarios == ["shared-wheels"]:
+        return dict(suite, owner="hammer", scenarios=scenarios)
+    return dict(suite, scenarios=scenarios)
+
+
+def report(states, projects, contracts, history, focused=None):
     latest = {}
     for item in history:
         latest.setdefault(item["key"], item)
@@ -191,7 +203,9 @@ def report(states, projects, contracts, history):
     for name, suite in suites().items():
         for game in ecosystem.supported_games():
             for loader in ("fabric", "neoforge"):
-                row = plan_row(name, suite, f"{game}-{loader}", projects, states, contracts)
+                target = f"{game}-{loader}"
+                scope = scoped_suite(suite, (focused or {}).get((name, target)))
+                row = plan_row(name, scope, target, projects, states, contracts)
                 previous = latest.get(row.get("key"))
                 if previous:
                     row = previous
@@ -260,7 +274,14 @@ def command(row, paths, evidence, offline):
     args = ["pwsh", "-NoProfile", "-NonInteractive", "-File"]
     if row["kind"] == "combined":
         game, loader = row["target"].rsplit("-", 1)
-        args += [str(owner / "scripts/test_integrations.ps1"), "-Target", game, "-Loader", loader,
+        if row["required"] == ["shared-wheels"]:
+            return args + [str(wb.HOME / "Invoke-SharedWheels.ps1"), "-Target", game, "-Loader", loader,
+                           "-HammerDir", str(owner), "-WorkshopDir", str(paths["builders-workshop"]),
+                           "-EvidencePath", str(evidence)] + (["-Offline"] if offline else [])
+        args += [str(owner / "scripts/test_integrations.ps1")]
+        if row["required"] == ["companions"]:
+            args += ["-Scenario", "companions"]
+        args += ["-Target", game, "-Loader", loader,
                  "-CoreDir", str(owner), "-HammerDir", str(paths["hammer"]),
                  "-WorkshopDir", str(paths["builders-workshop"]), "-FrenchiesDir", str(paths["frenchies"]),
                  "-EvidencePath", str(evidence)]
@@ -397,6 +418,38 @@ def failure_marker(log):
     return match[1] if match else None
 
 
+@contextmanager
+def private_checkouts(paths, revisions, attempt):
+    """Detached git worktrees give each combined launch its own Gradle and client outputs."""
+    local = {}
+    with ExitStack() as stack:
+        for mod, source in paths.items():
+            root = wb.HOME.parent / mod / "worktrees"
+            target = root / ("wb-" + attempt[:12])
+            root.mkdir(parents=True, exist_ok=True)
+            git = ["git", "-C", str(source), "worktree"]
+            subprocess.run([*git, "add", "--quiet", "--detach", str(target), revisions[mod]],
+                           check=True, capture_output=True)
+            # Git refuses dirty worktrees. Never force removal or touch a pre-existing path.
+            stack.callback(subprocess.run, [*git, "remove", str(target)], check=True, capture_output=True)
+            if ecosystem.git(target, "rev-parse", "HEAD") != revisions[mod]:
+                raise ValueError("Unexpected integration revision for " + mod)
+            local[mod] = target
+        try:
+            yield local
+        except Exception:
+            # The outer launch log contains paths inside disposable checkouts. Preserve the
+            # underlying failed phase logs as well, even when the runner produced no JSON.
+            for mod, root in local.items():
+                for pattern in (".tmp/world-playtests/*/*/*.log", "versions/*/.tmp/world-playtests/*/*/*.log"):
+                    for source in root.glob(pattern):
+                        if source.is_file() and source.resolve().is_relative_to(root.resolve()):
+                            saved = wb.DATA / "integrations" / attempt / "failure" / mod / source.relative_to(root)
+                            saved.parent.mkdir(parents=True, exist_ok=True)
+                            shutil.copyfile(source, saved)
+            raise
+
+
 def execute(row, specs, contracts, offline):
     work = wb.DATA / "integrations" / uuid.uuid4().hex
     work.mkdir(parents=True)
@@ -419,29 +472,34 @@ def execute(row, specs, contracts, offline):
 
     try:
         check_inputs()
-        args, env = command(row, paths, evidence, offline), java_environment()
-        try:
-            with log.open("xb") as out:
-                subprocess.run(args, cwd=wb.HOME, stdout=out, stderr=subprocess.STDOUT,
-                               stdin=subprocess.DEVNULL, check=True, env=env,
-                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        except subprocess.CalledProcessError as failure:
-            row["exitCode"] = failure.returncode
-            if source := generated_source(log, paths, row["target"]):
-                row["generatedSource"] = source
+        with ExitStack() as stack:
+            if row["kind"] == "combined":
+                paths = stack.enter_context(private_checkouts(paths, row["revisions"], work.name))
+            args, env = command(row, paths, evidence, offline), java_environment()
+            if row["kind"] == "combined" and "org.gradle.configureondemand" not in env.get("GRADLE_OPTS", ""):
+                env["GRADLE_OPTS"] = (env.get("GRADLE_OPTS", "") + " -Dorg.gradle.configureondemand=true").strip()
             try:
-                check_inputs()
-            except queue.Superseded:
+                with log.open("xb") as out:
+                    subprocess.run(args, cwd=wb.HOME, stdout=out, stderr=subprocess.STDOUT,
+                                   stdin=subprocess.DEVNULL, check=True, env=env,
+                                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            except subprocess.CalledProcessError as failure:
+                row["exitCode"] = failure.returncode
+                if source := generated_source(log, paths, row["target"]):
+                    row["generatedSource"] = source
+                try:
+                    check_inputs()
+                except queue.Superseded:
+                    raise
+                except ERRORS as exc:
+                    row["pinError"] = str(exc)
                 raise
-            except ERRORS as exc:
-                row["pinError"] = str(exc)
-            raise
-        result = read(evidence)
-        details = validate(row, result)
-        if row["kind"] == "combined":
-            evidence = archive_combined(evidence, result, paths)
-        check_inputs()
-        row.update(status="PASS", evidence=str(evidence), sha256=digest(evidence), **details)
+            result = read(evidence)
+            details = validate(row, result)
+            if row["kind"] == "combined":
+                evidence = archive_combined(evidence, result, paths)
+            check_inputs()
+            row.update(status="PASS", evidence=str(evidence), sha256=digest(evidence), **details)
     except KeyboardInterrupt:
         row.update(status="INTERRUPTED", reason="Integration launcher interrupted")
         save(row, contracts)
@@ -472,6 +530,26 @@ def dispatch(row, specs, contracts, offline, stale, denied):
     if result.get("staleMod"):
         stale.add(result["staleMod"])
     return result
+
+
+def run_ready(items, specs, contracts, offline, states):
+    """Overlap private combined targets and unrelated owners. Serialize shared Gradle roots."""
+    groups = {}
+    for i, row in enumerate(items):
+        if row["status"] in states:
+            group = ("private", i) if row["kind"] == "combined" else ("owner", row["mod"])
+            groups.setdefault(group, []).append(i)
+    denied = {}
+
+    def run_group(indices):
+        stale = set()
+        for index in indices:
+            row = items[index]
+            pins = {m: specs[m] for m in row["mods"]}
+            items[index] = dispatch(row, pins, contracts, offline, stale, denied)
+
+    with ThreadPoolExecutor() as pool:
+        list(pool.map(run_group, groups.values()))
 
 
 def integrations(mod=None, suite=None, target=None, branch="main", run=False, offline=False,
@@ -509,22 +587,12 @@ def integrations(mod=None, suite=None, target=None, branch="main", run=False, of
         with queue.exclusive(wb.DATA / f"integrations-{lease}.lock") as owner:
             if not owner:
                 raise ValueError("An integration run is already active")
-            denied = {}
-            def run_group(group):
-                stale = set()
-                for index, row in enumerate(items):
-                    if row["mod"] != group or row["status"] in ("BLOCKED", "UNAVAILABLE"):
-                        continue
-                    if row["status"] == "PASS" and not fresh:
-                        continue
-                    if row["status"] in ("RUNNING", "INTERRUPTED", "SUPERSEDED", "FAIL") and not (fresh or retry):
-                        continue
-                    items[index] = dispatch(row, specs, contracts, offline, stale, denied)
-            # Server checks in separate checkouts can overlap. The combined client owns all four.
-            with ThreadPoolExecutor() as pool:
-                list(pool.map(run_group, sorted({r["mod"] for r in items if r["kind"] != "combined"})))
-            for owner_mod in sorted({r["mod"] for r in items if r["kind"] == "combined"}):
-                run_group(owner_mod)
+            states = {"PENDING"}
+            if retry or fresh:
+                states.update(("RUNNING", "INTERRUPTED", "SUPERSEDED", "FAIL"))
+            if fresh:
+                states.add("PASS")
+            run_ready(items, specs, contracts, offline, states)
     passed = all(r["status"] in ("PASS", "UNAVAILABLE") for r in items) and any(
         r["status"] == "PASS" for r in items)
     return dict(passed=passed, skipped=all(r["status"] == "UNAVAILABLE" for r in items), items=items)

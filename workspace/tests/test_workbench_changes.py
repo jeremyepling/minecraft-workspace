@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from threading import Barrier
 import unittest
 from unittest.mock import patch
 
@@ -111,7 +112,7 @@ class ChangeTests(unittest.TestCase):
     def test_powershell_preflight_passes_docs_but_stops_on_missing_companions(self):
         self.start("hammer")
         for source in [*ROOT.glob("tools/workbench*.py"), ROOT / "tools/ecosystem.py",
-                       ROOT / "worlds/field-day.json", ROOT / "Invoke-WorkbenchIntegrations.ps1"]:
+                       ROOT / "worlds/field-day.json", ROOT / "Invoke-SharedWheels.ps1", ROOT / "Invoke-WorkbenchIntegrations.ps1"]:
             dest = wb.HOME / source.relative_to(ROOT)
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, dest)
@@ -122,7 +123,7 @@ class ChangeTests(unittest.TestCase):
         passed = subprocess.run(command, capture_output=True, text=True)
         self.assertEqual(passed.returncode, 0, passed.stderr)
         self.assertIn("no new launches", passed.stdout)
-        write(self.feature, "src/main/java/Tool.java")
+        write(self.feature, "src/main/java/HammerKey.java")
         commit(self.feature)
         blocked = subprocess.run(command, capture_output=True, text=True)
         self.assertNotEqual(blocked.returncode, 0)
@@ -156,11 +157,83 @@ class ChangeTests(unittest.TestCase):
               "minecraft_version=26.4.1\nshared_target_version=26.3")
         self.before = commit(self.feature)
         write(self.feature, "versions/26.3-neoforge/target/main/java/X.java")
-        self.assertEqual(self.select(), {("companions","26.3-neoforge"),("companions","26.4.1-neoforge")})
-        write(self.feature, "src/fabric/java/Key.java")
-        self.assertEqual(len(self.select()), 6)
+        self.assertEqual(self.select(), set())
+        write(self.feature, "versions/26.3-neoforge/target/main/java/HammerKey.java")
+        self.assertEqual(self.select(), {("companions", "26.3-neoforge")})
+        write(self.feature, "src/fabric/java/WheelContent.java")
+        self.assertEqual(self.select(), {("companions", "26.3-fabric"), ("companions", "26.3-neoforge")})
         write(self.feature, "src/main/java/Tool.java")
-        self.assertEqual(len(self.select()), 8)
+        self.assertEqual(len(self.select()), 2)
+
+    def test_wheel_needs_only_its_two_participants_and_cannot_satisfy_a_release(self):
+        self.start("hammer")
+        self.repo("builders-workshop")
+        write(self.feature, "src/main/java/HammerKey.java")
+        write(self.feature, "src/fabricPlaytest/resources/fabric.mod.json")
+        commit(self.feature)
+        _, specs, _, rows = changes.plan(self.mod, self.branch)
+        self.assertEqual(set(specs), {"hammer", "builders-workshop"})
+        self.assertEqual([(r["target"], r["required"]) for r in rows],
+                         [("26.3-fabric", ["shared-wheels"])])
+        self.assertEqual(set(rows[0]["loaded"]), {"hammer", "block_and_brush"})
+        command = checks.command(rows[0], {m:Path(s["checkout"]) for m,s in specs.items()},
+                                 self.root / "result.json", False)
+        self.assertTrue(any(str(v).endswith("Invoke-SharedWheels.ps1") for v in command))
+        self.assertNotIn("-FrenchiesDir", command)
+        for other in ("frenchies", "florafauna"):
+            self.repo(other)
+        write(self.feature, "src/main/java/MiningModeData.java")
+        commit(self.feature)
+        both = changes.plan(self.mod, self.branch)[3][0]
+        self.assertEqual(set(both["required"]), {"companions", "shared-wheels"})
+        self.assertNotEqual(rows[0]["key"], both["key"])
+
+    def test_concurrent_wheels_have_distinct_outputs_and_archive_logs_before_cleanup(self):
+        self.start("hammer")
+        self.repo("builders-workshop")
+        for loader in ("fabric", "neoforge"):
+            write(self.feature, "src/" + loader + "/java/HammerKey.java")
+        commit(self.feature)
+        barrier = Barrier(2)
+        roots = []
+        def command(row, paths, evidence, offline):
+            roots.extend(paths.values())
+            phase = paths["hammer"] / "probe.log"
+            phase.write_text(row["target"])
+            barrier.wait(timeout=25)
+            self.assertEqual(phase.read_text(), row["target"])
+            for mod, path in paths.items():
+                self.assertEqual(git(path, "rev-parse", "HEAD"), row["revisions"][mod])
+            game, loader = row["target"].split("-")
+            payload = dict(status="passed", minecraft=game, loader=loader, scenarios={
+                "shared-wheels":dict(status="passed", logs=[str(phase)], providers={k:"1" for k in row["loaded"]})})
+            return [sys.executable, "-c", "import pathlib,sys; pathlib.Path(sys.argv[1]).write_text(sys.argv[2])",
+                    str(evidence), json.dumps(payload)]
+        write(self.feature, ".gitignore", "*.log\n")
+        commit(self.feature)
+        with patch.object(checks, "command", side_effect=command), \
+                patch.object(checks, "java_environment", return_value=os.environ.copy()):
+            result = changes.change(self.mod, self.branch, run=True)
+        self.assertTrue(result["passed"], result["items"])
+        self.assertEqual(len(set(roots)), 4)
+        self.assertFalse(any(p.exists() for p in roots))
+        for row in result["items"]:
+            checks.verify_evidence(row)
+
+    def test_private_failure_preserves_phase_and_only_retires_its_own_checkout(self):
+        self.start("hammer")
+        write(self.feature, ".gitignore", ".tmp/\n")
+        tip = commit(self.feature)
+        attempt = "abcdef1234560123"
+        with self.assertRaisesRegex(ValueError, "test failure"):
+            with checks.private_checkouts({"hammer": self.feature}, {"hammer": tip}, attempt) as roots:
+                scratch = roots["hammer"]
+                phase = ".tmp/world-playtests/private/hammer/phase-1.log"
+                write(scratch, phase, "guarded failure")
+                raise ValueError("test failure")
+        self.assertFalse(scratch.exists())
+        self.assertTrue(self.feature.is_dir())
+        self.assertEqual((wb.DATA / "integrations" / attempt / "failure/hammer" / phase).read_text(), "guarded failure")
 
     def test_namespace_transition_only_builds_registered_id(self):
         self.start("builders-workshop")
@@ -190,7 +263,7 @@ class ChangeTests(unittest.TestCase):
         revision = commit(paired)
         with patch.dict(os.environ, MINECRAFT_PAIRED_FEATURES="florafauna"):
             result = changes.change(self.mod, self.branch)
-            self.assertEqual(len(result["items"]), 8)
+            self.assertEqual(len(result["items"]), 1)
             for row in result["items"]:
                 self.assertEqual(row["revisions"]["florafauna"], revision)
             write(paired, "dirty")
@@ -205,7 +278,7 @@ class ChangeTests(unittest.TestCase):
         self.start("hammer")
         for name in ("florafauna", "builders-workshop", "frenchies"):
             self.repo(name)
-        write(self.feature, "versions/26.3-fabric/target/main/java/Tool.java")
+        write(self.feature, "versions/26.3-fabric/target/main/java/MiningModeData.java")
         write(self.feature, ".gitignore", "*.log\n")
         after = commit(self.feature)
         git(self.main, "update-ref", "refs/remotes/origin/" + self.branch, after)
@@ -218,13 +291,15 @@ class ChangeTests(unittest.TestCase):
             phase = self.feature / "phase-1.log"
             phase.write_bytes(b"verified phase\r\n")
             def command(row, paths, evidence, offline):
-                self.assertEqual(paths["hammer"], self.feature.resolve())
-                for m in ("florafauna", "builders-workshop", "frenchies"):
-                    self.assertEqual(paths[m], (self.root / m / "main").resolve())
+                for m, folder in paths.items():
+                    self.assertNotIn(folder, (self.feature.resolve(), (self.root / m / "main").resolve()))
+                    self.assertEqual(git(folder, "rev-parse", "HEAD"), row["revisions"][m])
+                local_log = paths["hammer"] / phase.name
+                local_log.write_bytes(phase.read_bytes())
                 return [sys.executable, "-c", "raise SystemExit(1)" if fail else
                         "import pathlib,sys; pathlib.Path(sys.argv[1]).write_text(sys.argv[2])",
                         str(evidence), json.dumps(dict(status="passed", minecraft="26.3", loader="fabric",
-                        scenarios={s:dict(status="passed", logs=[str(phase)], providers={k:"1" for k in row["loaded"]})
+                        scenarios={s:dict(status="passed", logs=[str(local_log)], providers={k:"1" for k in row["loaded"]})
                                    for s in row["required"]}))]
             with patch.object(checks, "command", side_effect=command) as launch, \
                     patch.object(checks, "java_environment", return_value=os.environ.copy()):

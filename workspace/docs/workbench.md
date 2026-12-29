@@ -264,7 +264,15 @@ python -B tools/workbench.py integration-change frenchies --branch feature/examp
 ./Invoke-WorkbenchIntegrations.ps1 -Mod frenchies -Branch feature/example
 ```
 
-The first command previews the diff against local main. The second runs that selection, retrying incomplete checks and reusing matching passes. Start with a clean, committed feature containing the latest main. A combined check uses the feature for the changed mod and clean main checkouts for its companions. Changes confined to documentation or the patch number skip integrations. Loader and version files select their consumers, including shared adapters. Shared code with no narrower mapping selects all applicable suites for that mod.
+The first command previews the diff against local main. The second runs that selection, retrying incomplete checks and reusing matching passes. Start with a clean, committed feature containing the latest main. Changes confined to documentation or the patch number skip integrations. Standalone parity, provider and lighting checks keep their own selection rules.
+
+For a feature, the [registry](../ecosystem.json) maps shared controls and integration files to the relevant scenario. Workbench prefers 26.3 Fabric for common inputs and chooses a matching runtime for loader or version adapters. Add a matching rule when introducing a new cross-mod boundary.
+
+* A wheel input change tests Hammer and Block & Brush alone. The runner uses a verified two-mod [Field Day baseline](test-worlds.md) named `Base-<target>-<loader>-block_and_brush+hammer.zip`. Prepare that baseline if it is missing.
+* A change to the registered reload or compatibility paths checks the four mods together through save and rejoin. Explicitly paired features exercise both scenarios.
+* Unrelated changes skip companion checks. Run `python -B tools/workbench.py integrations --suite companions --run` for an explicit matrix or release preparation. A focused result cannot certify the full suite.
+
+Independent combined jobs create short-lived detached worktrees pinned to the chosen feature and clean companion commits. These can overlap other branches and server suites. Jobs sharing writable Gradle roots stay ordered, as do world preparation and save/rejoin. Workbench verifies the original inputs again and archives the logs before removing its clean temporary worktrees. Failed phase logs are retained under the attempt's `failure` directory. Never bypass the checkout guard to gain concurrency.
 
 For a coordinated namespace change that cannot run with the current companion main, set `MINECRAFT_PAIRED_FEATURES` in the launch process to a comma-separated list of companion keys. Each listed participant must have a clean worktree on the same feature branch containing its latest main. Use the same selection for preflight and merge. The report pins every participating revision. As each companion lands, remove it from the list and recheck against main. The old main of the mod being merged supplies only the comparison revision. All built checkouts must declare their registered mod ID.
 

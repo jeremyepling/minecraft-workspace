@@ -66,3 +66,5 @@ Inspect the report for the selected test ID or JUnit case, count, outcome, and s
 Hand the tested revision and evidence to the publishing owner. For completed repository edits in your assignment, follow the GitHub publishing in `C:/code/minecraft/AGENTS.md`.
 
 For a cross-mod change use [minecraft-ecosystem](../minecraft-ecosystem/SKILL.md) to check consumers and scenario coverage. The full FloraFauna development set includes Hammer, Frenchies and Block & Brush.
+
+For standalone changes use Workbench `integration-change` to select affected shared checks. Run the full four-mod matrix for explicit requests and release preparation. Keep focused gameplay and standalone parity coverage. Workbench isolates combined clients in temporary detached worktrees. Preserve the checkout guards and keep dependent save and reload phases ordered.

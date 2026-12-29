@@ -58,7 +58,7 @@ Use the current request, Jeremy's latest applicable answer, and the existing beh
 
 ## GitHub publishing
 
-For standalone features use [Workbench integration checks](workspace/docs/workbench.md#change-driven-integration-checks). Full feature submission and the local merge helper run only affected suites for committed mod and official dependency changes. Resolve failures and verify current evidence before merging. Use the merge helper even for dependency-only changes. Keep the nightly retrospective read-only.
+For standalone features use [Workbench integration checks](workspace/docs/workbench.md#change-driven-integration-checks). Use the full four-mod matrix for explicit requests and release preparation. Ordinary features run only relevant shared scenarios in isolated worktrees. Full feature submission and the local merge helper run only affected suites for committed mod and official dependency changes. Resolve failures and verify current evidence before merging. Use the merge helper even for dependency-only changes. Keep the nightly retrospective read-only.
 
 Jeremy authorizes pushes to his Minecraft repositories under `github.com/jeremyepling`, including his forks, without asking again. Always ask Jeremy before pushing to a repository owned by someone else or opening a pull request (including a draft) against someone else's repository, even when the source branch is in Jeremy's fork. Check the push destination or the pull request's base repository to determine ownership.
 

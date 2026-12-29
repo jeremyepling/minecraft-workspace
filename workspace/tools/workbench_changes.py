@@ -1,5 +1,6 @@
 """Select integration checks for a committed feature and enforce them before fast-forward."""
 from contextlib import contextmanager
+from fnmatch import fnmatchcase
 import hashlib
 import json
 import os
@@ -103,7 +104,35 @@ def applies(path, target, suite, mod, props):
     return True
 
 
-def affected(spec, base, contracts):
+def feature_cases(spec, suite, changed, properties):
+    """One representative runtime per affected boundary, respecting loader-specific sources."""
+    preferred = suite["featureTarget"]
+
+    def priority(target):
+        game, loader = target.rsplit("-", 1)
+        return target != preferred, game != preferred.rsplit("-", 1)[0], loader != "fabric", target
+
+    targets = sorted(spec["targets"], key=priority)
+    cases = {}
+    for path in sorted(changed):
+        if ("playtest" in path.lower() or "gametest" in path.lower()) and path.endswith(
+                ("fabric.mod.json", "neoforge.mods.toml")):
+            continue  # Test-client mixin metadata is not a change to the installed mod.
+        for name, rules in suite["featurePaths"].items():
+            patterns = rules.get("*", []) + rules.get(spec["mod"], [])
+            if not any(fnmatchcase(path.rsplit("/", 1)[-1], pattern) for pattern in patterns):
+                continue
+            for target in targets:
+                if applies(path, target, suite, spec["mod"], properties.get(target, {})):
+                    cases.setdefault(target, set()).add(name)
+                    break
+    # Explicitly paired branches are a coordinated integration, even for new file names.
+    if os.environ.get("MINECRAFT_PAIRED_FEATURES") and targets:
+        cases.setdefault(targets[0], set()).update(suite["scenarios"])
+    return cases
+
+
+def affected(spec, base, contracts, focused=None):
     path = Path(spec["checkout"])
     head, mod = spec["revision"], spec["mod"]
     raw = subprocess.check_output(["git", "-C", path, "diff", "--no-renames", "--name-only", "-z", base, head, "--"])
@@ -133,6 +162,12 @@ def affected(spec, base, contracts):
     for name, suite in checks.suites().items():
         if mod not in checks.participants(suite, contracts):
             continue
+        if suite["kind"] == "combined":
+            for target, names in feature_cases(spec, suite, changed, properties).items():
+                selected.add((name, target))
+                if focused is not None:
+                    focused[name, target] = [s for s in suite["scenarios"] if s in names]
+            continue
         for target in spec["targets"]:
             if (any(applies(p, target, suite, mod, properties.get(target, {})) for p in changed)
                     or (pins and suite["owner"] == mod and ("providers" in suite or "renderer" in suite)
@@ -161,14 +196,16 @@ def plan(mod, branch, offline=False):
     ancestor = ecosystem.git(spec["checkout"], "merge-base", base["revision"], spec["revision"])
     if ancestor != base["revision"]:
         raise ValueError("Integrate the latest main before checking this feature")
-    selected = affected(spec, ancestor, contracts)
+    focused = {}
+    selected = affected(spec, ancestor, contracts, focused)
     specs = {mod: spec}
     paired = set(filter(None, os.environ.get("MINECRAFT_PAIRED_FEATURES", "").split(",")))
     if paired - {key for key, value in projects.items() if value["kind"] == "mod"}:
         raise ValueError("Unknown companion in MINECRAFT_PAIRED_FEATURES")
     suites = checks.suites()
-    for name in sorted({name for name, _ in selected}):
-        for other in checks.participants(suites[name], contracts):
+    for name, target in sorted(selected):
+        scope = checks.scoped_suite(suites[name], focused.get((name, target)))
+        for other in checks.participants(scope, contracts):
             if other not in specs:
                 other_spec = queue.build_spec(other, branch if other in paired else "main", "Full", offline)
                 if other in paired:
@@ -186,7 +223,7 @@ def plan(mod, branch, offline=False):
     if selected and wb.DB.exists():
         with wb.database(readonly=True) as con:
             history = list(wb.rows(con, "integration"))
-    rows = [row for row in checks.report(states, projects, contracts, history)
+    rows = [row for row in checks.report(states, projects, contracts, history, focused)
             if (row["suite"], row["target"]) in selected] if selected else []
     if {(r["suite"], r["target"]) for r in rows} != selected:
         raise ValueError("Incomplete integration plan")
@@ -215,10 +252,7 @@ def change(mod, branch, run=False, offline=False):
                 raise ValueError("Integration run already active for " + branch)
             base, specs, contracts, rows = plan(mod, branch, offline)
             print(describe_launch(mod, specs[mod]["revision"], rows), file=sys.stderr, flush=True)
-            stale, denied = set(), {}
-            for i, row in enumerate(rows):
-                if row["status"] in LAUNCH_STATES:
-                    rows[i] = checks.dispatch(row, {m: specs[m] for m in row["mods"]}, contracts, offline, stale, denied)
+            checks.run_ready(rows, specs, contracts, offline, LAUNCH_STATES)
             for name, spec in specs.items():
                 try:
                     queue.assert_pinned(spec)

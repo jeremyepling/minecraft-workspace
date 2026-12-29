@@ -271,6 +271,8 @@ class WorkbenchTest(unittest.TestCase):
         # Keep the disposable repo independent of injected Git settings and worktree paths.
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
         env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+        # branch_inventory and track also spawn Git from the Python process.
+        self.enterContext(patch.dict(os.environ, env, clear=True))
         for path in ("Feature.ps1", "checkout-guide.txt"):
             shutil.copyfile(WORKSPACE / path, self.home / path)
         root = self.home.parent / "hammer/main"

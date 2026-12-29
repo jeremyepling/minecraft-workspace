@@ -1,4 +1,5 @@
 import json
+from contextlib import nullcontext
 import sqlite3
 from pathlib import Path
 import sys
@@ -43,6 +44,8 @@ class IntegrationTest(unittest.TestCase):
         self.enterContext(patch.object(checks.queue, "build_spec", side_effect=lambda m,*a: self.specs[m]))
         self.enterContext(patch.object(checks, "java_environment", return_value={}))
         self.enterContext(patch.object(checks.queue, "assert_pinned"))
+        # These tests supply a synthetic provider tree. Git isolation is exercised with real repos in ChangeTests.
+        self.enterContext(patch.object(checks, "private_checkouts", side_effect=lambda paths, *_: nullcontext(paths)))
         self.launch = self.enterContext(patch.object(checks.subprocess, "run"))
         self.scope = dict(suite="workshop-storage", target="26.3-neoforge")
 

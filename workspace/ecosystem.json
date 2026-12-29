@@ -39,7 +39,22 @@
     },
     "mining-light": {"owner": "frenchies", "kind": "lights"},
     "mining-light-sodium": {"owner": "frenchies", "kind": "lights", "renderer": "sodium"},
-    "companions": {"owner": "florafauna", "kind": "combined", "scenarios": ["companions", "shared-wheels"]}
+    "companions": {
+      "owner": "florafauna", "kind": "combined", "scenarios": ["companions", "shared-wheels"],
+      "featureTarget": "26.3-fabric",
+      "featurePaths": {
+        "shared-wheels": {
+          "hammer": ["*Wheel*.java", "HammerKey.java", "KeyInputEvents.java", "*KeyMapping*.java", "*Keybind*.java", "test_hammer.ps1"],
+          "builders-workshop": ["*Wheel*.java", "WorkshopInput.java", "WorkshopClicks.java", "MalletControls.java", "SelectionChoice.java", "BrushPickMixin.java", "*KeyMapping*.java"]
+        },
+        "companions": {
+          "*": ["gradle.properties", "fabric.mod.json", "neoforge.mods.toml", "*Registration.java", "*Registries.java", "CompanionsPlaytest.java", "test_integrations.ps1"],
+          "hammer": ["MiningModeData.java", "HammerItem.java", "HammerComponents.java", "*DataComponents.java"],
+          "frenchies": ["FrenchieEntity.java", "CompanionNbt.java", "CompanionLifecycle.java", "CompanionRoster.java"],
+          "florafauna": ["test_dev_world.ps1", "*Integration*.java", "*Compat*.java"]
+        }
+      }
+    }
   },
   "projects": [
     {
