@@ -33,6 +33,11 @@ aside select,details button{width:100%}.note{border:1px solid var(--line);border
 #message:empty,#notice:empty{display:none}.path{display:block;font:12px/1.6 Consolas,monospace;color:var(--sub);user-select:all}
 @media(max-width:850px){.layout{display:flex;flex-direction:column}aside,#list{width:100%}aside{position:static;max-height:none}.tabs button{padding:8px 12px}.stats{font-variant-numeric:tabular-nums}.stats small{display:none}.entry{padding:10px}.tools{gap:4px}.tools button{padding:8px}.heading{gap:16px}header{padding:10px 4vw}main{margin-top:15px}}
 @media(max-width:530px){.entry{gap:8px}.tile{width:40px;height:40px}.stats span{font-size:11px}.tools input{flex-basis:100%}.tools select{flex:1;padding:8px 4px;font-size:12px}}
+dialog{background:var(--panel);color:var(--fg);border:1px solid #454b58;border-radius:16px;padding:24px;width:min(460px,94vw);overflow-wrap:anywhere}
+dialog::backdrop{background:#030409b8;backdrop-filter:blur(3px)}dialog p,dialog .path,dialog select{margin:12px 0}dialog .actions{margin-top:18px}dialog select{width:100%}
+button.danger{color:#ffa6a1;border-color:#693c45;background:#39262d}
+button.danger:hover{border-color:#fb9292}button.danger.confirm{background:#ad393f;color:white}
+#confirmBody strong{display:block;margin-top:14px}#detail .actions .primary{flex-basis:100%}
 </style></head>
 <body data-view="Play">
 <header><div class="mark"><span class="brand"></span>Minecraft Workbench <span class="muted">/ Library</span></div>
@@ -44,6 +49,8 @@ aside select,details button{width:100%}.note{border:1px solid var(--line);border
 <select id="source" aria-label="Launcher"></select><select id="versions" aria-label="Filter game version"></select><select id="sort" aria-label="Sort"><option value="recent">Most recent</option><option value="name">Name A–Z</option><option value="version">Game version</option></select></div>
 <div class="layout"><section id="list" aria-label="Library items"></section><aside id="detail" aria-label="Selected item"></aside></div>
 </main><div id="message" role="status"></div>
+<dialog id="box" aria-labelledby="confirmTitle"><h2 id="confirmTitle"></h2><div id="confirmBody"></div>
+<div class="actions"><button id="cancel" autofocus>Cancel</button><button id="accept"></button></div></dialog>
 <script nonce="TOKEN_HERE">
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
 const modes={Play:['World','Profile'],Test:['World','Profile','Compatibility','Development'],Archive:['World','ZIP']}
@@ -97,6 +104,34 @@ function render(){
  }).join('')||'<p class="note">No matches in this view.</p>'
  detail()
 }
+function ask(title,html,action,proceed,danger=false){
+ const box=$('box')
+ $('confirmTitle').textContent=title
+ $('confirmBody').innerHTML=html
+ $('accept').textContent=action
+ $('accept').className=danger?'danger confirm':'primary'
+ $('cancel').onclick=()=>box.close()
+ $('accept').onclick=()=>{box.close();proceed()}
+ box.showModal()
+}
+function choose(r){
+ const targets=r.targets.map(id=>db.rows.find(p=>p.id===id)).sort((a,b)=>
+   (b.id===r.parent)-(a.id===r.parent)||b.game.localeCompare(a.game,undefined,{numeric:true}))
+ const body='<strong>'+esc(r.title)+' · '+esc(r.saved)+'</strong><p>Close the source world first. Workbench verifies a new copy, then asks Modrinth to open it. Only the copy may be upgraded.</p>'+
+ '<label>Game version and profile<select id="target">'+targets.map(p=>opt(p.id,join([p.game,p.title,p.id===r.parent?'Current profile':p.loader]))).join('')+'</select></label>'+
+ '<p id="impact"></p><small>For another version, create a Modrinth instance, label it Test and refresh. Only installed releases at or above the saved version with Quick Play are listed.</small>'
+ ask('Open a copy in…',body,'Copy & open',()=>{
+  const dest=targets.find(p=>p.id===$('target').value)
+  run('playcopy',{target:dest.id,version:dest.game})
+ })
+ function explain(){
+  const p=targets.find(p=>p.id===$('target').value)
+  $('impact').textContent=(p.game===r.saved?'Same game version. ':'Upgrade '+r.saved+' → '+p.game+'. ')+
+   (p.id===r.parent?'The copy appears in the same launcher profile under a unique folder, labeled Test in Workbench. ':'Check that the target has the necessary mods and datapacks. ')+
+   (['26.1.2 Fabric','26.1.2 NeoForge'].includes(p.title)?'The PC’s world watcher can also copy this save to the other 26.1.2 profile.':'')
+ }
+ $('target').onchange=explain;explain()
+}
 function detail(){
  const r=shown.find(x=>x.id===selected)
  if(!r){$('detail').innerHTML='<p>Choose a world or profile to see details.</p>';return}
@@ -115,19 +150,22 @@ function detail(){
  if(r.warning)html+='<p>'+esc(r.warning)+'</p>'
  if(r.guide)html+='<a class="guide" href="'+esc(r.guide)+'" target="_blank" rel="noopener noreferrer">Open Factory Guide ↗</a>'
  if(r.saved&&r.game&&r.saved!==r.game)html+='<p>The version on the left is the saved version. Back up first. Test upgrades on a copy and avoid opening a newer save in an older game.</p>'
- html+='<div class="actions">'+(r.launch?btn('launcher','Open '+(r.source==='Java'?'Minecraft Launcher':r.source),'primary'):'')+btn('folder','Show folder')+'</div>'
- if(r.launch)html+='<small>Choose the matching profile in the launcher. Manage mod installs and updates there.</small>'
+ if(r.direct||r.targets?.length)html+='<div class="actions">'+(r.direct?btn('open','Open world','primary'):'')+(r.targets?.length?btn('choose','Open a copy in…',r.direct?'':'primary'):'')+'</div>'
+ if(r.source==='Modrinth'&&r.kind==='World'&&!r.direct&&r.targets?.length)html+='<p>Open a copy to preserve the original version.</p>'
+ html+='<div class="actions">'+(r.launch?btn('launcher','Open '+(r.source==='Java'?'Minecraft Launcher':r.source)):'')+btn('folder','Show folder')+'</div>'
+ if(r.launch&&!r.direct&&!r.targets?.length)html+='<small>Choose the matching profile in the launcher. Manage mod installs and updates there.</small>'
  if(worlds.length)html+='<hr><div class="eyebrow">Worlds in this profile</div><div class="actions">'+worlds.map(w=>btn('jump:'+w.id,w.title+' · '+w.role)).join('')+'</div>'
  if(r.kind==='World'){
-  html+='<div class="actions">'+btn('backup','Back up')+btn('test','Test a copy')+'</div>'
+  html+='<div class="actions">'+btn('backup','Back up')+btn('test','Save test copy')+'</div>'
   if(r.parent)html+=btn('jump:'+r.parent,'View profile')
   if(r.original)html+='<p>Source</p><span class="path">'+esc(r.original)+'</span>'
-  if(r.original&&r.role==='Test')html+='<p>Use this world folder in a separate test instance with the same version, loader and mods. The original stays in place.</p>'
+  if(r.original&&r.role==='Test'&&!r.targets?.length)html+='<p>Use this world folder in a separate test instance with the same version, loader and mods. The original stays in place.</p>'
   let others=db.rows.filter(x=>x.kind==='World'&&x.id!==r.id&&x.bedrock===r.bedrock).sort((a,b)=>(b.title===r.title)-(a.title===r.title))
   if(others.length)html+='<details><summary>Compare file contents</summary><select id="other" aria-label="Compare with">'+others.map(x=>opt(x.id,join([x.title,ver(x),x.pack,x.role,x.path.split(/[\\/]/).slice(-3,-2)[0]]))).join('')+'</select>'+btn('compare','Compare SHA-256')+'<small>Close both worlds. Large saves can take a few minutes.</small></details>'
  }
  html+='<span class="path">'+esc(r.path)+'</span>'
  if(!r.fixed)html+='<hr><label>Show in <select id="role">'+['Play','Test','Archive','Auto'].map(s=>opt(s,s)).join('')+'</select></label><small>Changes the library label only. Worlds inherit the profile label unless individually assigned.</small>'
+ if(r.recyclable)html+='<hr><div class="actions">'+btn('review',r.kind==='ZIP'?'Delete ZIP…':'Delete world…','danger')+'</div>'
  $('detail').innerHTML=html
  if($('role'))$('role').value=r.role
 }
@@ -135,7 +173,7 @@ async function run(op,extra={}){
  if(busy)return
  busy=true
  const id=selected
- message(({index:'Indexing local test worlds…',compare:'Reading both saves…',backup:'Copying and verifying…',test:'Preparing a separate test copy…'})[op]||'Working…',0)
+ message(({playcopy:'Verifying the copy before launch…',open:'Requesting Quick Play…',review:'Checking the selected save…',recycle:'Moving to the Recycle Bin…',index:'Indexing local test worlds…',compare:'Reading both saves…',backup:'Copying and verifying…',test:'Preparing a separate test copy…'})[op]||'Working…',0)
  try{
   const api=async body=>{
    const res=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json','X-Workbench':'TOKEN_HERE'},body:JSON.stringify(body)})
@@ -143,6 +181,9 @@ async function run(op,extra={}){
    const data=await res.json();if(!res.ok)throw Error(data.error);return data
   }
   const data=await api({op,id,...extra})
+  if(data.review){
+   ask('Are you sure?', '<p>Move this '+(kind==='ZIP'?'archive':'world')+' to the Windows Recycle Bin?</p><strong>'+esc(data.name)+'</strong><p>'+esc(join([data.role,data.pack,data.version]))+'</p><span class="path">'+esc(data.path)+'</span><p>Only this item will be removed. The profile and other copies stay in place.</p>', 'Move to Recycle Bin',()=>run('recycle',{confirm:data.review}),true)
+  }
   if(data.rows){db=data;const r=db.rows.find(x=>x.id===id);if(op==='label'&&r)go(r.role,group(r),r.id);else render()}
   if(data.created){db=await api({op:'scan'});go(op==='backup'?'Archive':'Test','World',data.created)}
   message([data.message,...(data.differences||[])].filter(Boolean).join('\n'),data.differences?20000:6500)
@@ -163,8 +204,9 @@ document.addEventListener('click',async e=>{
   const text='Prepare a guarded '+val+' check of '+p.pack+' ('+p.minecraft+', '+p.loader+'). Verify the manifest SHA-256 '+p.manifestSha256+' and memory plan. Use a disposable world. Confirm the mod and scenario before running.'
   try{await navigator.clipboard.writeText(text);message('Copied the check request for your Workbench chat.')}catch{message(text,30000)}return
  }
+ if(act==='choose')return choose(shown.find(x=>x.id===selected))
  if(act==='compare')return run(act,{other:$('other').value})
- if(['test','backup'].includes(act)&&!confirm('Close the world first. Create a verified '+(act==='test'?'test copy':'backup')+' on D? This copies only the save. No game will start.'))return
+ if(['test','backup'].includes(act))return ask(act==='backup'?'Back up this world?':'Save a test copy?', '<p>Close the world first. Create a verified save on D without starting Minecraft.</p>',act==='backup'?'Back up':'Save copy',()=>run(act))
  run(act)
 })
 document.addEventListener('change',e=>{if(e.target.id==='role')run('label',{role:e.target.value})})

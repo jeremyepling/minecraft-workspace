@@ -17,6 +17,8 @@ import struct
 import subprocess
 import tempfile
 import threading
+import time
+import workbench_world_actions as actions
 import urllib.request
 from urllib.parse import urlsplit
 import webbrowser
@@ -115,15 +117,15 @@ def modrinth(db):
     if not available(db):
         return {}
     with contextlib.closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, timeout=1)) as conn:
-        return {path.casefold(): (name, game, loader, version)
-                for path, name, game, loader, version in conn.execute(
-                    "select i.path,i.name,s.game_version,s.loader,s.loader_version from instances i "
+        return {path.casefold(): (name, game, loader, version, key if stage == "installed" else None)
+                for path, name, game, loader, version, key, stage in conn.execute(
+                    "select i.path,i.name,s.game_version,s.loader,s.loader_version,i.id,i.install_stage from instances i "
                     "left join instance_content_sets s on s.id=i.applied_content_set_id")}
 
 
 def profile_info(path, source, db, guides):
     if source == "Modrinth":
-        name, game, loader, version = db.get(path.name.casefold(), (path.name, "", "", ""))
+        name, game, loader, version, _ = db.get(path.name.casefold(), (path.name, "", "", "", None))
         return name, game, " ".join(filter(None, [loader, version])), "", ""
     info = path / "minecraftinstance.json"
     obj = json.loads(info.read_text(encoding="utf-8-sig")) if available(info) else {}
@@ -143,6 +145,7 @@ class Library:
         self.store = root / "Workbench Library"
         self.prefs = home / ".workbench/library.json"
         self.dev = {}
+        self.confirmation = None
         self.mutex = threading.Lock()
 
     def preferences(self):
@@ -216,6 +219,8 @@ class Library:
                     jars = sum(f.suffix == ".jar" for f in children(path / "mods"))
                     item = add(path, "Profile", name, source, "Test" if TEST.search(name) else "Play",
                                game=game, loader=loader, release=release, guide=guide, mods=jars)
+                    if source == "Modrinth" and actions.release(game) >= (1, 20, 0):
+                        item["quick"] = bool(db.get(path.name.casefold(), (None,))[-1])
                     saves(path / "saves", name, item["role"], source, parent=item["id"],
                           game=game, loader=loader, guide=guide)
                     for sub in ("backups", "simplebackups"):
@@ -263,10 +268,17 @@ class Library:
         for path, group in self.dev.items():
             world(path, group, "Test", "Development", fixed=True)
         for row in rows.values():
+            row["recyclable"] = (row["kind"] in ("World", "ZIP") and row["source"] != "Development"
+                                 and (row["kind"] != "ZIP" or row["count"] == 1))
             row["launch"] = not row["fixed"] and row["source"] in LAUNCHERS
             if row.get("parent"):
                 parent = rows[row["parent"]]
                 parent["count"] = parent.get("count", 0) + 1
+                row["direct"] = bool(parent.get("quick") and row.get("saved") == parent.get("game"))
+        targets = [r for r in rows.values() if r.get("quick")]
+        for row in rows.values():
+            if row["kind"] == "World":
+                row["targets"] = [p["id"] for p in targets if actions.eligible(row, p)]
         pins = json.loads((self.home / "modpack-memory.json").read_text(encoding="utf-8"))
         return dict(rows=list(rows.values()), warnings=warnings, pins=pins["profiles"],
                     indexed=bool(self.dev), overhead=pins["nativeGiBPerJvm"])
@@ -302,6 +314,8 @@ class Library:
             rows = {r["id"]: r for r in self.scan()["rows"]}
             row = rows[req["id"]]
             path = Path(row["path"])
+            if op in ("review", "recycle") and row["recyclable"]:
+                return self.recycle(row, req)
             if op == "label" and not row["fixed"]:
                 self.label(row["id"], req["role"])
                 return self.scan()
@@ -321,6 +335,16 @@ class Library:
                                   "shell:AppsFolder\\" + target])
                 return {"message": "Requested launcher. Choose " + (row.get("pack") or row["title"])}
             if row["kind"] == "World":
+                if op == "open" and row.get("direct"):
+                    with unlocked(path):
+                        pass
+                    self.launch(rows[row["parent"]], path)
+                    return {"message": "Requested Quick Play for " + row["title"] + " in " + row["game"]}
+                if op == "playcopy" and req["target"] in row["targets"]:
+                    target = rows[req["target"]]
+                    if req.get("version") != target["game"]:
+                        raise ValueError("Profile version changed. Refresh and choose again.")
+                    return self.copy(row, op, target)
                 if op in ("backup", "test"):
                     return self.copy(row, op)
                 if op == "compare":
@@ -329,9 +353,54 @@ class Library:
                         return compare(path, Path(other["path"]))
             raise ValueError("Unsupported library action")
 
-    def copy(self, row, op):
+    def launch(self, profile, path):
+        instance = Path(profile["path"])
+        if (path.parent != instance / "saves" or path.resolve() != path
+                or instance.parent != self.root / "Modrinth/profiles"):
+            raise ValueError("Unexpected instance path")
+        db = modrinth(self.roaming / "ModrinthApp/app.db")
+        _, game, _, _, key = db[instance.name.casefold()]
+        if not key or game != profile["game"]:
+            raise ValueError("Refresh the Modrinth profile")
+        actions.quick_play(self.local, key, path.name)
+
+    def recycle(self, row, req):
+        path = Path(row["path"])
+        if not available(path) or path.resolve() != path or not path.is_absolute():
+            raise ValueError("Selected item is unavailable or linked")
+        target = path
+        if row["kind"] == "World":
+            with unlocked(path):
+                entries = inventory(path)
+                if any(k.name == "level.dat" and k.parent != Path(".") for k in entries):
+                    raise ValueError("Nested worlds require manual review")
+                stamp = tuple(sorted(entries.items()))
+            if row["source"] == "Workbench":
+                if path.name != "world" or set(p.name for p in path.parent.iterdir()) != {"source.json", "world"}:
+                    raise ValueError("Unexpected files beside the managed copy")
+                target = path.parent
+        else:
+            stamp = (path.stat().st_mtime_ns, path.stat().st_size)
+        fingerprint = (row["id"], target.stat().st_ino, stamp)
+        if req["op"] == "review":
+            token = secrets.token_hex(16)
+            self.confirmation = (token, time.monotonic() + 120, fingerprint)
+            return dict(review=token, name=row["title"], path=str(target), role=row["role"],
+                        version=row.get("saved", ""), pack=row.get("pack", ""))
+        pending, self.confirmation = self.confirmation, None
+        if (not pending or req.get("confirm") != pending[0] or time.monotonic() > pending[1]
+                or pending[2] != fingerprint):
+            raise ValueError("Review the selected save again before recycling")
+        actions.recycle(target)
+        return dict(message="Moved " + row["title"] + " to the Recycle Bin", **self.scan())
+
+    def copy(self, row, op, profile=None):
         source = Path(row["path"])
         directory = self.store / ("Backups" if op == "backup" else "Tests")
+        if profile:
+            directory = Path(profile["path"]) / "saves"
+            if directory.parent.parent != self.root / "Modrinth/profiles":
+                raise ValueError("Unexpected copy destination")
         if self.root.resolve() != self.root or directory.resolve() != directory:
             raise ValueError("Copy destination must be a local directory without links")
         directory.mkdir(parents=True, exist_ok=True)
@@ -354,6 +423,17 @@ class Library:
                     shutil.copy2(source / relative, dest / relative)
                 if hashes(source, before) != hashes(dest, inventory(dest)) or before != inventory(source):
                     raise ValueError("Source changed or verification failed. Close Minecraft and retry.")
+                if profile:
+                    # Publish a unique save only after verifying every file. Never replace an existing world.
+                    target = directory / ("WB-" + target.name)
+                    dest.rename(target)
+                    try:
+                        self.label(identity(target), "Test")
+                        self.launch(profile, target)
+                        note = "Requested Quick Play in " + profile["title"] + ". Copy folder " + target.name
+                    except (OSError, ValueError, KeyError, sqlite3.Error) as exc:
+                        note = "Verified copy saved. Open it in " + profile["title"] + ". " + str(exc)
+                    return dict(message=note, created=identity(target))
                 (stage / "source.json").write_text(json.dumps(row, indent=2), encoding="utf-8")
                 stage.rename(target)
         return dict(message="Verified independent copy in " + str(target), created=identity(target / "world"))
@@ -467,7 +547,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.server.icons = {r["id"]: Path(r["path"]) / ("world_icon.jpeg" if r["bedrock"] else "icon.png")
                                      for r in data["rows"] if r.get("icon")}
             self.reply(data)
-        except (OSError, ValueError, KeyError, TypeError, shutil.Error) as exc:
+        except (OSError, ValueError, KeyError, TypeError, shutil.Error, sqlite3.Error) as exc:
             self.reply({"error": "Close any open world and refresh. " + str(exc)}, status=400)
 
 

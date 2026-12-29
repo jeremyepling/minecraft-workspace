@@ -95,6 +95,75 @@ class LibraryTest(unittest.TestCase):
         for path in (root, folder):
             self.assertEqual(self.row(lib.identity(path))["guide"], "https://example.org/")
 
+    def test_recycle_requires_current_single_use_confirmation(self):
+        with patch.object(lib.actions, "recycle") as recycle:
+            with self.assertRaises(ValueError):
+                self.act("recycle")
+            review = self.act("review")
+            (self.world / "region.dat").write_bytes(b"new progress")
+            with self.assertRaises(ValueError):
+                self.act("recycle", confirm=review["review"])
+            review = self.act("review")
+            other = self.act("backup")["created"]
+            with self.assertRaises(ValueError):
+                self.lib.action(dict(op="recycle", id=other, confirm=review["review"]))
+            with self.assertRaises(ValueError):
+                self.lib.action(dict(op="review", id=lib.identity(self.profile)))
+            recycle.assert_not_called()
+            token = self.act("review")["review"]
+            self.act("recycle", confirm=token)
+            recycle.assert_called_once_with(self.world)
+            with self.assertRaises(ValueError):
+                self.act("recycle", confirm=token)
+
+    def test_block_nested_and_development_deletion(self):
+        nested = self.world / "old"
+        nested.mkdir()
+        (nested / "level.dat").write_bytes(self.level.read_bytes())
+        with self.assertRaises(ValueError):
+            self.act("review")
+        self.lib.dev[nested] = "evidence"
+        with self.assertRaises(ValueError):
+            self.lib.action(dict(op="review", id=lib.identity(nested)))
+
+    def test_quick_launch_copy_and_downgrade_guard(self):
+        target = self.lib.root / "Modrinth/profiles/Workbench Test 26.4"
+        target.mkdir()
+        key = lib.identity(target)
+        db = {self.profile.name.casefold(): ("26.3 Fabric", "26.3", "fabric", "1", "local:old"),
+              target.name.casefold(): (target.name, "26.4", "vanilla", None, "local:new")}
+        original = self.level.read_bytes()
+        with (patch.object(lib, "modrinth", return_value=db),
+              patch.object(lib, "metadata", return_value=dict(title="Build", saved="26.3")),
+              patch.object(lib.actions, "quick_play") as play):
+            self.act("open")
+            play.assert_called_once_with(self.lib.local, "local:old", self.world.name)
+            with self.assertRaises(ValueError):
+                self.act("playcopy", target=key, version="26.1.2")
+            result = self.act("playcopy", target=key, version="26.4")
+            created = Path(self.row(result["created"])["path"])
+            self.assertEqual(created.parent, target / "saves")
+            play.assert_called_with(self.lib.local, "local:new", created.name)
+            self.assertEqual((created / "level.dat").read_bytes(), original)
+            self.assertEqual(self.level.read_bytes(), original)
+            self.assertEqual(self.row(result["created"])["role"], "Test")
+            with patch.object(lib, "metadata", return_value=dict(title="Build", saved="26.4.1")):
+                with self.assertRaises(ValueError):
+                    self.act("playcopy", target=key, version="26.4")
+                with self.assertRaises(ValueError):
+                    self.act("open")
+
+    def test_quick_play_url_is_one_argument(self):
+        app = self.lib.local / "Modrinth App/Modrinth App.exe"
+        app.parent.mkdir(parents=True)
+        app.touch()
+        with patch.object(lib.actions.subprocess, "Popen") as spawn:
+            lib.actions.quick_play(self.lib.local, "local:test", "Map + & stuff")
+            self.assertEqual(spawn.call_args.args[0], [
+                str(app), "modrinth://launch/instance/local:test?singleplayer_world=Map+%2B+%26+stuff"])
+            with self.assertRaises(ValueError):
+                lib.actions.quick_play(self.lib.local, "local:test", "../Map")
+
     def test_loopback_requests(self):
         with lib.server(self.lib, 0) as server:
             thread = threading.Thread(target=server.serve_forever, daemon=True)
