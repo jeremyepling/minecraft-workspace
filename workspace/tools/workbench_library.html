@@ -213,7 +213,7 @@ document.addEventListener('click',async e=>{
  }
  if(act==='choose')return choose(shown.find(x=>x.id===selected))
  if(act==='compare')return run(act,{other:$('other').value})
- if(['test','backup'].includes(act))return ask(act==='backup'?'Back up this world?':'Save a test copy?', '<p>Close the world first. Create a verified save on D without starting Minecraft.</p>',act==='backup'?'Back up':'Save copy',()=>run(act))
+ if(['test','backup'].includes(act))return ask(act==='backup'?'Back up this world?':'Save a test copy?', '<p>Close the world first. Create a verified copy in C:\\Minecraft\\Workbench Library without starting Minecraft.</p>',act==='backup'?'Back up':'Save copy',()=>run(act))
  run(act)
 })
 document.addEventListener('change',e=>{if(e.target.id==='role')run('label',{role:e.target.value})})

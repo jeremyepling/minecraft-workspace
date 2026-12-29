@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-MASTER = Path("D:/Minecraft/Keybinds/2026-12-11-Fabric-26.1.2/Master.txt")
+MASTER = Path("C:/Minecraft/Keybinds/2026-12-11-Fabric-26.1.2/Master.txt")
 JEI = {"key.jei.focusSearch": "key.keyboard.f", "key.jei.toggleOverlay": "key.keyboard.o"}
 MASK = {"SHIFT": 1, "CONTROL": 2, "CONTROL_OR_COMMAND": 2, "ALT": 4}
 

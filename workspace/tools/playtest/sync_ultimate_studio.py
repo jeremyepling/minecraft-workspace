@@ -12,7 +12,7 @@ from zipfile import ZipFile
 
 from sync_jar import digest, mod_ids
 
-HOME = Path("D:/Minecraft/Ultimate Selection Extras")
+HOME = Path("C:/Minecraft/Ultimate Selection Extras")
 PROFILE = "Create Ultimate Selection 2 _ Create Aeronautics  Create Addons & Aeronautics Addons"
 MOD = "worldstudio_menu"
 

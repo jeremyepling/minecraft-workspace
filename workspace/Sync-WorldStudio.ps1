@@ -76,7 +76,7 @@ try {
     }
     $profiles = if ($env:PLAYTEST_PROFILES_DIR) { $env:PLAYTEST_PROFILES_DIR } else { Join-Path $env:APPDATA 'ModrinthApp/profiles' }
     @{
-        'ultimate' = 'D:/Minecraft/CurseForge/minecraft/Instances/Create Ultimate Selection 2 _ Create Aeronautics  Create Addons & Aeronautics Addons'
+        'ultimate' = 'C:/Minecraft/CurseForge/minecraft/Instances/Create Ultimate Selection 2 _ Create Aeronautics  Create Addons & Aeronautics Addons'
         'fabric-2612' = Join-Path $profiles '26.1.2 Fabric'
         'neoforge-2612' = Join-Path $profiles '26.1.2 NeoForge'
         'fabric-263' = Join-Path $profiles '26.3 Fabric'

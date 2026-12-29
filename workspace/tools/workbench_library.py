@@ -613,7 +613,7 @@ def main(argv):
     parser.add_argument("--no-open", action="store_true")
     parser.add_argument("--index-dev", action="store_true")
     args = parser.parse_args(argv)
-    library = Library(Path("D:/Minecraft"), Path(os.environ["APPDATA"]), Path(os.environ["LOCALAPPDATA"]))
+    library = Library(Path("C:/Minecraft"), Path(os.environ["APPDATA"]), Path(os.environ["LOCALAPPDATA"]))
     if args.index_dev:
         library.index_development()
     if args.scan:

@@ -13,12 +13,12 @@ After the [version checks](../minecraft-version-parity/SKILL.md) and feature pub
 
 ## Personal controls and display
 
-Use the live workspace for Jeremy's manual profiles. Keep view bobbing off and GUI scale at 4. Use Ctrl+F for JEI search and Ctrl+O for the overlay. The local 26.1.2 Fabric keybind master is `D:\Minecraft\Keybinds\2026-12-11-Fabric-26.1.2\Master.txt`. Keep it and all backups private. Set `MINECRAFT_KEYBIND_MASTER` to use another master. If the default is absent, the script warns and keeps the target's other bindings. SaveSettings updates the 26.3 snapshot independently of this master.
+Use the live workspace for Jeremy's manual profiles. Keep view bobbing off and GUI scale at 4. Use Ctrl+F for JEI search and Ctrl+O for the overlay. The local 26.1.2 Fabric keybind master is `C:\Minecraft\Keybinds\2026-12-11-Fabric-26.1.2\Master.txt`. Keep it and all backups private. Set `MINECRAFT_KEYBIND_MASTER` to use another master. If the default is absent, the script warns and keeps the target's other bindings. SaveSettings updates the 26.3 snapshot independently of this master.
 
 Prepare, Launch, SaveSettings, installed-profile refresh and new exports apply these preferences when settings are available. Ordinary jar sync leaves settings alone. For a new personal pack, launch once and close Minecraft so its mods register their keys. Apply the preferences from the workspace with the actual game directory, loader and version. For example, run
 
 ```powershell
-./skills/minecraft-playtest-profile/scripts/Invoke-PlaytestProfile.ps1 -Action ApplyPreferences -GameDir 'D:\Minecraft\Modrinth\profiles\26.1.2 Fabric' -MinecraftVersion 26.1.2 -Loader fabric
+./skills/minecraft-playtest-profile/scripts/Invoke-PlaytestProfile.ps1 -Action ApplyPreferences -GameDir 'C:\Minecraft\Modrinth\profiles\26.1.2 Fabric' -MinecraftVersion 26.1.2 -Loader fabric
 ```
 
 ApplyPreferences backs up changed options beside the original and preserves unrelated settings, pack-specific controls and modifier shortcuts where the master is unbound. Check for conflicting assignments in the target pack. Keep JEI shortcuts on NeoForge even when the Fabric master lists them as unbound. Fabric 26.1.2 needs the pinned JEI release with separate modifier fields. Leave older Fabric JEI bindings and mods alone. ApplyPreferences only edits existing options and never installs mods.
