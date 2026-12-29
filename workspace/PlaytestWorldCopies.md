@@ -6,6 +6,8 @@ The watcher gives the new world its own directory and leaves existing worlds and
 
 ## Set up
 
+If the task is already running, keep its existing launcher and state directory. Use the setup below only when installing or recreating the task. On a PC with Automation Display Guard, select its trusted console-free PowerShell launcher in the marked line to keep the watcher out of Windows Terminal. Use the regular hidden Windows PowerShell command on a PC without that launcher.
+
 Install the shared workspace scripts first. Set the two exact profile folder paths if Modrinth gave either instance a different folder name. Initialize with both profiles installed. This records the worlds already present without copying them. Keep the state directory between runs and updates, since it records which worlds have already been copied.
 
 ```powershell
@@ -20,6 +22,9 @@ $taskName = 'Minecraft 26.1.2 Playtest World Copies'
 
 $taskUser = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 $taskPowerShell = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
+# With Automation Display Guard, uncomment this line after verifying the installed launcher.
+# $taskPowerShell = Join-Path $HOME 'AutomationDisplayGuard\BackgroundPowerShell.exe'
+if (!(Test-Path -LiteralPath $taskPowerShell -PathType Leaf)) { throw 'Check the watcher launcher path.' }
 $taskArguments = '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" -Action Watch -NeoForgeProfile "{1}" -FabricProfile "{2}" -StateDirectory "{3}"' -f $worldScript, $neoForge, $fabric, $worldState
 $taskAction = New-ScheduledTaskAction -Execute $taskPowerShell -Argument $taskArguments
 $taskTrigger = New-ScheduledTaskTrigger -AtLogOn -User $taskUser
@@ -30,7 +35,7 @@ Register-ScheduledTask -TaskName $taskName -Action $taskAction -Trigger $taskTri
 Start-ScheduledTask -TaskName $taskName
 ```
 
-Check the task and the copy log with `Get-ScheduledTask -TaskName $taskName` and `Get-Content (Join-Path $worldState 'world-copies.log') -Tail 20`. To pause automatic copying, use `Stop-ScheduledTask -TaskName $taskName`. Use `Start-ScheduledTask -TaskName $taskName` to resume this session, or sign in again to start it at Windows logon.
+Inspect the configured launcher with `(Get-ScheduledTask -TaskName $taskName).Actions.Execute`. Check the task and the copy log with `Get-ScheduledTask -TaskName $taskName` and `Get-Content (Join-Path $worldState 'world-copies.log') -Tail 20`. To pause automatic copying, use `Stop-ScheduledTask -TaskName $taskName`. Use `Start-ScheduledTask -TaskName $taskName` to resume this session, or sign in again to start it at Windows logon.
 
 The watcher uses the Windows directory ID to recognize a save even if its folder is renamed. It holds Minecraft's `session.lock` exclusively while copying. If a source world remains open, it can copy after a later close. The task stages each world in `.playtest-world-copies` inside the destination profile and publishes the complete directory into `saves` in one rename. Keep that staging location intact while the watcher runs so it can recover an interrupted copy.
 
