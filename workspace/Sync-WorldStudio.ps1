@@ -16,7 +16,6 @@ if ($Status) {
 }
 if ($Listen) {
     if ($previous -notmatch '^[a-f0-9]{40}$') { return }
-    $env:WORLDSTUDIO_CHECKOUT = $studio
     $env:WORLDSTUDIO_VOICE_STATE = Join-Path $studio 'local/pack-voice'
     $env:WORLDSTUDIO_REVISION_FILE = $revision
     $env:WORLDSTUDIO_REVISION = $previous
@@ -72,7 +71,7 @@ try {
     if ($LASTEXITCODE -ne 0 -or !$remote -or ($remote -split '\s+')[0] -ne $head) { throw 'Studio main has not been verified at origin.' }
     $hostDir = Join-Path $base $head
     $null = New-Item -ItemType Directory -Path "$hostDir/scripts/voice" -Force
-    foreach ($file in 'pack-voice.mjs','studio-voice.mjs','studio-supplies.mjs','studio-git.mjs','codex-runtime.mjs','voice/WindowsVoiceHost.cs','voice/WindowsAudio.cs') {
+    foreach ($file in 'pack-voice.mjs','studio-voice.mjs','studio-supplies.mjs','codex-runtime.mjs','voice/WindowsVoiceHost.cs','voice/WindowsAudio.cs') {
         Copy-Item -LiteralPath "$studio/scripts/$file" -Destination "$hostDir/scripts/$file"
     }
     $profiles = if ($env:PLAYTEST_PROFILES_DIR) { $env:PLAYTEST_PROFILES_DIR } else { Join-Path $env:APPDATA 'ModrinthApp/profiles' }
@@ -86,7 +85,7 @@ try {
     if ($LASTEXITCODE -ne 0 -or (Get-StudioPublishedRevision) -ne $head) { throw 'Studio deployment incomplete. Will retry.' }
     [IO.File]::WriteAllText("$revision.tmp",$head)
     [IO.File]::Move("$revision.tmp",$revision,$true)
-    if (Get-ScheduledTask -TaskName $voiceTask -ErrorAction SilentlyContinue) {
+    if ((Get-ScheduledTask -TaskName $voiceTask -ErrorAction SilentlyContinue).State -in @("Ready","Running")) {
         if ($previous -and $previous -ne $head) { Start-Sleep -Seconds 5 }
         Start-ScheduledTask -TaskName $voiceTask
     }
