@@ -33,12 +33,15 @@ if ($InstallTasks) {
         New-ScheduledTaskTrigger -AtLogOn -User $user
         New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 2)
     )
+    $pwsh = Join-Path $env:LOCALAPPDATA 'Microsoft/WindowsApps/pwsh.exe'
+    if (!(Test-Path -LiteralPath $pwsh)) { $pwsh = Join-Path $PSHOME 'pwsh.exe' }
     foreach ($task in $syncTask,$voiceTask) {
-        $argsLine = '-NoProfile -NonInteractive -WindowStyle Hidden -File "' + $PSCommandPath + '"'
-        if ($task -eq $voiceTask) { $argsLine += ' -Listen' }
-        $action = New-ScheduledTaskAction -Execute (Join-Path $PSHOME 'pwsh.exe') -Argument $argsLine -WorkingDirectory $PSScriptRoot
+        $oldArgs = '-NoProfile -NonInteractive -WindowStyle Hidden -File "' + $PSCommandPath + '"'
+        $argsLine = $oldArgs.Replace($PSCommandPath, (Join-Path $PSScriptRoot 'Start-WorldStudioTask.ps1'))
+        if ($task -eq $voiceTask) { $argsLine += ' -Listen'; $oldArgs += ' -Listen' }
+        $action = New-ScheduledTaskAction -Execute $pwsh -Argument $argsLine -WorkingDirectory $PSScriptRoot
         $existing = Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue
-        if ($existing -and $existing.Actions.Arguments -notcontains $argsLine) { throw "Existing task has a different command: $task" }
+        if ($existing -and $existing.Actions.Arguments -notcontains $argsLine -and $existing.Actions.Arguments -notcontains $oldArgs) { throw "Existing task has a different command: $task" }
         Register-ScheduledTask -TaskName $task -Action $action -Trigger $triggers -Settings $settings -Principal $principal -Force | Out-Null
     }
 }
