@@ -16,7 +16,7 @@ main{margin:28px auto 50px;width:92%;max-width:1510px}.heading{justify-content:s
 .tabs{gap:3px;padding:4px;border:1px solid var(--line);border-radius:11px;background:#16181d}.tabs button{border:none;background:none;font-weight:600;color:var(--sub);padding:9px 17px}
 button.active,.tabs button.active{color:var(--accent);background:var(--sel)}.tools{margin-bottom:18px}.tools button{background:none;border:0;color:var(--sub);font-weight:600}
 .layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(310px,31%);gap:20px;align-items:start}
-#list{display:grid;gap:8px}.entry{display:flex;width:100%;align-items:center;gap:14px;padding:13px 16px;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:11px}
+#list{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}.entry{display:flex;width:100%;align-items:center;gap:14px;padding:13px 16px;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:11px}
 .entry.chosen{background:var(--sel);border-color:var(--accent)}.info{flex:1;min-width:0}.info b,.info small{display:block;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
 .info b{font-size:15px}.stats{text-align:right;flex-shrink:0}.stats span{display:block;font-size:13px}
 .tile{width:52px;height:52px;background:#2b3542;border-radius:8px;display:grid;place-items:center;color:#bbe3fc;flex:none;font-weight:700;overflow:hidden}.tile img{width:100%;height:100%;object-fit:cover;image-rendering:pixelated}
@@ -31,7 +31,8 @@ hr{border:none;border-top:1px solid var(--line)}summary{cursor:pointer;color:var
 aside select,details button{width:100%}.note{border:1px solid var(--line);border-radius:10px;padding:14px 16px;background:var(--panel);margin:0 0 15px}
 #message{position:fixed;bottom:15px;left:50%;transform:translateX(-50%);background:#303846;border:1px solid #59657b;padding:14px 20px;box-shadow:0 8px 35px #0006;z-index:3;max-width:min(680px,94vw);border-radius:12px;white-space:pre-line;overflow-wrap:anywhere;max-height:60vh;overflow:auto}
 #message:empty,#notice:empty{display:none}.path{display:block;font:12px/1.6 Consolas,monospace;color:var(--sub);user-select:all}
-@media(max-width:850px){.layout{display:flex;flex-direction:column}aside,#list{width:100%}aside{position:static;max-height:none}.tabs button{padding:8px 12px}.stats{display:none}.entry{padding:10px}.tools{gap:4px}.tools button{padding:8px}.heading{gap:16px}header{padding:10px 4vw}main{margin-top:15px}}
+@media(max-width:850px){.layout{display:flex;flex-direction:column}aside,#list{width:100%}aside{position:static;max-height:none}.tabs button{padding:8px 12px}.stats{font-variant-numeric:tabular-nums}.stats small{display:none}.entry{padding:10px}.tools{gap:4px}.tools button{padding:8px}.heading{gap:16px}header{padding:10px 4vw}main{margin-top:15px}}
+@media(max-width:530px){.entry{gap:8px}.tile{width:40px;height:40px}.stats span{font-size:11px}.tools input{flex-basis:100%}.tools select{flex:1;padding:8px 4px;font-size:12px}}
 </style></head>
 <body data-view="Play">
 <header><div class="mark"><span class="brand"></span>Minecraft Workbench <span class="muted">/ Library</span></div>
@@ -90,7 +91,7 @@ function render(){
  .sort((a,b)=>($('sort').value==='recent'?when(b)-when(a):$('sort').value==='version'?ver(b).localeCompare(ver(a),undefined,{numeric:true}):0)||a.title.localeCompare(b.title))
  if(!shown.some(r=>r.id===selected))selected=shown[0]?.id
  $('list').innerHTML=shown.map(r=>{
-  const sub=join([r.source,r.kind==='Profile'?r.path.split(/[\\/]/).pop():r.pack===r.title?r.loader:r.pack,r.bedrock?r.path.split(/[\\/]/).pop():''])
+  const sub=join([r.source,r.kind==='Profile'?r.path.split(/[\\/]/).pop():r.guide?'Ultimate Selection 2':r.pack===r.title?r.loader:r.pack,r.bedrock?r.path.split(/[\\/]/).pop():''])
   const right=r.kind==='Profile'||r.kind==='ZIP'?(r.count||0)+' worlds':date(r)||r.loader
   return '<button data-id="'+r.id+'" class="entry '+(selected===r.id?'chosen':'')+'">'+tile(r)+'<span class="info"><b>'+esc(title(r))+'</b><small>'+esc(sub)+'</small></span><span class="stats"><span>'+esc(ver(r))+(r.game&&r.saved&&r.game!==r.saved?' → '+esc(r.game):'')+'</span><small>'+esc(right)+'</small></span></button>'
  }).join('')||'<p class="note">No matches in this view.</p>'
