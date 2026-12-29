@@ -427,7 +427,9 @@ def private_checkouts(paths, revisions, attempt):
             root = wb.HOME.parent / mod / "worktrees"
             target = root / ("wb-" + attempt[:12])
             root.mkdir(parents=True, exist_ok=True)
-            git = ["git", "-C", str(source), "worktree"]
+            # Loom's generated Maven paths exceed MAX_PATH on Windows. Without this
+            # Git can unregister the worktree while leaving its entire directory behind.
+            git = ["git", "-c", "core.longpaths=true", "-C", str(source), "worktree"]
             subprocess.run([*git, "add", "--quiet", "--detach", str(target), revisions[mod]],
                            check=True, capture_output=True)
             # Git refuses dirty worktrees. Never force removal or touch a pre-existing path.

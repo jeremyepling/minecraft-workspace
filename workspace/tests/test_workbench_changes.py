@@ -220,6 +220,21 @@ class ChangeTests(unittest.TestCase):
         for row in result["items"]:
             checks.verify_evidence(row)
 
+    def test_private_checkout_removes_long_loom_cache_paths(self):
+        self.start("hammer")
+        write(self.feature, ".gitignore", ".gradle/\n")
+        tip = commit(self.feature)
+        with checks.private_checkouts({"hammer": self.feature}, {"hammer": tip}, "123456abcdef7890") as roots:
+            checkout = roots["hammer"]
+            file = checkout / ".gradle" / "loom-cache" / ("a" * 110) / ("b" * 105) / "minecraft.jar"
+            self.assertGreater(len(str(file)), 260)
+            if os.name == "nt":
+                file = Path("\\\\?\\" + str(file))
+            file.parent.mkdir(parents=True)
+            file.write_bytes(b"generated")
+        self.assertFalse(checkout.exists())
+        self.assertNotIn(checkout.name, git(self.main, "worktree", "list", "--porcelain"))
+
     def test_private_failure_preserves_phase_and_only_retires_its_own_checkout(self):
         self.start("hammer")
         write(self.feature, ".gitignore", ".tmp/\n")
