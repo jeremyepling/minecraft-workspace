@@ -59,6 +59,17 @@ Maintenance reads each mod's local retirement records and flags [expired Minecra
 
 Failures and unresolved comparisons come first. Missing builds, two-player restarts, generated actions, live GameTests, independent station checks and baseline gaps follow. A dirty checkout prompts inspection. Pending builds appear once. A different revision must earn its own results. These suggestions cover the registered scenarios. They do not establish full gameplay coverage across loaders. Planning has no scheduling, retry or publishing side effects.
 
+## Automatic checkout archiving
+
+From the installed workspace, run `./Enable-WorkbenchArchive.ps1` once. The limited Windows task **Minecraft Workbench Checkout Archive** runs at setup and every 15 minutes while signed in. It uses the signed-in GitHub CLI to check publication and pull requests. No resident service or Git hook is needed. Run `./Enable-WorkbenchArchive.ps1 -Disable` to remove the task.
+
+`python -B tools/workbench.py archive` previews the candidates, time remaining and reasons for skipping a checkout. The scheduled command adds `--apply`. It observes the same eligible revision for at least an hour before moving it, rechecks the checkout under the build lock and keeps a receipt in `.workbench/archived-checkouts.jsonl`. The latest scan is in `.workbench/auto-archive.json`. Place `.workbench-keep` at a checkout root to keep it active or `.workbench/pause-auto-archive` in the workspace to pause all moves. Remove the marker to resume.
+
+- Scope covers the registry, Riverside and the standard linked checkouts under each project's worktree folder or `CODEX_HOME/worktrees/<name>/<project>`. Git must show actual feature work or a matching completion receipt. Base, version and playtest branches, unrelated paths and detached snapshots without evidence of work stay registered.
+- The revision must have landed locally and on the published base. Wands also checks upstream reviews and accepts the published playtest branch. A squash or rebase requires the merged PR for that exact head and its landed commit on main. Toolkit pins require direct ancestry.
+- Local edits, pending checks, unfinished tracked tasks, open PRs, uncertain GitHub results, locks and conflicting destinations defer the move. An empty active record from `Feature.ps1 Start` closes on successful archival. For an explicitly tracked feature, complete the handoff and mark it done as usual.
+- The task moves the entire folder to the project's archive and unregisters that linked checkout. It keeps local and remote refs. Existing `Feature.ps1 Retire` remains the immediate path for verified branch cleanup. To resume work after an automatic move, use `git worktree add <original-path> <branch>` from the main checkout and copy any needed ignored files back from the archive. For a detached revision use `git worktree add --detach <original-path> <tip>`.
+
 ## Disk retention
 
 Open **Disk** to see the latest cleanup, large folders to review and clean feature branches already merged locally. Expand a cleanup row for the byte counts and any errors. From the installed workspace run
@@ -75,13 +86,13 @@ On Windows, run builds through `Invoke-MinecraftCheck.ps1`. For linked Git workt
 
 For an existing watch, run an offline Gradle `help --no-watch-fs` with the same JDK, Gradle version and project options through the launcher. Verify the original daemon served the request. For a private cache, check `gradle -g <private-home> --status` and use `--stop` with that same private home only if its daemons are idle. Retry `Feature.ps1 Retire` once the handles are released. Leave shared daemons and active builds running.
 
-On Windows, the first checkout retired at least seven days after the last cleanup starts a hidden `disk --due` sweep and review. Idle weeks do no work. A file lock prevents overlapping sweeps. The dashboard and regular refreshes never trigger deletions. Create `.workbench/pause-disk-cleanup` to pause automatic runs and remove it to resume.
+On Windows, the first checkout retired through `Feature.ps1` at least seven days after the last cleanup starts a hidden `disk --due` sweep and review. Idle weeks do no work. A file lock prevents overlapping sweeps. The dashboard and regular refreshes never trigger deletions. Create `.workbench/pause-disk-cleanup` to pause automatic runs and remove it to resume.
 
 | Material | Retention |
 | --- | --- |
 | Retired Gradle and Loom cache jars, Loom jar backups, local cache entries, compiled classes, compilation state and development jars | Remove after 24 hours |
 | Retired standalone mod builds matching the normal versioned filename in `build/libs` | Remove after 14 days |
-| Registered worktrees | Retire with `Feature.ps1` after a verified merge and completed handoff. Review large checkouts after 14 quiet days. Never retire based on age alone |
+| Registered worktrees | Use automatic archiving or retire with `Feature.ps1` after a verified merge and completed handoff. Review large checkouts after 14 quiet days. Never retire based on age alone |
 | Third-party test packs, including staged clients and servers | Keep all versions indefinitely, wherever stored. See [test pack retention](#third-party-test-packs) |
 | Workspace scratch and claim test folders | Review after seven quiet days. Preserve worlds, settings and evidence until individually assessed |
 | Source, saves, profiles, logs, screenshots, test reports, Workbench artifacts and user-wide dependency caches | Outside automatic cleanup |

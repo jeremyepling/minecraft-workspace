@@ -611,6 +611,8 @@ def main():
     workbench_storage.register(sub, extra)
     import workbench_disk
     workbench_disk.register(sub, extra)
+    import workbench_archive
+    workbench_archive.register(sub, extra)
     for module in (workbench_release, workbench_dependencies, workbench_marketing, workbench_watch, workbench_metrics):
         module.register(sub, extra)
     sub.add_parser("queue", help="Schedule checks and inspect or recover attempts")
@@ -666,7 +668,7 @@ def main():
         print(json.dumps(result, indent=2))
         if action == "recovery-audit" and not result["verified"]:
             raise SystemExit(1)
-        if action == "disk" and result.get("errors"):
+        if action in ("disk", "archive") and result.get("errors"):
             raise SystemExit(1)
         if action == "integration-change" and args["run"] and not result["passed"]:
             raise SystemExit(1)
