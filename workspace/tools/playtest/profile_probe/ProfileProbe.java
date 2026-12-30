@@ -238,7 +238,7 @@ final class ProfileProbe {
                 }
                 case 7 -> {
                     if (!preview(m, 0, true)) return;
-                    // Looking west at x=-3, 3.5 * tan(30°) advances the hit by two cells.
+                    // Looking west at x=-3, 3.5 * tan(30 degrees) advances the hit by two cells.
                     m.player.setYRot(60);
                     advance("aim two cells south");
                 }
