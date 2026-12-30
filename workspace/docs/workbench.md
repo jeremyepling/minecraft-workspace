@@ -70,6 +70,12 @@ Maintenance reads each mod's local retirement records and flags [expired Minecra
 
 Failures and unresolved comparisons come first. Missing builds, two-player restarts, generated actions, live GameTests, independent station checks and baseline gaps follow. A dirty checkout prompts inspection. Pending builds appear once. A different revision must earn its own results. These suggestions cover the registered scenarios. They do not establish full gameplay coverage across loaders. Planning has no scheduling, retry or publishing side effects.
 
+## Background tasks on Windows
+
+Use a windowless entry point for scheduled jobs. A hidden PowerShell window can flash at startup, and pythonw alone leaves console tools free to open their own windows. Workbench starts maintenance through pythonw and runs the child Python interpreter with CREATE_NO_WINDOW, standard input closed and interactive authentication disabled. The weekly cleanup uses ProcessStartInfo.CreateNoWindow. Keep the same protections on nested Git, PowerShell and Node calls. Avoid desktop input, browser sign-in, and editor launches in unattended jobs.
+
+Run automated game clients through `Invoke-MinecraftCheck.ps1 -Kind ScriptedClient`. They require hidden input protection and silent audio. From the installed workspace run `./Test-BackgroundClients.ps1` to exercise launcher checks without opening a game. Use `python -B tools/workbench.py archive` for a read-only archive preview. Manual game launches and explicitly requested desktop checks stay separate.
+
 ## Automatic checkout archiving
 
 From the installed workspace, run `./Enable-WorkbenchArchive.ps1` once. The limited Windows task **Minecraft Workbench Checkout Archive** runs at setup and every 15 minutes while signed in. It uses the signed-in GitHub CLI to check publication and pull requests. No resident service or Git hook is needed. Run `./Enable-WorkbenchArchive.ps1 -Disable` to remove the task.

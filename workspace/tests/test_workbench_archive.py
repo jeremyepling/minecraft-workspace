@@ -13,6 +13,44 @@ import workbench as wb
 import workbench_archive as archive
 
 
+class WindowlessArchiveTest(unittest.TestCase):
+    def test_scheduled_jobs_keep_nested_tools_off_desktop(self):
+        for args in (["archive", "--apply"], ["disk", "--due"]):
+            with self.subTest(args=args), patch.object(sys, "executable", str(Path("bin/pythonw.exe"))), \
+                    patch.object(sys, "argv", ["tools/workbench.py", *args]), \
+                    patch.object(subprocess, "CREATE_NO_WINDOW", 0x08000000, create=True), \
+                    patch.object(subprocess, "run") as run, self.assertRaises(SystemExit) as stop:
+                run.return_value.returncode = 3
+                wb.cli()
+            self.assertEqual(stop.exception.code, 3)
+            cmd, = run.call_args.args
+            self.assertEqual(cmd, [str(Path("bin/python.exe")), "-B", "tools/workbench.py", *args])
+            kw = run.call_args.kwargs
+            self.assertEqual(kw["creationflags"], 0x08000000)
+            for stream in ("stdin", "stdout", "stderr"):
+                self.assertEqual(kw[stream], subprocess.DEVNULL)
+            self.assertEqual(kw["env"]["GCM_INTERACTIVE"], "never")
+            self.assertEqual(kw["env"]["GH_PROMPT_DISABLED"], "1")
+
+    def test_each_git_inventory_call_and_github_lookup_is_windowless(self):
+        main = Path.cwd()
+        with patch.object(subprocess, "CREATE_NO_WINDOW", 0x08000000, create=True), \
+                patch.object(subprocess, "run") as run:
+            run.return_value = subprocess.CompletedProcess([], 0, stdout=b"worktree " + os.fsencode(main) + bytes(1))
+            self.assertEqual(archive.disk.worktrees(main), [main])
+            archive.command("gh", "api", "example")
+            self.assertEqual(run.call_count, 2)
+            for call in run.call_args_list:
+                self.assertEqual(call.kwargs["creationflags"], 0x08000000)
+                self.assertEqual(call.kwargs["stdin"], subprocess.DEVNULL)
+
+    def test_foreground_cli_still_returns_output(self):
+        with patch.object(sys, "executable", "python.exe"), patch.object(sys, "argv", ["wb", "archive"]), \
+                patch.object(wb, "main") as main:
+            wb.cli()
+            main.assert_called_once_with()
+
+
 class AutoArchiveTest(unittest.TestCase):
     def setUp(self):
         temp = self.enterContext(tempfile.TemporaryDirectory())

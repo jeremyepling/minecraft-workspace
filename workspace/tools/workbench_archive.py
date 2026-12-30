@@ -22,10 +22,10 @@ ERRORS = (OSError, RuntimeError, ValueError, sqlite3.Error, subprocess.Subproces
 
 
 def command(*args, codes=(0,)):
-    result = subprocess.run(args, capture_output=True, timeout=35,
+    result = subprocess.run(args, capture_output=True, stdin=subprocess.DEVNULL, timeout=35,
                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                             env=dict(os.environ, GH_PROMPT_DISABLED="1", GIT_TERMINAL_PROMPT="0",
-                                     GIT_NO_REPLACE_OBJECTS="1"))
+                                     GIT_NO_REPLACE_OBJECTS="1", GCM_INTERACTIVE="never"))
     if result.returncode not in codes:
         raise RuntimeError(f"{args[0]} check failed ({result.returncode})")
     return result

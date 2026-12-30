@@ -96,7 +96,7 @@ def reuse_build(item, spec):
         try:
             raw = subprocess.check_output(["git", "-C", spec["checkout"], "diff", "--no-ext-diff",
                 "--no-renames", "--name-only", "-z", revision, spec["revision"], "--"],
-                stderr=subprocess.DEVNULL)
+                stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             paths = raw.decode("utf8").split("\0")
             return all(not p or documentation(p) or workflow(p) for p in paths)
         except (UnicodeError, subprocess.CalledProcessError):

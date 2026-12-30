@@ -110,7 +110,8 @@ def parity_spec(project, mod, branch, scope, offline, path):
     dirty = None
     if ecosystem.git(path, "status", "--porcelain"):
         def git_bytes(*args):
-            return subprocess.check_output(["git", "-C", str(path), *args])
+            return subprocess.check_output(["git", "-C", str(path), *args],
+                                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         h = hashlib.sha256(git_bytes("diff", "--no-ext-diff", "--binary", "HEAD", "--"))
         for name in git_bytes("ls-files", "--others", "--exclude-standard", "-z").split(b"\0"):
             if name:

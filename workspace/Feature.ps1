@@ -159,8 +159,18 @@ if ($IsWindows -and $hasCheckout -and !(Test-Path -LiteralPath "$PSScriptRoot/.w
         $receipt = Join-Path $PSScriptRoot '.workbench/disk-cleanup.json'
         if (!(Test-Path -LiteralPath $receipt) -or
                 (Get-Item -LiteralPath $receipt).LastWriteTimeUtc -le [DateTime]::UtcNow.AddDays(-7)) {
-            Start-Process -FilePath python -ArgumentList '-B','tools/workbench.py','disk','--due' `
-                -WorkingDirectory $PSScriptRoot -WindowStyle Hidden
+            # Do not allocate a visible console before PowerShell can hide it.
+            $start = [Diagnostics.ProcessStartInfo]::new()
+            $start.FileName = (Get-Command python.exe -CommandType Application | Select-Object -First 1).Source
+            $start.WorkingDirectory = $PSScriptRoot
+            $start.UseShellExecute = $false
+            $start.CreateNoWindow = $true
+            $start.RedirectStandardInput = $true
+            $start.Environment['GIT_TERMINAL_PROMPT'] = '0'
+            $start.Environment['GCM_INTERACTIVE'] = 'never'
+            foreach ($arg in '-B','tools/workbench.py','disk','--due') { $start.ArgumentList.Add($arg) }
+            $process = [Diagnostics.Process]::Start($start)
+            try { $process.StandardInput.Close() } finally { $process.Dispose() }
         }
     } catch { Write-Warning "Workbench storage cleanup could not start. $_" }
 }

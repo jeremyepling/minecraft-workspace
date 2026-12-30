@@ -71,7 +71,8 @@ def entries(path):
 
 def worktrees(main):
     output = subprocess.check_output(["git", "-C", str(main), "worktree", "list", "--porcelain", "-z"],
-                                     timeout=30)
+                                     timeout=30, stdin=subprocess.DEVNULL,
+                                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     paths = [Path(os.fsdecode(x[9:])) for x in output.split(b"\0") if x.startswith(b"worktree ")]
     if not paths or paths[0].resolve() != main.resolve():
         raise ValueError("Unexpected primary checkout")

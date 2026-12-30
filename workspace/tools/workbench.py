@@ -695,5 +695,19 @@ def main():
             raise SystemExit(1)
 
 
-if __name__ == "__main__":
+def cli():
+    # Task Scheduler starts pythonw without a console. Run maintenance inside one
+    # invisible console so even nested tools inherit it instead of opening windows.
+    exe = Path(sys.executable)
+    if exe.name.lower() == "pythonw.exe" and len(sys.argv) > 1 and sys.argv[1] in {"archive", "disk"}:
+        child = subprocess.run([str(exe.with_name("python.exe")), "-B", *sys.argv],
+                               creationflags=subprocess.CREATE_NO_WINDOW, stdin=subprocess.DEVNULL,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                               env=dict(os.environ, GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never",
+                                        GH_PROMPT_DISABLED="1"))
+        raise SystemExit(child.returncode)
     main()
+
+
+if __name__ == "__main__":
+    cli()

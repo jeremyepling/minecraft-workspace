@@ -285,7 +285,8 @@ def impact(projects, contracts, mod, module):
 
 
 def git(folder, *args):
-    return subprocess.check_output(["git", "-C", str(folder), *args], text=True).strip()
+    return subprocess.check_output(["git", "-C", str(folder), *args], text=True,
+                                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).strip()
 
 
 def snapshot(root, projects, keys):
