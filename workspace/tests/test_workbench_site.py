@@ -8,6 +8,34 @@ import workbench_site as site
 
 
 class SiteTests(unittest.TestCase):
+    def test_deployment_health_is_independent_of_sync(self):
+        data = dict(version=11, network=dict(nodes=[dict(mod="workbench-private-site",expected="abc")]))
+        self.assertEqual(site.health(data,dict(version=11,build="def"))["deployment"], "different")
+        self.assertEqual(site.health(data,dict(version=11))["deployment"], "unknown")
+        self.assertEqual(site.health(data,dict(version=10,build="abc"))["state"], "behind")
+        self.assertEqual(site.health(data,dict(version=12,build="abc"))["deployment"], "matched")
+
+    def test_map_never_ships_checkout_paths_or_reuses_different_revisions(self):
+        import tempfile, json
+        import workbench_network as graph
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t)
+            (root/"ecosystem.json").write_text(json.dumps(dict(projects=[dict(key="hammer",branch="main",
+                checkout="hammer/main",repository="jeremyepling/hammer", kind="mod")])))
+            item = dict(spec=dict(revision="b"*40,scope="Full",checkout="private"),mod="hammer",kind="parity",
+                        log="private",reason="private",state="PASS")
+            data=dict(revisions={"hammer":"a"*40},queue=[item])
+            self.assertNotIn("check",graph.network(data,root/"data")["nodes"][0])
+            item.update(state="RUNNING", started="2026-12-30T11:00:00+00:00")
+            network=graph.network(data,root/"data")
+            self.assertEqual(network["nodes"][0]["active"][0]["state"],"RUNNING")
+            self.assertNotIn("private",str(network))
+            item.update(state="CANCELLED", completed="2026-12-30T11:00:01+00:00")
+            final = graph.network(data, root/"data")
+            self.assertGreater(final["observedVersion"], network["observedVersion"])
+            self.assertFalse(final["nodes"][0]["active"])
+            self.assertNotIn("check", final["nodes"][0])
+
     def test_private_fields_stay_on_pc(self):
         item = dict(mod="hammer", branch="feature/test", title="Test", thread="chat",
                     checkout=r"C:\code\test", note=r"File C:\Users\me\log",

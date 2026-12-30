@@ -50,7 +50,7 @@ rechecks those links before advancing main. No report publishes a release.
 
 ## Parallel trials
 
-Use `workflow submit <flow-id> --parallel` for [parallel project checks](workbench-pilot.md).
+Use `workflow submit <flow-id>` for [parallel project checks](workbench-pilot.md).
 Use `queue parallel <submission-id>` to inspect a plan
 and add `--run` to execute it. Supply multiple submission IDs to run independent
 checkouts together. Keep the same checkout exclusive and retain pack, input and

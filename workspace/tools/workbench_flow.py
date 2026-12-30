@@ -58,7 +58,7 @@ def steps(con, key):
     return [r for r in wb.rows(con, "handoff") if r["workflow"] == key]
 
 
-def submit(key, parity=None, offline=False, fresh=False, pilot=False):
+def submit(key, parity=None, offline=False, fresh=False, pilot=None):
     if fresh and parity:
         raise ValueError("Choose either a fresh run or a parity receipt")
     with wb.database(True) as con:
@@ -68,6 +68,9 @@ def submit(key, parity=None, offline=False, fresh=False, pilot=False):
     if spec["dirty"] or spec["checkout"] != work["checkout"]:
         raise ValueError("Commit the change in the assigned worktree before submitting it")
     base = work["initialRevision"] if work["initialRevision"] != spec["revision"] else None
+    # Preserve one-target Iterate submissions. Full workflows pin dependencies by default.
+    if pilot is None:
+        pilot = scope == "Full"
     native = spec["kind"] == "project"
     if native:
         import workbench_projects
@@ -398,8 +401,11 @@ def commands(sub):
     submitter = modes.add_parser("submit")
     submitter.add_argument("key")
     submitter.add_argument("--parity")
-    submitter.add_argument("--pilot", "--parallel", action="store_true",
-                           help="Run project checks with queue parallel <submission> --run")
+    mode = submitter.add_mutually_exclusive_group()
+    mode.add_argument("--pilot", "--parallel", action="store_true", default=None,
+                      help="Use the default dependency scheduler for Full checks")
+    mode.add_argument("--inline", action="store_false", dest="pilot", default=None,
+                      help="Compatibility mode for parity submissions with inline integrations")
     submitter.add_argument("--fresh", action="store_true", help="Queue a fresh build even when a clean pass matches")
     submitter.add_argument("--offline",action="store_true")
     handoff = modes.add_parser("report")

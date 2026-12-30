@@ -84,6 +84,7 @@ class WorkbenchTest(unittest.TestCase):
         self.assertEqual(catalog["wands"]["branch"], "playtest")
         self.assertEqual(catalog["minecraft-toolkit"]["parallel"], "guarded-build")
         self.assertIsNone(catalog["minecraft-workspace"]["parallel"])
+        self.assertIsNone(catalog["workbench-private-site"]["parallel"])
         with self.assertRaises(ValueError):
             wb.plan("riverside", "Full")
         for key in ("brine", "riverside", "factory-field-guide", "modpack-toolkit", "minecraft-workspace"):

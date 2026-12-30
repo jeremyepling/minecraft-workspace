@@ -1,4 +1,4 @@
-"""Opt-in dependency scheduling using existing queue workers and integration leases."""
+"""Default dependency scheduling using existing queue workers and integration leases."""
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
@@ -63,7 +63,7 @@ def integration_inputs(assessment):
 
 
 def assessment(spec):
-    if spec["mod"] == "brine" or spec["kind"] == "project":
+    if spec["mod"] == "brine" or spec["kind"] == "project" or spec["branch"] == "main":
         return dict(revision=spec["revision"], base=spec["revision"], items=[], passed=True)
     return changes.change(spec["mod"], spec["branch"], offline=spec["offline"])
 
@@ -82,8 +82,9 @@ def graph(spec, plan):
     mod, branch = spec["mod"], spec["branch"]
     project = spec["kind"] == "project"
     if (spec["dirty"] or spec["scope"] != "Full" or
-            (not project and (mod not in MODS or not branch.startswith("feature/") or FAST not in spec["targets"]))):
-        raise ValueError("Parallel runs require a clean Full submission and a feature branch for parity")
+            (not project and (mod not in MODS or FAST not in spec["targets"] or
+                              (branch != "main" and not branch.startswith("feature/"))))):
+        raise ValueError("Parallel runs require a clean Full submission on main or a feature branch for parity")
     review = assessment(spec)
     if review["revision"] != spec["revision"] or plan["targets"] != spec["targets"]:
         raise queue.Superseded("Submission changed during planning")
@@ -172,7 +173,30 @@ def current(key):
     return row
 
 
-def execute(key):
+def outstanding(con):
+    """Only the latest open, unattempted submission can be finished by a general drain."""
+    seen = set()
+    attempted = {r["submission"] for r in wb.rows(con, "pilot")}
+    for row in wb.rows(con, "handoff"):
+        if row["step"] not in ("submit", "landed", "close") or row["workflow"] in seen:
+            continue
+        seen.add(row["workflow"])
+        if row["step"] != "submit" or "pilot" not in row or row["id"] in attempted:
+            continue
+        if row["queueId"] and queue.lookup(con, row["queueId"])["state"] != "PASS":
+            continue
+        yield row["id"]
+
+
+def finish_pending():
+    # The regular dispatcher has already honored writer order. Never dispatch new jobs here.
+    with wb.database(True) as con:
+        keys = list(outstanding(con))
+    with ThreadPoolExecutor() as pool:
+        return list(pool.map(lambda key: execute(key, drained=True), keys))
+
+
+def execute(key, drained=False):
     result = dict(submission=key, passed=False)
     try:
         row = current(key)
@@ -180,7 +204,7 @@ def execute(key):
         spec = pilot["inputs"]["build"]
         result.update(digest=pilot["digest"], revision=row["revision"], mod=row["mod"])
         jobs = [p for p in (pilot["first"], pilot["full"]) if p]
-        if jobs:
+        if jobs and not drained:
             result["jobs"] = queue.run(selected=jobs)
             if any(state != "PASS" for state in result["jobs"].values()):
                 raise ValueError("A build dependency failed or was interrupted. Review its log before resubmission.")
@@ -188,6 +212,10 @@ def execute(key):
         with queue.turn(wb.DATA / ("pilot-" + pilot["digest"] + ".lock"), timeout=3600):
             current(key)
             with wb.database(True) as con:
+                if drained:
+                    prior = next((r for r in wb.rows(con, "pilot") if r["submission"] == key), None)
+                    if prior:
+                        return prior
                 receipt = receipt_for(con, spec, pilot)
                 if not receipt or (pilot["full"] and receipt.get("queueId") != pilot["full"]) or (
                         row["parityId"] and row["parityId"] != receipt["id"]):

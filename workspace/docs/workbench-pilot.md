@@ -1,6 +1,6 @@
 # Parallel feature checks
 
-Run `python -B tools/workbench.py queue projects` from the installed workspace, or ask `minecraft_projects`, to see the registered checkouts and available checks. Use `workflow submit <flow-id> --parallel` on clean Full work. The older `--pilot` and `queue pilot` spellings still work. Standard standalone submissions run integrations inline. Keep one owner for each check. No command in this guide publishes a branch or a release.
+Run `python -B tools/workbench.py queue projects` from the installed workspace, or ask `minecraft_projects`, to see the registered checkouts and available checks. Use `workflow submit <flow-id>` on clean Full work. Parallel scheduling is the default for main and feature checkouts. The older `--parallel`, `--pilot` and `queue pilot` spellings still work. For parity only, `--inline` selects the older inline integration mode. Keep one owner for each check. No command in this guide publishes a branch or a release.
 
 | Project | Parallel checks | Separate evidence |
 | --- | --- | --- |
@@ -12,8 +12,9 @@ Run `python -B tools/workbench.py queue projects` from the installed workspace, 
 | Minecraft Toolkit | Guarded offline library build | Consumer pins, downstream parity and gameplay |
 | Building Wands | Guarded offline 26.1.2 Fabric and NeoForge builds | Upstream checks, gameplay, playtest integration and delivery |
 | Workbench | Tracked tooling with independent CI | Installation and drift checks |
+| Private Site | Dashboard and sync service tracked separately | Hosted build and snapshot freshness |
 
-Use a registered feature checkout for each mod. For Riverside, Quest Atlas, Modpack Toolkit and Minecraft Toolkit, main or a clean feature checkout works. Wands also supports playtest. Each of these five uses one project job, even if it runs several ordered checks. These jobs always use parallel submission and never produce standalone parity records. Fork branches retained for upstream work appear in branch inventory. Explicit tracking controls the active feature list.
+Develop each change in a registered feature checkout. Clean primary checkouts can verify already-landed work. For Riverside, Quest Atlas, Modpack Toolkit and Minecraft Toolkit, main or a clean feature checkout works. Wands also supports playtest. Each of these five uses one project job, even if it runs several ordered checks. These jobs always use parallel submission and never produce standalone parity records. Fork branches retained for upstream work appear in branch inventory. Explicit tracking controls the active feature list.
 
 ## Pack development
 
@@ -21,7 +22,7 @@ Create clean worktrees using `./Feature.ps1 Start riverside my-change` and `./Fe
 
 ~~~powershell
 $pack = python -B tools/workbench.py workflow start riverside feature/my-change --scope Full --owner coordinator --title "Quest progression" --acceptance "Quest IDs match the book and offline guide" | ConvertFrom-Json
-$packChecks = python -B tools/workbench.py workflow submit $pack.id --parallel | ConvertFrom-Json
+$packChecks = python -B tools/workbench.py workflow submit $pack.id | ConvertFrom-Json
 # Include existing submissions from the other workflows as needed.
 python -B tools/workbench.py queue parallel $packChecks.id $guideChecks.id $brineChecks.id --run
 ~~~
@@ -54,15 +55,15 @@ Timing compares standard and pilot submissions separately. It reports sample siz
 Use existing [Full workflows](workbench.md#feature-handoffs) on the intended feature branches. Commit before submitting. The flow IDs come from workflow start.
 
 ~~~powershell
-$brush = python -B tools/workbench.py workflow submit $brushFlow.id --pilot --offline | ConvertFrom-Json
-$dogs = python -B tools/workbench.py workflow submit $dogsFlow.id --pilot --offline | ConvertFrom-Json
+$brush = python -B tools/workbench.py workflow submit $brushFlow.id --offline | ConvertFrom-Json
+$dogs = python -B tools/workbench.py workflow submit $dogsFlow.id --offline | ConvertFrom-Json
 python -B tools/workbench.py queue pilot $brush.id $dogs.id
 python -B tools/workbench.py queue pilot $brush.id $dogs.id --run
 ~~~
 
 Standalone submission pins the revision, checkout, target matrix, Java versions and JDK release files, Toolkit modules and revision, shared scripts, registry, Field Day recipe, affected integration keys, providers and planned assertions. It queues a 26.3 Fabric Iterate check before Full. A failed or interrupted first job blocks its dependent. Matching active pilot builds join. Only builds with matching recorded inputs qualify for pilot reuse. A fresh request cannot replace another active Full build.
 
-Only the named submissions dispatch. Earlier conflicting work keeps its place. Independent repositories can run in parallel. Full parity preserves every target. The ordinary queue can also run the two build steps. Only the pilot command records pilot completion after verifying affected integrations. A changed runner, base, provider, source or failed newer build prevents handoff. The queue keeps its [writer and recovery locks](decisions/007-workbench-scheduler.md). Checks retain the guarded launcher, private outputs, mouse protection and pack-only memory reservations.
+Only the named submissions dispatch. Earlier conflicting work keeps its place. Independent repositories can run in parallel. Full parity preserves every target. An unscoped `queue run` also finishes pending parallel submissions after their builds pass, including affected integrations. Inspect the whole queue before using it. Use scoped dispatch for retries or when another feature is active. A changed runner, base, provider, source or failed newer build prevents handoff. The queue keeps its [writer and recovery locks](decisions/007-workbench-scheduler.md). Checks retain the guarded launcher, private outputs, mouse protection and pack-only memory reservations.
 
 Inspect workflow show. A parallel pass covers the selected build and integration stages. Supply the separate review and verification reports for the actual gameplay acceptance case. Follow [save checks](workbench.md#save-and-multiplayer-checks) in order when needed. Never treat successful world creation as proof of a later reopen.
 

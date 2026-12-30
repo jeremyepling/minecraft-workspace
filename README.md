@@ -134,3 +134,9 @@ Frenchies pins the [reusable build workflow](.github/workflows/ci.yml) by commit
 ## Recover a release workstation
 
 [Restore the tools and private marketing library](workspace/docs/release-recovery.md) on a fresh machine. Use [Prepare marketing](workspace/docs/release-marketing.md#prepare-marketing) separately from a release check.
+
+## Private dashboard
+
+The separate owner-only Workbench site shows project connections in Map. Workbench reads the committed Riverside pins, queue results and available GitHub check records. Installation evidence compares the 26.3 Fabric jar to the checked artifact when both are available. A passing build alone does not prove deployment or gameplay.
+
+From the installed workspace run `python -B tools/workbench_site.py --status` to compare both the hosted snapshot and the deployed dashboard build with this PC. The scheduled sync watches queue changes and rechecks deployment every five minutes. Keep credentials in Windows Credential Manager and the site restricted to its owner.

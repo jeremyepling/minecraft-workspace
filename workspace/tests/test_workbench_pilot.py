@@ -32,7 +32,32 @@ class PilotTest(unittest.TestCase):
                 wb.append(con, "workflow", wb.now(), self.work, key)
 
     def submit(self, key="flow-1"):
-        return flow.submit(key, pilot=True, offline=True)
+        return flow.submit(key, offline=True)
+
+    def test_main_defaults_to_graph_and_drain_finishes_only_once(self):
+        self.spec["branch"] = "main"
+        with wb.database() as con:
+            wb.append(con, "workflow", wb.now(), dict(self.work,branch="main"), "flow-main")
+        one = self.submit("flow-main")
+        self.change.assert_not_called()
+        self.assertTrue(one["pilot"]["first"])
+        with wb.database() as con:
+            self.assertEqual(list(pilot.outstanding(con)), [])
+            for key in (one["pilot"]["first"], one["queueId"]):
+                queue.complete(con, queue.lookup(con, key), "PASS")
+        receipt = dict(id="exact",queueId=one["queueId"])
+        with patch.object(queue, "reusable_parity", return_value=receipt), patch.object(queue, "run") as launch:
+            self.assertTrue(pilot.finish_pending()[0]["passed"])
+            self.assertEqual(pilot.finish_pending(), [])
+            launch.assert_not_called()
+        self.change.assert_not_called()
+
+    def test_cli_defaults_and_override(self):
+        import argparse
+        parser = argparse.ArgumentParser()
+        flow.commands(parser.add_subparsers(dest="action"))
+        for flags, mode in [([],None),(["--inline"],False),(["--parallel"],True),(["--pilot"],True)]:
+            self.assertIs(parser.parse_args(["workflow","submit","flow",*flags]).pilot,mode)
 
     def test_all_standalone_mods_and_pack_client(self):
         for mod in ("hammer", "florafauna", "builders-workshop", "frenchies", "brine"):

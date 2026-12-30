@@ -428,7 +428,7 @@ class ChangeTests(unittest.TestCase):
         self.assertTrue(current["passed"])
         with patch.object(flow.analysis, "regress", return_value={}):
             key = flow.start(self.mod, self.branch, "Full", "Tool", "Select tool", "owner")["id"]
-            attempt = flow.submit(key)
+            attempt = flow.submit(key, pilot=False)  # Legacy inline handoff without a queue graph.
         self.record_full(attempt["queueId"])
         self.record_case("26.3-fabric")
         flow.report(key, attempt["id"], "review", "pass", "reviewer", "reviewed")

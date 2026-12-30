@@ -586,6 +586,12 @@ def main(argv):
             result = workbench_pilot.command(args)
         elif args.command in ("run", "recover"):
             result = run(args.command == "recover")
+            if args.command == "run":
+                import workbench_pilot
+                for item in workbench_pilot.finish_pending():
+                    result[item["submission"]] = "PASS" if item["passed"] else "FAIL"
+                    if not item["passed"]:
+                        print(item.get("reason", "Review affected checks"), file=sys.stderr)
         else:
             with wb.database() as con:
                 if args.command == "list":

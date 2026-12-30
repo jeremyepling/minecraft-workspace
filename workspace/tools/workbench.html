@@ -167,7 +167,7 @@ const text = (tag, value, cls='') => {
 const date = stamp => new Date(stamp).toLocaleString();
 get('#asof').textContent='Updated '+new Date(data.asOf).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
 const project=get('#project'), search=get('#search');
-const names={'builders-workshop':'Block & Brush',hammer:'Hammer',frenchies:'Frenchies',florafauna:'FloraFauna',brine:'Brine',riverside:'Riverside','factory-field-guide':'Quest Atlas','modpack-toolkit':'Modpack Toolkit','minecraft-toolkit':'Minecraft Toolkit',wands:'Building Wands','minecraft-workspace':'Workbench'};
+const names={'builders-workshop':'Block & Brush',hammer:'Hammer',frenchies:'Frenchies',florafauna:'FloraFauna',brine:'Brine',riverside:'Riverside','factory-field-guide':'Quest Atlas','modpack-toolkit':'Modpack Toolkit','minecraft-toolkit':'Minecraft Toolkit',wands:'Building Wands','workbench-private-site':'Private Site','minecraft-workspace':'Workbench'};
 const mods = new Set([...Object.keys(names), ...Object.keys(data.revisions), ...data.features.map(x=>x.mod), ...data.reports.map(x=>x.mod)]);
 for (const mod of [...mods].sort()) project.add(new Option(names[mod]||mod,mod));
 const titleOf = f => f.title && f.title!==f.branch ? f.title :

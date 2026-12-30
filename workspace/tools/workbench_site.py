@@ -48,7 +48,13 @@ def project(data):
 def snapshot():
     page = (HOME / "index.html").read_text(encoding="utf-8")
     data, _ = json.JSONDecoder().raw_decode(page.split("const data = ", 1)[1])
-    return project(data)
+    from workbench_network import network
+    result = project(data)
+    result["network"] = network(data, HOME)
+    # Keep the dashboard timestamp intact. Later queue transitions advance the hosted version.
+    result["dashboardVersion"] = result["version"]
+    result["version"] = max(result["version"], result["network"]["observedVersion"])
+    return result
 
 
 def credential(origin=None):
@@ -101,8 +107,24 @@ def upload(data):
     for path, body in (("/sync", json.dumps(data).encode()), ("/version", None)):
         req = request.Request(origin + path, data=body, headers=headers)
         with client.open(req, timeout=15) as response:
-            if json.load(response)["version"] < data["version"]:
+            remote = json.load(response)
+            if remote["version"] < data["version"]:
                 raise ValueError("Older snapshot returned")
+    return remote
+
+
+def health(data, remote=None):
+    if remote is None:
+        origin, token = credential()
+        req = request.Request(origin + "/version", headers={"OAI-Sites-Authorization": "Bearer " + token})
+        with request.build_opener(NoRedirect()).open(req, timeout=15) as response:
+            remote = json.load(response)
+    local = next((n.get("expected") for n in data["network"]["nodes"]
+                  if n["mod"] == "workbench-private-site"), None)
+    return dict(version=data["version"], hosted=remote["version"],
+                state="synced" if remote["version"] >= data["version"] else "behind",
+                deployment="unknown" if not local or not remote.get("build") else
+                           "matched" if local == remote["build"] else "different")
 
 
 def sync():
@@ -112,19 +134,32 @@ def sync():
 
 
 def watch():
-    sent = None
+    sent = last_version = None
+    poll_at = 0
     delay = 5
     while True:
         try:
             marker = (HOME / "version.css").read_text(encoding="ascii")
-            if sent != marker:
-                version = sync()
-                sent = marker
-                delay = 5
-                status = {"version": version, "state": "synced"}
-            else:
+            state = (marker, *(p.stat().st_mtime_ns if p.exists() else 0 for p in
+                               (HOME/"history.sqlite3", HOME/"history.sqlite3-wal")))
+            if sent == state and time.monotonic() < poll_at:
                 time.sleep(5)
                 continue
+            data = snapshot()
+            if last_version != data["version"]:
+                status = health(data, upload(data))
+                last_version = data["version"]
+            elif time.monotonic() >= poll_at:
+                status = health(data)
+                if status["state"] == "behind":
+                    status = health(data, upload(data))
+            else:
+                sent = state
+                time.sleep(5)
+                continue
+            sent = state
+            poll_at = time.monotonic() + 300
+            delay = 5
         except Exception as exc:
             status = {"state": "retrying", "error": type(exc).__name__}
             if isinstance(exc, HTTPError):
@@ -143,12 +178,18 @@ if __name__ == "__main__":
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--configure", metavar="HTTPS_ORIGIN")
     group.add_argument("--watch", action="store_true")
+    group.add_argument("--status", action="store_true")
     args = parser.parse_args()
     if args.configure:
         if os.name != "nt" or not os.isatty(0):
             parser.error("Configure from an interactive Windows terminal")
         credential(args.configure)
         print("Saved private Site access in Windows Credential Manager")
+    elif args.status:
+        record = health(snapshot())
+        print(json.dumps(record, indent=2))
+        if record["state"] != "synced" or record["deployment"] != "matched":
+            raise SystemExit(1)
     elif args.watch:
         watch()
     else:

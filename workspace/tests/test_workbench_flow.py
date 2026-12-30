@@ -36,8 +36,12 @@ class FlowTest(unittest.TestCase):
         self.enterContext(patch.object(flow.analysis,"regress",return_value={"checks":["control"]}))
         self.key = flow.start("hammer","main","Full","Transfer","Stone survives","owner")["id"]
 
+    def inline(self, *args, **kwargs):
+        # These compatibility fixtures use a single parity job and no installed toolchain.
+        return flow.submit(*args, pilot=False, **kwargs)
+
     def test_explicit_partial_close_pins_latest_submission_without_creating_success(self):
-        sub = flow.submit(self.key)
+        sub = self.inline(self.key)
         with self.assertRaisesRegex(ValueError, "active build"):
             flow.close(self.key, "stopped", partial=sub["id"])
         with wb.database() as con:
@@ -69,9 +73,9 @@ class FlowTest(unittest.TestCase):
     def test_pinned_submission_invalidation_and_handoff(self):
         key = self.key
         self.assertEqual(flow.show(key)["status"],"IMPLEMENT")
-        sub = flow.submit(key)
+        sub = self.inline(key)
         with self.assertRaisesRegex(ValueError,"active attempt"):
-            flow.submit(key)
+            self.inline(key)
         with self.assertRaises(ValueError):
             flow.close(key,"too early")
         with self.assertRaises(ValueError):
@@ -94,7 +98,7 @@ class FlowTest(unittest.TestCase):
         flow.close(key,"Completed")
         self.assertEqual(flow.show(key)["status"],"CLOSED")
         with self.assertRaises(ValueError):
-            flow.submit(key)
+            self.inline(key)
 
     def test_full_feature_submission_checks_changes_and_rechecks_handoff(self):
         branch = "feature/tools"
@@ -104,7 +108,7 @@ class FlowTest(unittest.TestCase):
         result = dict(revision=self.spec["revision"], passed=True, items=[])
         self.enterContext(patch("workbench_changes.main_snapshot", return_value={"revision":self.spec["revision"]}))
         with patch("workbench_changes.change", return_value=result) as change:
-            attempt = flow.submit(key, offline=True)
+            attempt = self.inline(key, offline=True)
             change.assert_called_once_with("hammer", branch, run=True, offline=True)
             with wb.database() as con:
                 queue.save(con, queue.lookup(con, attempt["queueId"]), "PASS")
@@ -125,10 +129,10 @@ class FlowTest(unittest.TestCase):
                 wb.append(con,"finish",wb.now(),dict(outcome="PASS",counts={"26.3-fabric":4}),"end-"+key)
         for bad in ("old","dirty","scope","other","absent"):
             with self.assertRaises(ValueError):
-                flow.submit(self.key,bad)
-        sub = flow.submit(self.key,"match")
+                self.inline(self.key,bad)
+        sub = self.inline(self.key,"match")
         flow.report(self.key,sub["id"],"review","pass","agent","reviewed")
-        self.assertIsNone(flow.submit(self.key,"match")["queueId"])
+        self.assertIsNone(self.inline(self.key,"match")["queueId"])
         self.assertEqual(flow.show(self.key)["checks"],{})
         with self.assertRaises(ValueError):
             flow.report(self.key,sub["id"],"verify","pass","agent","old")
@@ -156,19 +160,19 @@ class FlowTest(unittest.TestCase):
                 wb.append(con,"parity",wb.now(),self.spec,key)
                 wb.append(con,"finish",wb.now(),dict(outcome=outcome,counts={"26.3-fabric":4}),"end-"+key)
         record("clean", "PASS")
-        self.assertEqual(flow.submit(self.key)["parityId"], "clean")
+        self.assertEqual(self.inline(self.key)["parityId"], "clean")
         record("later", "FAIL")
         with self.assertRaises(ValueError):
-            flow.submit(self.key, "clean")
+            self.inline(self.key, "clean")
         record("fixed", "PASS")
-        self.assertTrue(flow.submit(self.key, fresh=True)["queueId"])
+        self.assertTrue(self.inline(self.key, fresh=True)["queueId"])
         with self.assertRaises(ValueError):
             mcp.call("minecraft_recall",dict(offset=-1))
 
     def test_dirty_source_and_unsafe_new_branch_rejected(self):
         self.spec["dirty"]="changed"
         with self.assertRaises(ValueError):
-            flow.submit(self.key)
+            self.inline(self.key)
         with self.assertRaises(ValueError):
             flow.start("hammer","feature/../../other","Full","Title","Check","Owner",True)
 
@@ -198,7 +202,7 @@ class FlowTest(unittest.TestCase):
         self.assertIn("frenchies",work["ownership"]["missingPins"])
         self.assertEqual(work["next"][0],"minecraft_ecosystem_reviewer")
         key = work["id"]
-        sub = flow.submit(key)
+        sub = self.inline(key)
         with wb.database() as con:
             queue.save(con, queue.lookup(con, sub["queueId"]), "PASS")
         for step in ("review","verify"):
@@ -209,7 +213,7 @@ class FlowTest(unittest.TestCase):
         flow.report(key,sub["id"],"ownership","pass","reviewer","Shared radial vertices", "extend")
         self.assertEqual(flow.show(key)["status"],"HANDOFF")
         self.assertEqual(flow.recall("radial vertices")["items"][0]["decision"],"extend")
-        flow.submit(key)
+        self.inline(key)
         self.assertIn("minecraft_ecosystem_reviewer",flow.show(key)["next"])
 
     def test_diff_can_trigger_review_when_title_did_not(self):
@@ -219,7 +223,7 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(plan["recommendation"],"local")
         self.assertTrue(plan["required"])
         flow.analysis.regress.return_value = {"ownership":plan}
-        flow.submit(self.key)
+        self.inline(self.key)
         self.assertIn("minecraft_ecosystem_reviewer",flow.show(self.key)["next"])
         snapshot = review("hammer",self.root,["gradle/toolkit/sources/input/Key.java"])
         self.assertIn("input",snapshot["modules"])
