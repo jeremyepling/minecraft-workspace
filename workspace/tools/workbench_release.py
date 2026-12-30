@@ -18,6 +18,8 @@ def register(sub, extra):
     release.add_argument("--export", action="store_true")
     release.add_argument("--base", help="Previous shipped revision for a single mod export")
     release.add_argument("--strict", action="store_true", help="Exit nonzero unless all selected projects are ready")
+    release.add_argument("--verify-tag", action="store_true",
+                         help="Compare a local annotated production tag with fresh READY evidence")
     review = sub.add_parser("release-review", help="Record a review for an exact clean revision")
     review.add_argument("mod")
     review.add_argument("revision")
@@ -400,6 +402,28 @@ def gather(data, projects, mod=None):
     return dict(asOf=data["asOf"], items=items, dependencies=list(dependency.values()))
 
 
+def production_record(item, project):
+    import workbench_release_binding as production
+    mod, revision = item["mod"], item["revision"]
+    require_clean(project, mod, revision)
+    source = wb.HOME.parent / project["checkout"]
+    if item["status"] != "READY" or item["pending"] or item["blocked"]:
+        raise ValueError("Release must be READY with no unresolved decisions")
+    gates = item["gates"]
+    jars = gates["artifacts"]["jars"]
+    record = production.record(wb.HOME, source, project["repository"], revision, item["version"], jars)
+    if ({k: v["status"] for k, v in gates.items()} != record["gates"]
+            or gates["builds"]["targets"] != {k: "PASS" for k in jars}
+            or set(project["targets"]) != set(jars)):
+        raise ValueError("Readiness gates or targets changed before export")
+    review = gates["editorial"]["review"]
+    if (not review or review["decision"] != "approved" or review["revision"] != revision
+            or review["mod"] != mod):
+        raise ValueError("Missing editorial approval on this revision")
+    require_clean(project, mod, revision)
+    return record
+
+
 def export_packet(item, project, base=None):
     import workbench_marketing as marketing
     mod, revision = item["mod"], item["revision"]
@@ -414,14 +438,32 @@ def export_packet(item, project, base=None):
     tmp = directory / "report.tmp"
     tmp.write_text(json.dumps(dict(item, generated=wb.now()), indent=2)+"\n", encoding="utf8")
     tmp.replace(path)
+    if item["status"] == "READY":
+        import workbench_release_binding as production
+        # Marketing preparation may have overlapped a later test or review. Read all gates again.
+        fresh, = report(mod)["items"]
+        record = production_record(fresh, project)
+        if record != production_record(item, project):
+            raise ValueError("Release changed during export. Reassess the candidate.")
+        tag = directory / "production-tag.json"
+        tag.write_bytes(production.canonical(record) + b"\n")
+        item["productionTag"] = str(tag)
     return str(directory)
 
 
-def report(mod=None, export=False, strict=False, base=None):
+def report(mod=None, export=False, strict=False, base=None, verify_tag=False):
+    if verify_tag and (not mod or export):
+        raise ValueError("Select a single mod for --verify-tag without --export")
     if base and not (export and mod):
         raise ValueError("Choose one mod and --export when specifying a release base")
     projects, _ = wb.catalog()
     result = gather(wb.snapshot(), projects, mod)
+    if verify_tag:
+        import workbench_release_binding as production
+        item, = result["items"]
+        project = projects[mod]
+        item["verifiedTagObject"] = production.verify_tag(
+            wb.HOME.parent / project["checkout"], production_record(item, project))
     if export:
         for item in result["items"]:
             if "inputs" not in item["blocked"]:

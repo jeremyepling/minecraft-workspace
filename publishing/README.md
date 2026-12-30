@@ -41,8 +41,8 @@ The publisher verifies the project ID and current and requested visibility using
 
 ## Run a public release
 
-1. Merge the release changelog and verified release configuration to main. Create and push the corresponding protected tag, such as v0.0.3. Dispatch the production workflow on that tag and enter 0.0.3.
-2. Review the workflow plan and exact artifact shas before approving the production environment.
+1. Merge the release changelog and verified release configuration to main. Follow the [protected tag procedure](../workspace/docs/release-binding.md) to export a current READY record and annotate the corresponding protected tag. Only the minimized production tag file may leave the PC. Dispatch the production workflow on that tag and enter the version.
+2. Review the workflow plan and exact artifact hashes. Compare the tag object with a fresh Workbench verification before approving the production environment. Both production jobs check the protected annotation, policy, runner inputs and every JAR's SHA-512. A missing or changed tag, workflow mismatch or modified package stops publication.
 3. Check the job summary and the platform pages. GitHub receives an asset-verified draft first. The workflow then publishes listed Modrinth versions, verifies their metadata and file hashes, and submits the CurseForge files. It publishes the GitHub draft after successful submissions. CurseForge returns an acceptance ID while moderation is pending, so confirm public availability after moderation. [GitHub CLI release creation](https://cli.github.com/manual/gh_release_create), [CurseForge upload API](https://support.curseforge.com/support/solutions/articles/9000197321-curseforge-upload-api).
 
 Publishing crosses three services. If a request fails or times out, check each platform for the build and recover from the original run's artifacts and SHA-256 values. Match jars against the recorded releases before completing any missing uploads or the GitHub draft. A GitHub Actions re-run cannot reuse an earlier approval to publish. Reconcile versions already sent to a platform before dispatching again. Use a new prerelease version for another testing build.

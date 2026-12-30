@@ -21,6 +21,8 @@ python -B tools/workbench.py release --mod hammer --strict
 | Marketing | [Audit copy, media and guides](release-marketing.md) against the candidate. Keep unresolved links, installation support and footage provenance visible. |
 | Alerts | Inspect priority-zero maintenance findings, including current failures and baseline regressions. |
 
+A READY export also writes a [production tag record](release-binding.md). Only this minimized record belongs in a release tag. Keep the full readiness report, draft and private evidence on the PC. A release check never creates a tag or publishes an artifact.
+
 ## Packaged server restart
 
 For Frenchies, read the **packagedServers** entry in Releases. Use the [runner instructions](https://github.com/jeremyepling/frenchies/blob/main/docs/testing.md) or download the eight `server-<target>` artifacts from the Build workflow at the candidate SHA. After a clean Full queue build, import the actual JSON files from an isolated results folder.
