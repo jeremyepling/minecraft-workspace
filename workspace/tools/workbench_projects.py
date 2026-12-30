@@ -61,7 +61,7 @@ def spec(mod, branch, scope, path):
             readme = subprocess.check_output(["git", "show", revision + ":riverside/README.md"], cwd=path, text=True, encoding="utf8")
             pins = re.findall(r"FIELD_GUIDE_ROOT[^\n]*?([a-f0-9]{40})", readme)
             if len(pins) != 1 or git(guide, "rev-parse", "--verify", pins[0] + "^{commit}") != pins[0]:
-                raise ValueError("Missing or ambiguous local Factory Field Guide revision for Riverside")
+                raise ValueError("Missing or ambiguous local Quest Atlas revision for Riverside")
             result["guide"] = dict(checkout=str(guide.resolve()), revision=pins[0])
         result["pack"] = dict(game=pack["game"], loader=pack["loader"],
                               manifestSha256=hashlib.sha256(manifest).hexdigest())
