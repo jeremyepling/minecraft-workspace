@@ -17,6 +17,7 @@ import ecosystem
 HOME = ecosystem.WORKSPACE
 DATA = HOME / ".workbench"
 DB = DATA / "history.sqlite3"
+TRACKED_KINDS = {"mod", "client", "modpack", "workspace"}
 STAGES = ("planned", "active", "decision", "review", "done")
 
 
@@ -356,9 +357,9 @@ def snapshot():
         folder = HOME.parent / p["checkout"]
         if not (folder / ".git").exists():
             continue
-        if p["kind"] in ("mod", "client", "fork"):
+        if p["kind"] in TRACKED_KINDS or p["kind"] == "fork":
             states.update(ecosystem.snapshot(HOME.parent, projects, [key]))
-        if p["kind"] in ("mod", "client"):
+        if p["kind"] in TRACKED_KINDS:
             for block in ecosystem.git(folder, "worktree", "list", "--porcelain").split("\n\n"):
                 info = dict(line.split(" ", 1) for line in block.splitlines() if " " in line)
                 ref = info.get("branch", "").removeprefix("refs/heads/")
@@ -436,7 +437,7 @@ def historic_merge(data, feature, log, ancestors):
 def branch_inventory(data, projects):
     """Compare committed tips with the local target. Never fetch or infer merges from task status."""
     for mod, project in projects.items():
-        if project["kind"] not in ("mod", "client"):
+        if project["kind"] not in TRACKED_KINDS:
             continue
         folder = HOME.parent / project["checkout"]
         primary = project["branch"]
@@ -533,6 +534,7 @@ def dashboard():
     review = release.gather(data, projects)
     data.update(releases=review["items"], dependencies=review["dependencies"])
     data["efficiency"] = metrics.report()["items"]
+    data["contention"] = metrics.contention()
     data["disk"] = workbench_disk.latest()
     data["diskReview"] = workbench_disk.latest("disk-review")
     data["warnings"] = issues

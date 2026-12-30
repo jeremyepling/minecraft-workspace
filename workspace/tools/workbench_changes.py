@@ -278,9 +278,9 @@ def verified_merge(repository, branch, before, after):
     if not mod or (wb.HOME.parent / projects[mod]["checkout"]).resolve() != Path.cwd().resolve():
         raise ValueError("Merge must use the registered main checkout")
     wb.DATA.mkdir(exist_ok=True)
-    with queue.exclusive(wb.DATA / "integration-merge.lock") as owner:
-        if not owner:
-            raise ValueError("Another Workbench merge is in progress")
+    # Independent chats may finish together. Rebuild the evidence plan only
+    # after our turn arrives, since the prior merge can change companion pins.
+    with queue.turn(wb.DATA / "integration-merge.lock"):
         import workbench_flow as flow
         from versioning.bump_patch import verified_landing
         base, specs, _, rows = plan(mod, branch, False)

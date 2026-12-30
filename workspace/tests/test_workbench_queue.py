@@ -308,8 +308,27 @@ class QueueTest(unittest.TestCase):
         self.assertEqual(queue.run(), {})
         with queue.exclusive(wb.DATA / "dispatch.lock") as held:
             self.assertTrue(held)
-            with self.assertRaisesRegex(ValueError, "dispatcher"):
-                queue.run()
+            with self.assertRaisesRegex(ValueError, "dispatch.lock"):
+                with queue.turn(wb.DATA / "dispatch.lock", timeout=0):
+                    self.fail("two owners")
+            from concurrent.futures import ThreadPoolExecutor
+            pool = ThreadPoolExecutor(1)
+            self.addCleanup(pool.shutdown)
+            waiting = pool.submit(queue.run)
+            self.assertFalse(waiting.done())
+        self.assertEqual(waiting.result(timeout=8), {})
+
+    def test_other_dispatcher_preserves_starting_worker_and_admits_independent_job(self):
+        key = self.put()
+        self.assertEqual(self.step()[0], [key])
+        directory = queue.job_dir(key)
+        directory.mkdir(parents=True)
+        with queue.exclusive(directory / "launch.lock"):
+            self.assertEqual(queue.run(True)["interrupted"], [])
+            other = self.put(mod="frenchies", resources=["checkout:frenchies"])
+            self.assertEqual(self.step()[0], [other])
+            self.assertEqual(self.get(key)["state"], "WAITING")
+        self.assertIn(key, queue.run(True)["interrupted"])
 
     @unittest.skipUnless(shutil.which("pwsh"), "PowerShell required")
     def test_real_worker_retries_interrupted_copy_in_fresh_directory(self):

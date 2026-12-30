@@ -6,11 +6,13 @@ Parity writes Gradle outputs in the owning checkout. A different feature worktre
 
 ## Decision
 
-[Workbench](../workbench.md#scheduling-checks) stores queue attempts in the same local SQLite database as its history. One foreground dispatcher admits eligible jobs in submission order. It reserves each writer's Git administration directory, so aliases for the same registered checkout share a resource. A blocked writer does not block unrelated work. The [check launcher](../../Invoke-MinecraftCheck.ps1) remains the authority for checkout and interactive desktop locks, including callers outside the queue.
+[Workbench](../workbench.md#scheduling-checks) stores queue attempts in the same local SQLite database as its history. Foreground dispatchers serialize admission passes in submission order. A separate lease per attempt protects a newly admitted job until its worker exits. The worker also holds its own lease, so recovery requires both leases to be free. It reserves each writer's Git administration directory, so aliases for the same registered checkout share a resource. A blocked writer does not block unrelated work. The [check launcher](../../Invoke-MinecraftCheck.ps1) remains the authority for checkout and interactive desktop locks, including callers outside the queue.
 
 The [parity runner](../../Invoke-MinecraftParity.ps1) verifies pinned inputs under lock and publishes content-addressed copies before releasing it. Consumers depend on one successful attempt and verify a private copy against its complete SHA-512. Field Day preparation also verifies the baseline hash, target, loader and standalone mod set. Cached objects and baselines are never opened as writable game files.
 
 Each worker holds its own exclusive lease through completion. Recovery uses that lease instead of a timeout or a reusable process ID. A retry has a new ID and directory, retains the original attempt and does not automatically replay dependent work. The CLI controls dispatch. Codex MCP and the dashboard remain read-only.
+
+Personal Modrinth profiles share a per-profile byte lock across Workbench and Riverside writers. Match the game directory or the launcher's process ID and start time before changing a personal profile. Unknown clients defer changes. Recheck inventory after acquiring the lock. Retry from verified artifacts and keep the matching Brine host active until all clients are ready. See [Brine deployment](../brine.md).
 
 ## Consequences
 

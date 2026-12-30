@@ -334,9 +334,28 @@ def exclusive(path):
         yield True
 
 
+@contextlib.contextmanager
+def turn(path, timeout=120):
+    """Wait without holding a DB transaction or any other scheduler lock."""
+    deadline = time.monotonic() + timeout
+    while True:
+        with exclusive(path) as owner:
+            if owner:
+                yield
+                return
+        if time.monotonic() >= deadline:
+            raise ValueError(f"Timed out waiting for {path.name}")
+        time.sleep(0.2)
+
+
 def recover(con, job):
     directory = job_dir(job["id"])
     directory.mkdir(parents=True, exist_ok=True)
+    # The dispatcher holds launch.lock across the gap before PowerShell opens
+    # worker.lock. A second dispatcher must never recover a starting worker.
+    with exclusive(directory / "launch.lock") as idle:
+        if not idle:
+            return False
     with exclusive(directory / "worker.lock") as free:
         if free:
             complete(con, job, "INTERRUPTED", "Worker exited without a completion. Check the log before retrying.")
@@ -349,9 +368,10 @@ def admit(con, owned, recover_only=False, only=None):
     jobs = [dict(json.loads(r["detail"]), id=r["id"], state=r["state"]) for r in con.execute(
         "SELECT * FROM queue WHERE state IN ('WAITING','RUNNING','QUEUED') ORDER BY rowid")]
     busy, launch, interrupted, blocked = set(), [], [], []
+    requested = {r for j in jobs if only and j["id"] in only for r in j["spec"]["resources"]}
     for j in jobs:
         if j["state"] in ACTIVE:
-            if only and j["id"] not in only:
+            if only and j["id"] not in only and requested.isdisjoint(j["spec"]["resources"]):
                 busy.update(j["spec"]["resources"])
             elif j["id"] not in owned and recover(con, j):
                 interrupted.append(j["id"])
@@ -380,30 +400,43 @@ def admit(con, owned, recover_only=False, only=None):
 
 def run(recover_only=False, *, build=None):
     wb.DATA.mkdir(exist_ok=True)
-    with exclusive(wb.DATA / "dispatch.lock") as owner:
-        if not owner:
-            raise ValueError("A dispatcher is already running")
-        only = None
-        if build is not None:
-            # Reserve only the requested clean main builds under the dispatcher lock. Never
-            # recover, launch or wait for another user's queue entries.
-            builds = [build] if isinstance(build, dict) else list(build)
-            if recover_only or not builds or any(b["branch"] != "main" or b["dirty"] for b in builds):
-                raise ValueError("Expected a clean main build")
+    only = None
+    if build is not None:
+        builds = [build] if isinstance(build, dict) else list(build)
+        if recover_only or not builds or any(b["branch"] != "main" or b["dirty"] for b in builds):
+            raise ValueError("Expected a clean main build")
+        for spec in builds:
+            assert_pinned(spec)
+        with wb.database() as con:
+            con.execute("BEGIN IMMEDIATE")
+            only = []
+            pending = [j for j in wb.queue_rows(con) if j["state"] in PENDING]
             for spec in builds:
-                assert_pinned(spec)
-            with wb.database() as con:
-                con.execute("BEGIN IMMEDIATE")
-                resources = {r for spec in builds for r in spec["resources"]}
-                if any(j["state"] in PENDING and resources.intersection(j["spec"]["resources"])
-                       for j in wb.queue_rows(con)):
+                # Join an identical running build. A scoped request must not
+                # dispatch another user's queued work or jump its place.
+                same = next((j for j in pending if j["state"] in ACTIVE and j["spec"] == spec), None)
+                if same:
+                    only.append(same["id"])
+                elif any(j["state"] == "QUEUED" and set(spec["resources"]).intersection(j["spec"]["resources"])
+                         for j in pending):
                     raise ValueError("Another job is scheduled for this checkout")
-                only = [insert(con, spec) for spec in builds]
-        processes, watched = {}, set()
+                else:
+                    only.append(insert(con, spec))
+    processes, watched, guards = {}, set(), {}
+    with contextlib.ExitStack() as leases:
         while True:
             processes = {k: p for k, p in processes.items() if p.poll() is None}
-            with wb.database() as con:
+            for key in guards.keys() - processes.keys():
+                guards.pop(key).close()
+            # Serialize one admission pass, never the lifetime of a child.
+            with turn(wb.DATA / "dispatch.lock"), wb.database() as con:
                 launch, interrupted, blocked = admit(con, processes, recover_only, only)
+                for key in launch:
+                    directory = job_dir(key)
+                    directory.mkdir(parents=True, exist_ok=True)
+                    guard = guards[key] = leases.enter_context(contextlib.ExitStack())
+                    if not guard.enter_context(exclusive(directory / "launch.lock")):
+                        raise ValueError(f"Busy launcher for {key}")
                 pending = {r[0] for r in con.execute(
                     "SELECT id FROM queue WHERE state IN ('WAITING','RUNNING','QUEUED')")}
             if only:
@@ -426,7 +459,6 @@ def run(recover_only=False, *, build=None):
                         continue
                 directory = job_dir(key)
                 try:
-                    directory.mkdir(parents=True, exist_ok=True)
                     with (directory / "run.log").open("xb") as log:
                         processes[key] = subprocess.Popen(
                             ["pwsh", "-NoProfile", "-NonInteractive", "-File",

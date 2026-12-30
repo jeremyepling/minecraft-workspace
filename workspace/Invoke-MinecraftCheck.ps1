@@ -4,6 +4,7 @@ param(
     [Parameter(Mandatory)][ValidateSet('Build','Headless','ScriptedClient','Client')][string]$Kind,
     [Parameter(Mandatory)][string[]]$Checkout,
     [switch]$IsolatedRun,
+    [ValidatePattern('^[0-9a-f]{32}$')][string]$JobId,
     [string[]]$GradleTarget,
     [string]$MinecraftVersion,
     [ValidateNotNullOrEmpty()][string]$Modpack,
@@ -67,12 +68,15 @@ if ($MinecraftVersion -or $clientCheck) {
     & python -B "$PSScriptRoot/tools/playtest/mouse/build_guard.py" --check
     if ($LASTEXITCODE) { throw 'Install the Workbench Java guard before launching.' }
 }
+$resourceNames = @{}
 $keys = if (!$IsolatedRun) {
     foreach ($path in $Checkout) {
         $admin = git -C $path rev-parse --absolute-git-dir
         if ($LASTEXITCODE) { throw "Cannot identify checkout $path" }
         $bytes = [Text.Encoding]::UTF8.GetBytes($admin.ToLowerInvariant())
-        'checkout-' + [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))
+        $key = 'checkout-' + [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))
+        $resourceNames[$key] = $path
+        $key
     }
 }
 $required = @($keys | Sort-Object -Unique)
@@ -95,6 +99,7 @@ $memoryTrace = @{
     Timer = $lockTimer
     Tags = @{
         id = $checkId
+        job = $JobId
         kind = $Kind
         java = $javaPlan.launch
         javaTargets = $javaPlan.targets
@@ -112,25 +117,48 @@ $memoryTrace = @{
         pid = $PID
     }
 }
+$identity = @{ id = $checkId; job = $JobId; pid = $PID; kind = $Kind; checkouts = $memoryTrace.Tags.checkouts }
+$heavy = $GradleTarget -or $clientCheck -or $Modpack -or $standalone -or ($Kind -eq 'Headless' -and !$IsolatedRun)
+$startupTimer = [Diagnostics.Stopwatch]::new()
 while ($true) {
+    $startupTimer.Stop()
     $pressureTimer.Stop()
     $resourceTimer.Stop()
     $held = [Collections.Generic.List[IO.FileStream]]::new()
     $reason = 'shared resource'
+    $blocked = 'memory-admission'
+    $owner = $null
+    $announced = @()
+    $detail = ''
+    $gameOpen = $heavy -and [bool](Get-Process -Name javaw -ErrorAction SilentlyContinue)
     try {
         foreach ($key in $required) {
             $lock = Open-Slot $key
-            if (!$lock) { break }
+            if (!$lock) {
+                $blocked = $resourceNames[$key] ?? $key
+                try { $owner = [IO.File]::ReadAllText((Join-Path $lockDir "$key.owner")) | ConvertFrom-Json } catch {}
+                break
+            }
             $held.Add($lock)
         }
         $admission = $null
         if ($held.Count -eq $required.Count) {
-            $admission = Request-WorkbenchMemory $lockDir $requestGiB
+            $startup = if ($heavy) { $identity }
+            $admission = Request-WorkbenchMemory $lockDir $requestGiB $startup $gameOpen
+            if ($admission.Stagger) {
+                $reason = 'JVM startup spacing'
+                $blocked = 'recent launch'
+                $owner = $admission.Stagger.Owner
+                $startupTimer.Start()
+            }
             if ($admission.Wait) {
                 $reason = 'memory'
+                $blocked = $admission.Wait
+                try { $owner = [IO.File]::ReadAllText((Join-Path $lockDir 'modpack.owner')) | ConvertFrom-Json } catch {}
                 $pressureTimer.Start()
                 if ($pressureTimer.Elapsed.TotalSeconds -ge $MemoryWaitSeconds) {
                     Write-WorkbenchMemoryEvent $memoryTrace 'timeout' ($admission.Snapshot + @{
+                        startupWaitMs = $startupTimer.ElapsedMilliseconds
                         memoryWaitMs = $pressureTimer.ElapsedMilliseconds
                         resourceWaitMs = $resourceTimer.ElapsedMilliseconds
                     })
@@ -140,8 +168,16 @@ while ($true) {
         }
         if ($admission.Admitted) {
             if ($admission.Lease) { $held.Add($admission.Lease) }
+            foreach ($key in $required) {
+                try {
+                    $file = Join-Path $lockDir "$key.owner"
+                    [IO.File]::WriteAllText($file, (ConvertTo-Json -Compress -InputObject $identity))
+                    $announced += $file
+                } catch { Write-Verbose 'Lock owner unavailable.' }
+            }
             $workbenchLockMilliseconds = $lockTimer.ElapsedMilliseconds
             $waits = @{
+                startupWaitMs = $startupTimer.ElapsedMilliseconds
                 memoryWaitMs = $pressureTimer.ElapsedMilliseconds
                 resourceWaitMs = $resourceTimer.ElapsedMilliseconds
             }
@@ -243,15 +279,24 @@ while ($true) {
             }
             return
         }
-    } finally { foreach ($lock in $held) { $lock.Dispose() } }
-    if ($waiting -ne $reason) {
-        Write-WorkbenchMemoryEvent $memoryTrace 'waiting' (@{ reason = $reason } + ($admission.Snapshot ?? @{}))
-        $detail = if ($reason -eq 'memory') { " ($($admission.Wait))" } else { '' }
+    } finally {
+        foreach ($file in $announced) { try { [IO.File]::Delete($file) } catch {} }
+        foreach ($lock in $held) { $lock.Dispose() }
+    }
+    $signature = if ($reason -eq "memory") { "$reason/$($owner.id)" } else { "$reason/$blocked/$($owner.id)" }
+    if ($waiting -ne $signature) {
+        Write-WorkbenchMemoryEvent $memoryTrace 'waiting' (@{
+            reason = $reason; resource = $blocked; owner = $owner
+        } + ($admission.Snapshot ?? @{}))
+        $detail = " ($blocked)"
+        if ($owner) { $detail += " held by $($owner.kind) $($owner.id)" }
         Write-Host "Waiting for Workbench $reason for this $Kind run$detail..."
-        $waiting = $reason
+        $waiting = $signature
     }
     if ($reason -eq 'memory') {
         Start-Sleep -Milliseconds 2000
+    } elseif ($admission.Stagger) {
+        Start-Sleep -Milliseconds $admission.Stagger.Delay
     } else {
         $resourceTimer.Start()
         Start-Sleep -Milliseconds 500

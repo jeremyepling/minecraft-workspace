@@ -38,6 +38,30 @@ class WorkbenchTest(unittest.TestCase):
         self.enterContext(patch.multiple(wb, HOME=self.home, DATA=data, DB=data / "history.sqlite3"))
         self.projects, self.contracts = wb.catalog()
 
+    def test_brine_and_riverside_tracking_and_branch_discovery(self):
+        self.assertEqual(self.projects["riverside"]["kind"], "modpack")
+        self.assertFalse(self.projects["riverside"]["profiles"])
+        with self.assertRaises(ValueError):
+            wb.plan("riverside", "Full")
+        for key in ("brine", "riverside", "minecraft-workspace"):
+            path = self.home.parent / self.projects[key]["checkout"]
+            path.mkdir()
+            subprocess.run(["git", "init", "-q", "-b", "main"], cwd=path, check=True)
+            subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.org",
+                            "commit", "-q", "--allow-empty", "-m", "base"], cwd=path, check=True)
+            subprocess.run(["git", "switch", "-q", "-c", "feature/visible"], cwd=path, check=True)
+            wb.track(key, "feature/current", title="Current " + key, tasks=["Check dashboard"])
+            items = mcp.call("minecraft_features", {"mod":key})
+            self.assertEqual({item["branch"] for item in items}, {"feature/current", "feature/visible"})
+        data = wb.snapshot()
+        self.assertFalse(any(r["mod"] == "riverside" for r in data["coverage"]))
+        self.assertTrue(any(r["mod"] == "riverside" and r["checkout"]
+                            for r in wb.branch_inventory(data, self.projects) if r["branch"] == "feature/visible"))
+        wb.dashboard()
+        page = (wb.DATA / "index.html").read_text(encoding="utf-8")
+        for label in ("brine:'Brine'", "riverside:'Riverside'", "Current riverside"):
+            self.assertIn(label, page)
+
     def test_recovery_command_requires_verified_records_and_writes_no_history(self):
         def run(code):
             proc = subprocess.run([sys.executable, "-B", "tools/workbench.py", "recovery-audit"],

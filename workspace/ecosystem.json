@@ -144,6 +144,16 @@
       "clientOnly": true
     },
     {
+      "key": "riverside",
+      "kind": "modpack",
+      "repository": "jeremyepling/riverside",
+      "checkout": "riverside",
+      "branch": "main",
+      "owns": "Riverside Modrinth modpack, guide, pinned local mods and private imports",
+      "profiles": false,
+      "exports": false
+    },
+    {
       "key": "minecraft-workspace",
       "kind": "workspace",
       "repository": "jeremyepling/minecraft-workspace",

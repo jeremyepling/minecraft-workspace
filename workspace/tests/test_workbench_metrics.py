@@ -19,6 +19,25 @@ class EfficiencyTest(unittest.TestCase):
         self.enterContext(patch.multiple(wb, DATA=root, DB=root / "history.sqlite3"))
         self.start = datetime.now(timezone.utc) - timedelta(hours=1)
 
+    def test_dashboard_separates_blockers_and_skips_dead_waiters(self):
+        directory = wb.DATA / "memory"
+        directory.mkdir()
+        item = dict(id="a", kind="Build", event="waiting", utc=self.stamp(1), reason="shared resource",
+                    checkouts=["hammer/main"], resource="hammer/main", owner=dict(id="b", kind="Build"))
+        trace = directory / "a.jsonl"
+        trace.write_text(json.dumps(item) + "\n")
+        self.assertTrue(metrics.contention()[0]["active"])
+        with patch.object(wb, "launcher_exited", return_value=True):
+            self.assertEqual(metrics.contention(), [])
+        with trace.open("a") as f:
+            for event in [dict(item, utc=self.stamp(2), reason="memory", owner=None),
+                          dict(item, utc=self.stamp(4), event="admitted")]:
+                f.write(json.dumps(event) + "\n")
+        second, first = metrics.contention()
+        self.assertFalse(first["active"])
+        self.assertEqual((first["owner"]["id"], first["mod"], first["seconds"]), ("b", "hammer", 60))
+        self.assertEqual((second["reason"], second["seconds"]), ("memory", 120))
+
     def test_missing_end_is_only_interrupted_for_a_known_dead_launcher(self):
         import os
         import subprocess

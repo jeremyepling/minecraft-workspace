@@ -192,8 +192,29 @@ if ($Mode -eq 'server') { $memory = @{ Modpack = 'manifest.json'; PackMode = 'se
         self.assertEqual(other.wait(timeout=5), 0)
         waiting = next(t for t in self.traces() if t[0]["event"] == "waiting")
         self.assertEqual("shared resource", waiting[0]["reason"])
+        self.assertEqual(first.pid, waiting[0]["owner"]["pid"])
+        self.assertEqual("Build", waiting[0]["owner"]["kind"])
+        self.assertTrue(waiting[0]["resource"])
+        self.assertEqual([], list((self.root / ".locks").glob("*.owner")))
         self.assertGreaterEqual(waiting[-1]["resourceWaitMs"], 400)
         self.assertEqual(0, waiting[-1]["memoryWaitMs"])
+
+    def test_spacing_during_pressure_does_not_hold_other_resources(self):
+        self.available(64, 80)
+        first = self.launch("first", kind="ScriptedClient")
+        self.wait_for("first")
+        self.available(40, 6)
+        other = self.launch("other", kind="ScriptedClient")
+        self.wait_for("other", "JVM startup spacing")
+        self.wait_for("other")
+        self.assertIsNone(first.poll())
+        for name, proc in [("first", first), ("other", other)]:
+            (self.root / (name + ".done")).touch()
+            self.assertEqual(proc.wait(timeout=5), 0)
+        trace = next(t for t in self.traces() if t[0]["pid"] == other.pid)
+        self.assertEqual(trace[0]["owner"]["pid"], first.pid)
+        self.assertGreater(trace[-1]["startupWaitMs"], 0)
+        self.assertEqual(trace[-1]["memoryWaitMs"], 0)
 
     def test_ordinary_checks_only_log_memory_even_at_zero(self):
         self.available(0, 0)

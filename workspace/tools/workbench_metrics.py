@@ -14,7 +14,7 @@ import xml.etree.ElementTree as ET
 import workbench as wb
 from workbench_maintenance import SCENARIOS
 
-METRIC_MODS = set(SCENARIOS) | {"brine"}
+METRIC_MODS = set(SCENARIOS) | {"brine", "riverside", "minecraft-workspace"}
 
 
 def register(sub, extra):
@@ -57,6 +57,7 @@ def _memory_run(path):
                pack=last.get("pack") or "", requestedGiB=last["requestedGiB"],
                policy=last.get("policy", "with-margins" if "keepCommitGiB" in last else "pack-only"),
                checkouts=last["checkouts"], outcome=outcome, admitted=start, lastSeen=last["utc"],
+               startupWaitMs=last.get("startupWaitMs"),
                memoryWaitMs=last.get("memoryWaitMs"), resourceWaitMs=last.get("resourceWaitMs"),
                runMs=last.get("runMs"), minFreeRamGiB=last.get("minFreeRamGiB"),
                minFreeCommitGiB=last.get("minFreeCommitGiB"))
@@ -76,6 +77,41 @@ def _memory_run(path):
                 for field, value in (("minFreeRamGiB", ram), ("minFreeCommitGiB", commit)):
                     row[field] = min(row[field] if row[field] is not None else float("inf"), round(value / 2**30, 3))
     return row
+
+
+def contention():
+    """Show current waits and recent changes of blocker at dashboard refresh."""
+    now = datetime.now(timezone.utc)
+    since = (now - timedelta(days=1)).timestamp()
+    rows = []
+    for path in (wb.DATA / "memory").glob("*.jsonl"):
+        try:
+            if path.stat().st_mtime < since:
+                continue
+            with path.open(encoding="utf-8-sig") as stream:
+                first = json.loads(next(stream))
+                if first["event"] != "waiting" or "resource" not in first:
+                    continue
+                events = [first] + [json.loads(line) for line in stream if line.endswith("\n")]
+            for i, event in enumerate(events):
+                if event["event"] != "waiting":
+                    break
+                started = datetime.fromisoformat(event["utc"])
+                active = i + 1 == len(events)
+                if active and launcher_outcome(event) == "interrupted":
+                    break
+                end = now if active else datetime.fromisoformat(events[i + 1]["utc"])
+                owner = event.get("owner") or {}
+                checkouts = event["checkouts"]
+                mod = re.split(r"[\\/]", checkouts[0])[0] if checkouts else ""
+                rows.append(dict(mod=mod, id=event["id"], job=event.get("job"), checkouts=checkouts,
+                                 kind=event["kind"], reason=event["reason"], resource=event["resource"],
+                                 owner=owner, active=active, started=event["utc"],
+                                 seconds=round(max(0, (end - started).total_seconds()), 1)))
+        except (KeyError, OSError, TypeError, ValueError, StopIteration, IndexError):
+            continue
+    rows.sort(key=lambda r: r["started"], reverse=True)
+    return [r for r in rows if r["active"]] + [r for r in rows if not r["active"]][:30]
 
 
 def memory_stats(days=7, runs=False):
@@ -107,6 +143,7 @@ def memory_stats(days=7, runs=False):
     for (policy, kind, mode, pack, size), group in sorted(groups.items()):
         item = dict(policy=policy, kind=kind, packMode=mode, pack=pack, requestedGiB=size, checks=len(group),
                     outcomes=dict(Counter(r["outcome"] for r in group)),
+                    startupWaitMs=sum(r["startupWaitMs"] or 0 for r in group),
                     memoryWaitMs=sum(r["memoryWaitMs"] or 0 for r in group),
                     resourceWaitMs=sum(r["resourceWaitMs"] or 0 for r in group))
         for field in ("minFreeRamGiB", "minFreeCommitGiB"):

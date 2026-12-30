@@ -75,7 +75,26 @@ function Get-WorkbenchMemory {
     return $status
 }
 
-function Request-WorkbenchMemory($Directory, [int]$GiB) {
+function Get-WorkbenchStartupDelay($Directory, $Identity, $Sample, $GameOpen) {
+    # Called under memory-admission. A short stagger gives a new JVM time
+    # to grow before the next sample. This imposes no minimum RAM or commit.
+    $path = Join-Path $Directory 'last-launch.json'
+    $tick = [Environment]::TickCount64
+    $pressure = $Sample.reservedGiB -or $GameOpen -or
+        ($null -ne $Sample.freeRamGiB -and [math]::Min($Sample.freeRamGiB, $Sample.freeCommitGiB) -lt 8)
+    try {
+        if ($pressure -and [IO.File]::Exists($path)) {
+            $last = [IO.File]::ReadAllText($path) | ConvertFrom-Json
+            $age = $tick - $last.tick
+            if ($last.pid -ne $PID -and $age -ge 0 -and $age -lt 4000) {
+                return @{ Delay = 4000 - $age; Owner = $last }
+            }
+        }
+        [IO.File]::WriteAllText($path, (ConvertTo-Json -Compress -InputObject ($Identity + @{tick = $tick})))
+    } catch { Write-Verbose 'Startup spacing unavailable.' }
+}
+
+function Request-WorkbenchMemory($Directory, [int]$GiB, $Identity, $GameOpen) {
     # Serialize sampling and reservation. The launcher's existing file lock
     # helper returns nothing on contention. Never hold this gate during a run.
     $gate = Open-Slot 'memory-admission'
@@ -100,13 +119,17 @@ function Request-WorkbenchMemory($Directory, [int]$GiB) {
             # Without a pack, Windows memory readings are telemetry only.
             if ($requiredGiB) { throw }
         }
-        if (!$requiredGiB) { return @{ Admitted = $true; Snapshot = $snapshot } }
-        if ($memory.TotalPhysical / 1GB -lt $GiB -or $memory.CommitLimit / 1GB -lt $GiB) {
+
+        if ($GiB -and ($memory.TotalPhysical / 1GB -lt $GiB -or $memory.CommitLimit / 1GB -lt $GiB)) {
             throw "A $GiB GiB modpack cannot fit within this PC's Workbench memory budget."
         }
-        if ($physical -lt $requiredGiB -or $commit -lt $requiredGiB) {
+        if ($requiredGiB -and ($physical -lt $requiredGiB -or $commit -lt $requiredGiB)) {
             return @{ Snapshot = $snapshot; Wait = ('{0} GiB requested, {1} GiB reserved, {2:N1} GiB free RAM, {3:N1} GiB free commit' -f
                 $GiB, $reserved, $physical, $commit) }
+        }
+        if ($Identity) {
+            $spacing = Get-WorkbenchStartupDelay $Directory $Identity $snapshot $GameOpen
+            if ($spacing) { return @{ Stagger = $spacing; Snapshot = $snapshot } }
         }
         if ($GiB -eq 0) { return @{ Admitted = $true; Snapshot = $snapshot } }
         # Only an exclusive handle counts. Reuse files after exits, including crashes.

@@ -168,7 +168,7 @@ class WatchTest(unittest.TestCase):
 
     def test_lock_and_input_drift(self):
         wb.DATA.mkdir()
-        with queue.exclusive(wb.DATA / "watch.lock"):
+        with queue.exclusive(wb.DATA / ("watch-" + self.spec["mod"] + ".lock")):
             self.assertEqual(self.run_watch()["status"], "BLOCKED")
         self.spec["dirty"] = "local"
         self.assertEqual(self.run_watch()["status"], "BLOCKED")

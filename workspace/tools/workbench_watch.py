@@ -331,9 +331,11 @@ def watch(mod=None, run=False, retry=False, offline=False, full=False):
     mods = [mod] if mod else sorted(SCENARIOS)
     if run:
         wb.DATA.mkdir(exist_ok=True)
-    with (queue.exclusive(wb.DATA / "watch.lock") if run else contextlib.nullcontext(True)) as owner:
-        if not owner:
-            return dict(items=[empty(m, None, "BLOCKED", "Another watcher is active") for m in mods])
+    with contextlib.ExitStack() as locks:
+        if run:
+            for name in sorted(mods):
+                if not locks.enter_context(queue.exclusive(wb.DATA / f"watch-{name}.lock")):
+                    return dict(items=[empty(m, None, "BLOCKED", f"Another watcher is active for {name}") for m in mods])
         plans = [prepare(m, run, retry, offline, full) for m in mods]
         builds = [(r, s) for r, s in plans if s and not r["completed"] and r["planned"]
                   and r["planned"][0] in ("iterate", "full")]

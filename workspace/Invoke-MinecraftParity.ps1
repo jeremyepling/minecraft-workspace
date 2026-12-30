@@ -44,7 +44,8 @@ try {
     Write-Warning "Workbench unavailable. $_"
 }
 try {
-  & "$PSScriptRoot/Invoke-MinecraftCheck.ps1" -Kind Build -GradleTarget $targets -Checkout $path -Run {
+  $launcherArgs = if ($QueueId) { @{JobId = $QueueId} } else { @{} }
+  & "$PSScriptRoot/Invoke-MinecraftCheck.ps1" @launcherArgs -Kind Build -GradleTarget $targets -Checkout $path -Run {
     if ($QueueId) { & python -B $queueWorker $QueueId start $workbenchLockMilliseconds }
     $started = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
     if ($matrix.adapter -eq 'pack-client') {

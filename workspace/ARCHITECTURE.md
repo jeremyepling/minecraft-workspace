@@ -58,3 +58,7 @@ The registry applies to this mod family and the Wands testing fork. Other upstre
 ## brine
 
 The [Brine profile handoff](docs/brine.md) links a versioned client-only pack jar with private local scripts for each published main revision. The [ownership decision](docs/decisions/011-brine.md) keeps pack distribution separate from the dedicated creative lab.
+
+## Personal projects and deployment
+
+Workbench tracks Brine and the Riverside Modrinth pack separately. Riverside owns pack pins, repairs and private imports. Brine owns its client and voice host. Workbench owns the [Windows session probe and deployment scheduler](docs/decisions/007-workbench-scheduler.md). Both profile writers take the same lock and revalidate before installing. Tracking Riverside creates no standalone build or release targets.
