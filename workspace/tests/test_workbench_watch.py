@@ -14,7 +14,7 @@ import workbench_watch as watch
 
 class WatchTest(unittest.TestCase):
     def setUp(self):
-        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve(strict=True)
         home = root / "workspace"
         home.mkdir()
         data = home / ".workbench"

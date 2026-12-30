@@ -39,7 +39,7 @@ class EcosystemExportsTest(unittest.TestCase):
     def setUp(self):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name)
+        self.root = Path(temp.name).resolve(strict=True)
         self.workspace = self.root / "workspace"
         self.skill = self.workspace / SKILL
         self.cache = self.workspace / ".tmp/playtest-profiles"

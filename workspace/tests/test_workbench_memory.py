@@ -84,7 +84,7 @@ class AdmissionTest(unittest.TestCase):
         self.env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        self.root = Path(tmp.name).resolve(strict=True)
         for path in ["Invoke-MinecraftCheck.ps1", "tools/WorkbenchMemory.ps1"]:
             (self.root / path).parent.mkdir(exist_ok=True)
             shutil.copyfile(WORKSPACE / path, self.root / path)

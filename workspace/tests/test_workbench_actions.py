@@ -19,7 +19,7 @@ class ActionTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name)
+        self.root = Path(temp.name).resolve(strict=True)
         self.enterContext(patch.multiple(wb, HOME=self.root, DATA=self.root, DB=self.root / "db"))
 
     def test_generator_vocabulary_and_reproducibility(self):
