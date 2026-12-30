@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import re
+import runpy
 import subprocess
 import sys
 import uuid
@@ -397,7 +398,7 @@ def verify_github_assets(tag, repo, artifacts, draft):
             f"GitHub release {tag} has an unexpected state or set of asset hashes")
 
 
-def verify_production_ref(source, tag, repo, commit):
+def verify_production_ref(source, tag, repo, commit, tag_object):
     require(git(source, "rev-parse", f"refs/tags/{tag}^{{commit}}") == commit, "The release tag points to another commit")
     require(
         subprocess.run(["git", "-C", str(source), "merge-base", "--is-ancestor", commit, "refs/remotes/origin/main"])
@@ -408,9 +409,28 @@ def verify_production_ref(source, tag, repo, commit):
     remote = git(source, "ls-remote", f"https://github.com/{repo}.git", f"refs/tags/{tag}", f"refs/tags/{tag}^{{}}")
     remote_refs = {ref: revision for revision, ref in map(str.split, remote.splitlines())}
     require(
-        remote_refs.get(f"refs/tags/{tag}^{{}}", remote_refs.get(f"refs/tags/{tag}")) == commit,
+        remote_refs.get(f"refs/tags/{tag}") == tag_object
+        and remote_refs.get(f"refs/tags/{tag}^{{}}") == commit,
         "The remote release tag moved or is missing",
     )
+
+
+def production_binding(shared, source, repo, commit, version, artifacts, *, approved=None):
+    # Load only the pinned workflow's implementation. Never execute code from the mod checkout.
+    production = runpy.run_path(str(shared / "workspace/tools/workbench_release_binding.py"))
+    jars = {}
+    for artifact in artifacts:
+        with artifact["path"].open("rb") as stream:
+            sha512 = hashlib.file_digest(stream, "sha512").hexdigest()
+        jars[artifact["target"]] = dict(name=artifact["jar"], sha512=sha512)
+    workflow = git(shared, "rev-parse", "HEAD")
+    expected = production["record"](shared / "workspace", source, repo, commit, version, jars,
+                                    workflow=workflow)
+    tag_object = production["verify_tag"](source, expected)
+    if approved is not None:
+        require(approved == tag_object, "Protected tag object changed after the release plan")
+    verify_production_ref(source, "v" + version, repo, commit, tag_object)
+    return tag_object
 
 
 def main():
@@ -420,12 +440,20 @@ def main():
     tag = f"v{version}"
     source = Path("source")
     require(git(source, "rev-parse", "HEAD") == commit, "Checkout and workflow commit differ")
-    if not staging:
-        verify_production_ref(source, tag, repo, commit)
 
     config, notes, artifacts = load_plan(
         source, Path("mod-artifacts"), os.environ["CONFIG_PATH"], version, commit, staging,
     )
+    if not staging:
+        require(os.environ["CONFIG_PATH"] == ".github/mod-publishing.json",
+                "Production requires the reviewed repository publishing configuration")
+        publishing = os.environ["PUBLISH"] == "true"
+        binding = production_binding(Path(__file__).resolve().parents[1], source, repo, commit, version, artifacts,
+                                     approved=os.environ.get("PLANNED_TAG", "") if publishing else None)
+        if not publishing:
+            with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                output.write(f"tag_object={binding}\n")
+        report(f"Verified Workbench READY record and all SHA-512 digests for tag object {binding}.")
     modrinth = config["modrinth"]
     production_project = modrinth.get("productionProject")
     staging_project_id = modrinth.get("stagingProject")

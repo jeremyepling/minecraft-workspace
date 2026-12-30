@@ -44,6 +44,8 @@ jobs:
 
   plan:
     needs: build
+    outputs:
+      tag_object: ${{ steps.plan.outputs.tag_object }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -53,7 +55,8 @@ jobs:
           path: shared
           persist-credentials: false
       - uses: ./shared/publishing
-      - name: Show release plan
+      - name: Verify protected readiness and show release plan
+        id: plan
         env:
           CHANNEL: production
           MOD_VERSION: ${{ inputs.version }}
@@ -93,6 +96,7 @@ jobs:
           MOD_VERSION: ${{ inputs.version }}
           CONFIG_PATH: ${{ inputs.config-path }}
           PUBLISH: 'true'
+          PLANNED_TAG: ${{ needs.plan.outputs.tag_object }}
           GH_TOKEN: ${{ github.token }}
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
           CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
