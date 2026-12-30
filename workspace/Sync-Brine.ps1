@@ -37,13 +37,24 @@ if ($InstallTasks) {
     )
     $pwsh = Join-Path $env:LOCALAPPDATA 'Microsoft/WindowsApps/pwsh.exe'
     if (!(Test-Path -LiteralPath $pwsh)) { $pwsh = Join-Path $PSHOME 'pwsh.exe' }
+    # A console subsystem process can open Windows Terminal before it reads -WindowStyle.
+    $launcher = Join-Path $env:LOCALAPPDATA 'PCMaintenance\BackgroundTasks\BackgroundPowerShell7.exe'
+    $fallback = !(Test-Path -LiteralPath $launcher -PathType Leaf)
+    if ($fallback) {
+        $launcher = (Get-Command pythonw.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+    }
+    $prefix = '-I -c "import subprocess,sys; sys.exit(subprocess.call(sys.argv[1:], creationflags=subprocess.CREATE_NO_WINDOW, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))" "' + $pwsh + '" '
     foreach ($task in $syncTask,$voiceTask) {
         $oldArgs = '-NoProfile -NonInteractive -WindowStyle Hidden -File "' + $PSCommandPath + '"'
         $argsLine = $oldArgs.Replace($PSCommandPath, (Join-Path $PSScriptRoot 'Start-BrineTask.ps1'))
         if ($task -eq $voiceTask) { $argsLine += ' -Listen'; $oldArgs += ' -Listen' }
-        $action = New-ScheduledTaskAction -Execute $pwsh -Argument $argsLine -WorkingDirectory $PSScriptRoot
-        $existing = Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue
-        if ($existing -and $existing.Actions.Arguments -notcontains $argsLine -and $existing.Actions.Arguments -notcontains $oldArgs) { throw "Existing task has a different command: $task" }
+        $wrapped = $prefix + $argsLine
+        $taskArgs = if ($fallback) { $wrapped } else { $argsLine }
+        $action = New-ScheduledTaskAction -Execute $launcher -Argument $taskArgs -WorkingDirectory $PSScriptRoot
+        $existing = Get-ScheduledTask -TaskName $task -TaskPath '\' -ErrorAction SilentlyContinue
+        if ($existing -and (@($existing.Actions).Count -ne 1 -or $existing.Actions[0].Arguments -notin @($argsLine,$oldArgs,$wrapped))) {
+            throw "Existing task has a different command: $task"
+        }
         Register-ScheduledTask -TaskName $task -Action $action -Trigger $triggers -Settings $settings -Principal $principal -Force | Out-Null
     }
 }

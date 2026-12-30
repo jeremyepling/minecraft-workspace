@@ -59,6 +59,49 @@ class BrineWorkbench(unittest.TestCase):
         (host / "pack-voice.mjs").write_text("process.exit(1)")
         subprocess.run(["pwsh", "-NoProfile", "-File", str(script), "-Listen"], check=True)
 
+    @unittest.skipUnless(sys.platform == "win32" and shutil.which("pwsh"), "Windows PowerShell 7 required")
+    def test_task_hosts_without_registering_jobs(self):
+        workspace = self.checkout.parent / "workspace with spaces"
+        workspace.mkdir()
+        script = workspace / "Sync-Brine.ps1"
+        source = (HOME / script.name).read_text()
+        # Exercise only registration with inert task cmdlets. Never deploy a real profile.
+        source = source.split('$null = New-Item -ItemType Directory -Path $base', 1)[0]
+        for verb in ("Get", "Register"):
+            source = source.replace(verb + "-ScheduledTask", verb + "-FixtureTask")
+        self.assertNotIn("Register-ScheduledTask", source)
+        self.assertNotIn("Build-PlaytestMod", source)
+        script.write_text(source)
+        probe = workspace / "probe.ps1"
+        probe.write_text(r"""
+$ErrorActionPreference='Stop'
+$env:LOCALAPPDATA=$PSScriptRoot
+function Register-FixtureTask { param($TaskName,$Action,$Trigger,$Settings,$Principal,[switch]$Force)
+    $global:actions[$TaskName]=$Action
+}
+function Get-FixtureTask { param($TaskName,$TaskPath,$ErrorAction)
+    if ($global:actions.ContainsKey($TaskName)) { [pscustomobject]@{Actions=@($global:actions[$TaskName])} }
+}
+function Get-Command { param($Name,$CommandType,$ErrorAction)
+    [pscustomobject]@{Source='C:\Python\pythonw.exe'}
+}
+$global:actions=@{}
+& "$PSScriptRoot\Sync-Brine.ps1" -InstallTasks
+if ($actions.Count -ne 2) { throw 'Expected two tasks' }
+foreach ($a in $actions.Values) {
+    if ($a.Execute -ne 'C:\Python\pythonw.exe' -or $a.Arguments -notmatch 'CREATE_NO_WINDOW') { throw 'Fallback' }
+}
+$dir=New-Item -ItemType Directory -Force "$PSScriptRoot\PCMaintenance\BackgroundTasks"
+New-Item -ItemType File "$dir\BackgroundPowerShell7.exe" | Out-Null
+& "$PSScriptRoot\Sync-Brine.ps1" -InstallTasks
+foreach ($task in $actions.Keys) {
+    $a=$actions[$task]
+    if ($a.Execute -ne "$dir\BackgroundPowerShell7.exe" -or !$a.Arguments.Contains('Start-BrineTask.ps1"')) { throw 'Launcher' }
+    if ($a.Arguments.EndsWith(' -Listen') -ne ($task -like '*pack voice')) { throw 'Mode' }
+}
+""")
+        subprocess.run(["pwsh", "-NoProfile", "-File", str(probe)], check=True)
+
     def test_client_jar_identity(self):
         target = "26.3-fabric"
         jar = ecosystem.package_path(self.checkout, target, "brine.jar")
