@@ -60,6 +60,20 @@ def node_runtime():
     raise FileNotFoundError("Node.js runtime unavailable")
 
 
+def child_python():
+    # pythonw has no console. Its console-mode grandchildren (e.g. Git during
+    # refresh) would each get a new visible console. Give the entire child tree
+    # one invisible console with python.exe + CREATE_NO_WINDOW instead.
+    exe = Path(sys.executable)
+    return str(exe.with_name("python.exe")) if exe.name.lower() == "pythonw.exe" else sys.executable
+
+
+def refresh():
+    subprocess.run([child_python(), "-B", "tools/workbench.py", "refresh"], cwd=WORKSPACE,
+                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                   timeout=120, creationflags=FLAGS)
+
+
 def validate(files):
     # Execute installed tests against only the three pinned UI inputs, with synthetic data.
     env = dict(os.environ, NODE_PATH=str(WORKSPACE/".tools/project-checks/node_modules"), PYTHONUTF8="1")
@@ -74,7 +88,7 @@ def validate(files):
             (root/"worker"/name).write_text(content, encoding="utf8", newline="\n")
         ui.compose(root)
         node = node_runtime()
-        for cmd in ([sys.executable,"-B","-m","unittest","discover","-s",str(WORKSPACE/"tests"),"-p","test_workbench_site.py"],
+        for cmd in ([child_python(),"-B","-m","unittest","discover","-s",str(WORKSPACE/"tests"),"-p","test_workbench_site.py"],
                     [node,"scripts/test.mjs"], [node,"scripts/test-map.mjs"]):
             subprocess.run(cmd, cwd=root, env=env, check=True, timeout=60, creationflags=FLAGS,
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -174,21 +188,26 @@ def reconcile():
         return record("failed", error=reason, **values)
 
 
+def checkout_signal():
+    # Local main can fast-forward just before git push. Watch origin/main too so
+    # the completed push wakes the publisher even if the first poll ran early.
+    return git("for-each-ref", "--format=%(refname) %(objectname)",
+               "refs/heads/main", "refs/remotes/origin/main").strip()
+
+
 def watch():
     # Independent of the snapshot loop so an offline GitHub or a slow check cannot stall sync.
     last, due = None, 0
     while True:
         try:
-            head = git("rev-parse", "refs/heads/main").strip()
+            head = checkout_signal()
             if head != last or time.monotonic() >= due:
                 previous = read_status()
                 result = reconcile()
                 last = head
                 due = time.monotonic() + (300 if result["state"] == "verified" else 90)
                 if any(previous.get(k) != result.get(k) for k in ("state","expected","build","history")):
-                    subprocess.run([sys.executable, "-B", "tools/workbench.py", "refresh"], cwd=WORKSPACE,
-                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120,
-                                   creationflags=FLAGS)
+                    refresh()
         except Exception:
             pass
         time.sleep(15)

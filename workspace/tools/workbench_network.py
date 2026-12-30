@@ -81,7 +81,8 @@ def deployed(jar):
 def pins(path, revision, projects):
     def read(name):
         return json.loads(subprocess.check_output(["git","show",revision+":riverside/"+name],
-                                                 cwd=path, stderr=subprocess.DEVNULL, timeout=4))
+                                                 cwd=path, stderr=subprocess.DEVNULL, timeout=4,
+                                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)))
     result = {}
     try:
         manifest = read("pack.json")
@@ -140,7 +141,14 @@ def network(data, home):
                             and item.get("state") in ("trial","live","rollback") and isinstance(item.get("at"),int)):
                         history.append({k:item[k] for k in ("revision","at","state")})
                 node["hosted"] = deployment["build"] if re.fullmatch("[0-9a-f]{16}", deployment.get("build","")) else None
-                node["expected"] = deployment["expected"] if re.fullmatch("[0-9a-f]{16}", deployment.get("expected","")) else node["expected"]
+                node["installed"] = node["expected"]
+                if re.fullmatch("[0-9a-f]{16}", deployment.get("expected","")):
+                    node["expected"] = deployment["expected"]
+                # A local install may precede the watcher seeing the completed push.
+                # Never let an older receipt conceal that the new UI has not arrived.
+                if (node["installed"] and node["installed"] != node["expected"] and
+                        deployment.get("revision") != revision and node["hosted"] == node["expected"]):
+                    node["expected"] = node["installed"]
                 node["delivery"] = deployment["state"] if deployment["state"] in ("verified","failed","rollback","pending") else None
             except (OSError, TypeError, KeyError, ValueError):
                 pass

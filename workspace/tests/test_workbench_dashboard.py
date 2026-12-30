@@ -17,6 +17,40 @@ class DashboardTests(unittest.TestCase):
         self.digest = ui.build_id(self.page)
         self.tip = "a"*40
 
+    def test_windowless_snapshot_and_refresh_descendants(self):
+        import workbench_network as net
+        with patch.object(sys, "executable", str(Path("runtime/pythonw.exe"))), \
+                patch.object(deploy.subprocess, "run") as run:
+            deploy.refresh()
+            self.assertEqual(run.call_args.args[0][0], str(Path("runtime/python.exe")))
+            self.assertEqual(run.call_args.kwargs["creationflags"], getattr(deploy.subprocess, "CREATE_NO_WINDOW", 0))
+            self.assertEqual(run.call_args.kwargs["stdin"], deploy.subprocess.DEVNULL)
+        with patch.object(net.subprocess, "check_output", side_effect=[b'{}', b'{}']) as git:
+            net.pins(Path("."), self.tip, [])
+            self.assertEqual(git.call_count, 2)
+            for call in git.call_args_list:
+                self.assertEqual(call.kwargs["creationflags"], getattr(net.subprocess, "CREATE_NO_WINDOW", 0))
+
+    def test_push_after_local_merge_wakes_the_publisher(self):
+        with patch.object(deploy, "git", side_effect=["main B\norigin/main A", "main B\norigin/main B"]) as git:
+            self.assertNotEqual(deploy.checkout_signal(), deploy.checkout_signal())
+            self.assertIn("refs/remotes/origin/main", git.call_args.args)
+            self.assertIn("refs/heads/main", git.call_args.args)
+
+    def test_old_receipt_cannot_hide_newly_installed_ui(self):
+        import workbench_network as net
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            home = root/".workbench"
+            home.mkdir()
+            (root/"ecosystem.json").write_text(json.dumps(dict(projects=[dict(key="minecraft-workspace",
+                checkout="workspace-config", branch="main", repository="jeremyepling/minecraft-workspace",kind="workspace")])))
+            (home/"ui-deploy.json").write_text(json.dumps(dict(build="b"*16,expected="b"*16,state="verified",revision="a"*40)))
+            with patch.object(ui,"sources",return_value=self.files):
+                item=net.network(dict(revisions={"minecraft-workspace":"c"*40}),home)["nodes"][0]
+            self.assertEqual(item["expected"],self.digest)
+            self.assertNotEqual(item["hosted"],item["expected"])
+
     def test_task_uses_selected_runtime_outside_terminal(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(deploy.shutil, "which", return_value=None), \
                 patch.object(Path, "home", return_value=Path(tmp)):

@@ -123,7 +123,7 @@ def health(data, remote=None):
     local = node.get("expected")
     return dict(version=data["version"], hosted=remote["version"], build=remote.get("build"),
                 revision=remote.get("revision"), release=remote.get("state"),
-                publisher=node.get("delivery"),
+                publisher=node.get("delivery"), installed=node.get("installed"),
                 state="synced" if remote["version"] >= data["version"] else "behind",
                 deployment="unknown" if not local or not remote.get("build") else
                            "matched" if local == remote["build"] else "different")
