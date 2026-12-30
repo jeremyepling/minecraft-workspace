@@ -1,10 +1,42 @@
 # Parallel feature checks
 
-Use this opt-in pilot for clean Full feature branches of Block & Brush and Frenchies. Normal submissions still run integrations inline. Keep one owner for each check. No command in this guide publishes a branch or a release.
+Run `python -B tools/workbench.py queue projects` from the installed workspace, or ask `minecraft_projects`, to see the registered checkouts and available checks. Use `workflow submit <flow-id> --parallel` on clean Full work. The older `--pilot` and `queue pilot` spellings still work. Standard standalone submissions run integrations inline. Keep one owner for each check. No command in this guide publishes a branch or a release.
+
+| Project | Parallel checks | Separate evidence |
+| --- | --- | --- |
+| Block & Brush, Hammer, Frenchies, FloraFauna | 26.3 Fabric first, all targets, affected integrations | Changed gameplay scenarios and release approval |
+| Brine | Node tests and pack-client parity, 26.3 Fabric first, then all targets | Private host, lab, client behavior and synchronization |
+| Riverside | Pack, quest book and guide navigation against the committed manifest and local guide revision | Actual Modrinth installation, world load, dedicated join and restart |
+| Factory Field Guide | Relay unit tests, in-memory server tests, example compilation and navigation | Hosted UI, private deployment and actual game progress |
+| Minecraft Toolkit | Guarded offline library build | Consumer pins, downstream parity and gameplay |
+| Building Wands | Guarded offline 26.1.2 Fabric and NeoForge builds | Upstream checks, gameplay, playtest integration and delivery |
+| Workbench | Tracked tooling with independent CI | Installation and drift checks |
+
+Use a registered feature checkout for each mod. For Riverside, Factory Field Guide and Toolkit, main or a clean feature checkout works. Wands also supports playtest. Each of these four uses one project job, even if it runs several ordered checks. These jobs always use parallel submission and never produce standalone parity records. Fork branches retained for upstream work appear in branch inventory. Explicit tracking controls the active feature list.
+
+## Pack development
+
+Create clean worktrees using `./Feature.ps1 Start riverside my-change` and `./Feature.ps1 Start factory-field-guide my-change`. Start a Full workflow on each. Use one command to run independent submissions together.
+
+~~~powershell
+$pack = python -B tools/workbench.py workflow start riverside feature/my-change --scope Full --owner coordinator --title "Quest progression" --acceptance "Quest IDs match the book and offline guide" | ConvertFrom-Json
+$packChecks = python -B tools/workbench.py workflow submit $pack.id --parallel | ConvertFrom-Json
+# Include existing submissions from the other workflows as needed.
+python -B tools/workbench.py queue parallel $packChecks.id $guideChecks.id $brineChecks.id --run
+~~~
+
+Riverside reads the full guide commit next to FIELD_GUIDE_ROOT in its committed pack README. The compiler must already exist in local Git. A missing revision or skipped test blocks the check. Guide work in another branch cannot alter the pinned pack run. The offline jobs extract disposable copies of tracked files. Never use a running profile, private site or personal save as a test fixture.
+
+For a new machine install the test libraries once under the installed workspace. Use Node 24 and Python 3.12 or later. These commands do not install or update packs.
+
+~~~powershell
+python -m pip install --target .tools/project-checks/python nbtlib==2.0.4
+npm install --prefix .tools/project-checks --ignore-scripts --no-save jsdom@26.1.0
+~~~
 
 ## Preview and compare
 
-Run from the installed workspace. Preview reads a registered feature checkout, its main base, affected integration participants and the local JDK installations. The history comparison reads the latest Full submissions for both pilot mods. Neither starts a build.
+Run from the installed workspace. Preview reads a registered feature checkout, its main base, affected integration participants and the local JDK installations. The history comparison reads the latest Full submissions for all four standalone mods and Brine. Neither starts a build.
 
 ~~~powershell
 python -B tools/workbench.py queue pilot --preview builders-workshop feature/my-branch
@@ -27,11 +59,11 @@ python -B tools/workbench.py queue pilot $brush.id $dogs.id
 python -B tools/workbench.py queue pilot $brush.id $dogs.id --run
 ~~~
 
-Submission pins the revision, checkout, target matrix, Java versions and JDK release files, Toolkit modules and revision, shared scripts, registry, Field Day recipe, affected integration keys, providers and planned assertions. It queues a 26.3 Fabric Iterate check before Full. A failed or interrupted first job blocks its dependent. Matching active pilot builds join. Only builds with matching recorded inputs qualify for pilot reuse. A fresh request cannot replace another active Full build.
+Standalone submission pins the revision, checkout, target matrix, Java versions and JDK release files, Toolkit modules and revision, shared scripts, registry, Field Day recipe, affected integration keys, providers and planned assertions. It queues a 26.3 Fabric Iterate check before Full. A failed or interrupted first job blocks its dependent. Matching active pilot builds join. Only builds with matching recorded inputs qualify for pilot reuse. A fresh request cannot replace another active Full build.
 
 Only the named submissions dispatch. Earlier conflicting work keeps its place. Independent repositories can run in parallel. Full parity preserves every target. The ordinary queue can also run the two build steps. Only the pilot command records pilot completion after verifying affected integrations. A changed runner, base, provider, source or failed newer build prevents handoff. The queue keeps its [writer and recovery locks](decisions/007-workbench-scheduler.md). Checks retain the guarded launcher, private outputs, mouse protection and pack-only memory reservations.
 
-Inspect workflow show. A pilot pass covers the selected build and integration stages. Supply the separate review and verification reports for the actual gameplay acceptance case. Follow [save checks](workbench.md#save-and-multiplayer-checks) in order when needed. Never treat successful world creation as proof of a later reopen.
+Inspect workflow show. A parallel pass covers the selected build and integration stages. Supply the separate review and verification reports for the actual gameplay acceptance case. Follow [save checks](workbench.md#save-and-multiplayer-checks) in order when needed. Never treat successful world creation as proof of a later reopen.
 
 ## Diagnose a failure
 

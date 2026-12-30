@@ -65,6 +65,24 @@ def build_spec(mod, branch, scope, offline):
     project = projects.get(mod)
     if not project or project["kind"] not in ("mod", "client"):
         raise ValueError("Expected a registered mod")
+    path = worktree(project, mod, branch)
+    return parity_spec(project, mod, branch, scope, offline, path)
+
+
+def request(mod, branch, scope, offline):
+    import workbench_analysis as analysis
+    if mod in analysis.RULES:
+        return build_spec(mod, branch, scope, offline)
+    import workbench_projects as projects
+    if mod in projects.CHECKS:
+        project = wb.catalog()[0].get(mod)
+        if not project:
+            raise ValueError("Project is not registered")
+        return projects.spec(mod, branch, scope, worktree(project, mod, branch))
+    raise ValueError("Project has no parallel check adapter")
+
+
+def worktree(project, mod, branch):
     main = wb.HOME.parent / project["checkout"]
     entries = ecosystem.git(main, "-c", "core.quotePath=false", "worktree", "list", "--porcelain")
     for entry in entries.split("\n\n"):
@@ -74,6 +92,10 @@ def build_spec(mod, branch, scope, offline):
             break
     else:
         raise ValueError(f"No registered worktree for {mod} on {branch}")
+    return path
+
+
+def parity_spec(project, mod, branch, scope, offline, path):
     if (ecosystem.pack_client(path) != (project["kind"] == "client") or
             ecosystem.mod_metadata(path)["mod_id"] != project["modId"]):
         raise ValueError("Worktree declares the wrong mod ID")
@@ -107,7 +129,7 @@ class Superseded(ValueError):
 
 
 def assert_pinned(spec):
-    current = build_spec(spec["mod"], spec["branch"], spec["scope"], spec["offline"])
+    current = (request if spec["kind"] == "project" else build_spec)(spec["mod"], spec["branch"], spec["scope"], spec["offline"])
     if current != spec:
         raise Superseded(f"Build inputs changed since {spec['revision']}. Enqueue the current checkout.")
 
@@ -298,6 +320,14 @@ def complete(con, job, state, reason=None):
 def worker(key, action, lock_ms=0):
     """Transitions called by the worker that holds this attempt's exclusive file."""
     try:
+        if action == "offline":
+            import workbench_projects as projects
+            with wb.database(True) as con:
+                job = lookup(con, key)
+            if job["state"] != "RUNNING" or job["kind"] != "project":
+                raise ValueError("Expected an active project check")
+            projects.offline(job["spec"], job_dir(key))
+            action = "checked"
         return _transition(key, action, lock_ms)
     except Superseded as error:
         # Commit the rejection separately, even though the launch must exit nonzero.
@@ -312,21 +342,24 @@ def _transition(key, action, lock_ms):
     with wb.database() as con:
         job = lookup(con, key)
         spec = job["spec"]
-        if action in ("start", "capture") and job.get("buildPin"):
+        if action in ("start", "capture", "checked") and job.get("buildPin"):
             import workbench_pilot
             if workbench_pilot.identity(workbench_pilot.pins(spec)) != job["buildPin"]:
                 raise Superseded("Toolchain, runner or recipe changed after pilot submission")
         if action == "load" and job["state"] == "WAITING":
             return spec
         if action == "start" and job["state"] == "WAITING":
-            if spec["kind"] == "parity":
+            if spec["kind"] in ("parity", "project"):
                 assert_pinned(spec)
             save(con, job, "RUNNING", started=wb.now(), lockSeconds=lock_ms / 1000)
-        elif action == "capture" and job["state"] == "RUNNING":
+        elif action == "checked" and job["state"] == "RUNNING" and spec["kind"] == "project":
+            assert_pinned(spec)
+            save(con, job, "RUNNING", projectChecks=spec["targets"])
+        elif action == "capture" and job["state"] == "RUNNING" and spec["kind"] == "parity":
             save(con, job, "RUNNING", artifacts=store_artifacts(spec))
         elif action == "copy" and job["state"] == "RUNNING":
             save(con, job, "RUNNING", **materialize(job, lookup(con, spec["source"])))
-        elif action == "pass" and job["state"] == "RUNNING" and ("artifacts" in job or "gameDir" in job):
+        elif action == "pass" and job["state"] == "RUNNING" and ("artifacts" in job or "gameDir" in job or "projectChecks" in job):
             complete(con, job, "PASS")
         elif action == "fail" and job["state"] == "SUPERSEDED":
             return  # PowerShell cleanup after the pinned check rejected the request.
@@ -492,7 +525,7 @@ def run(recover_only=False, *, build=None, selected=None):
             for key in launch:
                 with wb.database(True) as con:
                     job = lookup(con, key)
-                if job["kind"] == "parity":
+                if job["kind"] in ("parity", "project"):
                     try:
                         assert_pinned(job["spec"])
                     except (ValueError, OSError, subprocess.CalledProcessError) as exc:
@@ -535,7 +568,8 @@ def main(argv):
             action.add_argument("--source", help="Replacement build ID for a blocked consumer")
     for name in ("list", "run", "recover"):
         sub.add_parser(name)
-    pilot = sub.add_parser("pilot", help="Inspect or dispatch pinned pilot submissions")
+    sub.add_parser("projects", help="Show registered projects and supported parallel checks")
+    pilot = sub.add_parser("pilot", aliases=["parallel"], help="Inspect or dispatch pinned pilot submissions")
     pilot.add_argument("submissions", nargs="*")
     group = pilot.add_mutually_exclusive_group()
     group.add_argument("--run", action="store_true")
@@ -544,7 +578,10 @@ def main(argv):
     group.add_argument("--preview", nargs=2, metavar=("MOD", "BRANCH"))
     args = parser.parse_args(argv)
     try:
-        if args.command == "pilot":
+        if args.command == "projects":
+            import workbench_projects
+            result = list(workbench_projects.inventory())
+        elif args.command in ("pilot", "parallel"):
             import workbench_pilot
             result = workbench_pilot.command(args)
         elif args.command in ("run", "recover"):
@@ -567,7 +604,7 @@ def main(argv):
                     else:
                         result = insert(con, consumer(job, args.command, args.target))
         print(result if isinstance(result, str) else json.dumps(result, indent=2))
-        if args.command == "pilot" and args.run and not result["passed"]:
+        if args.command in ("pilot", "parallel") and args.run and not result["passed"]:
             raise SystemExit(1)
         if args.command == "run" and any(state != "PASS" for state in result.values()):
             raise SystemExit(1)

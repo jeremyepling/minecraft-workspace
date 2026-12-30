@@ -17,8 +17,8 @@ and, for an origin-only fork, its GitHub parent. PR bases are reported by GitHub
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('florafauna','hammer','builders-workshop','frenchies','minecraft-toolkit','wands','powah','ironfurnaces','brine')]
-    [string[]]$Mod = @('florafauna','hammer','builders-workshop','frenchies','minecraft-toolkit','wands','powah','ironfurnaces','brine'),
+    [ValidateSet('florafauna','hammer','builders-workshop','frenchies','minecraft-toolkit','wands','powah','ironfurnaces','brine','riverside','factory-field-guide','minecraft-workspace')]
+    [string[]]$Mod = @('florafauna','hammer','builders-workshop','frenchies','minecraft-toolkit','wands','powah','ironfurnaces','brine','riverside','factory-field-guide','minecraft-workspace'),
     [switch]$Offline
 )
 $ErrorActionPreference = 'Stop'
@@ -83,7 +83,8 @@ function Get-OpenPulls($remotes) {
 
 foreach ($name in $Mod) {
     $project = Join-Path $root $name
-    $seed = if ($name -eq 'brine') { $project } else { Join-Path $project 'main' }
+    $seed = if ($name -eq 'minecraft-workspace') { Join-Path $root 'workspace-config' }
+            elseif ($name -in 'brine','riverside','factory-field-guide') { $project } else { Join-Path $project 'main' }
     if (!(Test-Path -LiteralPath "$seed/.git")) {
         $seed = Get-ChildItem -LiteralPath "$project/worktrees" -Directory -ErrorAction SilentlyContinue |
             Where-Object { Test-Path -LiteralPath "$($_.FullName)/.git" } | Select-Object -First 1 -ExpandProperty FullName

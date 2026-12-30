@@ -50,8 +50,8 @@ rechecks those links before advancing main. No report publishes a release.
 
 ## Parallel trials
 
-On Block & Brush or Frenchies, `workflow submit <flow-id> --pilot` opts into
-the dependency scheduler. Use `queue pilot <submission-id>` to inspect a plan
+Use `workflow submit <flow-id> --parallel` for [parallel project checks](workbench-pilot.md).
+Use `queue parallel <submission-id>` to inspect a plan
 and add `--run` to execute it. Supply multiple submission IDs to run independent
 checkouts together. Keep the same checkout exclusive and retain pack, input and
 memory safeguards. Inspect the original failure and its diagnostic before

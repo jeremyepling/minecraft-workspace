@@ -29,15 +29,21 @@ def required(*values):
 
 def start(mod, branch, scope, title, acceptance, owner, create=False):
     required(title, acceptance, owner)
-    if mod not in analysis.RULES or not re.fullmatch(r"main|feature/[a-z0-9][a-z0-9.-]*", branch):
+    native = mod not in analysis.RULES
+    if native:
+        import workbench_projects
+        if mod not in workbench_projects.CHECKS or scope != "Full":
+            raise ValueError("Choose a registered project and Full for its offline checks")
+    if not (mod == "wands" and branch == "playtest") and not re.fullmatch(r"main|feature/[a-z0-9][a-z0-9.-]*", branch):
         raise ValueError("Use a registered mod and main or feature/name")
     if create:
-        if branch == "main":
+        if not branch.startswith("feature/"):
             raise ValueError("Choose a new feature name")
         subprocess.run(["pwsh", "-NoProfile", "-File", str(wb.HOME / "Feature.ps1"), "Start", mod,
                         branch.split("/")[1]], cwd=wb.HOME, check=True, stdout=subprocess.PIPE)
-    spec = queue.build_spec(mod, branch, scope, False)
-    ownership = workbench_ownership.review(mod, spec["checkout"], intent=title + " " + acceptance)
+    spec = queue.request(mod, branch, scope, False)
+    ownership = (dict(required=False) if native else
+                 workbench_ownership.review(mod, spec["checkout"], intent=title + " " + acceptance))
     key = "flow-" + uuid.uuid4().hex
     work = dict(mod=mod, branch=branch, title=title, acceptance=acceptance, owner=owner, scope=scope,
                 checkout=spec["checkout"], initialRevision=spec["revision"], targets=spec["targets"], roles=ROLES, ownership=ownership)
@@ -58,11 +64,17 @@ def submit(key, parity=None, offline=False, fresh=False, pilot=False):
     with wb.database(True) as con:
         work = lookup(con, "workflow", key)
     mod, branch, scope = (work[k] for k in ("mod", "branch", "scope"))
-    spec = queue.build_spec(mod, branch, scope, offline)
+    spec = queue.request(mod, branch, scope, offline)
     if spec["dirty"] or spec["checkout"] != work["checkout"]:
         raise ValueError("Commit the change in the assigned worktree before submitting it")
     base = work["initialRevision"] if work["initialRevision"] != spec["revision"] else None
-    plan = analysis.regress(mod, branch, base, scope)
+    native = spec["kind"] == "project"
+    if native:
+        import workbench_projects
+        pilot = True
+        plan = workbench_projects.plan(spec)
+    else:
+        plan = analysis.regress(mod, branch, base, scope)
     queue.assert_pinned(spec)
     if pilot:
         import workbench_pilot
@@ -75,7 +87,7 @@ def submit(key, parity=None, offline=False, fresh=False, pilot=False):
         last = next((s for s in history if s["step"] == "submit"), None)
         if last and last["queueId"] and queue.lookup(con,last["queueId"])["state"] in queue.PENDING:
             raise ValueError("Wait for the active attempt or cancel queued work before resubmitting")
-        job = None if fresh else queue.reusable_parity(con, spec)
+        job = None if fresh or native else queue.reusable_parity(con, spec)
         if pilot and not workbench_pilot.reusable(con, graph, job):
             job = None
         if parity and (not job or job["id"] != parity):
@@ -141,7 +153,7 @@ def report(key, submission, step, result, owner, note, decision=None):
     if step == "verify" and result == "pass":
         with wb.database(True) as con:
             candidate = lookup(con, "workflow", key)
-        if (candidate["mod"] != "brine" and candidate["scope"] == "Full"
+        if (candidate["mod"] in analysis.RULES and candidate["mod"] != "brine" and candidate["scope"] == "Full"
                 and candidate["branch"].startswith("feature/")):
             import workbench_gate as gate
             import workbench_changes as changes
@@ -290,8 +302,9 @@ def status(con, work, assessment=None):
     if (flagged or last["plan"].get("ownership", {}).get("required")) and checks.get("ownership") != "pass":
         missing.insert(0, "minecraft_ecosystem_reviewer")
     if build != "PASS":
-        missing.append("parity")
-    if work["mod"] != "brine" and work["scope"] == "Full" and work["branch"].startswith("feature/"):
+        missing.append("parity" if work["mod"] in analysis.RULES else "project checks")
+    result = None
+    if work["mod"] in analysis.RULES and work["mod"] != "brine" and work["scope"] == "Full" and work["branch"].startswith("feature/"):
         import workbench_changes
         try:
             result = assessment or workbench_changes.change(work["mod"], work["branch"])
@@ -324,8 +337,8 @@ def show(key):
 
 def remember(mod, category, title, note, source, replaces=None):
     required(title,note)
-    if mod not in analysis.RULES:
-        raise ValueError("Choose a registered mod")
+    if mod not in wb.catalog()[0]:
+        raise ValueError("Choose a registered project")
     with wb.database() as con:
         con.execute("BEGIN IMMEDIATE")
         event = con.execute("SELECT kind,detail FROM events WHERE id=?", (source,)).fetchone()
@@ -385,8 +398,8 @@ def commands(sub):
     submitter = modes.add_parser("submit")
     submitter.add_argument("key")
     submitter.add_argument("--parity")
-    submitter.add_argument("--pilot", action="store_true",
-                           help="Defer Full integrations to queue pilot <submission> --run")
+    submitter.add_argument("--pilot", "--parallel", action="store_true",
+                           help="Run project checks with queue parallel <submission> --run")
     submitter.add_argument("--fresh", action="store_true", help="Queue a fresh build even when a clean pass matches")
     submitter.add_argument("--offline",action="store_true")
     handoff = modes.add_parser("report")

@@ -22,6 +22,31 @@ from playtest.sync_jar import digest
 TARGET = "26.3-fabric"
 
 
+class ProjectCommands(unittest.TestCase):
+    @unittest.skipUnless(os.name == "nt", "Windows Gradle wrapper")
+    def test_guarded_tasks_keep_single_build_intact_and_limit_wands_configuration(self):
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder)
+            key = "a" * 32
+            (home/".workbench"/"runs"/key).mkdir(parents=True)
+            (home/"tools").mkdir()
+            shutil.copyfile(WORKSPACE/"Invoke-WorkbenchJob.ps1", home/"Invoke-WorkbenchJob.ps1")
+            (home/"Invoke-MinecraftCheck.ps1").write_text(
+                "param($JobId,$Kind,$Checkout,$GradleTarget,$Run)\n"
+                "if($Kind -ne 'Build' -or !$JobId) { throw 'Missing job guard' }\n"
+                "$workbenchLockMilliseconds = 0\n& $Run\n")
+            (home/"gradlew.bat").write_text("@echo %* > tasks.txt\n")
+            (home/"tools/workbench_queue.py").write_text(
+                "import json,os,sys\nif sys.argv[2]=='load': print(json.dumps(dict(kind='project',"
+                "mod=os.environ['TEST_PROJECT'],checkout=os.getcwd(),targets=['26.1.2-fabric','26.1.2-neoforge'])))\n")
+            for mod, tasks in [("minecraft-toolkit", ["build"]),
+                               ("wands", [":26.1.2-fabric:build",":26.1.2-neoforge:build","--configure-on-demand"])]:
+                subprocess.run(["pwsh","-NoProfile","-File","Invoke-WorkbenchJob.ps1","-Id",key],cwd=home,
+                               env=dict(os.environ,TEST_PROJECT=mod),check=True,timeout=30)
+                self.assertEqual((home/"tasks.txt").read_text().split(),
+                                 tasks+["--offline","--console=plain","-PskipPlaytestSync"])
+
+
 class QueueTest(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()

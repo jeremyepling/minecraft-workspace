@@ -379,7 +379,7 @@ def checks(args, projects, contracts):
     if any(not (args.root / p["checkout"] / ".git").exists() for p in projects.values()):
         return
     state = snapshot(args.root, projects, projects.keys())
-    groups = {c["scenario"] for c in contracts} | {"build-" + p["key"] for p in projects.values() if p["kind"] == "mod"}
+    groups = {c["scenario"] for c in contracts if c["type"] != "pack"} | {"build-" + p["key"] for p in projects.values() if p["kind"] == "mod"}
     for name in sorted(groups):
         if args.scenario and args.scenario != name:
             continue

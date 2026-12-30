@@ -7,6 +7,7 @@ from statistics import median
 from pathlib import Path
 
 import workbench as wb
+import workbench_analysis as analysis
 import workbench_changes as changes
 import workbench_integrations as checks
 import workbench_java as java
@@ -14,7 +15,7 @@ import workbench_queue as queue
 from workbench_evidence import lookup
 
 
-MODS = ("builders-workshop", "frenchies")
+MODS = frozenset(analysis.RULES)
 FAST = "26.3-fabric"
 
 
@@ -27,6 +28,21 @@ def pins(spec):
     tools = ("Invoke-MinecraftParity.ps1", "Invoke-MinecraftCheck.ps1", "Invoke-WorkbenchJob.ps1",
              "tools/WorkbenchMemory.ps1", "tools/workbench_java.py", "tools/workbench_queue.py",
              "tools/workbench_pilot.py", "tools/ecosystem.py", "worlds/field-day.json", "ecosystem.json")
+    if spec["kind"] == "project":
+        import workbench_projects as projects
+        files = ("Invoke-WorkbenchJob.ps1", "tools/workbench_queue.py", "tools/workbench_projects.py",
+                 "tools/workbench_pilot.py", "ecosystem.json")
+        if spec["mod"] in projects.GRADLE:
+            files += ("Invoke-MinecraftCheck.ps1", "tools/WorkbenchMemory.ps1", "tools/workbench_java.py")
+        return dict(build=spec, runtime=projects.runtime(spec),
+                    files={file: checks.source_digest(wb.HOME / file) for file in files})
+    if spec["mod"] == "brine":
+        import subprocess
+        runtime = java.resolve(spec["targets"])
+        return dict(build=spec, java=runtime["targets"], jdks={str(v): checks.digest(Path(home) / "release")
+                    for v, home in runtime["homes"].items()},
+                    node=subprocess.check_output(["node", "--version"], text=True).strip(),
+                    files={file: checks.source_digest(wb.HOME / file) for file in tools if file != "worlds/field-day.json"})
     project = wb.catalog()[0][spec["mod"]]
     toolkit = wb.ecosystem.properties(Path(spec["checkout"]) / project["toolkitProperties"])
     runtime = java.resolve(spec["targets"])
@@ -46,19 +62,36 @@ def integration_inputs(assessment):
     return dict(base=assessment["base"], checks=rows)
 
 
+def assessment(spec):
+    if spec["mod"] == "brine" or spec["kind"] == "project":
+        return dict(revision=spec["revision"], base=spec["revision"], items=[], passed=True)
+    return changes.change(spec["mod"], spec["branch"], offline=spec["offline"])
+
+
+def receipt_for(con, spec, pilot):
+    if spec["kind"] != "project":
+        return queue.reusable_parity(con, spec)
+    # Never treat a project check as a parity receipt, even on the same revision.
+    latest = next((j for j in wb.queue_rows(con) if j["spec"] == spec and j["state"] != "CANCELLED"), None)
+    if (latest and latest["id"] == pilot["full"] and latest["state"] == "PASS"
+            and latest.get("buildPin") == pilot["buildPin"] and latest.get("projectChecks") == spec["targets"]):
+        return dict(id=latest["id"], queueId=latest["id"])
+
+
 def graph(spec, plan):
     mod, branch = spec["mod"], spec["branch"]
-    if (mod not in MODS or not branch.startswith("feature/") or spec["dirty"] or
-            spec["scope"] != "Full" or FAST not in spec["targets"]):
-        raise ValueError("Pilot requires a clean Full feature of Block & Brush or Frenchies")
-    assessment = changes.change(mod, branch, offline=spec["offline"])
-    if assessment["revision"] != spec["revision"] or plan["targets"] != spec["targets"]:
+    project = spec["kind"] == "project"
+    if (spec["dirty"] or spec["scope"] != "Full" or
+            (not project and (mod not in MODS or not branch.startswith("feature/") or FAST not in spec["targets"]))):
+        raise ValueError("Parallel runs require a clean Full submission and a feature branch for parity")
+    review = assessment(spec)
+    if review["revision"] != spec["revision"] or plan["targets"] != spec["targets"]:
         raise queue.Superseded("Submission changed during planning")
     build = pins(spec)
-    inputs = dict(build, integrations=integration_inputs(assessment), scenarios=plan["checks"])
+    inputs = dict(build, integrations=integration_inputs(review), scenarios=plan["checks"])
     queue.assert_pinned(spec)
     return dict(inputs=inputs, digest=identity(inputs), buildPin=identity(build),
-                firstPin=identity(pins(dict(spec, targets=[FAST], scope="Iterate"))))
+                firstPin=None if project else identity(pins(dict(spec, targets=[FAST], scope="Iterate"))))
 
 
 def reusable(con, graph, receipt):
@@ -86,6 +119,8 @@ def enqueue(con, spec, graph, parity, fresh):
         if fresh:
             raise ValueError("Matching Full work already in progress. Join it or wait before --fresh.")
         return dict(graph, first=existing.get("after"), full=existing["id"])
+    if spec["kind"] == "project":
+        return dict(graph, first=None, full=queue.insert(con, spec, build_pin=graph["buildPin"]))
     quick = dict(spec, targets=[FAST], scope="Iterate")
     existing = same(quick, graph["firstPin"])
     if existing:
@@ -95,25 +130,28 @@ def enqueue(con, spec, graph, parity, fresh):
     return dict(graph, first=first, full=queue.insert(con, spec, after=first, build_pin=graph["buildPin"]))
 
 
-def progress(con, row, assessment):
+def progress(con, row, review):
     """Re-evaluate the live inputs and latest receipts before accepting pilot evidence."""
     pilot = row["pilot"]
     spec = pilot["inputs"]["build"]
     try:
-        if (assessment["revision"] != row["revision"] or
-                pilot["digest"] != identity(dict(pins(spec), integrations=integration_inputs(assessment),
+        if review is None:
+            queue.assert_pinned(spec)
+            review = assessment(spec)
+        if (review["revision"] != row["revision"] or
+                pilot["digest"] != identity(dict(pins(spec), integrations=integration_inputs(review),
                                                   scenarios=row["plan"]["checks"]))):
             return dict(status="STALE", next="resubmit changed inputs")
-        receipt = queue.reusable_parity(con, spec)
+        receipt = receipt_for(con, spec, pilot)
         if not receipt or (pilot["full"] and receipt.get("queueId") != pilot["full"]) or (
                 row["parityId"] and row["parityId"] != receipt["id"]):
-            return dict(status="PENDING", next="check latest parity attempt")
-        if not assessment["passed"]:
+            return dict(status="PENDING", next="check latest project run" if spec["kind"] == "project" else "check latest parity attempt")
+        if not review["passed"]:
             return dict(status="PENDING", next="review affected integrations")
         completed = next((r for r in wb.rows(con, "pilot") if r["submission"] == row["id"]), None)
         if completed and completed["digest"] == pilot["digest"] and completed["passed"]:
             return dict(status="PASS", receipt=completed["id"])
-        return dict(status="PENDING", next="queue pilot " + row["id"] + " --run")
+        return dict(status="PENDING", next="queue parallel " + row["id"] + " --run")
     except checks.ERRORS as exc:
         return dict(status="BLOCKED", next=str(exc))
 
@@ -150,20 +188,25 @@ def execute(key):
         with queue.turn(wb.DATA / ("pilot-" + pilot["digest"] + ".lock"), timeout=3600):
             current(key)
             with wb.database(True) as con:
-                receipt = queue.reusable_parity(con, spec)
+                receipt = receipt_for(con, spec, pilot)
                 if not receipt or (pilot["full"] and receipt.get("queueId") != pilot["full"]) or (
                         row["parityId"] and row["parityId"] != receipt["id"]):
                     raise ValueError("Latest Full receipt changed or missing")
-                result["parityId"] = receipt["id"]
+            if spec["kind"] == "project":
+                result.update(projectJob=receipt["id"], checks=spec["targets"], passed=True)
+                with wb.database() as writer:
+                    wb.append(writer, "pilot", wb.now(), result)
+                return result
+            result["parityId"] = receipt["id"]
             mod, branch = spec["mod"], spec["branch"]
-            before = changes.change(mod, branch, offline=spec["offline"])
+            before = assessment(spec)
             if any(r["status"] not in ("PASS", "PENDING", "UNAVAILABLE") for r in before["items"]):
                 raise ValueError("Inspect affected integration failures or active attempts before an explicit retry.")
             result["integrationStarted"] = wb.now()
             if not before["passed"]:
                 changes.change(mod, branch, run=True, offline=spec["offline"])
             current(key)
-            after = changes.change(mod, branch, offline=spec["offline"])
+            after = assessment(spec)
             with wb.database(True) as con:
                 latest = queue.reusable_parity(con, spec)
                 if not latest or latest["id"] != result["parityId"]:
@@ -230,9 +273,11 @@ def command(args):
     if args.preview:
         if args.submissions:
             raise ValueError("Preview needs a mod and branch only")
-        import workbench_analysis as analysis
         mod, branch = args.preview
-        spec = queue.build_spec(mod, branch, "Full", False)
+        spec = queue.request(mod, branch, "Full", False)
+        if spec["kind"] == "project":
+            import workbench_projects as projects
+            return graph(spec, projects.plan(spec))
         return graph(spec, analysis.regress(mod, branch, None, "Full"))
     if args.history is not None or args.audit_failures:
         if args.submissions:

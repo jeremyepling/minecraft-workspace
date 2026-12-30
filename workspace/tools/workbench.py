@@ -17,7 +17,7 @@ import ecosystem
 HOME = ecosystem.WORKSPACE
 DATA = HOME / ".workbench"
 DB = DATA / "history.sqlite3"
-TRACKED_KINDS = {"mod", "client", "modpack", "workspace"}
+TRACKED_KINDS = {"mod", "client", "modpack", "workspace", "guide", "library", "fork"}
 STAGES = ("planned", "active", "decision", "review", "done")
 
 
@@ -286,7 +286,7 @@ def matrix(projects, contracts, states, receipts):
     for row in receipts:
         latest.setdefault((row["target"], row["check"]), row)
     mods = [m for m, p in projects.items() if p["kind"] == "mod"]
-    groups = sorted({c["scenario"] for c in contracts} | {"build-" + m for m in mods})
+    groups = sorted({c["scenario"] for c in contracts if c["type"] != "pack"} | {"build-" + m for m in mods})
     for target in sorted({t for mod in mods for t in projects[mod]["targets"]}):
         for name in groups:
             keys, definition = ecosystem.scenario_inputs(contracts, name)
@@ -357,9 +357,10 @@ def snapshot():
         folder = HOME.parent / p["checkout"]
         if not (folder / ".git").exists():
             continue
-        if p["kind"] in TRACKED_KINDS or p["kind"] == "fork":
-            states.update(ecosystem.snapshot(HOME.parent, projects, [key]))
         if p["kind"] in TRACKED_KINDS:
+            states.update(ecosystem.snapshot(HOME.parent, projects, [key]))
+        if p["kind"] in TRACKED_KINDS and p["kind"] != "fork":
+            # Fork checkouts include retained upstream work. Track only explicitly started features.
             for block in ecosystem.git(folder, "worktree", "list", "--porcelain").split("\n\n"):
                 info = dict(line.split(" ", 1) for line in block.splitlines() if " " in line)
                 ref = info.get("branch", "").removeprefix("refs/heads/")

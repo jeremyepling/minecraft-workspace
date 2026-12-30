@@ -1,5 +1,7 @@
 # Minecraft project map
 
+Use the [project map and parallel commands](docs/workbench-pilot.md) to distinguish standalone parity, Brine, Riverside, Factory Field Guide, Toolkit and Wands. The [project check decision](docs/decisions/012-project-checks.md) defines the evidence boundaries.
+
 The [Workbench scheduler](docs/decisions/007-workbench-scheduler.md) coordinates local checkouts and available memory. [Pack tests](docs/workbench.md#modpack-memory) use reviewed client and server heap budgets for the exact export.
 
 [Integration checks](docs/decisions/009-integration-checks.md) run through Workbench across both loaders. The owning mods select official provider runtimes and supply the gameplay assertions. See [the matrix](docs/workbench.md#integration-checks).

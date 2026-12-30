@@ -1,0 +1,123 @@
+"""Registered project checks that cannot produce standalone parity receipts."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+import workbench as wb
+
+CHECKS = {
+    "riverside": ["pack", "knowledge", "guide-navigation"],
+    "factory-field-guide": ["relay", "server", "example", "navigation"],
+    "wands": ["26.1.2-fabric", "26.1.2-neoforge"],
+    "minecraft-toolkit": ["library-build"],
+}
+GRADLE = {"wands", "minecraft-toolkit"}
+
+
+def inventory():
+    for key, p in wb.catalog()[0].items():
+        path = wb.HOME.parent / p["checkout"]
+        mode = {"mod": "standalone", "client": "pack-client"}.get(p["kind"])
+        yield dict(project=key, branch=p["branch"], checkout=p["checkout"], installed=(path/".git").exists(),
+                   checks=CHECKS.get(key, p["targets"] if mode else []),
+                   parallel=mode or ("guarded-build" if key in GRADLE else
+                                     "offline" if key in CHECKS else None))
+
+
+def spec(mod, branch, scope, path):
+    if scope != "Full":
+        raise ValueError("Use Full for the complete project-specific checks")
+    git = wb.ecosystem.git
+    revision = git(path, "rev-parse", "HEAD")
+    if git(path, "status", "--porcelain"):
+        raise ValueError("Commit the project changes before scheduling checks")
+    admin = git(path, "rev-parse", "--absolute-git-dir").lower()
+    result = dict(mod=mod, branch=branch, revision=revision, checkout=str(path), dirty=None,
+                  scope=scope, kind="project", offline=True, resources=["checkout:" + admin],
+                  targets=CHECKS[mod])
+    if mod == "riverside":
+        manifest = subprocess.check_output(["git", "show", revision + ":riverside/pack.json"], cwd=path)
+        pack = json.loads(manifest)
+        guide = wb.HOME.parent / wb.catalog()[0]["factory-field-guide"]["checkout"]
+        readme = subprocess.check_output(["git", "show", revision + ":riverside/README.md"], cwd=path, text=True, encoding="utf8")
+        pins = re.findall(r"FIELD_GUIDE_ROOT[^\n]*?([a-f0-9]{40})", readme)
+        if len(pins) != 1 or git(guide, "rev-parse", "--verify", pins[0] + "^{commit}") != pins[0]:
+            raise ValueError("Missing or ambiguous local Factory Field Guide revision for Riverside")
+        result["guide"] = dict(checkout=str(guide.resolve()), revision=pins[0])
+        result["pack"] = dict(game=pack["game"], loader=pack["loader"],
+                              manifestSha256=hashlib.sha256(manifest).hexdigest())
+    return result
+
+
+def plan(build):
+    return dict(build, checks=[dict(name=name) for name in build["targets"]],
+                ownership=dict(required=False), gaps=["No gameplay, deployment or release approval"])
+
+
+def runtime(build):
+    if build["mod"] in GRADLE:
+        import workbench_java
+        java = workbench_java.resolve(build["targets"] if build["mod"] == "wands" else ["26.3-fabric"])
+        return dict(launch=java["launch"], jdks={str(v): hashlib.sha256((Path(home)/"release").read_bytes()).hexdigest()
+                                                  for v, home in java["homes"].items()})
+    root = wb.HOME / ".tools/project-checks"
+    jsdom = root / "node_modules/jsdom/package.json"
+    return dict(python=sys.version, node=subprocess.check_output(["node", "--version"], text=True).strip(),
+                jsdom=json.loads(jsdom.read_text())["version"] if jsdom.exists() else None,
+                pythonPackages=sorted(p.name for p in (root/"python").glob("*.dist-info")))
+
+
+def offline(build, folder):
+    # Only tracked files from this exact commit. Never run an importer, relay or sync against a profile.
+    tools = wb.HOME / ".tools/project-checks"
+    env = dict(os.environ, NODE_PATH=str(tools/"node_modules"), PYTHONPATH=str(tools/"python"),
+               PYTHONUTF8="1", PYTHONNOUSERSITE="1")
+    with tempfile.TemporaryDirectory(dir=folder) as temp:
+        root = Path(temp)
+        archive = root / "source.zip"
+        subprocess.run(["git", "archive", "--format=zip", "-o", str(archive), build["revision"]],
+                       cwd=build["checkout"], check=True)
+        source = root / "source"
+        with zipfile.ZipFile(archive) as files:
+            files.extractall(source)
+        def run(*args):
+            p = subprocess.run(args, cwd=source, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                               text=True, encoding="utf8", errors="replace", timeout=240)
+            print(p.stdout, flush=True)
+            p.check_returncode()
+            return p.stdout
+        def tests(script):
+            text = run(sys.executable, "-B", script)
+            if not re.search(r"(?m)^Ran [1-9]\d* tests? in ", text) or not re.search(r"(?m)^OK$", text):
+                raise ValueError(f"{script} has missing or skipped checks. Inspect test dependencies.")
+        if runtime(build)["jsdom"] != "26.1.0":
+            raise ValueError("Install jsdom 26.1.0 in .tools/project-checks")
+        if build["mod"] == "riverside":
+            if hashlib.sha256((source/"riverside/pack.json").read_bytes()).hexdigest() != build["pack"]["manifestSha256"]:
+                raise ValueError("Archived pack manifest differs from the committed pins")
+            guide = build["guide"]
+            subprocess.run(["git", "archive", "--format=zip", "-o", str(root/"guide.zip"), guide["revision"]],
+                           cwd=guide["checkout"], check=True)
+            with zipfile.ZipFile(root/"guide.zip") as files:
+                files.extractall(root/"compiler")
+            env["FIELD_GUIDE_ROOT"] = str(root/"compiler")
+            tests("riverside/test_pack.py")
+            tests("riverside/test_knowledge.py")
+            output = run("node", "riverside/checks/guide.cjs", "riverside/guide/index.html")
+            if not re.search(r"PASS [1-9]\d* quests,", output):
+                raise ValueError("Guide navigation was not confirmed")
+        elif build["mod"] == "factory-field-guide":
+            tests("desktop/test_relay.py")
+            if "Server checks passed" not in run("node", "test.mjs"):
+                raise ValueError("Server checks did not finish")
+            run(sys.executable, "-B", "field_guide.py", "examples/orchard.json", "out.html")
+            if "Independent two-region guide passed" not in run("node", "test-pack.cjs", "out.html"):
+                raise ValueError("Example guide did not pass")
+        else:
+            raise ValueError("Unsupported offline project")

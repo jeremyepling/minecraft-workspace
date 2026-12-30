@@ -25,7 +25,7 @@ class WorkbenchTest(unittest.TestCase):
         for path in ["ecosystem.json", "tools/workbench.html", "tools/workbench.py", "tools/workbench_integrations.py",
                      "tools/workbench_private_checkouts.py", "tools/workbench_changes.py", "tools/workbench_storage.py", "tools/workbench_disk.py", "tools/workbench_archive.py",
                      "tools/workbench_java.py", "tools/workbench_survival.py",
-                     "tools/workbench_mcp.py", "tools/workbench_analysis.py", "tools/workbench_ownership.py", "tools/workbench_queue.py",
+                     "tools/workbench_mcp.py", "tools/workbench_analysis.py", "tools/workbench_ownership.py", "tools/workbench_projects.py", "tools/workbench_queue.py",
                      "tools/workbench_evidence.py", "tools/workbench_recovery.py", "tools/workbench_flow.py", "tools/workbench_regression.py",
                      "tools/workbench_maintenance.py", "tools/workbench_release.py", "tools/workbench_watch.py",
                      "tools/workbench_marketing.py", "tools/workbench_showcase.py", "tools/workbench_dependencies.py",
@@ -45,9 +45,16 @@ class WorkbenchTest(unittest.TestCase):
         self.assertEqual([k for k, _, _ in workbench_archive.projects()].count("riverside"), 1)
         self.assertEqual(self.projects["riverside"]["kind"], "modpack")
         self.assertFalse(self.projects["riverside"]["profiles"])
+        catalog = {r["project"]:r for r in mcp.call("minecraft_projects", {})}
+        self.assertEqual(catalog["brine"]["parallel"], "pack-client")
+        self.assertEqual(catalog["riverside"]["parallel"], "offline")
+        self.assertEqual(catalog["factory-field-guide"]["parallel"], "offline")
+        self.assertEqual(catalog["wands"]["branch"], "playtest")
+        self.assertEqual(catalog["minecraft-toolkit"]["parallel"], "guarded-build")
+        self.assertIsNone(catalog["minecraft-workspace"]["parallel"])
         with self.assertRaises(ValueError):
             wb.plan("riverside", "Full")
-        for key in ("brine", "riverside", "minecraft-workspace"):
+        for key in ("brine", "riverside", "factory-field-guide", "minecraft-workspace"):
             path = self.home.parent / self.projects[key]["checkout"]
             path.mkdir()
             subprocess.run(["git", "init", "-q", "-b", "main"], cwd=path, check=True)

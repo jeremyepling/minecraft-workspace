@@ -154,6 +154,16 @@
       "exports": false
     },
     {
+      "key": "factory-field-guide",
+      "kind": "guide",
+      "repository": "jeremyepling/factory-field-guide",
+      "checkout": "factory-field-guide",
+      "branch": "main",
+      "owns": "Reusable campaign compiler, private guide and progress relay",
+      "profiles": false,
+      "exports": false
+    },
+    {
       "key": "minecraft-workspace",
       "kind": "workspace",
       "repository": "jeremyepling/minecraft-workspace",
@@ -165,6 +175,13 @@
     }
   ],
   "contracts": [
+    {
+      "id": "riverside-guide",
+      "type": "pack",
+      "projects": ["riverside", "factory-field-guide", "brine"],
+      "scenario": "riverside-guide",
+      "expect": "Riverside owns authored v1 quest IDs. Factory Field Guide renders the document and relays progress. Brine owns the in-game adapter."
+    },
     {
       "id": "hammer-diagnostics",
       "type": "optional",

@@ -34,6 +34,46 @@ class PilotTest(unittest.TestCase):
     def submit(self, key="flow-1"):
         return flow.submit(key, pilot=True, offline=True)
 
+    def test_all_standalone_mods_and_pack_client(self):
+        for mod in ("hammer", "florafauna", "builders-workshop", "frenchies", "brine"):
+            with self.subTest(mod=mod):
+                self.change.reset_mock()
+                self.spec["mod"] = mod
+                graph = pilot.graph(self.spec, self.plan)
+                self.assertTrue(graph["firstPin"])
+                if mod == "brine":
+                    self.change.assert_not_called()
+                    self.assertFalse(graph["inputs"]["integrations"]["checks"])
+                else:
+                    self.change.assert_called_once()
+
+    def test_native_receipt_never_counts_as_parity_and_newer_failure_blocks(self):
+        import workbench_projects as projects
+        self.spec.update(kind="project", mod="riverside", targets=projects.CHECKS["riverside"])
+        with patch.object(queue, "request", return_value=self.spec), patch.object(queue, "reusable_parity") as parity:
+            one = self.submit()
+            self.assertIsNone(one["pilot"]["first"])
+            self.assertEqual(self.submit("flow-2")["queueId"], one["queueId"])
+            key = one["queueId"]
+            with wb.database() as con:
+                job = queue.lookup(con, key)
+                queue.save(con, job, "RUNNING")
+            with self.assertRaises(ValueError):
+                queue.worker(key, "pass")
+            queue.worker(key, "checked")
+            queue.worker(key, "pass")
+            with patch.object(queue, "run", return_value={key:"PASS"}):
+                actual = pilot.execute(one["id"])
+            self.assertTrue(actual["passed"], actual)
+            self.assertNotIn("parityId", actual)
+            with wb.database() as con:
+                self.assertEqual(pilot.progress(con, one, None)["status"], "PASS")
+                retry = queue.insert(con, self.spec)
+                queue.complete(con, queue.lookup(con, retry), "FAIL")
+                self.assertNotEqual(pilot.progress(con, one, None)["status"], "PASS")
+            parity.assert_not_called()
+            self.change.assert_not_called()
+
     def test_join_concurrent_work_and_block_failed_dependency(self):
         one = self.submit()
         first, full = one["pilot"]["first"], one["queueId"]

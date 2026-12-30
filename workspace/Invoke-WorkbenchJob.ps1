@@ -12,6 +12,22 @@ try {
     try {
         if ($spec.kind -eq 'parity') {
             & "$PSScriptRoot/Invoke-MinecraftParity.ps1" -Checkout $spec.checkout -Scope $spec.scope -Offline:$spec.offline -QueueId $Id
+        } elseif ($spec.kind -eq 'project') {
+            if ($spec.mod -in 'minecraft-toolkit','wands') {
+                $javaTargets = if ($spec.mod -eq 'wands') { $spec.targets } else { @('26.3-fabric') }
+                & "$PSScriptRoot/Invoke-MinecraftCheck.ps1" -JobId $Id -Kind Build -Checkout $spec.checkout -GradleTarget $javaTargets -Run {
+                    & python -B $entry $Id start $workbenchLockMilliseconds
+                    [string[]]$tasks = if ($spec.mod -eq 'wands') {
+                        ':26.1.2-fabric:build', ':26.1.2-neoforge:build', '--configure-on-demand'
+                    } else { 'build' }
+                    & ./gradlew.bat @tasks --offline --console=plain -PskipPlaytestSync
+                    if ($LASTEXITCODE) { throw 'Project build failed' }
+                    & python -B $entry $Id checked
+                }
+            } else {
+                & python -B $entry $Id start 0
+                & python -B $entry $Id offline
+            }
         } elseif ($spec.kind -in 'verify','prepare') {
             # Only immutable artifacts and private outputs. Never run Gradle here.
             & python -B $entry $Id start 0

@@ -14,7 +14,7 @@ import xml.etree.ElementTree as ET
 import workbench as wb
 from workbench_maintenance import SCENARIOS
 
-METRIC_MODS = set(SCENARIOS) | {"brine", "riverside", "minecraft-workspace"}
+METRIC_MODS = set(SCENARIOS) | {"brine", "riverside", "factory-field-guide", "wands", "minecraft-toolkit", "minecraft-workspace"}
 
 
 def register(sub, extra):
