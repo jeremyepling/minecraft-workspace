@@ -158,6 +158,36 @@
         "https://www.curseforge.com/minecraft/modpacks/best-vanilla-world-2"
       ],
       "basis": "Round up from the manifest with extra space. Allow 8 GiB over the 4G server variables.txt default."
+    },
+    {
+      "pack": "Personal 26.1.2 Fabric 2026-12-29",
+      "minecraft": "26.1.2",
+      "loader": "fabric-0.20.1",
+      "manifestSha256": "7487d159cade52a1825d2963e2d11d8e7cc2e66383ea187f835aac40b5ba672a",
+      "manifestMiB": 6144,
+      "clientGiB": 6,
+      "serverGiB": 4,
+      "reviewed": "2026-12-29",
+      "sources": [
+        "Local Modrinth profile 26.1.2 Fabric and launcher memory setting",
+        "Private Workbench export 2612-gameplay/inputs/fabric.zip"
+      ],
+      "basis": "Local test client with 28 JARs and Complementary Reimagined. Use the configured 6 GiB client heap for singleplayer. No distributed server or author guidance exists. The 4 GiB server value is a local estimate only."
+    },
+    {
+      "pack": "Personal 26.1.2 NeoForge 2026-12-29",
+      "minecraft": "26.1.2",
+      "loader": "neoforge-26.1.2.130",
+      "manifestSha256": "44729777f732a3ce74f98faab9242e2e770c2886a56bf78ec36a4b62095d0d49",
+      "manifestMiB": 6144,
+      "clientGiB": 6,
+      "serverGiB": 4,
+      "reviewed": "2026-12-29",
+      "sources": [
+        "Local Modrinth profile 26.1.2 NeoForge and launcher memory setting",
+        "Private Workbench export 2612-gameplay/inputs/neoforge.zip"
+      ],
+      "basis": "Local test client with 28 JARs and Complementary Reimagined. Use the configured 6 GiB client heap for singleplayer. No distributed server or author guidance exists. The 4 GiB server value is a local estimate only."
     }
   ]
 }
