@@ -1,0 +1,9 @@
+{
+  "name": "minecraft-workbench-dashboard",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "python -B ../tools/workbench_dashboard.py",
+    "validate": "node scripts/validate-artifact.mjs"
+  }
+}

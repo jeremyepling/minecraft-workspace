@@ -17,6 +17,12 @@ import workbench_analysis as analysis
 
 
 class WorkbenchTest(unittest.TestCase):
+    def test_retired_site_features_stay_with_workbench(self):
+        with wb.database() as con:
+            wb.append(con, "feature", wb.now(), {"mod":"workbench-private-site","branch":"feature/map"}, "old")
+            event = next(wb.rows(con,"feature"))
+            self.assertEqual((event["id"],event["mod"]), ("old","minecraft-workspace"))
+
     def test_atlas_history_keeps_event_identity(self):
         with wb.database() as con:
             wb.append(con, "feature", wb.now(), {"mod":"factory-field-guide","branch":"feature/sample"}, "old")
@@ -29,7 +35,7 @@ class WorkbenchTest(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.home = Path(temp.name) / "workspace"
         (self.home / "tools").mkdir(parents=True)
-        for path in ["ecosystem.json", "tools/workbench.html", "tools/workbench.py", "tools/workbench_integrations.py",
+        for path in ["ecosystem.json", "dashboard/worker/view.html", "dashboard/worker/map.js", "dashboard/worker/map.css", "tools/workbench_dashboard.py", "tools/workbench_network.py", "tools/workbench.py", "tools/workbench_integrations.py",
                      "tools/workbench_private_checkouts.py", "tools/workbench_changes.py", "tools/workbench_storage.py", "tools/workbench_disk.py", "tools/workbench_archive.py",
                      "tools/workbench_java.py", "tools/workbench_survival.py",
                      "tools/workbench_mcp.py", "tools/workbench_analysis.py", "tools/workbench_ownership.py", "tools/workbench_projects.py", "tools/workbench_queue.py",
@@ -96,7 +102,7 @@ class WorkbenchTest(unittest.TestCase):
         self.assertEqual(catalog["wands"]["branch"], "playtest")
         self.assertEqual(catalog["minecraft-toolkit"]["parallel"], "guarded-build")
         self.assertIsNone(catalog["minecraft-workspace"]["parallel"])
-        self.assertIsNone(catalog["workbench-private-site"]["parallel"])
+        self.assertNotIn("workbench-private-site",catalog)
         with self.assertRaises(ValueError):
             wb.plan("riverside", "Full")
         for key in ("brine", "riverside", "quest-atlas", "modpack-toolkit", "minecraft-workspace"):

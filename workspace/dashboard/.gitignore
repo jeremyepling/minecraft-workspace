@@ -1,0 +1,4 @@
+worker/index.js
+dist/
+node_modules/
+.openai/

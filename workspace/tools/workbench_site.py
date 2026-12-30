@@ -119,9 +119,11 @@ def health(data, remote=None):
         req = request.Request(origin + "/version", headers={"OAI-Sites-Authorization": "Bearer " + token})
         with request.build_opener(NoRedirect()).open(req, timeout=15) as response:
             remote = json.load(response)
-    local = next((n.get("expected") for n in data["network"]["nodes"]
-                  if n["mod"] == "workbench-private-site"), None)
-    return dict(version=data["version"], hosted=remote["version"],
+    node = next((n for n in data["network"]["nodes"] if n["mod"] == "minecraft-workspace"), {})
+    local = node.get("expected")
+    return dict(version=data["version"], hosted=remote["version"], build=remote.get("build"),
+                revision=remote.get("revision"), release=remote.get("state"),
+                publisher=node.get("delivery"),
                 state="synced" if remote["version"] >= data["version"] else "behind",
                 deployment="unknown" if not local or not remote.get("build") else
                            "matched" if local == remote["build"] else "different")
@@ -134,6 +136,9 @@ def sync():
 
 
 def watch():
+    import threading
+    import workbench_deploy
+    threading.Thread(target=workbench_deploy.watch, name="workbench-ui", daemon=True).start()
     sent = last_version = None
     poll_at = 0
     delay = 5
@@ -141,7 +146,7 @@ def watch():
         try:
             marker = (HOME / "version.css").read_text(encoding="ascii")
             state = (marker, *(p.stat().st_mtime_ns if p.exists() else 0 for p in
-                               (HOME/"history.sqlite3", HOME/"history.sqlite3-wal")))
+                               (HOME/"history.sqlite3", HOME/"history.sqlite3-wal", HOME/"ui-deploy.json")))
             if sent == state and time.monotonic() < poll_at:
                 time.sleep(5)
                 continue
@@ -188,7 +193,8 @@ if __name__ == "__main__":
     elif args.status:
         record = health(snapshot())
         print(json.dumps(record, indent=2))
-        if record["state"] != "synced" or record["deployment"] != "matched":
+        if (record["state"] != "synced" or record["deployment"] != "matched"
+                or record.get("publisher") != "verified" or record.get("release") != "live"):
             raise SystemExit(1)
     elif args.watch:
         watch()

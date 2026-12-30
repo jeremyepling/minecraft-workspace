@@ -1,0 +1,33 @@
+.network{padding:0 clamp(12px,2.4vw,34px) 20px;container-type:inline-size}
+.network .ok{--tone:var(--green)}
+.network .busy{--tone:var(--blue)}
+.network .bad{--tone:var(--red)}
+.network .warn{--tone:var(--warn)}
+.network .idle{--tone:var(--muted)}
+.netLegend{display:flex;flex-wrap:wrap;align-items:center;gap:6px 19px;color:var(--sub);font-size:12px;padding:14px 0}
+.netLegend span,.netState{display:flex;align-items:center;gap:7px}
+.netLegend span::before,.netState::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--tone);flex-shrink:0}
+.netCanvas{position:relative;display:grid;isolation:isolate;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:20px repeat(6,86px);gap:12px clamp(36px,7cqw,116px);padding:18px 35px 22px 20px;border-radius:12px;border:1px solid var(--line);background-color:var(--bg);background-image:radial-gradient(color-mix(in srgb,var(--sub) 16%,transparent) .9px,transparent 1px);background-size:16px 16px}
+.netCanvas>svg{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none;fill:none;stroke:color-mix(in srgb,var(--accent) 58%,transparent);stroke-width:1.6}
+.netCanvas path.lit{stroke:var(--accent);stroke-width:2.4}
+.netCanvas path.low{opacity:.28}
+.netCanvas h3{color:var(--muted);font-size:11px;letter-spacing:1.3px;text-transform:uppercase;grid-row:1;margin:0;align-self:center;font-weight:600}
+button.netCard{width:100%;background:var(--panel);display:flex;flex-direction:column;justify-content:center;gap:4px;align-items:stretch;text-align:left;color:var(--fg);border:1px solid color-mix(in srgb,var(--tone) 36%,var(--line));border-left:3px solid var(--tone);border-radius:9px;padding:9px 13px;overflow:hidden;box-shadow:0 2px 4px #0001}
+button.netCard:hover,button.netCard.selected,button.netCard:focus-visible{outline:2px solid var(--accent);outline-offset:2px;background:var(--raised);opacity:1}
+.netCard.faint{opacity:.44}
+.netCard strong{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600}
+.netCard svg{width:17px;height:17px}
+.netInfo{display:flex;justify-content:space-between;align-items:center}
+.netState{color:var(--tone);font-size:12px;font-weight:600}
+.netInfo code,.netCard small,.netNote{color:var(--sub);font-size:11.5px}
+.netCard small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.netNote{margin:12px 0}
+.netLink{width:100%;display:flex;align-items:center;gap:9px;padding:11px 4px;text-align:left;color:var(--fg)}
+.netLink span{margin-left:auto}
+.netLink svg{width:16px;height:16px}
+@container (max-width:760px){
+ .netCanvas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr));grid-template-rows:none;gap:10px;padding:12px}
+ .netCanvas h3,.netCanvas>svg{display:none}
+ .netCard{grid-area:auto!important;min-height:90px}
+ .netCard.faint{display:none}
+}

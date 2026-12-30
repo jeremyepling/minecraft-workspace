@@ -15,14 +15,6 @@ VERSION = re.compile(r"\d+(?:\.\d+){1,4}(?:[-+][a-zA-Z0-9.]+)?")
 PACK_TOOLS = ("modpack-toolkit", "quest-atlas")
 
 
-def build_id(root):
-    try:
-        source = [(root / "worker" / name).read_text(encoding="utf8") for name in ("view.html", "handler.js", "map.js", "map.css")]
-        return hashlib.sha256("\0".join(source).encode()).hexdigest()[:16]
-    except OSError:
-        return None
-
-
 def live_jobs(db, fallback):
     if not db.is_file():
         return fallback
@@ -115,7 +107,8 @@ def network(data, home):
     workspace = home.parent
     projects = json.loads((workspace/"ecosystem.json").read_text(encoding="utf-8-sig"))["projects"]
     jobs = live_jobs(home/"history.sqlite3", data.get("queue", []))
-    nodes, links = [], []
+    nodes, links, history = [], [], []
+    delivery_update = 0
     for project in projects:
         mod = project["key"]
         value = data["revisions"].get(mod, "")
@@ -132,9 +125,25 @@ def network(data, home):
         if mod == "riverside":
             for key, version in pins(path, revision, projects).items():
                 links.append([key,mod,version])
-        if mod == "workbench-private-site":
-            node["expected"] = build_id(path)
-            links.append(["minecraft-workspace",mod,"Snapshot"])
+        if mod == "minecraft-workspace":
+            import workbench_dashboard as ui
+            try:
+                node["expected"] = ui.build_id(ui.render(ui.sources(workspace/"dashboard"), "hosted"))
+            except (OSError, ValueError):
+                node["expected"] = None
+            try:
+                status_file = home/"ui-deploy.json"
+                deployment = json.loads(status_file.read_text(encoding="utf8"))
+                delivery_update = status_file.stat().st_mtime_ns // 1000
+                for item in deployment.get("history", [])[:8]:
+                    if (isinstance(item, dict) and SHORT.fullmatch(str(item.get("revision")))
+                            and item.get("state") in ("trial","live","rollback") and isinstance(item.get("at"),int)):
+                        history.append({k:item[k] for k in ("revision","at","state")})
+                node["hosted"] = deployment["build"] if re.fullmatch("[0-9a-f]{16}", deployment.get("build","")) else None
+                node["expected"] = deployment["expected"] if re.fullmatch("[0-9a-f]{16}", deployment.get("expected","")) else node["expected"]
+                node["delivery"] = deployment["state"] if deployment["state"] in ("verified","failed","rollback","pending") else None
+            except (OSError, TypeError, KeyError, ValueError):
+                pass
         repo = project["repository"].split("/")[-1]
         node["ci"] = github(workspace, repo, revision)
         matching = [j for j in jobs if j["mod"] == mod and j["kind"] in ("parity","project")]
@@ -155,4 +164,4 @@ def network(data, home):
     for node in nodes:
         if node.get("ci"):
             latest = max(latest, node["ci"]["observed"] * 1_000_000)
-    return dict(nodes=nodes, links=links, observedVersion=latest)
+    return dict(nodes=nodes, links=links, history=history, observedVersion=max(delivery_update, latest))

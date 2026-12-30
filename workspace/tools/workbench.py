@@ -97,6 +97,8 @@ def rows(con, kind):
             event["mod"] = "brine"
         if event.get("mod") == "factory-field-guide":
             event["mod"] = "quest-atlas"
+        if event.get("mod") == "workbench-private-site":
+            event["mod"] = "minecraft-workspace"
         yield event
 
 
@@ -541,7 +543,10 @@ def dashboard():
     data["disk"] = workbench_disk.latest()
     data["diskReview"] = workbench_disk.latest("disk-review")
     data["warnings"] = issues
-    template = (HOME / "tools/workbench.html").read_text(encoding="utf-8")
+    import workbench_dashboard
+    from workbench_network import network
+    data["network"] = network(data, DATA)
+    template = workbench_dashboard.local(HOME / "dashboard")
     output = publish_dashboard(template, data)
     return dict(path=str(output), warnings=issues, **{k: len(data[k]) for k in
                 ("features", "jobs", "queue", "reports", "receipts", "matrix", "triage", "explorations",

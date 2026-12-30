@@ -14,9 +14,10 @@ from pathlib import Path
 import json, subprocess, sys
 sys.path.insert(0, "tools")
 import workbench as wb
+import workbench_dashboard
 with wb.database():
     pass
-page = wb.publish_dashboard(Path("tools/workbench.html").read_text(encoding="utf8"),
+page = wb.publish_dashboard(workbench_dashboard.local(),
                             {"asOf":wb.now(), "features":[]})
 assert "/*DATA*/" not in page.read_text(encoding="utf8")
 requests = [dict(id=1,method="initialize",params={"protocolVersion":"2025-06-18"}),

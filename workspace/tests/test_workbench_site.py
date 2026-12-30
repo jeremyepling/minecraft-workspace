@@ -9,7 +9,7 @@ import workbench_site as site
 
 class SiteTests(unittest.TestCase):
     def test_deployment_health_is_independent_of_sync(self):
-        data = dict(version=11, network=dict(nodes=[dict(mod="workbench-private-site",expected="abc")]))
+        data = dict(version=11, network=dict(nodes=[dict(mod="minecraft-workspace",expected="abc")]))
         self.assertEqual(site.health(data,dict(version=11,build="def"))["deployment"], "different")
         self.assertEqual(site.health(data,dict(version=11))["deployment"], "unknown")
         self.assertEqual(site.health(data,dict(version=10,build="abc"))["state"], "behind")

@@ -137,6 +137,6 @@ Frenchies pins the [reusable build workflow](.github/workflows/ci.yml) by commit
 
 ## Private dashboard
 
-The separate owner-only Workbench site shows project connections in Map. Workbench reads the committed Riverside pins, queue results and available GitHub check records. Installation evidence compares the 26.3 Fabric jar to the checked artifact when both are available. A passing build alone does not prove deployment or gameplay.
+The [owner-only dashboard](workspace/docs/dashboard.md) built from this repository shows project connections in Map. Workbench reads the committed Riverside pins, queue results and available GitHub check records. Installation evidence compares the 26.3 Fabric jar to the checked artifact when both are available. A passing build alone does not prove deployment or gameplay.
 
 From the installed workspace run `python -B tools/workbench_site.py --status` to compare both the hosted snapshot and the deployed dashboard build with this PC. The scheduled sync watches queue changes and rechecks deployment every five minutes. Keep credentials in Windows Credential Manager and the site restricted to its owner.

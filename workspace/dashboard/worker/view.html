@@ -1,7 +1,11 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+/*@local*/
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; script-src 'unsafe-inline'; style-src 'unsafe-inline' 'self' file:; base-uri 'none'; form-action 'none'">
+/*@hosted*/
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; img-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline' 'self'; base-uri 'none'; form-action 'none'">
+/*@end*/
 <title>Minecraft Workbench</title>
 <style>
 :root{color-scheme:dark;--bg:#111216;--panel:#18191d;--raised:#1d1e24;--line:#292b31;--fg:#ededef;--sub:#a1a4ae;--muted:#878996;--hover:#22232a;--select:#292a33;--accent:#a6a7ff;--warn:#eab65e;--red:#f48783;--green:#62cba1;--blue:#80b7fb}
@@ -42,6 +46,11 @@ h1{font-size:14px;font-weight:600;margin:0}
 #asof{margin-left:auto}
 #live{color:var(--sub);font-size:12px;display:inline-flex;gap:6px;align-items:center}
 #live::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--muted)}
+#deployment{color:var(--sub);border:1px solid var(--line);border-radius:6px;font-size:12px;padding:5px 8px;white-space:nowrap}
+#deployment.ok{color:var(--green)}
+#deployment.warn,#deployment.bad{color:var(--warn)}
+#deployment:hover{background:var(--hover)}
+@media(max-width:580px){#deployment.ok{display:none}}
 #live.ready::before{background:var(--green)}
 #live.retry::before{background:var(--warn)}
 .changed{animation:highlight 9s ease-out}
@@ -110,7 +119,7 @@ h3{font-size:13px;margin:24px 0 10px}
 #detail .props{display:grid;grid-template-columns:110px 1fr;gap:10px 12px;align-items:start;margin:18px 0;padding:18px 0;border-block:1px solid var(--line)}
 .props span{color:var(--sub)}
 #detail button{background:var(--raised);width:100%;padding:10px}
-main>footer{padding:20px 24px;color:var(--muted)}
+main>footer{flex-wrap:wrap;padding:20px 24px;color:var(--muted)}
 .hideNav aside{display:none}.hideNav main{margin-left:8px}
 #shade{display:none}
 @media(max-width:1050px){.issue .branch{display:none}.issue{padding-inline:24px}.issue time{display:none}}
@@ -126,22 +135,31 @@ main>footer{padding:20px 24px;color:var(--muted)}
  #asof{display:none}#live{margin-left:auto}.controls{gap:5px}.empty{padding:13px 18px}
  #count{display:none}#search{width:120px}
 }
+/*@local*/
 .library{display:block;font-weight:600;padding:7px 9px;color:var(--green);text-decoration:none;border-radius:6px}
 .library:hover{background:var(--hover)}
+/*@end*/
+/*MAPCSS*/
 </style>
 <aside>
 <div class="brand"><span id="logo"></span><b>Minecraft</b></div>
 <nav aria-label="Workspace views"></nav>
+/*@local*/
 <a class="library" href="http://127.0.0.1:8764/" target="_blank" rel="noreferrer" title="Start Minecraft Workbench Library from Windows to connect">Worlds &amp; modpacks ↗</a>
 <small style="padding:0 9px">Start Workbench Library from Windows to connect.</small>
 <div class="section">Projects</div><div id="teams"></div>
 <details id="engineering"><summary>Engineering reports</summary><div></div></details>
 <footer>Local workspace</footer>
+/*@hosted*/
+<div class="section">Projects</div><div id="teams"></div>
+<details id="engineering" hidden><summary>Engineering reports</summary><div></div></details>
+<footer>Private site</footer>
+/*@end*/
 </aside>
 <div id="shade"></div>
 <main>
 <header><button id="menu" aria-label="Toggle sidebar"></button><span class="sub">Workbench</span><span class="sub">/</span><h1></h1>
-<span id="asof"></span><span id="live" role="status">Checking</span><button id="theme" aria-label="Switch theme"></button></header>
+<span id="asof"></span><span id="live" role="status">Checking</span><button id="deployment" hidden></button><button id="theme" aria-label="Switch theme"></button></header>
 <div class="controls">
 <label id="find"><input id="search" type="search" aria-label="Search records" placeholder="Search this view"></label>
 <span id="count" aria-live="polite"></span>
@@ -152,7 +170,11 @@ main>footer{padding:20px 24px;color:var(--muted)}
 <section id="overview" aria-label="Metrics"></section>
 <section id="board" aria-label="Work"></section>
 <section id="items" aria-label="Records"></section>
+/*@local*/
 <footer>Local workspace · Updates automatically when Workbench saves a new snapshot</footer>
+/*@hosted*/
+<footer>Private sync · Checks every 30 seconds · Last PC snapshot <span id="stamp"></span></footer>
+/*@end*/
 </main>
 <dialog><div class="dialogbar"><span></span><button aria-label="Close details">Esc</button></div><div id="detail"></div></dialog>
 <script>
@@ -166,9 +188,17 @@ const text = (tag, value, cls='') => {
 };
 const date = stamp => new Date(stamp).toLocaleString();
 get('#asof').textContent='Updated '+new Date(data.asOf).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+/*@local*/
+/*@hosted*/
+get('#stamp').textContent=date(data.asOf);
+/*@end*/
 const project=get('#project'), search=get('#search');
-const names={'builders-workshop':'Block & Brush',hammer:'Hammer',frenchies:'Frenchies',florafauna:'FloraFauna',brine:'Brine',riverside:'Riverside','quest-atlas':'Quest Atlas','modpack-toolkit':'Modpack Toolkit','minecraft-toolkit':'Minecraft Toolkit',wands:'Building Wands','workbench-private-site':'Private Site','minecraft-workspace':'Workbench'};
+const names={'builders-workshop':'Block & Brush',hammer:'Hammer',frenchies:'Frenchies',florafauna:'FloraFauna',brine:'Brine',riverside:'Riverside','quest-atlas':'Quest Atlas','modpack-toolkit':'Modpack Toolkit','minecraft-toolkit':'Minecraft Toolkit',wands:'Building Wands','minecraft-workspace':'Workbench'};
+/*@local*/
 const mods = new Set([...Object.keys(names), ...Object.keys(data.revisions), ...data.features.map(x=>x.mod), ...data.reports.map(x=>x.mod)]);
+/*@hosted*/
+const mods = new Set([...Object.keys(names), ...data.features.map(f=>f.mod), ...data.branches.map(b=>b.mod)]);
+/*@end*/
 for (const mod of [...mods].sort()) project.add(new Option(names[mod]||mod,mod));
 const titleOf = f => f.title && f.title!==f.branch ? f.title :
   f.branch.replace(/^feature\//,'').replace(/[-_]/g,' ').replace(/^./,c=>c.toUpperCase());
@@ -184,6 +214,7 @@ for(const f of data.decisions){
   if(f.stage!=='done') closed.delete(key);
   else if(!closed.has(key)){completed.push(f);closed.add(key)}
 }
+/*@local*/
 const job = j => [j.mod+' / '+j.branch,j.outcome,
   [j.scope, j.targets.length===1?j.targets[0]:j.targets.length+' targets',Object.values(j.counts).reduce((a,b)=>a+b,0)+' JUnit cases recorded',
    j.local?'Local changes':j.revision.slice(0,8),date(j.stamp)].join(' · '),j];
@@ -356,9 +387,26 @@ views.push(
  ['Diagnostics','Engineering alerts','Check attempts, handoff issues and import warnings. Earlier failures can outlive a feature.',inbox],
  ['Disk','Workspace storage','Last cleanup by logical file size. Preview with python -B tools/workbench.py disk. Weekly cleanup runs after feature retirement. Saves, registered checkouts and test evidence stay in place.',storage]
 );
+/*@hosted*/
+const views=[
+ ['Overview','Overview','',openWork.map(feature)],
+ ['Current','Current work','Goals, remaining tasks and reviews for work in progress.',current.map(feature)],
+ ['Releases','Release readiness','Check each revision before preparing a release. Expand to see outstanding checks. Publishing is separate.',
+   data.releases.map(r=>[names[r.mod]+' / '+(r.version||'No version'),r.status,
+     [r.revision?.slice(0,8),r.blocked.length?'Blocked by '+r.blocked.join(', '):null,r.pending.length?'Review '+r.pending.join(', '):null].filter(Boolean).join(' · '),r])],
+ ['Needs you','Needs you','',openWork.filter(needsYou).map(feature)],
+ ['Branches','Branches','Committed tips against the local base. Origin reflects the last fetch. Select a row for revisions and working tree changes.',
+  data.branches.map(b=>[b.branch,b.status,names[b.mod]||b.mod,b])],
+ ['Upcoming','Upcoming work','Planned goals from conversations. Work can be recorded before a branch exists.',upcoming.map(feature)],
+ ['History','Completed work','Latest completions first. Expand a feature for the decisions that led to it.',completed.map(feature)],
+];
+/*@end*/
+views.push(['Map','Repository map','Select a project to inspect its checks, dependencies and delivery evidence.',[]]);
+const mapIndex=views.length-1;
 let view=Number(location.hash.slice(1));
 if(!Number.isInteger(view)||!views[view]) view=0;
 const paths={
+ Map:'M4 4h6v6H4z M15 14h6v6h-6z M10 7h8v7 M7 10v7h8',
  chat:'M4 4h16v12H9l-5 4z M8 9h8 M8 12h5',
  Overview:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
  'Needs you':'M3 13l4-9h10l4 9v6H3z M3 13h5l2 3h4l2-3h5',
@@ -437,7 +485,11 @@ function showBranch(b){
   'Planned':'No branch found yet.'};
  detail.append(text('p',b.recovered?'Git recorded a fast-forward for this branch or its checked commit during the tracked work. The commit remains in the target history.':note[b.status]));
  properties([['Base branch',b.base],['Target commit',b.target],['Local tip',b.local],['Cached origin',b.origin],
+/*@local*/
    ['Retired tip',!b.local && !b.origin && b.tip],['Landed as',b.landed],['Fast-forward',b.recovered],['Checkout',b.checkout],
+/*@hosted*/
+   ['Retired tip',!b.local && !b.origin && b.tip],['Landed as',b.landed],['Fast-forward',b.recovered],
+/*@end*/
    ['Working tree',b.dirty==null?null:b.dirty?'Uncommitted changes':'Clean']]);
  const f=featureFor(b);
  if(f){
@@ -459,7 +511,7 @@ function conversation(f,label){
 function showFeature(f){
  openRecord={kind:'feature',mod:f.mod,branch:f.branch,completed:f.stage==='done'?f.id:null};
  openDetail((names[f.mod]||f.mod)+' / '+statusOf(f),titleOf(f));
- const chat=conversation(f,'Open conversation in Codex');
+ const chat=conversation(f,'Open in the Codex app');
  if(chat){chat.prepend(icon('chat'));detail.append(chat)}
  else detail.append(text('p','No Codex conversation linked.'));
  if(needsYou(f)) detail.append(text('p',requestFor(f),'ask'));
@@ -508,7 +560,7 @@ function workRow(f,asking=false){
  else if(f.tasks?.length) row.append(badge(f.tasks.length+' left'));
  else if(scopeOf(f)) row.append(badge(scopeOf(f)));
  if(f.stamp) row.append(text('time',new Date(f.stamp).toLocaleDateString(undefined,{month:'short',day:'numeric'})));
- const chat=conversation(f,'');
+ const chat=matchMedia('(pointer:coarse)').matches?null:conversation(f,'');
  if(!chat) return row;
  const wrap=text('div','','linked'), details=text('button','');
  chat.className='issue';
@@ -577,6 +629,14 @@ function showBoard(rows,q,label){
  }
  if(!get('#board').childElementCount) get('#board').append(text('div',q?'No matches.':'No records in this view.','empty'));
 }
+const siteBuild='/*BUILD*/';
+const isHosted = !!get('#stamp');
+/*@local*/
+const deliveries=data.network?.history||[];
+/*@hosted*/
+const deliveries=/*DELIVERY*/;
+/*@end*/
+/*MAP*/
 function render(){
  const [label,title,hint,records]=views[view];
  get('h1').textContent=title;
@@ -596,6 +656,7 @@ function render(){
  const q=search.value.toLowerCase().trim();
  const overview=get('#overview');
  overview.replaceChildren();
+/*@local*/
  if(views[view][0]==='Efficiency' && !q){
    const rows=data.efficiency.filter(r=>!project.value||project.value===r.mod);
    const sum=key=>rows.reduce((s,r)=>s+r[key],0);
@@ -610,8 +671,10 @@ function render(){
      overview.append(tile);
    }
  }
+/*@end*/
  const list=get('#items');
  list.replaceChildren();
+ if(label==='Map'){renderMap(list,q);return}
  const matches=[];
  for(const [name,status,info,record] of records){
    if(project.value && record.mod!==project.value && !record.mods?.includes(project.value)) continue;
@@ -625,6 +688,7 @@ function render(){
    const line=text('span','','line');
    line.append(text('b',name),text('span',status,'badge '+status));
    head.append(line,text('div',info,'meta'));
+/*@local*/
    if(views[view][0]==='Dependencies' && 'development' in record){
      const versions=text('div','','versions');
      for(const [label,value] of [['Minimum',record.minimum],['Development',record.development],
@@ -745,6 +809,17 @@ function render(){
        block.append(pair);
      }
      block.append(text('pre',JSON.stringify(record,null,2)));
+/*@hosted*/
+   block.append(head);
+   block.ontoggle=()=>{
+     if(!block.open || block.children.length!==1) return;
+     if(record.gates) for(const [key,g] of Object.entries(record.gates)){
+       const row=text('div','','line');
+       row.append(text('b',key),text('span',g.status,'badge '+g.status));
+       block.append(row);
+       if(g.reason) block.append(text('div',g.reason,'meta'));
+     }
+/*@end*/
    };
    list.append(block);
  }
@@ -764,7 +839,7 @@ function navigate(i){
  if(view===i) render();
  else location.hash=String(i);
 }
-const primary=['Overview','Needs you','Current','Upcoming','Branches','History','Releases'];
+const primary=['Overview','Map','Needs you','Current','Upcoming','Branches','History','Releases'];
 function addView(label,container){
  const i=views.findIndex(v=>v[0]===label);
  const b=text('button',label);
@@ -780,7 +855,7 @@ for(const [key,label] of Object.entries(names)){
  const button=text('button',label);
  button.dataset.mod=key;
  button.prepend(modIcon(key));
- button.onclick=()=>{project.value=project.value===key?'':key;navigate(0)};
+ button.onclick=()=>{project.value=project.value===key?'':key;navigate(view===mapIndex?mapIndex:0)};
  get('#teams').append(button);
 }
 for(const id of ['menu','theme']) get('#'+id).append(icon(id));
@@ -837,7 +912,9 @@ function restoreView(){
    if(!previous.has(row.dataset.feature)) row.classList.add('changed');
  }
  const item=state.detail;
- if(item){
+ if(item?.kind==='map' && view===mapIndex && data.network?.nodes?.some(n=>n.mod===item.mod)){
+   showNode(data.network.nodes.find(n=>n.mod===item.mod));
+ }else if(item){
    const branch=item.kind==='branch';
    const records=branch?data.branches:item.completed?completed:data.features;
    const match=records.find(f=>f.mod===item.mod && f.branch===item.branch && (!item.completed || f.id===item.completed));
@@ -850,7 +927,18 @@ function restoreView(){
  get('aside').scrollTop=state.sidebar;
  get('main').scrollTop=state.scroll;
 }
+const deployment=get('#deployment');
+const workbench=data.network?.nodes?.find(n=>n.mod==='minecraft-workspace');
+if(workbench){
+ const [state,tone]=deliverySignal(workbench);
+ deployment.hidden=false;
+ deployment.className=tone;
+ deployment.textContent=state;
+ deployment.title='View Workbench deployment history';
+ deployment.onclick=()=>showNode(workbench);
+}
 const live=get('#live');
+/*@local*/
 let checking=false;
 function checkVersion(){
  if(checking || document.hidden) return;
@@ -877,4 +965,31 @@ restoreView();
 checkVersion();
 setInterval(checkVersion,4000);
 document.addEventListener('visibilitychange',checkVersion);
+/*@hosted*/
+let checking=false;
+async function checkVersion(){
+ if(checking || document.hidden) return;
+ checking=true;
+ try{
+   const response=await fetch('/version',{cache:'no-store',signal:AbortSignal.timeout(12000)});
+   if(!response.ok) throw new Error();
+   const {version,build}=await response.json();
+   if(!Number.isSafeInteger(version)) throw new Error();
+   if(version>data.version || (build && build!==siteBuild)){saveView();location.reload();return}
+   live.textContent='Live';
+   live.className='ready';
+   live.title='Checks every 30 seconds. Last PC snapshot '+date(data.asOf);
+ }catch{
+   live.textContent='Retrying';
+   live.className='retry';
+   live.title='Unable to check for updates. Reload to sign in again.';
+ }finally{checking=false}
+}
+restoreView();
+live.textContent='Live';
+live.className='ready';
+live.title='Checks every 30 seconds. Last PC snapshot '+date(data.asOf);
+setInterval(checkVersion,30000);
+document.addEventListener('visibilitychange',checkVersion);
+/*@end*/
 </script></html>

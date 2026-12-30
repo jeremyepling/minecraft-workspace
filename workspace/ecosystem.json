@@ -174,16 +174,6 @@
       "exports": false
     },
     {
-      "key": "workbench-private-site",
-      "kind": "workspace",
-      "repository": "jeremyepling/workbench-private-site",
-      "checkout": "workbench-private-site",
-      "branch": "main",
-      "owns": "Owner-only Workbench dashboard and snapshot service",
-      "profiles": false,
-      "exports": false
-    },
-    {
       "key": "minecraft-workspace",
       "kind": "workspace",
       "repository": "jeremyepling/minecraft-workspace",
