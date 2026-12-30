@@ -195,7 +195,8 @@ const seen=new Set();
 const inbox=[];
 const waits=(data.contention||[]).map(r=>{
   const owner=r.owner;
-  const blocker=owner.id ? [owner.kind,(owner.job||owner.id).slice(0,8),owner.checkouts.join(', ')].join(' ') : '';
+  const blocker=owner.id ? [owner.kind,(owner.job||owner.id).slice(0,8),owner.pack,owner.packMode,
+    owner.GiB && owner.GiB+' GiB',(owner.checkouts||[]).join(', ')].filter(Boolean).join(' ') : '';
   return [[names[r.mod]||r.mod,r.kind,(r.job||r.id).slice(0,8)].filter(Boolean).join(' / '),
     r.active?'WAITING':'RESUMED',
     [r.seconds+' s',r.reason,r.resource,blocker && 'Held by '+blocker,date(r.started)].filter(Boolean).join(' · '),r];
@@ -647,6 +648,24 @@ function render(){
        for(const attempt of check.attempts){
          block.append(text('div',[attempt.status,attempt.stamp,attempt.id,attempt.failure].filter(Boolean).join(' · '),'meta'));
        }
+     }
+     if(record.patchEvidence){
+       const p=record.patchEvidence, table=text('table','');
+       table.style.width='100%';
+       table.style.textAlign='left';
+       const heading=table.insertRow();
+       for(const title of ['Target','Source '+p.source.slice(0,8),'Delivery '+p.delivery.slice(0,8),'JAR comparison'])
+         heading.append(text('th',title));
+       for(const [target,t] of Object.entries(p.targets)){
+         const tr=table.insertRow();
+         for(const value of [target,t.source,t.delivery,t.archive.replaceAll('_',' ')]) tr.append(text('td',value));
+       }
+       const scroll=text('div','');
+       scroll.style.overflowX='auto';
+       scroll.append(table);
+       block.append(text('div','Build evidence · Only delivery checks count for release','meta'),scroll);
+       for(const c of p.integrations) block.append(text('div',c.suite+' / '+c.target+' · Source '+c.source+
+         (c.stale?' (stale '+c.stale.join(', ')+')':'')+' · Delivery '+c.delivery,'meta'));
      }
      if(record.gates) for(const [key,g] of Object.entries(record.gates)){
        const row=text('div','','line');

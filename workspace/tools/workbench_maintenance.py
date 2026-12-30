@@ -5,6 +5,7 @@ import io
 import json
 import zipfile
 import re
+import tomllib
 
 import workbench as wb
 
@@ -12,6 +13,18 @@ SCENARIOS = {"builders-workshop": "brush", "hammer": "hammer", "frenchies": "fre
              "florafauna": "florafauna"}
 CLI = "python -B tools/workbench.py "
 TARGET = "26.3-fabric"
+
+
+def check_manifest(raw, fabric, mod_id, version):
+    raw_meta = raw.decode("utf-8-sig")
+    if fabric:
+        meta = json.loads(raw_meta)
+        identity = meta["id"]
+    else:
+        meta, = tomllib.loads(raw_meta)["mods"]
+        identity = meta["modId"]
+    if identity != mod_id or meta["version"] != version:
+        raise ValueError("Packaged identity or version mismatch")
 
 
 def patch_pair(before, after, mod_id, target):
@@ -33,6 +46,7 @@ def patch_pair(before, after, mod_id, target):
             if len(set(names)) != len(names):
                 raise ValueError("Duplicate entry")
             entries = {key: jar.read(key) for key in names}
+        check_manifest(entries[manifest], fabric, mod_id, name[1])
         field = (b'"version": "' if fabric else b'version="') + version + b'"'
         if entries[manifest].count(field) != 1:
             raise ValueError("Unrecognized version field")
@@ -63,7 +77,7 @@ def restart_context(data, mod, source):
             return (f" {previous['id']} passed on {previous['revision'][:12]}. Verified {TARGET} jar"
                     f" entries differ only in declared version ({versions[0]} to {versions[1]})."
                     " Exact-version check remains due.")
-    except (KeyError, OSError, ValueError, zipfile.BadZipFile, RuntimeError):
+    except (KeyError, TypeError, OSError, ValueError, zipfile.BadZipFile, RuntimeError):
         pass
     return ""
 
@@ -210,5 +224,17 @@ def rank(data):
 def plan(mod=None):
     if mod and mod not in SCENARIOS:
         raise ValueError("Unknown standalone mod")
-    items = [r for r in wb.snapshot()["maintenance"] if mod is None or r["mod"] == mod]
-    return dict(next=items[0] if items else None, items=items)
+    import workbench_release as release
+    data = wb.snapshot()
+    items = [r for r in data["maintenance"] if mod is None or r["mod"] == mod]
+    projects, _ = wb.catalog()
+    comparisons = {}
+    for coverage in data["coverage"]:
+        key = coverage["mod"]
+        if key not in SCENARIOS or (mod and mod != key):
+            continue
+        project = projects[key]
+        comparison = release.compare_patch(data, project, coverage)
+        if comparison:
+            comparisons[key] = comparison
+    return dict(next=items[0] if items else None, items=items, patchEvidence=comparisons)

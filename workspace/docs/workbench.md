@@ -2,6 +2,17 @@
 
 Workbench keeps feature decisions and test history on the development PC. Jeremy's Codex chat coordinates development. The local [queue](#scheduling-checks) dispatches parity builds, jar verification and private Field Day preparation. The workspace scripts own checkouts, build locks, client protection, verification and publishing. Workbench has no release authority.
 
+### Source and delivery evidence
+
+For a single-parent patch that increments only `mod_version`, expand Releases or run
+`python -B tools/workbench.py maintenance --mod builders-workshop`. The
+`patchEvidence` comparison lists builds by revision and target, parent integration
+receipts and stale pins, runner inputs or missing evidence. Only archived Full
+jobs with intact digests and the correct packaged identity and version qualify
+for a JAR comparison. The entry names and contents must match apart from the
+declared version. Missing archives leave the comparison incomplete. Source
+passes never supply release, watch or merge approval.
+
 ## Roadmap
 
 All four standalone mods share the registry, reporting, handoffs and save checks. Specialized scenarios vary by mod. Keep the first delivery in this repository so the installer can deploy it alongside the existing runners. Consider a separate UI repository when independent deployment is useful.
@@ -225,6 +236,17 @@ Keep each version as a local regression baseline. Preserve the original exports,
 This policy covers third-party compatibility packs. The workspace's own playtest profile exports follow their [profile workflow](../skills/minecraft-playtest-profile/SKILL.md).
 
 ### Modpack memory
+
+Use the [private 26.1.2 profile probe](profile-probe.md) for fresh and reopened
+Fabric and NeoForge checks of the pinned local exports. It never updates a pack.
+
+A live memory lease carries a diagnostic owner file. In local
+`python -B tools/workbench.py memory-stats --runs` output, follow the
+reservation ID and origin trace to the launcher in another lab. The launcher
+checks PID creation time before attributing an overlap. An unreadable or stale
+owner leaves a held reservation anonymous. Only the exclusive lease counts
+toward admission, once. A file left by a crashed process reserves nothing.
+
 
 Before deciding whether to support a pack, check its official client manifest, author guidance and matching server distribution. Record the release, loader, canonical manifest SHA-256, recommended MiB (null if absent), sources, review date, rationale and chosen heaps in [modpack-memory.json](../modpack-memory.json). Distinguish local estimates from author recommendations. Check the server launch arguments separately. An entry permits a memory plan only. Verify compatibility and gameplay independently, including the existing stock Better MC BMC3 blocker for Frenchies.
 

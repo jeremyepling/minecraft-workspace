@@ -101,11 +101,13 @@ class MaintenanceTest(unittest.TestCase):
         import workbench_queue as queue
         target = maintenance.TARGET
         with tempfile.TemporaryDirectory() as tmp, patch.object(wb, "DATA", Path(tmp)):
-            def archive(version, code=b"test"):
+            def archive(version, code=b"test", extra=False):
                 path = Path(tmp) / "temp.jar"
                 with zipfile.ZipFile(path, "w") as jar:
-                    jar.writestr("fabric.mod.json", '{"version": "' + version + '"}')
+                    jar.writestr("fabric.mod.json", '{"id": "hammer", "version": "' + version + '"}')
                     jar.writestr("case.class", code)
+                    if extra:
+                        jar.writestr("unexpected", b"")
                 sha = hashlib.sha512(path.read_bytes()).hexdigest()
                 dest = queue.artifact_path(sha)
                 dest.parent.mkdir(exist_ok=True)
@@ -122,6 +124,8 @@ class MaintenanceTest(unittest.TestCase):
             first = maintenance.rank(self.data)[0]
             self.assertIn("restart-abc", first["reason"])
             self.assertIn("-TwoPlayers", first["command"])
+            job["artifacts"][target] = archive("1.0.1", extra=True)
+            self.assertNotIn("restart-abc", maintenance.rank(self.data)[0]["reason"])
             job["artifacts"][target] = archive("1.0.1", b"edited")
             self.assertNotIn("restart-abc", maintenance.rank(self.data)[0]["reason"])
             job["artifacts"][target] = after

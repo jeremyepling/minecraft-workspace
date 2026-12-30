@@ -84,6 +84,7 @@ def reviewed_gate(area, gate, reviews):
 def artifacts(data, project, mod, revision, version):
     """Check the latest full attempt. Never fall back to a pass behind a newer failed job."""
     from playtest.sync_jar import digest, mod_ids
+    from workbench_maintenance import check_manifest
     jobs = [q for q in data["queue"] if q["mod"] == mod and q["kind"] == "parity"
             and q["spec"]["revision"] == revision and not q["spec"]["dirty"] and q["state"] != "CANCELLED"]
     for job in jobs:
@@ -100,6 +101,12 @@ def artifacts(data, project, mod, revision, version):
             jar = jars[target]
             file = artifact_path(jar["sha512"])
             ecosystem.validate_standalone_jar(file, project["modId"], target)
+            fabric = target.endswith("-fabric")
+            with zipfile.ZipFile(file) as archive:
+                if len(archive.namelist()) != len(set(archive.namelist())):
+                    raise ValueError("Duplicate JAR entry")
+                check_manifest(archive.read("fabric.mod.json" if fabric else "META-INF/neoforge.mods.toml"),
+                               fabric, project["modId"], version)
             if (jar["name"] != f"{project['modId']}-{target}-{version}.jar"
                     or digest(file) != jar["sha512"]
                     or mod_ids(file, target.rsplit("-", 1)[1]) != {project["modId"]}):
@@ -237,6 +244,103 @@ def evaluate(data, coverage, gates, review):
                 blocked=blocked, pending=pending, gates=gates)
 
 
+def patch_parent(root, revision):
+    """Recognize only a single-parent, regular-file, one-line patch increment."""
+    def git(*args):
+        return subprocess.check_output(["git", "-C", root, *args], stderr=subprocess.DEVNULL)
+
+    if not re.fullmatch("[a-f0-9]{40}", revision or ""):
+        return
+    parents = git("show", "-s", "--format=%P", revision).decode().strip().split()
+    if len(parents) != 1:
+        return
+    parent, = parents
+    diff = git("diff-tree", "--no-commit-id", "--no-renames", "-r", "--raw", "-z",
+               parent, revision, "--")
+    if not re.fullmatch(rb":100644 100644 [0-9a-f]+ [0-9a-f]+ M\0gradle\.properties\0", diff):
+        return
+    old, new = (git("show", ref + ":gradle.properties") for ref in (parent, revision))
+    field = rb"(?m)^mod_version=(\d+\.\d+\.)(0|[1-9]\d*)(?=\r?$)"
+    matches = list(re.finditer(field, old))
+    if len(matches) != 1 or len(re.findall(rb"(?m)^\s*mod_version\b", old)) != 1:
+        return
+    before = matches[0]
+    increment = str(int(before[2]) + 1).encode()
+    if old[:before.start(2)] + increment + old[before.end(2):] == new:
+        return parent, (before[1] + before[2]).decode(), (before[1] + increment).decode()
+
+
+def integration_context(mod, parent, data, history, projects, contracts):
+    import workbench_integrations as integrations
+    suites = integrations.suites()
+    states = dict(data["revisions"], **{mod: parent})
+    results = []
+    for row in data["integrations"]:
+        if mod not in row["mods"] or row["status"] == "UNAVAILABLE":
+            continue
+        name, target = row["suite"], row["target"]
+        planned = integrations.plan_row(name, suites[name], target, projects, states, contracts)
+        prior = next((r for r in history if r["suite"] == name and r["target"] == target
+                      and r["revisions"].get(mod) == parent), None)
+        item = dict(suite=name, target=target, delivery=row["status"], source="UNTESTED")
+        if prior:
+            item.update(source=prior["status"], receipt=prior["id"])
+            changed = [k for k in ("pins", "runnerInputs", "revisions") if prior.get(k) != planned.get(k)]
+            if changed or not planned.get("key") or planned["key"] != prior["key"]:
+                item["stale"] = changed or ["suite inputs"]
+            elif prior["status"] == "PASS":
+                try:
+                    integrations.verify_evidence(prior)
+                except integrations.ERRORS:
+                    item["stale"] = ["evidence"]
+        results.append(item)
+    return results
+
+
+def compare_patch(data, project, coverage, delivered=None):
+    """Context only. Never feed comparison results into release or merge decisions."""
+    import workbench_maintenance as maintenance
+    mod, revision = coverage["mod"], coverage["revision"]
+    try:
+        pair = patch_parent(wb.HOME.parent / project["checkout"], revision)
+    except (ValueError, OSError, subprocess.SubprocessError):
+        return
+    if not pair:
+        return
+    parent, old, new = pair
+    if delivered is None:
+        delivered = artifacts(data, project, mod, revision, new)
+    prior, = wb.coverage({mod: project}, {mod: parent}, data["jobs"], [], [], [], [])
+    source = artifacts(data, project, mod, parent, old)
+    targets = {}
+    for target in project["targets"]:
+        comparison = "MISSING"
+        if source["status"] == delivered["status"] == "PASS":
+            try:
+                versions = maintenance.patch_pair(source["jars"][target], delivered["jars"][target],
+                                                  project["modId"], target)
+                comparison = "VERSION_ONLY" if versions == (old, new) else "DIFFERENT"
+            except (KeyError, TypeError, ValueError, OSError, RuntimeError, zipfile.BadZipFile):
+                comparison = "INVALID"
+        targets[target] = dict(source=prior["builds"].get(target, "UNTESTED"),
+                               delivery=coverage["builds"].get(target, "UNTESTED"), archive=comparison)
+    projects, contracts = wb.catalog()
+    with wb.database(readonly=True) as con:
+        checks = integration_context(mod, parent, data, list(wb.rows(con, "integration")), projects, contracts)
+    def passes(side):
+        return sum(t[side] == "PASS" for t in targets.values())
+    matches = sum(t["archive"] == "VERSION_ONLY" for t in targets.values())
+    valid = sum(c["source"] == "PASS" and "stale" not in c for c in checks)
+    historical = sum(c["source"] == "PASS" for c in checks)
+    total = len(targets)
+    summary = (f"Source {old} ({parent[:8]}) {passes('source')}/{total} builds, "
+               f"{historical} prior integration passes ({valid} with current inputs and evidence). "
+               f"Delivery {new} ({revision[:8]}) {passes('delivery')}/{total} builds, "
+               f"{matches}/{total} JARs verified version-only. Parent results are context only.")
+    return dict(source=parent, delivery=revision, sourceArchive=source.get("source"),
+                deliveryArchive=delivered.get("source"), targets=targets, integrations=checks, summary=summary)
+
+
 def inspect(data, project, coverage, reviews, dependency):
     import workbench_marketing as marketing
     import workbench_watch as watch
@@ -264,6 +368,13 @@ def inspect(data, project, coverage, reviews, dependency):
     from workbench_campaign import plan_status
     gates["marketingPlan"] = plan_status(mod, rev)
     result = evaluate(data, coverage, gates, review)
+    try:
+        comparison = compare_patch(data, project, coverage, gates["artifacts"])
+        if comparison:
+            result["patchEvidence"] = comparison
+            gates["builds"]["reason"] = comparison["summary"]
+    except (KeyError, ValueError, TypeError, OSError, subprocess.SubprocessError):
+        gates["builds"]["reason"] = "Patch comparison unavailable. Only exact-revision checks count."
     result.update(version=version, branch=project["branch"], repository=project["repository"],
                   actions=[r for r in data["maintenance"] if r["mod"] == mod])
     return result

@@ -1,6 +1,7 @@
 import hashlib
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -97,6 +98,60 @@ class ReadinessTest(unittest.TestCase):
         row["revision"] = "stale"
         self.assertIn("gameplay", self.result()["pending"])
 
+    def test_patch_requires_the_entire_tree_to_match(self):
+        def git(*cmd):
+            return subprocess.check_output(["git", "-C", wb.DATA, "-c", "user.name=Fixture",
+                                            "-c", "user.email=test@example.org", *cmd]).decode().strip()
+        git("init", "-q")
+        props = wb.DATA / "gradle.properties"
+        props.write_bytes(b"mod_version=1.2.3\npin=42\n")
+        git("add", ".")
+        git("commit", "-qm", "source")
+        parent = git("rev-parse", "HEAD")
+        for suffix, extra, expected in [
+                (b"4\npin=42\n", False, (parent, "1.2.3", "1.2.4")),
+                (b"4\npin=43\n", False, None), (b"4\npin=42\n", True, None),
+                (b"7\npin=42\n", False, None)]:
+            git("checkout", "-q", "--detach", parent)
+            props.write_bytes(b"mod_version=1.2." + suffix)
+            if extra:
+                (wb.DATA / "resource.json").write_text("{}")
+            git("add", ".")
+            git("commit", "-qm", "bump")
+            self.assertEqual(release.patch_parent(wb.DATA, git("rev-parse", "HEAD")), expected)
+
+    def test_parent_context_never_promotes_an_unverified_delivery(self):
+        parent = "b"*40
+        project = dict(kind="mod", targets=[TARGET], checkout=str(wb.DATA), modId="hammer")
+        self.data.update(jobs=[dict(mod="hammer", revision=parent, local=False, targets=[TARGET],
+                                    outcome="PASS")], queue=[], integrations=[], revisions={"hammer": REV})
+        self.coverage["builds"] = {}
+        with patch.object(release, "patch_parent", return_value=(parent, "1.2.3", "1.2.4")), \
+                patch.object(wb, "catalog", return_value=({"hammer":project}, [])):
+            with wb.database():
+                pass
+            result = release.compare_patch(self.data, project, self.coverage)
+        self.assertEqual(result["targets"][TARGET],
+                         dict(source="PASS", delivery="UNTESTED", archive="MISSING"))
+        self.assertIn("builds", self.result()["blocked"])
+
+    def test_patch_context_rechecks_pins_runner_and_receipt(self):
+        import workbench_integrations as checks
+        parent = "b"*40
+        prior = dict(revisions={"hammer":parent}, suite="case", target=TARGET, id="receipt", key="key",
+                     pins={"provider":["1"]}, runnerInputs="first", status="PASS", mods=["hammer"])
+        data = dict(revisions={"hammer":REV}, integrations=[dict(prior, status="PENDING")])
+        for field in ("runnerInputs", "pins", "evidence", None):
+            planned = dict(prior)
+            if field in ("runnerInputs", "pins"):
+                planned[field] = "changed"
+            with patch.object(checks, "suites", return_value={"case":{}}), \
+                    patch.object(checks, "plan_row", return_value=planned), \
+                    patch.object(checks, "verify_evidence", side_effect=ValueError if field=="evidence" else None):
+                row, = release.integration_context("hammer", parent, data, [prior], {}, [])
+            self.assertEqual(row.get("stale"), [field] if field else None)
+            self.assertEqual(row["delivery"], "PENDING")
+
     def test_jar_identity_content_and_latest_job(self):
         project = dict(targets=[TARGET],modId="hammer")
         work = wb.DATA / "jar.zip"
@@ -114,6 +169,9 @@ class ReadinessTest(unittest.TestCase):
         def check():
             return release.artifacts(self.data,project,"hammer",REV,"1.0")["status"]
         self.assertEqual(check(),"PASS")
+        jar["name"] = "hammer-26.3-fabric-1.1.jar"
+        self.assertEqual(release.artifacts(self.data,project,"hammer",REV,"1.1")["status"],"BLOCKED")
+        jar["name"] = "hammer-26.3-fabric-1.0.jar"
         self.data["queue"].insert(0,dict(job,state="FAIL"))
         self.assertEqual(check(),"BLOCKED")
         self.data["queue"].pop(0)
