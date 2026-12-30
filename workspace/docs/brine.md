@@ -33,15 +33,24 @@ Old feature receipts remain searchable. On an upgrade close Minecraft and stop t
 
 ## Connect a personal profile
 
-The additional profile list lives in %USERPROFILE%\.brine\profiles.json. Keep it on this PC. It maps stable names to absolute launcher folders. Riverside uses the key riverside. Keep the ModrinthApp path through the profiles junction so the updater reads the correct app.db. The three built-in profiles keep their established paths.
+On this PC, add the matching brine client jar to a Modrinth or CurseForge pack. Keep the standard jar name. Launch the pack normally. Within about two minutes the scheduled task connects the pack to the shared text and voice listener. Minecraft needs a restart to load a newly added jar. If the jar is already loaded, leave the game open while the listener connects.
 
-Run these examples from the installed workspace with the game closed. Registration opts this folder into brine client updates and local chat and speech processing. Each profile keeps its own voice settings. A pack cannot enroll itself.
+Workbench checks direct children of %APPDATA%\ModrinthApp\profiles (or PLAYTEST_PROFILES_DIR), C:\Minecraft\CurseForge\minecraft\Instances and %USERPROFILE%\curseforge\minecraft\Instances. It reads the installed game and loader from the launcher. It requires one enabled brine jar matching a local pack-client build or a successful clean Workbench parity receipt by SHA-512. An unfamiliar build, unsupported target, duplicate, redirected folder or install in progress is skipped. Discovery reads launcher metadata and mods, never saves. The three built-in profiles keep their established paths.
 
-    python -B tools/playtest/brine_profiles.py register riverside "$env:APPDATA\ModrinthApp\profiles\Riverside-0.1.1"
+Automatic entries get a stable key based on the local folder. They participate in brine updates while enabled. Disabling or removing the jar drops the automatic connection on the next scan. Re-enabling it restores the connection. A profile change can reuse the deployed listener offline. A new deployment still requires a verified published revision.
+
+For diagnostics run these commands from the installed workspace. The first lists additional profiles. The second triggers the normal check immediately.
+
     python -B tools/playtest/brine_profiles.py list
     ./Sync-Brine.ps1
 
-The normal two-minute task detects enrollment changes even when the published build stays the same. It checks the Modrinth installed content set or CurseForge instance metadata for game and loader, validates the jar and updates the listener after deployment. The registered-only route leaves the three built-in profiles alone. Full profile publication includes registered profiles. An unknown, missing or busy profile requires fixing the path or removing the entry. Run the following to disconnect a profile before moving or deleting it. This leaves the client jar, history and saves in place.
+### Optional names and exclusions
+
+Explicit registrations in %USERPROFILE%\.brine\profiles.json take precedence, including Riverside. They stay managed even when the jar is missing. Use register for a custom name, first installation or to restore a previously excluded folder. Keep the ModrinthApp path through the profiles junction so the updater reads the correct app.db.
+
+    python -B tools/playtest/brine_profiles.py register riverside "$env:APPDATA\ModrinthApp\profiles\Riverside-0.1.1"
+
+To disconnect a profile permanently use remove with the key shown by list. This excludes its folder in %USERPROFILE%\.brine\excluded-profiles.json and leaves mods, history and saves in place. Remove an explicit entry before moving or deleting the folder.
 
     python -B tools/playtest/brine_profiles.py remove riverside
     ./Sync-Brine.ps1

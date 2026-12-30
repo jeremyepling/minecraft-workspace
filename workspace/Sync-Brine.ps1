@@ -98,6 +98,12 @@ try {
                     "$($entry.game)-$($entry.loader)"
                 }
             }
+            if ($key -notin @('fabric-2612','neoforge-2612','fabric-263') -and $entry.automatic) {
+                $file = Join-Path $path "mods/$($entry.file)"
+                if ($entry.version -ne $version -or !(Test-Path -LiteralPath $file -PathType Leaf) -or
+                    (Get-FileHash -LiteralPath $file -Algorithm SHA512).Hash -ne $entry.sha512) { return $false }
+                continue
+            }
             $jar = Join-Path $path "mods/brine-$target-$version.jar"
             $receipt = Join-Path $path '.playtest-builds/brine.sha512'
             if (!(Test-Path -LiteralPath $jar -PathType Leaf) -or
@@ -119,18 +125,32 @@ try {
         if ($InstallTasks) { Start-ScheduledTask -TaskName $voiceTask }
         return
     }
-    $env:GIT_TERMINAL_PROMPT = '0'
-    $env:GCM_INTERACTIVE = 'never'
-    $remote = git -C $brine ls-remote --heads origin refs/heads/main
-    if ($LASTEXITCODE -ne 0 -or !$remote -or ($remote -split '\s+')[0] -ne $head) { throw 'Brine main has not been verified at origin.' }
-    $null = New-Item -ItemType Directory -Path "$hostDir/scripts/voice" -Force
-    foreach ($file in 'pack-voice.mjs','brine-voice.mjs','brine-supplies.mjs','codex-runtime.mjs','voice/WindowsVoiceHost.cs','voice/WindowsAudio.cs') {
-        Copy-Item -LiteralPath "$brine/scripts/$file" -Destination "$hostDir/scripts/$file"
+    # Local profile changes can reuse the previously published host, even offline.
+    $hostFiles = @('pack-voice.mjs','brine-voice.mjs','brine-supplies.mjs','codex-runtime.mjs','voice/WindowsVoiceHost.cs','voice/WindowsAudio.cs')
+    $missing = $hostFiles | Where-Object { !(Test-Path -LiteralPath "$hostDir/scripts/$_" -PathType Leaf) }
+    if ($Force -or !$clientsReady -or $head -ne $previous -or $missing) {
+        $env:GIT_TERMINAL_PROMPT = '0'
+        $env:GCM_INTERACTIVE = 'never'
+        $remote = git -C $brine ls-remote --heads origin refs/heads/main
+        if ($LASTEXITCODE -ne 0 -or !$remote -or ($remote -split '\s+')[0] -ne $head) { throw 'Brine main has not been verified at origin.' }
+        $null = New-Item -ItemType Directory -Path "$hostDir/scripts/voice" -Force
+        foreach ($file in $hostFiles) {
+            Copy-Item -LiteralPath "$brine/scripts/$file" -Destination "$hostDir/scripts/$file"
+        }
     }
     if ($Force -or !$clientsReady -or $head -ne $previous) {
         $buildOptions = if ($head -eq $previous -and !$Force -and $defaultsReady) { @{RegisteredOnly=$true} } else { @{AllProfiles=$true} }
         & "$PSScriptRoot/Build-PlaytestMod.ps1" brine @buildOptions *>&1 | Tee-Object -FilePath "$base/latest.log"
-        if ($LASTEXITCODE -ne 0 -or !(Test-BrineClients $enrolled.Keys)) { throw 'Brine deployment incomplete. Will retry.' }
+        if ($LASTEXITCODE) { throw 'Brine deployment incomplete. Will retry.' }
+        # A managed upgrade can change an auto-detected jar's version, name and digest.
+        # Check the same profile identities before accepting the freshly verified bytes.
+        $after = & python -B "$PSScriptRoot/tools/playtest/brine_profiles.py" list
+        if ($LASTEXITCODE) { throw 'Cannot verify registered brine profiles.' }
+        $beforeKeys = $extras | ConvertFrom-Json | Select-Object key,path,game,loader | ConvertTo-Json
+        $afterKeys = $after | ConvertFrom-Json | Select-Object key,path,game,loader | ConvertTo-Json
+        if ($beforeKeys -cne $afterKeys) { throw 'Profile enrollment changed during deployment. Will retry.' }
+        $extras = $after
+        if (!(Test-BrineClients $enrolled.Keys)) { throw 'Brine deployment incomplete. Will retry.' }
     }
     if ((Get-BrinePublishedRevision) -ne $head) { throw 'Brine revision changed. Will retry.' }
     $confirmed = & python -B "$PSScriptRoot/tools/playtest/brine_profiles.py" list

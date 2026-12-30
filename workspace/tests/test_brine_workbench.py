@@ -38,6 +38,12 @@ if (Test-BrineClients $enrolled.Keys) { throw 'pending install' }
 Remove-Item -LiteralPath "$state/brine.pending.jar"
 Set-Content $jar 'changed'
 if (Test-BrineClients $enrolled.Keys) { throw 'wrong digest' }
+$extras = @(@{key="riverside";game="1.21.1";loader="neoforge";automatic=$true;file=(Split-Path $jar -Leaf);
+    sha512=(Get-FileHash $jar -Algorithm SHA512).Hash;version=$version}) | ConvertTo-Json
+Remove-Item -LiteralPath "$state/brine.sha512"
+if (!(Test-BrineClients $enrolled.Keys)) { throw 'verified automatic client should not require a receipt' }
+Set-Content $jar 'modified'
+if (Test-BrineClients $enrolled.Keys) { throw 'changed auto client' }
 """)
         subprocess.run(["pwsh", "-NoProfile", "-File", str(probe)], check=True)
 
