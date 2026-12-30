@@ -52,7 +52,7 @@ def steps(con, key):
     return [r for r in wb.rows(con, "handoff") if r["workflow"] == key]
 
 
-def submit(key, parity=None, offline=False, fresh=False):
+def submit(key, parity=None, offline=False, fresh=False, pilot=False):
     if fresh and parity:
         raise ValueError("Choose either a fresh run or a parity receipt")
     with wb.database(True) as con:
@@ -64,6 +64,9 @@ def submit(key, parity=None, offline=False, fresh=False):
     base = work["initialRevision"] if work["initialRevision"] != spec["revision"] else None
     plan = analysis.regress(mod, branch, base, scope)
     queue.assert_pinned(spec)
+    if pilot:
+        import workbench_pilot
+        graph = workbench_pilot.graph(spec, plan)
     with wb.database() as con:
         con.execute("BEGIN IMMEDIATE")
         history = steps(con,key)
@@ -73,14 +76,21 @@ def submit(key, parity=None, offline=False, fresh=False):
         if last and last["queueId"] and queue.lookup(con,last["queueId"])["state"] in queue.PENDING:
             raise ValueError("Wait for the active attempt or cancel queued work before resubmitting")
         job = None if fresh else queue.reusable_parity(con, spec)
+        if pilot and not workbench_pilot.reusable(con, graph, job):
+            job = None
         if parity and (not job or job["id"] != parity):
             raise ValueError("Reuse requires the latest passing clean parity run with identical revision, mod, scope and targets")
         parity = job["id"] if job else None
         row = dict(workflow=key, step="submit", mod=mod, revision=spec["revision"], plan=plan,
-                   parityId=parity, queueId=None if parity else queue.insert(con,spec))
+                   parityId=parity, queueId=None)
+        if pilot:
+            row["pilot"] = workbench_pilot.enqueue(con, spec, graph, parity, fresh)
+            row["queueId"] = row["pilot"]["full"]
+        elif not parity:
+            row["queueId"] = queue.insert(con, spec)
         attempt = "submission-" + uuid.uuid4().hex
         wb.append(con,"handoff",wb.now(),row,attempt)
-    if mod != "brine" and scope == "Full" and branch.startswith("feature/"):
+    if not pilot and mod != "brine" and scope == "Full" and branch.startswith("feature/"):
         # Release the database write transaction before starting guarded integration runners.
         import workbench_changes
         result = workbench_changes.change(mod, branch, run=True, offline=offline)
@@ -291,6 +301,11 @@ def status(con, work, assessment=None):
                 missing.append("integrations")
         except workbench_changes.checks.ERRORS as exc:
             return dict(row, status="BLOCKED", next=["coordinator"], reason=str(exc))
+    if "pilot" in last:
+        import workbench_pilot
+        row["pilot"] = workbench_pilot.progress(con, last, result)
+        if row["pilot"]["status"] != "PASS":
+            missing.append(row["pilot"]["next"])
     if missing:
         return dict(row,status="CHECKS",next=missing)
     return dict(row,status="HANDOFF" if work["scope"]=="Full" else "ITERATED",next=["coordinator"])
@@ -370,6 +385,8 @@ def commands(sub):
     submitter = modes.add_parser("submit")
     submitter.add_argument("key")
     submitter.add_argument("--parity")
+    submitter.add_argument("--pilot", action="store_true",
+                           help="Defer Full integrations to queue pilot <submission> --run")
     submitter.add_argument("--fresh", action="store_true", help="Queue a fresh build even when a clean pass matches")
     submitter.add_argument("--offline",action="store_true")
     handoff = modes.add_parser("report")

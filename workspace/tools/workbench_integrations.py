@@ -378,7 +378,8 @@ def save(row, contracts, specs=None):
             except queue.Superseded as exc:
                 row.update(status="SUPERSEDED", staleMod=mod, reason=str(exc))
             except ERRORS as exc:
-                row.update(status="FAIL", reason=f"Receipt changed during save: {exc}")
+                row.update(status="FAIL", reason=f"Receipt changed during save: {exc}",
+                           diagnostic=diagnostic(Path(row.get("log") or ""), receipt_error=True))
 
 
 def java_environment():
@@ -468,15 +469,91 @@ def failure_marker(log):
     return match[1] if match else None
 
 
+# Retain an allowlisted signal, line number and digest. Paths, player names and raw
+# launcher commands stay in the local log. A diagnosis never changes the verdict.
+SIGNALS = (
+    ("infrastructure", "wrapper", "Gradle wrapper lock denied",
+     r"\.zip\.lck \((?:Access is denied|Permission denied)\)"),
+    ("infrastructure", "runtime", "Native allocation failed",
+     r"Native memory allocation .* failed|insufficient memory for the Java Runtime Environment"),
+    ("infrastructure", "runtime", "Native invalid handle",
+     r"\b(?:0xC0000008|3221225480)\b"),
+    ("infrastructure", "inputs", "Toolchain or runner changed", r"ValueError: Toolchain or runner changed"),
+    ("unknown", "datagen", "Datagen failed", r"\bDatagen failed\."),
+    ("unknown", "compile", "Java compiler error", r"\.java:\d+: error:"),
+    ("fixture", "setup", "Missing save or fixture", r"\b(?:Missing|No matching) (?:Field Day|fixture|baseline world)\b"),
+    ("fixture", "setup", "Scene precondition failed", r"FAIL Verify the dark cave before the baseline"),
+    ("product", "test", "Named GameTest assertion",
+     r" - ([a-z0-9_]+:[a-z0-9_./-]+): [^\r\n]+? on tick (\d+)"),
+    ("unknown", "test", "Scripted assertion", r"\bFAIL .{0,140}java\.lang\.AssertionError"),
+)
+SIGNALS = [(category, phase, label, re.compile(pattern, re.I)) for category, phase, label, pattern in SIGNALS]
+TEST_START = re.compile(r"\btests? are now running at position|Running test batch|phase [0-9]+ .*?: FAIL ")
+
+
+def diagnostic(log, receipt_error=False):
+    """First recognizable diagnostic in launch order. Missing start markers are inconclusive."""
+    info = dict(category="unknown", phase="receipt" if receipt_error else "unknown",
+                signal="No verified result" if receipt_error else "Unclassified failure", started=None)
+    try:
+        digest_ = hashlib.sha256()
+        with log.open("rb") as stream:
+            for number, raw in enumerate(stream, 1):
+                digest_.update(raw)
+                if "line" in info:
+                    continue
+                line = raw[:8192].decode("utf-8", errors="replace")
+                if TEST_START.search(line):
+                    info["started"] = True
+                for category, phase, signal, pattern in SIGNALS:
+                    match = pattern.search(line)
+                    if not match:
+                        continue
+                    if phase == "test":
+                        info["started"] = True
+                    elif not info["started"] and phase in ("wrapper", "datagen", "compile"):
+                        info["started"] = False
+                    if match.groups():
+                        signal = f"{match[1][:140]} at tick {match[2][:12]}"
+                    info.update(category=category, phase=phase, signal=signal, line=number)
+                    break
+        info["logSha256"] = digest_.hexdigest()
+    except OSError:
+        info["logMissing"] = True
+    return info
+
+
+def audit_failures():
+    from collections import Counter
+    with wb.database(True) as con:
+        failures = [r for r in wb.rows(con, "integration") if r["status"] == "FAIL"]
+    folder = (wb.DATA / "integrations").resolve()
+    items = []
+    for row in failures:
+        log = Path(row.get("log") or "")
+        if not (log.name == "run.log" and log.parent.parent == folder and log.resolve() == log
+                and log.is_file()):
+            continue
+        info = diagnostic(log)
+        if prior := row.get("diagnostic", {}).get("logSha256"):
+            info["logChanged"] = prior != info.get("logSha256")
+        items.append(dict(id=row["id"], suite=row["suite"], target=row["target"], **info))
+    return dict(total=len(failures), inspected=len(items), categories=Counter(r["category"] for r in items),
+                items=items)
+
+
 def execute(row, specs, contracts, offline):
     work = wb.DATA / "integrations" / uuid.uuid4().hex
     work.mkdir(parents=True)
     evidence = work / "result.json" if row["kind"] == "combined" else work / "evidence/result.json"
     log = work / "run.log"
+    retry = row.get("id") if row["status"] in ("FAIL", "INTERRUPTED") else None
     row = dict(row, status="RUNNING", log=str(log), evidence=str(evidence), runnerPid=os.getpid())
     for key in ("stamp", "id", "tests", "absentTests", "reason", "providers", "sha256", "buildSha256",
-                "staleMod", "failure", "generatedSource", "exitCode", "pinError"):
+                "staleMod", "failure", "generatedSource", "exitCode", "pinError", "diagnostic", "retryOf"):
         row.pop(key, None)
+    if retry:
+        row["retryOf"] = retry
     save(row, contracts)
     paths = {m: Path(specs[m]["checkout"]) for m in row["mods"]}
 
@@ -532,6 +609,7 @@ def execute(row, specs, contracts, offline):
         row.update(status="SUPERSEDED", reason=str(exc))
     except ERRORS as exc:
         row.update(status="FAIL", reason=str(exc))
+        row["diagnostic"] = diagnostic(log, receipt_error=not row.get("exitCode") and log.is_file())
         if row.get("exitCode") and denied_wrapper_lock(log, wrapper_lock(paths[row["mod"]])):
             row["failure"] = WRAPPER_DENIED
         elif marker := failure_marker(log):

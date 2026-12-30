@@ -48,10 +48,14 @@ def save(con, job, state, **details):
         raise ValueError("Job changed during transition")
 
 
-def insert(con, spec, retry=None):
+def insert(con, spec, retry=None, *, after=None, build_pin=None):
     key = uuid.uuid4().hex
     detail = dict(spec=spec, mod=spec["mod"], kind=spec["kind"], queued=wb.now(),
                   retryOf=retry, log=str(job_dir(key) / "run.log"))
+    if build_pin:
+        detail["buildPin"] = build_pin
+    if after:
+        detail["after"] = after
     con.execute("INSERT INTO queue VALUES (?, 'QUEUED', ?)", (key, json.dumps(detail)))
     return key
 
@@ -186,6 +190,8 @@ def consumer(source, kind, target):
 
 def retry(con, job, source):
     spec = job["spec"]
+    if job.get("buildPin"):
+        raise ValueError("Resubmit the pilot workflow to pin all dependencies")
     if job["state"] == "BLOCKED":
         if not source:
             raise ValueError("Retry the build first, then supply its new ID with --source")
@@ -306,6 +312,10 @@ def _transition(key, action, lock_ms):
     with wb.database() as con:
         job = lookup(con, key)
         spec = job["spec"]
+        if action in ("start", "capture") and job.get("buildPin"):
+            import workbench_pilot
+            if workbench_pilot.identity(workbench_pilot.pins(spec)) != job["buildPin"]:
+                raise Superseded("Toolchain, runner or recipe changed after pilot submission")
         if action == "load" and job["state"] == "WAITING":
             return spec
         if action == "start" and job["state"] == "WAITING":
@@ -397,7 +407,7 @@ def admit(con, owned, recover_only=False, only=None):
             if j["state"] != "QUEUED" or (only and j["id"] not in only):
                 continue
             spec = j["spec"]
-            parent = spec.get("source")
+            parent = spec.get("source") or j.get("after")
             parent_state = lookup(con, parent)["state"] if parent else "PASS"
             if parent_state != "PASS":
                 if parent_state not in PENDING:
@@ -417,9 +427,23 @@ def admit(con, owned, recover_only=False, only=None):
     return launch, interrupted, blocked
 
 
-def run(recover_only=False, *, build=None):
+def run(recover_only=False, *, build=None, selected=None):
     wb.DATA.mkdir(exist_ok=True)
-    only = None
+    only = selected
+    if selected is not None:
+        if not selected or recover_only or build is not None:
+            raise ValueError("Expected a nonempty set of pilot jobs")
+        # A scoped dispatch must never jump an unrelated earlier queued writer.
+        with wb.database(True) as con:
+            waiting = set()
+            for job in reversed(list(wb.queue_rows(con))):
+                if job["state"] != "QUEUED":
+                    continue
+                if job["id"] in selected:
+                    if waiting.intersection(job["spec"]["resources"]):
+                        raise ValueError("Another queued writer precedes this pilot. Dispatch that work first.")
+                else:
+                    waiting.update(job["spec"]["resources"])
     if build is not None:
         builds = [build] if isinstance(build, dict) else list(build)
         if recover_only or not builds or any(b["branch"] != "main" or b["dirty"] for b in builds):
@@ -511,9 +535,19 @@ def main(argv):
             action.add_argument("--source", help="Replacement build ID for a blocked consumer")
     for name in ("list", "run", "recover"):
         sub.add_parser(name)
+    pilot = sub.add_parser("pilot", help="Inspect or dispatch pinned pilot submissions")
+    pilot.add_argument("submissions", nargs="*")
+    group = pilot.add_mutually_exclusive_group()
+    group.add_argument("--run", action="store_true")
+    group.add_argument("--history", type=int, metavar="COUNT")
+    group.add_argument("--audit-failures", action="store_true")
+    group.add_argument("--preview", nargs=2, metavar=("MOD", "BRANCH"))
     args = parser.parse_args(argv)
     try:
-        if args.command in ("run", "recover"):
+        if args.command == "pilot":
+            import workbench_pilot
+            result = workbench_pilot.command(args)
+        elif args.command in ("run", "recover"):
             result = run(args.command == "recover")
         else:
             with wb.database() as con:
@@ -533,6 +567,8 @@ def main(argv):
                     else:
                         result = insert(con, consumer(job, args.command, args.target))
         print(result if isinstance(result, str) else json.dumps(result, indent=2))
+        if args.command == "pilot" and args.run and not result["passed"]:
+            raise SystemExit(1)
         if args.command == "run" and any(state != "PASS" for state in result.values()):
             raise SystemExit(1)
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:
