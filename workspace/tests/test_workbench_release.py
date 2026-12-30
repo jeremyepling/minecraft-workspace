@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -99,6 +100,9 @@ class ReadinessTest(unittest.TestCase):
         self.assertIn("gameplay", self.result()["pending"])
 
     def test_patch_requires_the_entire_tree_to_match(self):
+        env = {k:v for k,v in os.environ.items() if not k.startswith("GIT_")}
+        env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+        self.enterContext(patch.dict(os.environ, env, clear=True))
         def git(*cmd):
             return subprocess.check_output(["git", "-C", wb.DATA, "-c", "user.name=Fixture",
                                             "-c", "user.email=test@example.org", *cmd]).decode().strip()

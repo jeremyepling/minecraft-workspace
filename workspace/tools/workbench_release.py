@@ -315,6 +315,10 @@ def compare_patch(data, project, coverage, delivered=None):
     targets = {}
     for target in project["targets"]:
         comparison = "MISSING"
+        if target in source.get("targets", []) or target in delivered.get("targets", []):
+            comparison = "INVALID"
+        elif "targets" in source or "targets" in delivered:
+            comparison = "INCOMPLETE SET"
         if source["status"] == delivered["status"] == "PASS":
             try:
                 versions = maintenance.patch_pair(source["jars"][target], delivered["jars"][target],

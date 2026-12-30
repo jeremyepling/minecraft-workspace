@@ -2,7 +2,7 @@
 
 Workbench keeps feature decisions and test history on the development PC. Jeremy's Codex chat coordinates development. The local [queue](#scheduling-checks) dispatches parity builds, jar verification and private Field Day preparation. The workspace scripts own checkouts, build locks, client protection, verification and publishing. Workbench has no release authority.
 
-### Source and delivery evidence
+## Source and delivery evidence
 
 For a single-parent patch that increments only `mod_version`, expand Releases or run
 `python -B tools/workbench.py maintenance --mod builders-workshop`. The
