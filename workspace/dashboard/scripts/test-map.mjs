@@ -7,7 +7,8 @@ const links=[...keys.slice(2,6).map(k=>[keys[0],k,'Embeds Java']), ...[...keys.s
 const nodes=keys.map((mod,i)=>({mod,revision:'abcdef0'.padEnd(40,'1'),branch:'main',dirty:i===4,check:i>1&&i!==7?{scope:'Full',state:i===3?'FAIL':'PASS',count:8}:null}));
 nodes[2].active=[{state:'RUNNING',scope:'Full',revision:'abc1234'}];
 const data={asOf:new Date().toISOString(),version:42,features:[],branches:[],decisions:[],releases:[],network:{nodes,links}};
-const db={prepare(sql){return {bind(){return this},run:async()=>{},all:async()=>({results:[]}),first:async()=>sql.includes('dashboard_releases')?null:({body:JSON.stringify(data),version:42})}}};
+const history=['live','rollback','live'].map((state,i)=>({state,revision:String(i).repeat(40),created:Date.now(),digest:'a'.repeat(16)}));
+const db={prepare(sql){return {bind(){return this},run:async()=>{},all:async()=>({results:history}),first:async()=>sql.includes('dashboard_releases')?null:({body:JSON.stringify(data),version:42})}}};
 const render=path=>worker.fetch(new Request('https://site.test'+path),{DB:db},{waitUntil(){}});
 nodes[1].expected=(await (await render('/version')).json()).build;
 const html=await (await render('/')).text();
@@ -25,6 +26,7 @@ assert.equal(d.querySelector('[data-key="minecraft-workspace"] .netState').textC
 assert.equal(d.querySelector('#deployment').textContent,'UI deployed');
 d.querySelector('#deployment').click();
 assert.match(d.querySelector('#detail').textContent,/Hosted UI/);
+assert.match(d.querySelector('#detail').textContent,/Current.*Rolled back.*Previous/);
 assert.equal(d.querySelector('[data-key="workbench-private-site"]'),null);
 d.querySelector('dialog').close();
 d.querySelector('[data-key="riverside"]').click();

@@ -60,9 +60,13 @@ function showNode(n){
  properties(rows);
  if(key==='minecraft-workspace' && deliveries.length){
    detail.append(text('h3','Dashboard deployments'));
+   let current=true;
    for(const item of deliveries){
      const line=text('div','','line');
-     line.append(text('b',item.state),text('code',item.revision.slice(0,8)),text('span',date(item.at),'meta'));
+     const result=item.state==='live'?(current?'Current':'Previous'):
+       item.state==='trial'?'Verifying':'Rolled back';
+     if(item.state==='live') current=false;
+     line.append(text('b',result),text('code',item.revision.slice(0,8)),text('span',date(item.at),'meta'));
      detail.append(line);
    }
  }
