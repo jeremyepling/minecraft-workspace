@@ -297,6 +297,27 @@ def validate(row, result):
     return details
 
 
+def wheel_artifact(row, workshop):
+    """Reuse only the newest matching clean parity job. The runner verifies its private copy."""
+    if not wb.DB.is_file():
+        return []
+    target = row["target"]
+    with wb.database(readonly=True) as con:
+        job = next((j for j in wb.queue_rows(con) if j["kind"] == "parity" and j["mod"] == "builders-workshop"
+                    and not j["spec"]["dirty"] and j["spec"]["revision"] == row["revisions"]["builders-workshop"]
+                    and target in j["spec"]["targets"]), None)
+    if not job or job["state"] != "PASS":
+        return []
+    jar = job.get("artifacts", {}).get(target)
+    version = ecosystem.mod_metadata(workshop)["mod_version"]
+    if not jar or jar["name"] != f"block_and_brush-{target}-{version}.jar":
+        return []
+    path = queue.artifact_path(jar["sha512"])
+    if not path.is_file():
+        return []
+    return ["-CachedJar", str(path), "-CachedSha512", jar["sha512"]]
+
+
 def command(row, paths, evidence, offline):
     owner = paths[row["mod"]]
     args = ["pwsh", "-NoProfile", "-NonInteractive", "-File"]
@@ -305,7 +326,8 @@ def command(row, paths, evidence, offline):
         if row["required"] == ["shared-wheels"]:
             return args + [str(wb.HOME / "Invoke-SharedWheels.ps1"), "-Target", game, "-Loader", loader,
                            "-HammerDir", str(owner), "-WorkshopDir", str(paths["builders-workshop"]),
-                           "-EvidencePath", str(evidence)] + (["-Offline"] if offline else [])
+                           "-EvidencePath", str(evidence), *wheel_artifact(row, paths["builders-workshop"])] + (
+                               ["-Offline"] if offline else [])
         args += [str(owner / "scripts/test_integrations.ps1")]
         if row["required"] == ["companions"]:
             args += ["-Scenario", "companions"]
