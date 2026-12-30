@@ -118,6 +118,10 @@ $memoryTrace = @{
     }
 }
 $identity = @{ id = $checkId; job = $JobId; pid = $PID; kind = $Kind; checkouts = $memoryTrace.Tags.checkouts }
+if ($Modpack) {
+    $identity += @{ pack = $packPlan.pack; packMode = $PackMode; trace = $memoryTrace.Path
+        processStartUtcTicks = [string][Diagnostics.Process]::GetCurrentProcess().StartTime.ToUniversalTime().Ticks }
+}
 $heavy = $GradleTarget -or $clientCheck -or $Modpack -or $standalone -or ($Kind -eq 'Headless' -and !$IsolatedRun)
 $startupTimer = [Diagnostics.Stopwatch]::new()
 while ($true) {
@@ -154,7 +158,7 @@ while ($true) {
             if ($admission.Wait) {
                 $reason = 'memory'
                 $blocked = $admission.Wait
-                try { $owner = [IO.File]::ReadAllText((Join-Path $lockDir 'modpack.owner')) | ConvertFrom-Json } catch {}
+                $owner = $admission.Snapshot.reservations | Where-Object id | Select-Object -First 1
                 $pressureTimer.Start()
                 if ($pressureTimer.Elapsed.TotalSeconds -ge $MemoryWaitSeconds) {
                     Write-WorkbenchMemoryEvent $memoryTrace 'timeout' ($admission.Snapshot + @{
@@ -167,7 +171,10 @@ while ($true) {
             }
         }
         if ($admission.Admitted) {
-            if ($admission.Lease) { $held.Add($admission.Lease) }
+            if ($admission.Lease) {
+                $held.Add($admission.Lease)
+                $announced += $admission.Lease.Name + '.owner'
+            }
             foreach ($key in $required) {
                 try {
                     $file = Join-Path $lockDir "$key.owner"

@@ -61,6 +61,11 @@ def _memory_run(path):
                memoryWaitMs=last.get("memoryWaitMs"), resourceWaitMs=last.get("resourceWaitMs"),
                runMs=last.get("runMs"), minFreeRamGiB=last.get("minFreeRamGiB"),
                minFreeCommitGiB=last.get("minFreeCommitGiB"))
+    for event in events:
+        if event.get("reservation"):
+            row["reservation"] = event["reservation"]
+        if event.get("reservations"):
+            row["reservations"] = event["reservations"]
     # Completed traces already contain the minima. Recover unfinished runs from durable samples.
     samples = path.with_suffix(".csv")
     if outcome in ("open", "interrupted") and start and samples.exists():

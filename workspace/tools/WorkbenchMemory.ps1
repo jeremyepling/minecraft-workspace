@@ -101,14 +101,30 @@ function Request-WorkbenchMemory($Directory, [int]$GiB, $Identity, $GameOpen) {
     if (!$gate) { return }
     try {
         $reserved = 0
+        $holders = @()
         foreach ($file in [IO.Directory]::GetFiles($Directory, 'memory-*.lease')) {
             $name = [IO.Path]::GetFileName($file)
             $idle = Open-Slot $name
             if ($idle) { $idle.Dispose() }
-            else { $reserved += [int]$name.Split('-')[1] }
+            else {
+                # Metadata is diagnostic only. Count the locked file exactly once,
+                # even for older launchers, unreadable metadata or PID reuse.
+                $amount = [int]$name.Split('-')[1]
+                $reserved += $amount
+                $holder = @{ lease = $name; GiB = $amount }
+                try {
+                    $info = [IO.File]::ReadAllText("$file.owner") | ConvertFrom-Json -AsHashtable
+                    $process = Get-Process -Id $info.pid -ErrorAction Stop
+                    if ($info.lease -eq $name -and $info.GiB -eq $amount -and
+                        $info.processStartUtcTicks -eq [string]$process.StartTime.ToUniversalTime().Ticks) {
+                        $holder = $info
+                    }
+                } catch { Write-Verbose 'Reservation owner unavailable.' }
+                $holders += $holder
+            }
         }
         $requiredGiB = $reserved + $GiB
-        $snapshot = @{ reservedGiB = $reserved }
+        $snapshot = @{ reservedGiB = $reserved; reservations = $holders }
         try {
             $memory = Get-WorkbenchMemory
             $physical = $memory.FreePhysical / 1GB
@@ -135,7 +151,13 @@ function Request-WorkbenchMemory($Directory, [int]$GiB, $Identity, $GameOpen) {
         # Only an exclusive handle counts. Reuse files after exits, including crashes.
         for ($slot = 0; ; $slot++) {
             $lease = Open-Slot "memory-$GiB-$slot.lease"
-            if ($lease) { return @{ Admitted = $true; Lease = $lease; Snapshot = $snapshot } }
+            if ($lease) {
+                try {
+                    $snapshot.reservation = $Identity + @{ lease = [IO.Path]::GetFileName($lease.Name); GiB = $GiB }
+                    [IO.File]::WriteAllText(($lease.Name + '.owner'), (ConvertTo-Json -Compress -InputObject $snapshot.reservation))
+                } catch { Write-Verbose 'Reservation owner unavailable.' }
+                return @{ Admitted = $true; Lease = $lease; Snapshot = $snapshot }
+            }
         }
     } finally { $gate.Dispose() }
 }

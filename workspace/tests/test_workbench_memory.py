@@ -148,6 +148,51 @@ if ($Mode -eq 'server') { $memory = @{ Modpack = 'manifest.json'; PackMode = 'se
             time.sleep(.08)
         self.fail((self.root / name).read_text(errors="replace"))
 
+    def test_portable_lab_reservation_is_linked_once_and_expires_after_crash(self):
+        self.available(16, 16)
+        lab = self.root / "portable"
+        shutil.copytree(self.root, lab, ignore=shutil.ignore_patterns("portable"))
+        locks = self.root / ".locks"
+        locks.mkdir()
+        # Share only the lock directory, keeping launcher traces under separate roots.
+        launcher = lab / "Invoke-MinecraftCheck.ps1"
+        launcher.write_text(launcher.read_text().replace("Join-Path $PSScriptRoot '.locks'",
+                                                        "Join-Path $PSScriptRoot '../.locks'"))
+        from unittest.mock import patch
+        with patch.object(self, "root", lab):
+            pack = self.launch("holder", pack=True)
+            self.wait_for("holder")
+        for name in ("live", "stale", "released"):
+            (self.root / (name + ".done")).touch()
+            if name == "live":
+                self.available(11, 12)
+            worker = self.launch(name)
+            if name == "live":
+                self.wait_for(name, "12 GiB reserved")
+                self.available(16, 16)
+            self.assertEqual(worker.wait(timeout=12), 0)
+            # Traces are unordered, and the file can remain on disk after a crash.
+            if name == "live":
+                owner = next(locks.glob("memory-*.lease.owner"))
+                record = json.loads(owner.read_text())
+                self.assertEqual(pack.pid, record["pid"])
+                self.assertEqual("server", record["packMode"])
+                self.assertTrue(Path(record["trace"]).is_relative_to(lab))
+                admitted = next(e for e in self.traces()[0] if e["event"] == "admitted")
+                wait = next(e for e in self.traces()[0] if e["event"] == "waiting")
+                self.assertEqual(record, wait["owner"])
+                self.assertEqual([record], wait["reservations"])
+                self.assertEqual([record], admitted["reservations"])
+                self.assertEqual(12, admitted["reservedGiB"])
+                self.assertEqual(record, json.loads(Path(record["trace"]).read_text().splitlines()[-1])["reservation"])
+                owner.write_text(json.dumps(dict(record, processStartUtcTicks="0")))
+            elif name == "stale":
+                pack.kill()
+                pack.wait(timeout=5)
+        rows = [e for events in self.traces() for e in events if e["event"] == "admitted"]
+        self.assertCountEqual([12, 12, 0], [e["reservedGiB"] for e in rows])
+        self.assertEqual(1, sum("pid" in r for e in rows for r in e["reservations"]))
+
     def test_only_live_pack_reservations_count_after_crash_and_failure(self):
         self.available(12, 12)
         first = self.launch("first", pack=True)
