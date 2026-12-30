@@ -193,6 +193,39 @@ class ProfileNamesTest(unittest.TestCase):
             installed_changes(self.profile, previous, desired, self.root, "fabric")
 
     @unittest.skipUnless(sys.platform == "win32", "Windows profile locking")
+    def test_263_slow_earlier_request_cannot_displace_newer_queue_or_install(self):
+        profile = self.root / "26.3 Fabric"
+        (profile / "mods").mkdir(parents=True)
+        old = self.jar(profile / "mods/old.jar", minecraft="26.3")
+        slow = self.jar(self.root / "slow.jar", version="2", minecraft="26.3")
+        fast = self.jar(self.root / "fast.jar", version="3", minecraft="26.3")
+        error = PermissionError()
+        error.winerror = 32
+        with patch.object(updater, "install", side_effect=error), patch.object(updater.subprocess, "Popen") as worker:
+            updater.sync("fabric", fast, profile, required_id="hammer", requested=30)
+            updater.sync("fabric", slow, profile, required_id="hammer", requested=20)
+            self.assertEqual(worker.call_count, 1)
+        self.assertTrue(old.exists())
+        updater.finish_pending(profile, "hammer", "fabric", old)
+        updater.sync("fabric", slow, profile, required_id="hammer", requested=20)
+        self.assertEqual([p.name for p in (profile / "mods").glob("*.jar")], ["hammer-26.3-fabric-3.jar"])
+        self.assertEqual((profile / ".playtest-builds/hammer.sha512").read_text(), updater.digest(fast))
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows profile locking")
+    def test_pending_install_never_overwrites_manual_change(self):
+        old = self.jar(self.mods / "old.jar")
+        source = self.jar(self.root / "build.jar", version="2")
+        error = PermissionError()
+        error.winerror = 32
+        with patch.object(updater, "install", side_effect=error), patch.object(updater.subprocess, "Popen"):
+            updater.sync("fabric", source, self.profile)
+        self.jar(old, version="3")
+        before = old.read_bytes()
+        with self.assertRaisesRegex(ValueError, "destination changed"):
+            updater.finish_pending(self.profile, "hammer", "fabric", old)
+        self.assertEqual(before, old.read_bytes())
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows profile locking")
     def test_latest_queued_name_wins(self):
         old = self.jar(self.mods / "old.jar")
         error = PermissionError()

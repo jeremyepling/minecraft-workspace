@@ -15,6 +15,10 @@ import tomllib
 from zipfile import ZipFile
 
 
+class ProfilePending(ValueError):
+    """The scheduled deployer must recheck this destination before switching hosts."""
+
+
 def mod_ids(path: Path, loader: str) -> set[str]:
     with ZipFile(path) as jar:
         return read_mod_ids(jar, loader)
@@ -40,6 +44,9 @@ def digest(path):
 def profile_lock(profile):
     import msvcrt
     receipts = profile / ".playtest-builds"
+    for relative in ("mods", ".playtest-builds", ".playtest-builds/sync.lock"):
+        if (profile / relative).resolve() != profile.resolve() / relative:
+            raise ValueError(f"Redirected {relative} at {profile}")
     receipts.mkdir(exist_ok=True)
     with (receipts / "sync.lock").open("a+b") as lock:
         lock.seek(0)
@@ -124,10 +131,14 @@ def migrate_brine_jar(staged, current, target, receipts, checksum):
     print(f"brine backup saved to {backup}")
 
 
+def write_marker(path, value):
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False, mode="w", encoding="ascii") as file:
+        file.write(value)
+    os.replace(file.name, path)
+
+
 def write_receipt(receipts, mod, checksum):
-    with tempfile.NamedTemporaryFile(dir=receipts, delete=False, mode="w", encoding="ascii") as file:
-        file.write(checksum)
-    os.replace(file.name, receipts / (mod + ".sha512"))
+    write_marker(receipts / (mod + ".sha512"), checksum)
 
 
 def finish_pending(profile, mod, loader, dest):
@@ -150,12 +161,19 @@ def finish_pending(profile, mod, loader, dest):
                 if not pending.exists():
                     worker.close()
                     return
-                if not dest.is_file() or mod_ids(dest, loader) != {mod}:
-                    raise ValueError(f"Queued destination changed: {dest}")
-                # Another build may have superseded this worker's queued version.
-                name = (receipts / (mod + ".pending.name")).read_text(encoding="utf-8")
-                if Path(name).name != name or not name.endswith(".jar") or mod_ids(pending, loader) != {mod}:
+                # A newer request can supersede this worker. Validate its bytes and the original
+                # destination under the same lock before removing any installed file.
+                metadata = receipts / (mod + ".pending.json")
+                request = json.loads(metadata.read_text(encoding="utf-8"))
+                name = request["target"]
+                if (Path(name).name != name or not name.endswith(".jar")
+                        or mod_ids(pending, loader) != {mod} or digest(pending) != request["sha512"]):
                     raise ValueError(f"Invalid pending build for {mod}")
+                matches = [jar for jar in (profile / "mods").glob("*.jar") if mod in mod_ids(jar, loader)]
+                if (len(matches) != 1 or matches[0].name != request["source"]
+                        or digest(matches[0]) != request["previous"] or mod_ids(matches[0], loader) != {mod}):
+                    raise ValueError(f"Queued destination changed in {profile}")
+                dest = matches[0]
                 target = dest.with_name(name)
                 try:
                     install(pending, dest, target)
@@ -164,6 +182,7 @@ def finish_pending(profile, mod, loader, dest):
                         raise
                 else:
                     write_receipt(receipts, mod, digest(target))
+                    metadata.unlink(missing_ok=True)
                     (receipts / (mod + ".pending.name")).unlink(missing_ok=True)
                     print(f"Playtest ready: installed queued {mod} -> {target}", flush=True)
                     worker.close()
@@ -171,7 +190,8 @@ def finish_pending(profile, mod, loader, dest):
             time.sleep(15)
 
 
-def sync(loader, source, profile, *, required_id=None, allow_first_install=False, minecraft="26.1.2"):
+def sync(loader, source, profile, *, required_id=None, allow_first_install=False, minecraft="26.1.2",
+         requested=None):
     mods = profile / "mods"
     if not mods.is_dir():
         if required_id:
@@ -186,10 +206,20 @@ def sync(loader, source, profile, *, required_id=None, allow_first_install=False
     if any(not re.fullmatch(r"[a-z][a-z0-9_\-]*", mod) for mod in ids):
         raise ValueError(f"Invalid mod ID in {source}")
     with profile_lock(profile):
-        replace_enrolled(loader, source, profile, ids, required_id=required_id, allow_first_install=allow_first_install, minecraft=minecraft)
+        order = None
+        if requested is not None and len(ids) == 1:
+            order = profile / ".playtest-builds" / (next(iter(ids)) + ".requested")
+            if order.exists() and int(order.read_text("ascii")) > requested:
+                print(f"Superseded {source.name} for {profile.name} by a newer request")
+                return
+        replace_enrolled(loader, source, profile, ids, required_id=required_id,
+                         allow_first_install=allow_first_install, minecraft=minecraft)
+        if order:
+            write_marker(order, str(requested))
 
 
-def replace_enrolled(loader, source, profile, ids, *, required_id=None, allow_first_install=False, minecraft="26.1.2"):
+def replace_enrolled(loader, source, profile, ids, *, required_id=None, allow_first_install=False,
+                     minecraft="26.1.2", scheduled_retry=False):
     if profile.name == "26.3 Fabric":
         if not ids <= LOCAL_MODS:
             print(f"Skipping {source.name}: only local mods sync to {profile.name}")
@@ -258,9 +288,15 @@ def replace_enrolled(loader, source, profile, ids, *, required_id=None, allow_fi
             try:
                 install(staged, dest, target)
             except PermissionError as error:
+                if not required_id and len(ids) == 1 and ids <= LOCAL_MODS | {"wands"}:
+                    required_id = next(iter(ids))
                 if not required_id or not dest.is_file() or error.winerror not in (5, 32, 33):
                     raise
+                if scheduled_retry:
+                    raise ProfilePending(f"Waiting for Windows to release {dest}") from error
                 pending = receipts / (required_id + ".pending.jar")
+                metadata = dict(target=target.name, source=dest.name, sha512=checksum, previous=digest(dest))
+                write_marker(receipts / (required_id + ".pending.json"), json.dumps(metadata))
                 (receipts / (required_id + ".pending.name")).write_text(target.name, encoding="utf-8")
                 os.replace(staged, pending)
                 with (receipts / (required_id + ".pending.log")).open("a", encoding="utf-8") as log:
@@ -273,14 +309,15 @@ def replace_enrolled(loader, source, profile, ids, *, required_id=None, allow_fi
             write_receipt(receipts, mod, checksum)
             (receipts / (mod + ".pending.jar")).unlink(missing_ok=True)
             (receipts / (mod + ".pending.name")).unlink(missing_ok=True)
+            (receipts / (mod + ".pending.json")).unlink(missing_ok=True)
     print(f"Playtest ready: {source.name} -> {target}")
 
 
-def sync_main_profiles(mod, profiles, fabric, neoforge, fabric_263=None):
-    sync("fabric", fabric, profiles / "26.1.2 Fabric", required_id=mod)
-    sync("neoforge", neoforge, profiles / "26.1.2 NeoForge", required_id=mod)
+def sync_main_profiles(mod, profiles, fabric, neoforge, fabric_263=None, *, requested=None):
+    sync("fabric", fabric, profiles / "26.1.2 Fabric", required_id=mod, requested=requested)
+    sync("neoforge", neoforge, profiles / "26.1.2 NeoForge", required_id=mod, requested=requested)
     if mod in LOCAL_MODS and fabric_263 is not None:
-        sync("fabric", fabric_263, profiles / "26.3 Fabric", required_id=mod)
+        sync("fabric", fabric_263, profiles / "26.3 Fabric", required_id=mod, requested=requested)
 
 
 def sync_brine(loader, source, profile):
@@ -294,22 +331,38 @@ def sync_brine(loader, source, profile):
     sync(loader, source, profile, required_id=BRINE_MOD_ID, allow_first_install=True)
     dest = profile / "mods" / source.name
     if not dest.is_file() or digest(dest) != digest(source):
-        raise ValueError("Waiting for the profile to close before activating the new host")
+        raise ProfilePending("Waiting for the profile to close before activating the new host")
 
 
 if __name__ == "__main__":
+    requested = None
+    if sys.argv[1] == "--requested":
+        requested = int(sys.argv[2])
+        del sys.argv[1:3]
+    if sys.argv[1] == "--validate-brine":
+        game, loader, source = sys.argv[2:]
+        validate_brine_jar(Path(source), game, loader)
+        sys.exit(0)
+    if sys.argv[1] == "--single":
+        mod, loader, source, profile = sys.argv[2:]
+        sync(loader, Path(source), Path(profile), required_id=mod, requested=requested)
+        sys.exit(0)
     if sys.argv[1] == "--install-brine":
         loader, source, profile = sys.argv[2:]
-        sync_brine(loader, Path(source), Path(profile))
+        try:
+            sync_brine(loader, Path(source), Path(profile))
+        except ProfilePending as error:
+            print(error)
+            sys.exit(75)
         sys.exit(0)
     if sys.argv[1] == "--finish-pending":
         profile, mod, loader, filename = sys.argv[2:]
         finish_pending(Path(profile), mod, loader, Path(profile) / "mods" / filename)
         sys.exit(0)
     if sys.argv[1] == "--main-profiles":
-        sync_main_profiles(sys.argv[2], *map(Path, sys.argv[3:]))
+        sync_main_profiles(sys.argv[2], *map(Path, sys.argv[3:]), requested=requested)
         sys.exit(0)
     source = Path(sys.argv[2])
     artifacts = sorted(source.glob("*.jar")) if source.is_dir() else [source]
     for artifact in artifacts:
-        sync(sys.argv[1], artifact, Path(sys.argv[3]))
+        sync(sys.argv[1], artifact, Path(sys.argv[3]), requested=requested)
