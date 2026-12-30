@@ -68,6 +68,15 @@ class DashboardTests(unittest.TestCase):
                 deploy.promote(self.tip,self.page,dict(id=1))
             self.assertEqual(remote.call_args.args[1],dict(action="rollback",id=2,revision=self.tip))
 
+    def test_edge_loader_must_follow_the_whole_document(self):
+        page = self.page.replace("/*BUILD*/",self.digest).replace("/*DELIVERY*/","[]").replace("/*DATA*/","{}")
+        loader = "<script>(function(){const asset='/cdn-cgi/example';})();</script>"
+        deploy.verify_page(page+loader,self.page,self.digest)
+        for bad in (page+"extra", page+loader+loader, page+"<script>other()</script>",
+                    page.replace("</html>",loader+"</html>"), page.replace("Map","Other")+loader):
+            with self.assertRaises(ValueError):
+                deploy.verify_page(bad,self.page,self.digest)
+
     def test_confirm_only_after_full_readback(self):
         page = self.page.replace("/*BUILD*/",self.digest).replace("/*DELIVERY*/","[]")
         page = page.replace("/*DATA*/",json.dumps(dict(features=[],title="{};")))

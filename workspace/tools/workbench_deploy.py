@@ -97,8 +97,15 @@ def verify_page(page, candidate, digest):
         head, tail = page.split(prefix, 1)
         _, end = json.JSONDecoder().raw_decode(tail)
         page = head+prefix+marker+tail[end:]
-    if page != candidate.replace("/*BUILD*/", digest):
+    expected = candidate.replace("/*BUILD*/", digest)
+    if not page.startswith(expected):
         raise ValueError("Hosted template differs from the tested template")
+    # The hosting edge sometimes appends its asset loader after the complete document.
+    # Never discard bytes inside the document, a second element or any other tail.
+    extra = page[len(expected):].strip()
+    if extra and not (expected.rstrip().endswith("</html>") and "/cdn-cgi/" in extra
+                      and re.fullmatch(r"<script>\(function\(\)\{(?:(?!</?script|<[^\s]).)*</script>", extra, re.S)):
+        raise ValueError("Unexpected content following the dashboard")
 
 
 def promote(tip, candidate, active):
