@@ -126,7 +126,10 @@ def modrinth(db):
 def profile_info(path, source, db, guides):
     if source == "Modrinth":
         name, game, loader, version, _ = db.get(path.name.casefold(), (path.name, "", "", "", None))
-        return name, game, " ".join(filter(None, [loader, version])), "", ""
+        guide = guides.get("modrinth/" + path.name, "")
+        if not guide.startswith("https://") or not urlsplit(guide).hostname:
+            guide = ""
+        return name, game, " ".join(filter(None, [loader, version])), "", guide
     info = path / "minecraftinstance.json"
     obj = json.loads(info.read_text(encoding="utf-8-sig")) if available(info) else {}
     pack = obj.get("installedModpack") or {}
@@ -250,7 +253,6 @@ class Library:
             if path.resolve().is_relative_to((self.root.parent / "Downloads").resolve()):
                 world(path, "Standalone download", "Play", "Downloads")
         for base, path, source in [(curse / "Backups", "saves", "CurseForge"),
-                                   (self.root / "Ultimate Selection Recovery", "profile/saves", "Recovery"),
                                    (self.root / "Modrinth-Legacy/profiles", "saves", "Modrinth")]:
             for folder in children(base):
                 saves(folder / path, folder.name, "Archive", source, fixed=True)

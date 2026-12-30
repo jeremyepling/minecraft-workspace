@@ -8,18 +8,14 @@ param(
     [ValidateSet('both', 'fabric', 'neoforge')][string]$Loader,
     [ValidateSet('26.3', '26.1.2')][string]$Target,
     [switch]$AllProfiles,
-    [switch]$UltimateSelection,
     [switch]$RegisteredOnly,
     [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $enrolled = (Get-Content "$PSScriptRoot/ecosystem.json" -Raw | ConvertFrom-Json).projects | Where-Object profiles
-if ($RegisteredOnly -and ($Mod -ne 'brine' -or $UltimateSelection -or $Loader -or $Target -or $AllProfiles -or $MergeFrom)) {
+if ($RegisteredOnly -and ($Mod -ne 'brine' -or $Loader -or $Target -or $AllProfiles -or $MergeFrom)) {
     throw 'Use -RegisteredOnly by itself with brine.'
-}
-if ($UltimateSelection -and ($Mod -ne 'brine' -or $Loader -or $Target -or $AllProfiles -or $MergeFrom)) {
-    throw 'Use -UltimateSelection by itself with brine.'
 }
 if ($AllProfiles -and ($Loader -or $Target)) { throw 'Use -AllProfiles alone or specify a target and loader.' }
 if ($MergeFrom -and ($Mod -eq 'all' -or $Mod -eq 'wands' -or $AllProfiles -or $Target -or $Loader)) {
@@ -48,8 +44,6 @@ if ($project.kind -eq 'client' -or (!$project -and (Test-Path -LiteralPath "$Che
     if ($MergeFrom) { throw 'Merge the verified brine revision separately before updating its profiles.' }
     $targets = if ($RegisteredOnly) {
         # Only additional profiles for a registration change without a new build revision.
-    } elseif ($UltimateSelection) {
-        @{ Game = '1.21.1'; Loader = 'neoforge'; Ultimate = $true }
     } elseif ($AllProfiles) {
         @{ Game = '26.1.2'; Loader = 'fabric'; Profile = '26.1.2 Fabric' }
         @{ Game = '26.1.2'; Loader = 'neoforge'; Profile = '26.1.2 NeoForge' }
@@ -57,7 +51,6 @@ if ($project.kind -eq 'client' -or (!$project -and (Test-Path -LiteralPath "$Che
         if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'builds/playtest-profiles/26.3 NeoForge.mrpack') -PathType Leaf) {
             @{ Game = '26.3'; Loader = 'neoforge'; Export = '26.3 NeoForge' }
         }
-        @{ Game = '1.21.1'; Loader = 'neoforge'; Ultimate = $true }
     } else {
         if (!$Loader) { $Loader = 'fabric' }
         if (!$Target) { $Target = if ($Loader -eq 'fabric') { '26.3' } else { '26.1.2' } }
@@ -85,7 +78,7 @@ if ($project.kind -eq 'client' -or (!$project -and (Test-Path -LiteralPath "$Che
     foreach ($entry in $targets) {
         $game = $entry.Game
         $platform = $entry.Loader
-        $destination = if ($entry.Registered) { $entry.Registered } elseif ($entry.Ultimate) { 'Ultimate Selection' } elseif ($entry.Export) { $entry.Export } else { $entry.Profile }
+        $destination = if ($entry.Registered) { $entry.Registered } elseif ($entry.Export) { $entry.Export } else { $entry.Profile }
         Write-Host "Building brine $modVersion for $game $platform -> $destination"
         if ($DryRun) { continue }
         try {
@@ -94,8 +87,6 @@ if ($project.kind -eq 'client' -or (!$project -and (Test-Path -LiteralPath "$Che
                 $artifact = Join-Path $Checkout "pack-client/build/libs/brine-$game-$platform-$modVersion.jar"
                 if ($entry.Registered) {
                     python -B "$PSScriptRoot/tools/playtest/brine_profiles.py" install $entry.Registered $artifact
-                } elseif ($entry.Ultimate) {
-                    python -B "$PSScriptRoot/tools/playtest/sync_ultimate_brine.py" $artifact
                 } else {
                     if ($entry.Profile) {
                         python -B "$PSScriptRoot/tools/playtest/sync_jar.py" --install-brine $platform $artifact (Join-Path $profiles $entry.Profile)

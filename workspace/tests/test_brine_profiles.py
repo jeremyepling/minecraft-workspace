@@ -57,7 +57,7 @@ class PersonalProfiles(unittest.TestCase):
         self.assertEqual(json.loads(self.config.read_text()), {})
 
     def test_reject_reserved_duplicate_bad_keys_and_missing_loader(self):
-        for key in ["ultimate", "fabric-263", "../bad", "Two Words"]:
+        for key in ["fabric-263", "../bad", "Two Words"]:
             with self.assertRaises(ValueError):
                 registry.profiles({key: str(self.pack)})
         with self.assertRaises(ValueError):

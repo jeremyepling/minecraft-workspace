@@ -97,6 +97,6 @@ For completed edits to versioned profile tooling, follow the GitHub publishing i
 
 ## brine
 
-Use [the brine profile workflow](../../docs/brine.md) to build the additional client-only package. The routine profile is 26.3 Fabric. Use `./Build-PlaytestMod.ps1 brine -UltimateSelection` for the personal 1.21.1 NeoForge instance. For a published main refresh use `./Sync-Brine.ps1 -Force` to include matching host scripts. When updating a profile from a legacy build, the updater replaces the old mod ID, verifies the new jar and saves the old one outside the mods folder. Close Minecraft to let a locked jar update. Never copy lab credentials, saves or MCP endpoints into packs.
+Use [the Brine workflow](../../docs/brine.md) for the additional client package. The routine profile is 26.3 Fabric. Use `-RegisteredOnly` with brine to update additional enrolled profiles such as Riverside. For a published main refresh use `./Sync-Brine.ps1 -Force` to include matching host scripts. When updating a profile from a legacy build, the updater replaces the old mod ID, verifies the new jar and saves the old one outside the mods folder. Close Minecraft to let a locked jar update. Never copy lab credentials, saves or MCP endpoints into packs.
 
 For additional personal profiles use the [brine registration workflow](../../docs/brine.md#connect-a-personal-profile). Register the authorized launcher folder and run Sync-Brine.ps1. Confirm the exact loaded client, voice key and local host. Keep unrelated pack dependencies unchanged.

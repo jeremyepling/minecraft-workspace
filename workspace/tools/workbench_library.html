@@ -63,7 +63,7 @@ const btn=(a,label,c='')=>'<button class="'+c+'" data-act="'+a+'">'+esc(label)+'
 const opt=(v,label)=>'<option value="'+esc(v)+'">'+esc(label)+'</option>'
 const join=arr=>arr.filter(Boolean).join(' · ')
 const tile=r=>'<span class="tile" data-src="'+esc(r.source)+'">'+(r.icon?'<img alt="" loading="lazy" src="/icon/'+r.id+'">':esc(r.source.slice(0,2).toUpperCase()))+'</span>'
-const title=r=>r.guide&&r.kind==='Profile'?'Ultimate Selection 2':r.title
+const title=r=>r.title
 function message(s,ms=6500){clearTimeout(timer);$('message').textContent=s;if(ms)timer=setTimeout(()=>$('message').textContent='',ms)}
 function group(r){return r.source==='Development'?'Development':r.kind}
 function options(){
@@ -98,7 +98,7 @@ function render(){
  .sort((a,b)=>($('sort').value==='recent'?when(b)-when(a):$('sort').value==='version'?ver(b).localeCompare(ver(a),undefined,{numeric:true}):0)||a.title.localeCompare(b.title))
  if(!shown.some(r=>r.id===selected))selected=shown[0]?.id
  $('list').innerHTML=shown.map(r=>{
-  const sub=join([r.source,r.kind==='Profile'?r.path.split(/[\\/]/).pop():r.guide?'Ultimate Selection 2':r.pack===r.title?r.loader:r.pack,r.bedrock?r.path.split(/[\\/]/).pop():''])
+  const sub=join([r.source,r.kind==='Profile'?r.path.split(/[\\/]/).pop():r.pack===r.title?r.loader:r.pack,r.bedrock?r.path.split(/[\\/]/).pop():''])
   const right=r.kind==='Profile'||r.kind==='ZIP'?(r.count||0)+' worlds':date(r)||r.loader
   return '<button data-id="'+r.id+'" class="entry '+(selected===r.id?'chosen':'')+'">'+tile(r)+'<span class="info"><b>'+esc(title(r))+'</b><small>'+esc(sub)+'</small></span><span class="stats"><span>'+esc(ver(r))+(r.game&&r.saved&&r.game!==r.saved?' → '+esc(r.game):'')+'</span><small>'+esc(right)+'</small></span></button>'
  }).join('')||'<p class="note">No matches in this view.</p>'
@@ -146,7 +146,6 @@ function detail(){
  if(kind==='Compatibility'){
   html+=fields({Minecraft:r.game,Loader:r.loader,Client:r.clientGiB+' GiB heap',Server:r.serverGiB+' GiB heap','Pair reserve':(r.clientGiB+r.serverGiB+2*db.overhead)+' GiB',Reviewed:r.reviewed})
   html+='<p>'+esc(r.basis)+'</p><p>Choose a check to copy the request for your Workbench chat. This does not start a game.</p><div class="actions">'+btn('plan:Headless','Headless server')+btn('plan:ScriptedClient','Scripted client')+btn('plan:Client','In game')+'</div>'
-  if(r.pack.startsWith('Create Ultimate Selection 2')&&db.rows.some(x=>x.guide))html+=btn('related','Find installed pack')
   $('detail').innerHTML=html;return
  }
  const worlds=db.rows.filter(x=>x.parent===r.id)
@@ -202,8 +201,8 @@ document.addEventListener('click',async e=>{
  const [act,val]=b.dataset.act.split(':')
  if(act==='view')return go(val,'World')
  if(act==='kind')return go(view,val)
- if(act==='jump'||act==='related'){
-  const r=db.rows.find(x=>act==='jump'?x.id===val:x.guide&&x.kind==='Profile')
+ if(act==='jump'){
+  const r=db.rows.find(x=>x.id===val)
   return r?go(r.role,group(r),r.id):message('No matching profile installed')
  }
  if(act==='plan'){

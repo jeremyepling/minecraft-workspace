@@ -11,11 +11,11 @@ brine ships a client companion to the personal test profiles. The registry key i
 
 ## Profile boundaries
 
-`./Build-PlaytestMod.ps1 brine` updates 26.3 Fabric. `-AllProfiles` also updates 26.1.2 Fabric and NeoForge, the personal Create Ultimate Selection 2 client, and matching existing test exports. `-UltimateSelection` targets just that personal profile. The helper checks its identity, 1.21.1 NeoForge loader, existing pins, enabled state and overlay lock. It stores backups in Ultimate Selection Extras and updates only Brine's checksum, pin and client file. The existing personal overlay scheduler can restore that pin after a CurseForge update. Original third-party archives and server files stay untouched.
+`./Build-PlaytestMod.ps1 brine` updates 26.3 Fabric. `-AllProfiles` also updates 26.1.2 Fabric and NeoForge, registered profiles including Riverside, and matching existing test exports. Keep the four gameplay mods pinned in Riverside until a tested pack promotion. After changing the Brine version, reconcile the private pack pin and archive before relying on the missing-file repair task.
 
 The deployment helper snapshots the Windows speech, item and Codex scripts privately. Only the jar goes into client overrides. Local settings stay in the Brine checkout under `local/pack-voice`. An export on another PC requires a separately configured host. A pack with no matching host cannot execute repository operations. The voice host uses a foreground Java process and a fresh in-world session. A request to give items is checked again by the integrated server.
 
-Run the Python tests for ecosystem, ecosystem exports, profile names, refresh_local_mods and ultimate_brine in the workspace. Verify one enabled jar by mod ID and SHA-512 after deployment. Use the normal release workflows for the four gameplay projects. Brine has no toolkit pin or Stonecutter checkout.
+Run the Python tests for ecosystem, ecosystem exports, profile names, refresh_local_mods and brine_profiles in the workspace. Verify one enabled jar by mod ID and SHA-512 after deployment. Use the normal release workflows for the four gameplay projects. Brine has no toolkit pin or Stonecutter checkout.
 
 ## Common workflows
 
@@ -33,7 +33,7 @@ Old feature receipts remain searchable. On an upgrade close Minecraft and stop t
 
 ## Connect a personal profile
 
-The additional profile list lives in %USERPROFILE%\.brine\profiles.json. Keep it on this PC. It maps stable names to absolute launcher folders. Riverside uses the key riverside. Keep the ModrinthApp path through the profiles junction so the updater reads the correct app.db. The four built-in profiles keep their established paths and Ultimate keeps its separate overlay.
+The additional profile list lives in %USERPROFILE%\.brine\profiles.json. Keep it on this PC. It maps stable names to absolute launcher folders. Riverside uses the key riverside. Keep the ModrinthApp path through the profiles junction so the updater reads the correct app.db. The three built-in profiles keep their established paths.
 
 Run these examples from the installed workspace with the game closed. Registration opts this folder into brine client updates and local chat and speech processing. Each profile keeps its own voice settings. A pack cannot enroll itself.
 
@@ -41,7 +41,7 @@ Run these examples from the installed workspace with the game closed. Registrati
     python -B tools/playtest/brine_profiles.py list
     ./Sync-Brine.ps1
 
-The normal two-minute task detects enrollment changes even when the published build stays the same. It checks the Modrinth installed content set or CurseForge instance metadata for game and loader, validates the jar and updates the listener after deployment. The registered-only route skips the Ultimate overlay. Full profile publication includes registered profiles. An unknown, missing or busy profile requires fixing the path or removing the entry. Run the following to disconnect a profile before moving or deleting it. This leaves the client jar, history and saves in place.
+The normal two-minute task detects enrollment changes even when the published build stays the same. It checks the Modrinth installed content set or CurseForge instance metadata for game and loader, validates the jar and updates the listener after deployment. The registered-only route leaves the three built-in profiles alone. Full profile publication includes registered profiles. An unknown, missing or busy profile requires fixing the path or removing the entry. Run the following to disconnect a profile before moving or deleting it. This leaves the client jar, history and saves in place.
 
     python -B tools/playtest/brine_profiles.py remove riverside
     ./Sync-Brine.ps1

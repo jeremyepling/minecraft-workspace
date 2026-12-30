@@ -49,6 +49,11 @@ class ProfileNamesTest(unittest.TestCase):
             self.assertFalse(old.exists())
             self.assertEqual((self.receipts / f"{mod}.sha512").read_text(), updater.digest(source))
 
+    def test_deferred_brine_install_blocks_host_activation(self):
+        source = self.jar(self.root / "brine-26.1.2-fabric-0.1.8.jar", "brine", "0.1.8")
+        with patch.object(updater, "sync"), self.assertRaisesRegex(ValueError, "Waiting"):
+            updater.sync_brine("fabric", source, self.profile)
+
     def test_brine_first_install_replaces_only_its_enabled_identity(self):
         unrelated = self.jar(self.mods / "hammer.jar")
         for version in ("0.1.1", "0.1.2"):

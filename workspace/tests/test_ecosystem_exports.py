@@ -131,7 +131,7 @@ if ($Feature) { $params.WorkshopDir = $Feature }
                         downloads = json.loads(pack.read("modrinth.index.json"))["files"]
                         self.assertIn("mods/" + wands, [file["path"] for file in downloads])
 
-    def test_brine_build_routes_match_managed_profiles_and_ultimate_selection(self):
+    def test_brine_build_routes_match_managed_profiles_and_registered_profiles(self):
         shutil.copyfile(WORKSPACE / "Build-PlaytestMod.ps1", self.workspace / "Build-PlaytestMod.ps1")
         helper = self.workspace / "tools/playtest/brine_profiles.py"
         helper.parent.mkdir(parents=True, exist_ok=True)
@@ -143,11 +143,11 @@ if ($Feature) { $params.WorkshopDir = $Feature }
         (self.workspace / "builds/playtest-profiles/26.3 NeoForge.mrpack").touch()
         runner = self.root / "routing.ps1"
         runner.write_text("""
-param([string]$Script, [switch]$Ultimate)
+param([string]$Script, [switch]$Registered)
 $ErrorActionPreference = 'Stop'
 function git { 'main' }
-if ($Ultimate) {
-    & $Script brine -UltimateSelection -DryRun
+if ($Registered) {
+    & $Script brine -RegisteredOnly -DryRun
 } else {
     & $Script brine -AllProfiles -DryRun
 }
@@ -158,14 +158,13 @@ if ($Ultimate) {
         expected = {
             "26.1.2 fabric -> 26.1.2 Fabric", "26.1.2 neoforge -> 26.1.2 NeoForge",
             "26.3 fabric -> 26.3 Fabric", "26.3 neoforge -> 26.3 NeoForge",
-            "1.21.1 neoforge -> Ultimate Selection",
             "1.21.1 neoforge -> riverside",
         }
         self.assertEqual(set(result.stdout.splitlines()),
                          {f"Building brine 0.1.1 for {line}" for line in expected})
-        result = subprocess.run([*command, "-Ultimate"], capture_output=True, text=True)
+        result = subprocess.run([*command, "-Registered"], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(result.stdout.strip(), "Building brine 0.1.1 for 1.21.1 neoforge -> Ultimate Selection")
+        self.assertEqual(result.stdout.strip(), "Building brine 0.1.1 for 1.21.1 neoforge -> riverside")
 
     def test_historical_pack_needs_only_combined_checkout(self):
         self.neo_pins("1.21.11")

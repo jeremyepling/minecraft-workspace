@@ -77,7 +77,6 @@ try {
     }
     $profiles = if ($env:PLAYTEST_PROFILES_DIR) { $env:PLAYTEST_PROFILES_DIR } else { Join-Path $env:APPDATA 'ModrinthApp/profiles' }
     $enrolled = [ordered]@{
-        'ultimate' = 'C:/Minecraft/CurseForge/minecraft/Instances/Create Ultimate Selection 2 _ Create Aeronautics  Create Addons & Aeronautics Addons'
         'fabric-2612' = Join-Path $profiles '26.1.2 Fabric'
         'neoforge-2612' = Join-Path $profiles '26.1.2 NeoForge'
         'fabric-263' = Join-Path $profiles '26.3 Fabric'
@@ -86,8 +85,37 @@ try {
     if ($LASTEXITCODE) { throw 'Cannot resolve registered brine profiles.' }
     foreach ($entry in ($extras | ConvertFrom-Json)) { $enrolled[$entry.key] = $entry.path }
     $registry = Join-Path $base 'registered.json'
-    $changed = !(Test-Path -LiteralPath $registry) -or ([IO.File]::ReadAllText($registry) -cne $extras)
-    if (!$Force -and !$changed -and $head -eq $previous) {
+    $version = (Get-Content -Raw -LiteralPath "$brine/pack-client/version.txt").Trim()
+    function Test-BrineClients($keys) {
+        foreach ($key in $keys) {
+            $path = $enrolled[$key]
+            $target = switch ($key) {
+                'fabric-2612' { '26.1.2-fabric' }
+                'neoforge-2612' { '26.1.2-neoforge' }
+                'fabric-263' { '26.3-fabric' }
+                default {
+                    $entry = ($extras | ConvertFrom-Json) | Where-Object key -eq $key
+                    "$($entry.game)-$($entry.loader)"
+                }
+            }
+            $jar = Join-Path $path "mods/brine-$target-$version.jar"
+            $receipt = Join-Path $path '.playtest-builds/brine.sha512'
+            if (!(Test-Path -LiteralPath $jar -PathType Leaf) -or
+                !(Test-Path -LiteralPath $receipt -PathType Leaf) -or
+                (Test-Path -LiteralPath "$path/.playtest-builds/brine.pending.jar") -or
+                (Get-FileHash -LiteralPath $jar -Algorithm SHA512).Hash -ne [IO.File]::ReadAllText($receipt).Trim()) {
+                return $false
+            }
+        }
+        return $true
+    }
+    $hostDir = Join-Path $base $head
+    $map = $enrolled | ConvertTo-Json
+    $defaultsReady = Test-BrineClients @('fabric-2612','neoforge-2612','fabric-263')
+    $clientsReady = $defaultsReady -and (Test-BrineClients (($extras | ConvertFrom-Json) | ForEach-Object key))
+    $changed = !(Test-Path -LiteralPath "$hostDir/profiles.json") -or
+        ([IO.File]::ReadAllText("$hostDir/profiles.json").Trim() -cne $map.Trim()) -or !(Test-Path -LiteralPath $registry) -or ([IO.File]::ReadAllText($registry) -cne $extras)
+    if (!$Force -and $clientsReady -and !$changed -and $head -eq $previous) {
         if ($InstallTasks) { Start-ScheduledTask -TaskName $voiceTask }
         return
     }
@@ -95,17 +123,19 @@ try {
     $env:GCM_INTERACTIVE = 'never'
     $remote = git -C $brine ls-remote --heads origin refs/heads/main
     if ($LASTEXITCODE -ne 0 -or !$remote -or ($remote -split '\s+')[0] -ne $head) { throw 'Brine main has not been verified at origin.' }
-    $hostDir = Join-Path $base $head
     $null = New-Item -ItemType Directory -Path "$hostDir/scripts/voice" -Force
     foreach ($file in 'pack-voice.mjs','brine-voice.mjs','brine-supplies.mjs','codex-runtime.mjs','voice/WindowsVoiceHost.cs','voice/WindowsAudio.cs') {
         Copy-Item -LiteralPath "$brine/scripts/$file" -Destination "$hostDir/scripts/$file"
     }
-    $buildOptions = if ($head -eq $previous -and !$Force) { @{RegisteredOnly=$true} } else { @{AllProfiles=$true} }
-    & "$PSScriptRoot/Build-PlaytestMod.ps1" brine @buildOptions *>&1 | Tee-Object -FilePath "$base/latest.log"
-    if ($LASTEXITCODE -ne 0 -or (Get-BrinePublishedRevision) -ne $head) { throw 'Brine deployment incomplete. Will retry.' }
+    if ($Force -or !$clientsReady -or $head -ne $previous) {
+        $buildOptions = if ($head -eq $previous -and !$Force -and $defaultsReady) { @{RegisteredOnly=$true} } else { @{AllProfiles=$true} }
+        & "$PSScriptRoot/Build-PlaytestMod.ps1" brine @buildOptions *>&1 | Tee-Object -FilePath "$base/latest.log"
+        if ($LASTEXITCODE -ne 0 -or !(Test-BrineClients $enrolled.Keys)) { throw 'Brine deployment incomplete. Will retry.' }
+    }
+    if ((Get-BrinePublishedRevision) -ne $head) { throw 'Brine revision changed. Will retry.' }
     $confirmed = & python -B "$PSScriptRoot/tools/playtest/brine_profiles.py" list
     if ($LASTEXITCODE -or $confirmed -cne $extras) { throw 'Profile enrollment changed during deployment. Will retry.' }
-    $enrolled | ConvertTo-Json | Set-Content -LiteralPath "$hostDir/profiles.tmp" -Encoding utf8
+    $map | Set-Content -LiteralPath "$hostDir/profiles.tmp" -Encoding utf8
     [IO.File]::Move("$hostDir/profiles.tmp", "$hostDir/profiles.json", $true)
     # The running Node process reads the map at startup. Signal the existing stop hook
     # even for profile-only changes where the published git revision stays the same.

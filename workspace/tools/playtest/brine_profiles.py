@@ -19,8 +19,7 @@ else:
     from sync_jar import BRINE_MOD_ID, digest, sync, validate_brine_jar
 
 CONFIG = Path.home() / ".brine/profiles.json"
-ULTIMATE = "Create Ultimate Selection 2 _ Create Aeronautics  Create Addons & Aeronautics Addons"
-DEFAULT_KEYS = {"ultimate", "fabric-2612", "neoforge-2612", "fabric-263"}
+DEFAULT_KEYS = {"fabric-2612", "neoforge-2612", "fabric-263"}
 DEFAULT_NAMES = {"26.1.2 Fabric", "26.1.2 NeoForge", "26.3 Fabric"}
 
 
@@ -32,8 +31,8 @@ def target(path):
     info = path / "minecraftinstance.json"
     if info.is_file():
         data = json.loads(info.read_text(encoding="utf-8-sig"))
-        if path.name.casefold() == ULTIMATE.casefold() or (data.get("installedModpack") or {}).get("addonID") == 1324409 or not data.get("isValid") or not data.get("isEnabled"):
-            raise ValueError("Managed or disabled CurseForge profile")
+        if not data.get("isValid") or not data.get("isEnabled"):
+            raise ValueError("Invalid or disabled CurseForge profile")
         return data["gameVersion"], data["baseModLoader"]["name"].split("-")[0].lower()
     if path.parent.name != "profiles" or path.name in DEFAULT_NAMES:
         raise ValueError(f"Expected an additional Modrinth or CurseForge profile: {path}")

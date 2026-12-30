@@ -292,6 +292,9 @@ def sync_brine(loader, source, profile):
         raise ValueError(f"No brine update target for {profile.name} with {loader}")
     validate_brine_jar(source, allowed[profile.name], loader)
     sync(loader, source, profile, required_id=BRINE_MOD_ID, allow_first_install=True)
+    dest = profile / "mods" / source.name
+    if not dest.is_file() or digest(dest) != digest(source):
+        raise ValueError("Waiting for the profile to close before activating the new host")
 
 
 if __name__ == "__main__":

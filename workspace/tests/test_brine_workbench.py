@@ -16,6 +16,31 @@ import workbench as wb
 
 
 class BrineWorkbench(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("pwsh"), "PowerShell 7 required")
+    def test_deployment_needs_matching_clients_even_when_revision_unchanged(self):
+        script = (HOME / "Sync-Brine.ps1").read_text(encoding="utf8")
+        guard = script[script.index("    function Test-BrineClients"):script.index("    $hostDir =", script.index("    function Test-BrineClients"))]
+        probe = self.checkout / "check.ps1"
+        probe.write_text(guard + """
+$ErrorActionPreference = 'Stop'
+$version = '0.1.8'
+$enrolled = @{riverside=$PSScriptRoot}
+$extras = '[{"key":"riverside","game":"1.21.1","loader":"neoforge"}]'
+$jar = "$PSScriptRoot/mods/brine-1.21.1-neoforge-0.1.8.jar"
+$state = "$PSScriptRoot/.playtest-builds"
+$null = New-Item -ItemType Directory -Path "$PSScriptRoot/mods",$state
+if (Test-BrineClients $enrolled.Keys) { throw 'missing jar' }
+Set-Content $jar 'build'
+(Get-FileHash $jar -Algorithm SHA512).Hash | Set-Content "$state/brine.sha512"
+if (!(Test-BrineClients $enrolled.Keys)) { throw 'valid client' }
+Set-Content "$state/brine.pending.jar" 'pending'
+if (Test-BrineClients $enrolled.Keys) { throw 'pending install' }
+Remove-Item -LiteralPath "$state/brine.pending.jar"
+Set-Content $jar 'changed'
+if (Test-BrineClients $enrolled.Keys) { throw 'wrong digest' }
+""")
+        subprocess.run(["pwsh", "-NoProfile", "-File", str(probe)], check=True)
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)

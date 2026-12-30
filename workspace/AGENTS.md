@@ -54,4 +54,4 @@ For standalone changes use Workbench `integration-change` to select affected sha
 
 ## Brine test packs
 
-Use the [Brine handoff](docs/brine.md) for the extra client-only project. Brine owns its pack version, voice host and client adapters. Workbench owns verified main deployment, the three enrolled Modrinth profiles and the Brine pin for the personal Ultimate Selection installation. Keep its existing overlay, exports and other pins intact.
+Use the [Brine handoff](docs/brine.md) for the extra client-only project. Brine owns its pack version, voice host and client adapters. Workbench owns verified main deployment, the three standard Modrinth profiles and registered personal profiles including Riverside. Preserve other mods, settings and saves.
