@@ -41,6 +41,8 @@ class WorkbenchTest(unittest.TestCase):
     def test_brine_and_riverside_tracking_and_branch_discovery(self):
         self.enterContext(patch.dict(os.environ, {k: v for k, v in os.environ.items()
                                                    if not k.startswith("GIT_")}, clear=True))
+        import workbench_archive
+        self.assertEqual([k for k, _, _ in workbench_archive.projects()].count("riverside"), 1)
         self.assertEqual(self.projects["riverside"]["kind"], "modpack")
         self.assertFalse(self.projects["riverside"]["profiles"])
         with self.assertRaises(ValueError):

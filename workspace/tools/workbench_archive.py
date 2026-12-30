@@ -44,7 +44,6 @@ def projects():
     registry, _ = ecosystem.registry(wb.HOME / "ecosystem.json")
     for key, row in registry.items():
         yield key, row["repository"], "wands/main" if key == "wands" else row["checkout"]
-    yield "riverside", "jeremyepling/riverside", "riverside"
 
 
 def github(repo, endpoint):
