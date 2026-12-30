@@ -9,6 +9,21 @@ brine ships a client companion to the personal test profiles. The registry key i
 3. On first setup from the installed workspace run `./Sync-Brine.ps1 -InstallTasks`. Both tasks use the PC maintenance windowless PowerShell 7 launcher when installed. Otherwise install Python with pythonw.exe for windowless startup. The current user's scheduled tasks check at login and every two minutes. One updates profiles when the published local Brine main changes. The other runs the voice listener using the installed snapshot. No automatic Git checkout, pull, merge or remote publication occurs.
 4. Check `./Sync-Brine.ps1 -Status` and the Brine checkout's ignored `local/pack-deploy/latest.log`. Match the installed revision and each destination checksum. If blocked close Minecraft and allow another check. For an immediate retry run `./Sync-Brine.ps1 -Force`. Disable the two brine tasks in Task Scheduler to suspend the service.
 
+### Verify startup after signing in
+
+Voice runs in the interactive Windows session. After a reboot, sign in normally.
+Run `./Sync-Brine.ps1 -Status` and look for one listener on the installed
+revision. A running scheduler entry alone cannot confirm that Node started.
+The existing two-minute trigger retries after an exit. An idle listener leaves
+the microphone closed.
+
+If no listener appears, run `./Start-BrineTask.ps1 -Check` and inspect
+`brine/local/pack-deploy/voice-error.txt` for recent errors. The launcher uses
+executables on PATH or the newest matching installed Codex package under
+`%ProgramFiles%\WindowsApps`. For a nonstandard location, make Node and
+Codex available on the Windows user PATH. The scheduled launcher avoids the
+AppX InstallLocation lookup that blocked the voice task on this PC.
+
 ### When a profile is busy
 
 Scheduled deployments cache each validated game and loader build under the published revision in `local/pack-deploy/<revision>/artifacts`. A retry checks SHA-512 before reusing a jar. An invalid or missing snapshot rebuilds just that target. Already verified destinations and unchanged exports skip installation. Manual builds continue to compile the selected source checkout.

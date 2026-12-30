@@ -4,14 +4,15 @@ param([switch]$Listen, [switch]$Check)
 $ErrorActionPreference = 'Stop'
 $logs = Join-Path (Split-Path $PSScriptRoot) 'brine\local\pack-deploy'
 try {
-    # Store apps install into versioned directories. Task Scheduler does not inherit the Codex terminal PATH.
-    $packages = @(Get-AppxPackage | Where-Object { $_.Name -like 'OpenAI.Codex*' } | Sort-Object Version -Descending)
     function Find-BrineExecutable($Name, $Package, $Relative) {
         $command = Get-Command $Name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
         if ($command -and $command.Source -notlike "$env:LOCALAPPDATA\Microsoft\WindowsApps\*") { return $command.Source }
+        # Reading the lazy AppX InstallLocation property can hang indefinitely
+        # at interactive logon. Resolve current package identities without it.
+        $store = Join-Path $env:ProgramFiles 'WindowsApps'
+        $packages = Get-AppxPackage -Name $Package | Sort-Object Version -Descending
         foreach ($app in $packages) {
-            if ($app.Name -notlike $Package) { continue }
-            $path = Join-Path $app.InstallLocation $Relative
+            $path = Join-Path $store $app.PackageFullName $Relative
             if (Test-Path -LiteralPath $path -PathType Leaf) { return $path }
         }
         throw "No installed brine runtime for $Name"

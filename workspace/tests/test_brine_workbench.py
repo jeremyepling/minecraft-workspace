@@ -77,6 +77,69 @@ if (Test-BrineClients $enrolled.Keys) { throw 'changed auto client' }
             self.checkout, ecosystem.declared_targets(self.checkout), ecosystem.supported_games())))
 
     @unittest.skipUnless(shutil.which("pwsh"), "PowerShell required")
+    def test_scheduled_runtime_resolves_without_install_location(self):
+        workspace = self.checkout.parent / "workspace with spaces"
+        workspace.mkdir()
+        launcher = (HOME / "Start-BrineTask.ps1").read_text(encoding="utf8")
+        # Run the actual resolver without launching a shell, Node or Codex.
+        (workspace / "launcher.ps1").write_text(launcher.replace(
+            "    if ($Check) {", "    if ($Check) { return @($node, $codex)\n"))
+        probe = workspace / "probe.ps1"
+        probe.write_text(r"""
+$ErrorActionPreference='Stop'
+$env:ProgramFiles=$PSScriptRoot
+$env:LOCALAPPDATA=$PSScriptRoot
+function Get-Command { param($Name,$CommandType,$ErrorAction) }
+function Get-AppxPackage {
+    param($Name='*')
+    foreach ($id in 'OpenAI.Codex','OpenAI.CodexPrimaryRuntime.v1') {
+        if ($id -notlike $Name) { continue }
+        foreach ($version in 1,2) {
+            $app=[pscustomobject]@{Name=$id; Version=$version; PackageFullName="$id-$version"}
+            Add-Member -InputObject $app -MemberType ScriptProperty -Name InstallLocation -Value {
+                throw 'Never read this property from a scheduled task'
+            }
+            $app
+        }
+    }
+}
+$node=Join-Path $PSScriptRoot 'WindowsApps/OpenAI.CodexPrimaryRuntime.v1-2/dependencies/node/bin/node.exe'
+$codex=Join-Path $PSScriptRoot 'WindowsApps/OpenAI.Codex-2/app/resources/codex.exe'
+foreach ($path in $node,$codex) { New-Item -ItemType File -Path $path -Force | Out-Null }
+$resolved=& "$PSScriptRoot/launcher.ps1" -Check
+if ($resolved.Count -ne 2 -or $resolved[0] -ne $node -or $resolved[1] -ne $codex) { throw 'Runtime resolution failed' }
+""")
+        subprocess.run(["pwsh", "-NoProfile", "-File", str(probe)], check=True, timeout=20)
+
+    @unittest.skipUnless(shutil.which("pwsh"), "PowerShell required")
+    def test_listener_status_distinguishes_stalled_wrapper_and_old_revision(self):
+        workspace = self.checkout.parent / "workspace"
+        workspace.mkdir()
+        shutil.copyfile(HOME / "Sync-Brine.ps1", workspace / "Sync-Brine.ps1")
+        base = self.checkout / "local/pack-deploy"
+        base.mkdir(parents=True)
+        (base / "installed.txt").write_text("a" * 40)
+        probe = workspace / "probe.ps1"
+        probe.write_text(r"""
+$ErrorActionPreference='Stop'
+function Get-ScheduledTask { param($TaskName,$ErrorAction) [pscustomobject]@{State='Running'} }
+function Get-CimInstance {
+    param($ClassName,$Filter)
+    foreach ($item in $global:versions) {
+        [pscustomobject]@{CommandLine="node.exe $item"}
+    }
+}
+$base=Join-Path (Split-Path $PSScriptRoot) 'brine/local/pack-deploy'
+$global:versions=@((Join-Path $base ('b'*40) 'scripts/pack-voice.mjs'))
+foreach ($count in 0,1,2) {
+    $result=& "$PSScriptRoot/Sync-Brine.ps1" -Status -WarningAction SilentlyContinue
+    if ($result -notcontains "Brine listeners on installed revision: $count") { throw "Wrong listener count $count" }
+    $global:versions+=Join-Path $base ('a'*40) 'scripts/pack-voice.mjs'
+}
+""")
+        subprocess.run(["pwsh", "-NoProfile", "-File", str(probe)], check=True, timeout=20)
+
+    @unittest.skipUnless(shutil.which("pwsh"), "PowerShell required")
     def test_listener_does_not_restart_a_legacy_snapshot(self):
         workspace = self.checkout.parent / "workspace"
         workspace.mkdir()

@@ -11,6 +11,15 @@ $voiceTask = 'brine - pack voice'
 $previous = if (Test-Path $revision) { (Get-Content $revision -Raw).Trim() }
 if ($Status) {
     Write-Output "Installed Brine revision $previous"
+    # Task Scheduler reports the wrapper as running even if it never reached Node.
+    if ($previous -match '^[a-f0-9]{40}$') {
+        $scriptPath = (Join-Path $base $previous 'scripts/pack-voice.mjs').Replace('/', '\')
+        $listeners = @(Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object {
+            $_.CommandLine -and $_.CommandLine.Replace('/', '\').Contains($scriptPath, [StringComparison]::OrdinalIgnoreCase)
+        })
+        Write-Output "Brine listeners on installed revision: $($listeners.Count)"
+        if ($listeners.Count -ne 1) { Write-Warning 'Expected one Brine listener. Check the pack voice task and voice-error.txt.' }
+    }
     Get-ScheduledTask -TaskName $syncTask,$voiceTask -ErrorAction SilentlyContinue | Select-Object TaskName, State
     return
 }
