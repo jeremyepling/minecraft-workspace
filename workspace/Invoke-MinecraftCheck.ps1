@@ -58,7 +58,8 @@ $linkedRoots = @(
             $pointer = Join-Path $path '.git'
             if ((Test-Path -LiteralPath $pointer -PathType Leaf) -and
                     (Get-Content -LiteralPath $pointer -TotalCount 1) -match '^gitdir: .*[\\/]worktrees[\\/][^\\/]+$') {
-                (Resolve-Path -LiteralPath $path).Path
+                # Match GetFullPath below even when the checkout uses a Windows 8.3 alias.
+                [IO.Path]::GetFullPath((Resolve-Path -LiteralPath $path).ProviderPath)
             }
         }
     }

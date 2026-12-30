@@ -87,8 +87,15 @@ exit 0
     def test_gradle_releases_windows_worktrees(self):
         main = self.root / "main"
         (main / ".git").mkdir(parents=True)
-        linked = self.root / "test"
+        linked = self.root / "linked worktree"
         linked.mkdir()
+        # Keep the cache path long and exercise a short checkout alias when
+        # the volume supports 8.3 names, even if TEMP uses the long spelling.
+        import ctypes
+        alias = ctypes.create_unicode_buffer(32768)
+        size = ctypes.windll.kernel32.GetShortPathNameW(str(linked), alias, len(alias))
+        self.assertTrue(0 < size < len(alias))
+        self.assertTrue(linked.samefile(alias.value))
         (linked / ".git").write_text(f"gitdir: {main.as_posix()}/.git/worktrees/test\n")
         proc = subprocess.run(["pwsh", "-NoProfile", "-Command", r"""
 $ErrorActionPreference = 'Stop'
@@ -111,7 +118,8 @@ Test-GradleScope $env:LINKED 'local/gradle-home' $true $true
 Test-GradleScope @($env:PRIMARY, $env:LINKED) $env:CACHE $true $true
 exit 0
 """], cwd=ROOT, capture_output=True, text=True,
-                              env=dict(os.environ, PRIMARY=str(main), LINKED=str(linked), CACHE=str(linked / "cache")))
+                              env=dict(os.environ, PRIMARY=str(main), LINKED=alias.value,
+                                       CACHE=str(linked.resolve(strict=True) / "cache")))
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
     @unittest.skipUnless(os.name == "nt" and shutil.which("pwsh"), "Windows launcher")
