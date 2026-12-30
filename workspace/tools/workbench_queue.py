@@ -157,6 +157,10 @@ def reusable_parity(con, spec, equivalent=None, needs_jar=False):
 
 
 def baseline(spec):
+    if "cacheKey" in spec:
+        if not re.fullmatch("[0-9a-f]{64}", spec["cacheKey"]):
+            raise ValueError("Invalid Field Day cache key")
+        return wb.DATA / "baselines" / spec["modId"] / spec["cacheKey"] / "baseline.zip"
     return (wb.HOME / "manual-playtests/frenchies-field-day" /
             f"Base-{spec['target']}-{spec['modId']}.zip")
 
@@ -170,8 +174,13 @@ def consumer(source, kind, target):
     spec = dict(kind=kind, mod=parent["mod"], modId=parent["modId"], target=target,
                 revision=parent["revision"], dirty=parent["dirty"], source=source["id"], resources=[])
     if kind == "prepare":
-        from playtest.sync_jar import digest
-        spec["baseline"] = digest(baseline(spec))
+        import workbench_fixtures as fixtures
+        result = fixtures.inspect(spec, source)
+        if result["status"] != "READY" and not (source["state"] in PENDING and result["status"] == "UNVERIFIED"):
+            raise ValueError("Field Day " + result["status"] + ". " + ". ".join(result["issues"] + [result["next"]]))
+        if "cacheKey" in result:
+            spec["cacheKey"] = result["cacheKey"]
+        spec["baseline"] = result["archiveSha512"]
     return spec
 
 
@@ -260,6 +269,12 @@ def materialize(job, source):
         shutil.copyfile(baseline(spec), local)
         if digest(local) != spec["baseline"]:
             raise ValueError("Field Day baseline changed after enqueue")
+        # A pending parent could not supply a JAR digest at submission time.
+        import workbench_fixtures as fixtures
+        current = fixtures.inspect(spec, source)
+        if (current["status"] != "READY" or current["archiveSha512"] != spec["baseline"]
+                or current.get("cacheKey") != spec.get("cacheKey")):
+            raise ValueError("Field Day inputs changed. " + ". ".join(current["issues"]))
         copy_world(local, run / "saves/Field Day", game, loader, [spec["modId"]])
     return dict(gameDir=str(run), sha512=jar["sha512"])
 

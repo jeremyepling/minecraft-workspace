@@ -18,6 +18,48 @@ Use Python 3.11+ and a configured dedicated server with an accepted EULA, librar
 
 This matrix describes the adapters implemented here. Only claim gameplay coverage for a combination actually run. Without Create the workshop is omitted. Waystones needs Balm and Sophisticated Backpacks needs Sophisticated Core. Farmer's Delight is optional. The loader validates actual jar compatibility. The runner checks IDs, duplicate mods and station contents. Check logs for loaded providers and compare world-recipe.json inside the archive with the intended client before use.
 
+## Check standalone fixtures before testing
+
+Run the read-only inventory from the installed workspace. Select only the
+mod and target needed for the current check. Omit both to list all standalone
+targets. A clean, passing parity queue ID selects that exact build, including
+a feature branch. Without it, the inventory looks for the latest attempt at
+the clean main revision for each target.
+
+```powershell
+python -B tools/workbench_fixtures.py --mod builders-workshop --target 26.3-fabric
+python -B tools/workbench_fixtures.py --source $job --target 26.3-fabric --strict
+```
+
+The inventory never launches Java, writes to history, extracts an archive
+or modifies an existing world. Use `--strict` for a required target. It exits
+with an error unless every selected fixture is ready.
+
+| Result | Meaning and next action |
+| --- | --- |
+| READY | The closed standalone archive matches the recipe and pinned build for preparation. Check what actually loads in the gameplay log. |
+| UNVERIFIED | The archive can be inspected but the exact build is missing. Supply a passing parity job. |
+| MISSING | No matching archive exists. Build just the requested baseline. |
+| STALE | Compare the reported loader, providers, stations, kit layout or JAR hashes. Generate a new world alongside the old one. |
+| INVALID | Inspect the input or digest failure first. Keep suspect files for diagnosis. |
+
+For 26.3 Fabric the configured dedicated template supplies the actual loader
+and Fabric API digest. The inventory and `queue prepare` prefer a verified
+persistence or benchmark cache entry keyed by the runtime, JARs, generator,
+recipe and applicable Frenchies adapter. They check its SHA-512 sidecar.
+Other targets use the recipe loader pin and check recorded JAR hashes against
+the selected mod artifact. Confirm the client API and other runtime files
+independently. A cache match or prepared save provides no gameplay verdict.
+
+For a missing 26.3 Fabric fixture for Block & Brush, Hammer or FloraFauna,
+use `./Invoke-WorkbenchPersistence.ps1 -SourceId $job` on a passing clean
+parity job. This guarded headless check can create the private baseline and
+verify a restart. It leaves the manual archives and runtime untouched.
+For other targets follow the matching runtime instructions below. Preserve
+the original save. A legacy `builders_workshop` world, a combined archive
+or a world with extra providers cannot fill a standalone slot. Keep
+integration worlds in the [combined workflow](#standalone-and-combined-saves).
+
 ## Build and run
 
 From the installed workspace, choose an unused archive name. The examples use local runtimes on Jeremy's PC. Replace the paths elsewhere. Pass --java with the correct Java executable when needed and --frenchies with a feature checkout when testing new stations.
