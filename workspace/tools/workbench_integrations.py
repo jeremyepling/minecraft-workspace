@@ -15,6 +15,8 @@ import uuid
 import ecosystem
 import workbench as wb
 import workbench_queue as queue
+import workbench_private_checkouts as private
+from workbench_private_checkouts import private_checkouts
 
 ERRORS = (KeyError, TypeError, ValueError, OSError, subprocess.SubprocessError)
 WRAPPER_DENIED = "Gradle wrapper lock access denied"
@@ -42,9 +44,34 @@ def digest(path):
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
-def runner_digest():
-    # Git may materialize the same Python source with different line endings.
-    return hashlib.sha256(Path(__file__).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+def source_digest(path):
+    return hashlib.sha256(Path(path).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
+def runner_inputs(kind, suite):
+    # Use the same files for plan identity and the before/after execution guard.
+    tools = Path(private.__file__).parent
+    sources = [Path(__file__), tools / "workbench_java.py", tools.parent / "Invoke-MinecraftCheck.ps1",
+               tools / "WorkbenchMemory.ps1"]
+    if kind == "combined":
+        sources.append(Path(private.__file__))
+    else:
+        sources.append(tools.parent / "Invoke-WorkbenchProviders.ps1")
+        if suite == "workshop-storage":
+            sources.append(tools / "workbench_storage.py")
+    return {path.name: source_digest(path) for path in sources}
+
+
+@contextmanager
+def integration_lease(mods, branch):
+    """Reserve every participating repo on this branch in a deterministic order."""
+    with ExitStack() as locks:
+        for mod in sorted({m.casefold() for m in mods}):
+            key = hashlib.sha256(json.dumps([mod, branch.casefold()]).encode()).hexdigest()
+            if not locks.enter_context(queue.exclusive(wb.DATA / f"integrations-{key}.lock")):
+                yield False
+                return
+        yield True
 
 
 def log_groups(result):
@@ -181,7 +208,8 @@ def plan_row(name, suite, target, projects, states, contracts):
             row.update(required=["mininglight"])
         else:
             raise ValueError("Unrecognized integration suite")
-        row["key"] = hashlib.sha256(json.dumps([row, runner_digest()], sort_keys=True).encode()).hexdigest()
+        row["runnerInputs"] = runner_inputs(row["kind"], name)
+        row["key"] = hashlib.sha256(json.dumps(row, sort_keys=True).encode()).hexdigest()
     except ERRORS as exc:
         row.update(status="BLOCKED", reason=f"Invalid integration inputs: {exc}")
     return row
@@ -418,40 +446,6 @@ def failure_marker(log):
     return match[1] if match else None
 
 
-@contextmanager
-def private_checkouts(paths, revisions, attempt):
-    """Detached git worktrees give each combined launch its own Gradle and client outputs."""
-    local = {}
-    with ExitStack() as stack:
-        for mod, source in paths.items():
-            root = wb.HOME.parent / mod / "worktrees"
-            target = root / ("wb-" + attempt[:12])
-            root.mkdir(parents=True, exist_ok=True)
-            # Loom's generated Maven paths exceed MAX_PATH on Windows. Without this
-            # Git can unregister the worktree while leaving its entire directory behind.
-            git = ["git", "-c", "core.longpaths=true", "-C", str(source), "worktree"]
-            subprocess.run([*git, "add", "--quiet", "--detach", str(target), revisions[mod]],
-                           check=True, capture_output=True)
-            # Git refuses dirty worktrees. Never force removal or touch a pre-existing path.
-            stack.callback(subprocess.run, [*git, "remove", str(target)], check=True, capture_output=True)
-            if ecosystem.git(target, "rev-parse", "HEAD") != revisions[mod]:
-                raise ValueError("Unexpected integration revision for " + mod)
-            local[mod] = target
-        try:
-            yield local
-        except Exception:
-            # The outer launch log contains paths inside disposable checkouts. Preserve the
-            # underlying failed phase logs as well, even when the runner produced no JSON.
-            for mod, root in local.items():
-                for pattern in (".tmp/world-playtests/*/*/*.log", "versions/*/.tmp/world-playtests/*/*/*.log"):
-                    for source in root.glob(pattern):
-                        if source.is_file() and source.resolve().is_relative_to(root.resolve()):
-                            saved = wb.DATA / "integrations" / attempt / "failure" / mod / source.relative_to(root)
-                            saved.parent.mkdir(parents=True, exist_ok=True)
-                            shutil.copyfile(source, saved)
-            raise
-
-
 def execute(row, specs, contracts, offline):
     work = wb.DATA / "integrations" / uuid.uuid4().hex
     work.mkdir(parents=True)
@@ -465,6 +459,12 @@ def execute(row, specs, contracts, offline):
     paths = {m: Path(specs[m]["checkout"]) for m in row["mods"]}
 
     def check_inputs():
+        if "runnerInputs" in row:
+            current = runner_inputs(row["kind"], row["suite"])
+            changed = sorted(k for k in current.keys() | row["runnerInputs"].keys()
+                             if current.get(k) != row["runnerInputs"].get(k))
+            if changed:
+                raise queue.Superseded("Integration inputs changed: " + ", ".join(changed))
         for mod in paths:
             try:
                 queue.assert_pinned(specs[mod])
@@ -585,8 +585,7 @@ def integrations(mod=None, suite=None, target=None, branch="main", run=False, of
             row.update(status="BLOCKED", reason=", ".join(errors[m] for m in row["mods"] if m in errors))
     if run:
         wb.DATA.mkdir(exist_ok=True)
-        lease = hashlib.sha256(branch.casefold().encode()).hexdigest()
-        with queue.exclusive(wb.DATA / f"integrations-{lease}.lock") as owner:
+        with integration_lease({m for row in items for m in row["mods"]}, branch) as owner:
             if not owner:
                 raise ValueError("An integration run is already active")
             states = {"PENDING"}

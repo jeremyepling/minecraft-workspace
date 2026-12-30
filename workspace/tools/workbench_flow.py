@@ -1,5 +1,4 @@
 """Local coordinator handoffs. No model calls, profile changes or publication."""
-import hashlib
 import json
 from pathlib import Path
 import re
@@ -155,8 +154,8 @@ def close(key, note, partial=None):
                 raise ValueError("Partial closure requires the latest open submission")
             if state["build"] in queue.PENDING:
                 raise ValueError("Wait for the active build or cancel its queued attempt")
-            lease = hashlib.sha256(work["branch"].casefold().encode()).hexdigest()
-            with queue.exclusive(wb.DATA / f"integrations-{lease}.lock") as idle:
+            from workbench_integrations import integration_lease
+            with integration_lease([work["mod"]], work["branch"]) as idle:
                 if not idle or any(r["status"] == "RUNNING" for r in state.get("integrations", [])):
                     raise ValueError("Wait for the active integration checks")
         elif state["status"] not in ("HANDOFF","ITERATED"):

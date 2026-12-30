@@ -64,6 +64,17 @@ class StorageComparisonTests(unittest.TestCase):
         self.assertEqual(hashes["26.3-neoforge"]["harness"], "abc")
         self.assertIsNone(hashes["26.3-neoforge"]["providers"])
 
+    def test_stamp_reports_changed_components_without_exposing_options(self):
+        path = Path(self.first["evidence"])
+        original = {"runtime": "a" * 64, "jdk21/java": "b" * 64, "assertions": "c" * 64}
+        for key in original:
+            with self.subTest(key=key), patch.object(storage, "components", return_value={**original, key: "f" * 64}):
+                with self.assertRaisesRegex(ValueError, "Storage inputs changed: " + key):
+                    storage.stamp(self.first["target"], json.dumps(original), path)
+        with patch.object(storage, "components", return_value=original):
+            storage.stamp(self.first["target"], json.dumps(original), path)
+        self.assertEqual(json.loads(path.read_text())["storageEnvironment"], storage.fingerprint(original))
+
     def test_stamp_requires_same_runner_before_and_after(self):
         path = Path(self.first["evidence"])
         with patch.object(storage, "environment", return_value="d" * 64):

@@ -26,21 +26,36 @@ def register(sub, extra):
     extra["storage-compare"] = compare
 
 
-def environment(target):
-    """Fingerprint the selected toolchains and guard inputs. Keep local paths and options private."""
+def components(target):
+    """Identify changed inputs without retaining paths, Java options or other private values."""
     plan = java.resolve([target])
-    sources = [Path(__file__), Path(checks.__file__), Path(java.__file__),
-               wb.HOME / "Invoke-WorkbenchProviders.ps1", wb.HOME / "Invoke-MinecraftCheck.ps1",
-               wb.HOME / "tools/WorkbenchMemory.ps1", wb.HOME / "ecosystem.json"]
-    for home in plan["homes"].values():
-        sources.extend([Path(home) / "release", Path(home) / "bin" / ("java" + java.EXE)])
-    inputs = [target, plan["targets"], [checks.digest(path) for path in sources],
-              [os.environ.get(k) for k in ("GRADLE_OPTS", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS")]]
+    inputs = checks.runner_inputs("providers", SUITE)
+    inputs["ecosystem.json"] = checks.source_digest(wb.HOME / "ecosystem.json")
+    for version, home in plan["homes"].items():
+        for path in (Path(home) / "release", Path(home) / "bin" / ("java" + java.EXE)):
+            inputs[f"jdk{version}/{path.name}"] = checks.digest(path)
+    options = [os.environ.get(k) for k in ("GRADLE_OPTS", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS")]
+    inputs["runtime"] = hashlib.sha256(json.dumps([target, plan["targets"], options], sort_keys=True).encode()).hexdigest()
+    return inputs
+
+
+def fingerprint(inputs):
     return hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
 
 
+def environment(target):
+    return fingerprint(components(target))
+
+
 def stamp(target, original, receipt):
-    if not re.fullmatch("[0-9a-f]{64}", original) or original != environment(target):
+    if original.startswith("{"):
+        expected = json.loads(original)
+        current = components(target)
+        if current != expected:
+            changed = sorted(k for k in current.keys() | expected.keys() if current.get(k) != expected.get(k))
+            raise ValueError("Storage inputs changed: " + ", ".join(changed))
+        original = fingerprint(current)
+    elif not re.fullmatch("[0-9a-f]{64}", original) or original != environment(target):
         raise ValueError("Toolchain or runner changed")
     data = checks.read(receipt)
     if data["target"] != target:
@@ -154,6 +169,6 @@ def compare(before, after):
 if __name__ == "__main__":
     # Only the provider launcher records a fingerprint. storage-compare never writes.
     if len(sys.argv) == 2:
-        print(environment(sys.argv[1]))
+        print(json.dumps(components(sys.argv[1]), separators=(",", ":")))
     else:
         stamp(sys.argv[1], sys.argv[2], Path(sys.argv[3]))

@@ -49,6 +49,38 @@ class IntegrationTest(unittest.TestCase):
         self.launch = self.enterContext(patch.object(checks.subprocess, "run"))
         self.scope = dict(suite="workshop-storage", target="26.3-neoforge")
 
+    def test_per_repo_leases_and_paired_runs(self):
+        wb.DATA.mkdir(exist_ok=True)
+        with checks.integration_lease(["hammer"], "feature/shared") as held:
+            self.assertTrue(held)
+            with checks.integration_lease(["frenchies"], "feature/shared") as other:
+                self.assertTrue(other)
+            with checks.integration_lease(["frenchies", "HAMMER"], "Feature/Shared") as paired:
+                self.assertFalse(paired)
+            with checks.integration_lease(["frenchies"], "feature/shared") as released:
+                self.assertTrue(released)
+            with checks.integration_lease(["hammer"], "feature/shared") as duplicate:
+                self.assertFalse(duplicate)
+
+    def test_checkout_cleanup_changes_only_combined_checks(self):
+        storage = checks.runner_inputs("providers", "workshop-storage")
+        combined = checks.runner_inputs("combined", "companions")
+        source = Path(checks.private.__file__)
+        original = checks.source_digest
+        with patch.object(checks, "source_digest", side_effect=lambda p: "changed" if p == source else original(p)):
+            self.assertEqual(storage, checks.runner_inputs("providers", "workshop-storage"))
+            self.assertNotEqual(combined, checks.runner_inputs("combined", "companions"))
+        self.assertIn("workbench_storage.py", storage)
+        self.assertIn("Invoke-WorkbenchProviders.ps1", storage)
+        self.assertNotIn("workbench_storage.py", combined)
+        file = self.home / "sample.py"
+        file.write_bytes(b"control\n")
+        before = original(file)
+        file.write_bytes(b"control\r\n")
+        self.assertEqual(before, original(file))
+        file.write_bytes(b"changed\n")
+        self.assertNotEqual(before, original(file))
+
     def test_locked_commit_retries_receipt_without_launching_again(self):
         # A real read transaction allows the insert and holds up COMMIT.
         reader = None

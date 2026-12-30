@@ -1,7 +1,6 @@
 """Select integration checks for a committed feature and enforce them before fast-forward."""
 from contextlib import contextmanager
 from fnmatch import fnmatchcase
-import hashlib
 import json
 import os
 import sys
@@ -246,8 +245,8 @@ def change(mod, branch, run=False, offline=False):
     superseded = set()
     if run:
         wb.DATA.mkdir(exist_ok=True)
-        lease = hashlib.sha256(branch.casefold().encode()).hexdigest()
-        with queue.exclusive(wb.DATA / f"integrations-{lease}.lock") as owner:
+        paired = set(filter(None, os.environ.get("MINECRAFT_PAIRED_FEATURES", "").split(",")))
+        with checks.integration_lease({mod, *paired}, branch) as owner:
             if not owner:
                 raise ValueError("Integration run already active for " + branch)
             base, specs, contracts, rows = plan(mod, branch, offline)

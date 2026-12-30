@@ -257,6 +257,8 @@ When the Gradle wrapper reports access denied on its exact distribution ZIP lock
 
 ### Change-driven integration checks
 
+Integration runs reserve each participating repository and branch together, including paired changes. The same branch name in unrelated repositories can run independently. Plans fingerprint the shared runner and the scripts used by that suite, ignoring line-ending differences. Changes confined to combined private checkouts leave provider evidence reusable. The storage runner checks individual inputs again before recording a result and names changed components without printing runtime options.
+
 Full feature submissions and `Build-PlaytestMod.ps1 -MergeFrom` automatically run the affected checks. The daily Windows integration task has been removed. The 3 AM retrospective reads existing evidence only. Dashboard refreshes and dependency discovery do not start gameplay checks.
 
 ```powershell
