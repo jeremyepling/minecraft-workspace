@@ -156,7 +156,7 @@ def validate_dependencies(target, dependencies):
 def load_plan(source, artifact_root, config_path, version, commit, staging):
     config = json.loads(source_path(source, config_path).read_text(encoding="utf-8"))
     require(matches(r"[a-z][a-z0-9_]*", config.get("modId")), "Set the packaged mod ID in modId")
-    require(matches(r"[A-Za-z0-9][A-Za-z0-9 _-]{0,30}", config.get("name")), "Set the mod display name in name")
+    require(matches(r"[A-Za-z0-9][A-Za-z0-9 &_-]{0,30}", config.get("name")), "Set the mod display name in name")
     ci = json.loads(source_path(source, ".github/mod-ci.json").read_text(encoding="utf-8"))
     require(ci["mod_id"] == config["modId"], "CI and publishing configuration disagree on the mod ID")
     expected_targets = {target["id"]: target for target in ci["targets"]}

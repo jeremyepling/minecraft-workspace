@@ -57,6 +57,11 @@ class PublishingTests(unittest.TestCase):
         }]}
         self.write_ci()
 
+    def test_display_name_accepts_brush_brand(self):
+        self.config["name"] = "Block & Brush"
+        (self.source / self.config_path).write_text(json.dumps(self.config), encoding="utf-8")
+        self.assertEqual(self.load()[0]["name"], "Block & Brush")
+
     def write_artifact(self):
         (self.directory / "metadata.json").write_text(json.dumps(self.artifact), encoding="utf-8")
 
