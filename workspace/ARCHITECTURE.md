@@ -1,6 +1,6 @@
 # Minecraft project map
 
-Use the [project map and parallel commands](docs/workbench-pilot.md) to distinguish standalone parity, Brine, Riverside, Factory Field Guide, Toolkit and Wands. The [project check decision](docs/decisions/012-project-checks.md) defines the evidence boundaries.
+Use the [project map and parallel commands](docs/workbench-pilot.md) to distinguish standalone parity, Brine, Riverside, Factory Field Guide, Modpack Toolkit, Minecraft Toolkit and Wands. The [project check decision](docs/decisions/012-project-checks.md) defines the evidence boundaries.
 
 The [Workbench scheduler](docs/decisions/007-workbench-scheduler.md) coordinates local checkouts and available memory. [Pack tests](docs/workbench.md#modpack-memory) use reviewed client and server heap budgets for the exact export.
 
@@ -62,5 +62,7 @@ The registry applies to this mod family and the Wands testing fork. Other upstre
 The [Brine profile handoff](docs/brine.md) links a versioned client-only pack jar with private local scripts for each published main revision. The [ownership decision](docs/decisions/011-brine.md) keeps pack distribution separate from the dedicated creative lab.
 
 ## Personal projects and deployment
+
+The [Riverside campaign](https://github.com/jeremyepling/riverside/tree/main/riverside/campaign) is the source for the FTB book, Brine knowledge and guide. [Modpack Toolkit](https://github.com/jeremyepling/modpack-toolkit) compiles chapters and owns Python pack utilities. [Factory Field Guide](https://github.com/jeremyepling/factory-field-guide) renders the web UI and operates the desktop relay. Brine owns the game adapter. FTB validates progress and rewards. Workbench uses the Riverside toolchain pins for [isolated checks](docs/workbench-pilot.md#pack-development).
 
 Workbench tracks Brine and the Riverside Modrinth pack separately. Riverside owns pack pins, repairs and private imports. Brine owns its client and voice host. Workbench owns the [Windows session probe and deployment scheduler](docs/decisions/007-workbench-scheduler.md). Both profile writers take the same lock and revalidate before installing. Tracking Riverside creates no standalone build or release targets.

@@ -7,12 +7,13 @@ Run `python -B tools/workbench.py queue projects` from the installed workspace, 
 | Block & Brush, Hammer, Frenchies, FloraFauna | 26.3 Fabric first, all targets, affected integrations | Changed gameplay scenarios and release approval |
 | Brine | Node tests and pack-client parity, 26.3 Fabric first, then all targets | Private host, lab, client behavior and synchronization |
 | Riverside | Pack, quest book and guide navigation against the committed manifest and local guide revision | Actual Modrinth installation, world load, dedicated join and restart |
+| Modpack Toolkit | Python campaign, FTB, starter and pack tests against an isolated export | Mod availability, world load and deployment |
 | Factory Field Guide | Relay unit tests, in-memory server tests, example compilation and navigation | Hosted UI, private deployment and actual game progress |
 | Minecraft Toolkit | Guarded offline library build | Consumer pins, downstream parity and gameplay |
 | Building Wands | Guarded offline 26.1.2 Fabric and NeoForge builds | Upstream checks, gameplay, playtest integration and delivery |
 | Workbench | Tracked tooling with independent CI | Installation and drift checks |
 
-Use a registered feature checkout for each mod. For Riverside, Factory Field Guide and Toolkit, main or a clean feature checkout works. Wands also supports playtest. Each of these four uses one project job, even if it runs several ordered checks. These jobs always use parallel submission and never produce standalone parity records. Fork branches retained for upstream work appear in branch inventory. Explicit tracking controls the active feature list.
+Use a registered feature checkout for each mod. For Riverside, Factory Field Guide, Modpack Toolkit and Minecraft Toolkit, main or a clean feature checkout works. Wands also supports playtest. Each of these five uses one project job, even if it runs several ordered checks. These jobs always use parallel submission and never produce standalone parity records. Fork branches retained for upstream work appear in branch inventory. Explicit tracking controls the active feature list.
 
 ## Pack development
 
@@ -25,7 +26,7 @@ $packChecks = python -B tools/workbench.py workflow submit $pack.id --parallel |
 python -B tools/workbench.py queue parallel $packChecks.id $guideChecks.id $brineChecks.id --run
 ~~~
 
-Riverside reads the full guide commit next to FIELD_GUIDE_ROOT in its committed pack README. The compiler must already exist in local Git. A missing revision or skipped test blocks the check. Guide work in another branch cannot alter the pinned pack run. The offline jobs extract disposable copies of tracked files. Never use a running profile, private site or personal save as a test fixture.
+Riverside pins Modpack Toolkit and Factory Field Guide in `riverside/toolchain.json`. Both commits must exist in local Git. Older releases use the guide commit from their README. A missing revision or skipped test blocks the check. Guide work in another branch cannot alter the pinned pack run. The offline jobs extract disposable copies of tracked files. Never use a running profile, private site or personal save as a test fixture.
 
 For a new machine install the test libraries once under the installed workspace. Use Node 24 and Python 3.12 or later. These commands do not install or update packs.
 

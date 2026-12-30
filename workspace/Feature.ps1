@@ -2,14 +2,14 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidateSet('Start','Retire')][string]$Action,
-    [Parameter(Mandatory)][ValidateSet('florafauna','hammer','builders-workshop','frenchies','minecraft-toolkit','wands','powah','brine','riverside','factory-field-guide')][string]$Mod,
+    [Parameter(Mandatory)][ValidateSet('florafauna','hammer','builders-workshop','frenchies','minecraft-toolkit','wands','powah','brine','riverside','factory-field-guide','modpack-toolkit')][string]$Mod,
     [Parameter(Mandatory)][ValidatePattern('^[a-z0-9][a-z0-9.-]*$')][string]$Name,
     [string]$Base, [string]$Branch
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 function Write-FeatureHistory([string]$Stage) {
-    if ($Mod -notin @('hammer','builders-workshop','frenchies','florafauna','brine','riverside','factory-field-guide','minecraft-toolkit','wands')) { return }
+    if ($Mod -notin @('hammer','builders-workshop','frenchies','florafauna','brine','riverside','factory-field-guide','modpack-toolkit','minecraft-toolkit','wands')) { return }
     $previousExit = $LASTEXITCODE
     try {
         $tracking = @('--base', $Base)
@@ -23,7 +23,7 @@ $root = Split-Path $PSScriptRoot -Parent
 $project = Join-Path $root $Mod
 $main = Join-Path $project 'main'
 $worktrees = Join-Path $project 'worktrees'
-$flat = $Mod -in @('brine','riverside','factory-field-guide')
+$flat = $Mod -in @('brine','riverside','factory-field-guide','modpack-toolkit')
 if ($flat) {
     $main = $project
     $worktrees = $project = Join-Path $root "$Mod-worktrees"

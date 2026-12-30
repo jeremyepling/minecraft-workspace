@@ -154,12 +154,22 @@
       "exports": false
     },
     {
+      "key": "modpack-toolkit",
+      "kind": "tooling",
+      "repository": "jeremyepling/modpack-toolkit",
+      "checkout": "modpack-toolkit",
+      "branch": "main",
+      "owns": "Python campaign compiler, FTB book generation and reusable Modrinth pack utilities",
+      "profiles": false,
+      "exports": false
+    },
+    {
       "key": "factory-field-guide",
       "kind": "guide",
       "repository": "jeremyepling/factory-field-guide",
       "checkout": "factory-field-guide",
       "branch": "main",
-      "owns": "Reusable campaign compiler, private guide and progress relay",
+      "owns": "Reusable campaign renderer, private guide and progress relay",
       "profiles": false,
       "exports": false
     },
@@ -178,9 +188,9 @@
     {
       "id": "riverside-guide",
       "type": "pack",
-      "projects": ["riverside", "factory-field-guide", "brine"],
+      "projects": ["riverside", "modpack-toolkit", "factory-field-guide", "brine"],
       "scenario": "riverside-guide",
-      "expect": "Riverside owns authored v1 quest IDs. Factory Field Guide renders the document and relays progress. Brine owns the in-game adapter."
+      "expect": "Riverside authors structured chapters and IDs. Modpack Toolkit generates FTB and guide records. Factory Field Guide renders and relays progress. Brine reads FTB state and campaign context."
     },
     {
       "id": "hammer-diagnostics",

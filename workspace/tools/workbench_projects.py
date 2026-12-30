@@ -12,6 +12,7 @@ import zipfile
 import workbench as wb
 
 CHECKS = {
+    "modpack-toolkit": ["campaign", "book", "items", "modrinth"],
     "riverside": ["pack", "knowledge", "guide-navigation"],
     "factory-field-guide": ["relay", "server", "example", "navigation"],
     "wands": ["26.1.2-fabric", "26.1.2-neoforge"],
@@ -44,12 +45,24 @@ def spec(mod, branch, scope, path):
     if mod == "riverside":
         manifest = subprocess.check_output(["git", "show", revision + ":riverside/pack.json"], cwd=path)
         pack = json.loads(manifest)
-        guide = wb.HOME.parent / wb.catalog()[0]["factory-field-guide"]["checkout"]
-        readme = subprocess.check_output(["git", "show", revision + ":riverside/README.md"], cwd=path, text=True, encoding="utf8")
-        pins = re.findall(r"FIELD_GUIDE_ROOT[^\n]*?([a-f0-9]{40})", readme)
-        if len(pins) != 1 or git(guide, "rev-parse", "--verify", pins[0] + "^{commit}") != pins[0]:
-            raise ValueError("Missing or ambiguous local Factory Field Guide revision for Riverside")
-        result["guide"] = dict(checkout=str(guide.resolve()), revision=pins[0])
+        pins_path = "riverside/toolchain.json"
+        pinned = git(path, "ls-tree", "--name-only", revision, "--", pins_path)
+        if pinned:
+            pins = json.loads(subprocess.check_output(["git","show",revision+":"+pins_path],cwd=path))
+            for project, key in [("factory-field-guide","guide"),("modpack-toolkit","toolkit")]:
+                checkout = wb.HOME.parent / wb.catalog()[0][project]["checkout"]
+                sha = pins.get(project, "")
+                if not re.fullmatch("[a-f0-9]{40}",sha) or git(checkout,"rev-parse","--verify",sha+"^{commit}") != sha:
+                    raise ValueError("Missing pinned revision of "+project)
+                result[key] = dict(checkout=str(checkout.resolve()),revision=sha)
+        else:
+            # Support archived Riverside releases before the shared toolkit.
+            guide = wb.HOME.parent / wb.catalog()[0]["factory-field-guide"]["checkout"]
+            readme = subprocess.check_output(["git", "show", revision + ":riverside/README.md"], cwd=path, text=True, encoding="utf8")
+            pins = re.findall(r"FIELD_GUIDE_ROOT[^\n]*?([a-f0-9]{40})", readme)
+            if len(pins) != 1 or git(guide, "rev-parse", "--verify", pins[0] + "^{commit}") != pins[0]:
+                raise ValueError("Missing or ambiguous local Factory Field Guide revision for Riverside")
+            result["guide"] = dict(checkout=str(guide.resolve()), revision=pins[0])
         result["pack"] = dict(game=pack["game"], loader=pack["loader"],
                               manifestSha256=hashlib.sha256(manifest).hexdigest())
     return result
@@ -61,6 +74,8 @@ def plan(build):
 
 
 def runtime(build):
+    if build["mod"] == "modpack-toolkit":
+        return dict(python=sys.version)
     if build["mod"] in GRADLE:
         import workbench_java
         java = workbench_java.resolve(build["targets"] if build["mod"] == "wands" else ["26.3-fabric"])
@@ -96,17 +111,25 @@ def offline(build, folder):
             text = run(sys.executable, "-B", script)
             if not re.search(r"(?m)^Ran [1-9]\d* tests? in ", text) or not re.search(r"(?m)^OK$", text):
                 raise ValueError(f"{script} has missing or skipped checks. Inspect test dependencies.")
+        if build["mod"] == "modpack-toolkit":
+            tests("test_toolkit.py")
+            return
         if runtime(build)["jsdom"] != "26.1.0":
             raise ValueError("Install jsdom 26.1.0 in .tools/project-checks")
         if build["mod"] == "riverside":
             if hashlib.sha256((source/"riverside/pack.json").read_bytes()).hexdigest() != build["pack"]["manifestSha256"]:
                 raise ValueError("Archived pack manifest differs from the committed pins")
-            guide = build["guide"]
-            subprocess.run(["git", "archive", "--format=zip", "-o", str(root/"guide.zip"), guide["revision"]],
-                           cwd=guide["checkout"], check=True)
-            with zipfile.ZipFile(root/"guide.zip") as files:
-                files.extractall(root/"compiler")
-            env["FIELD_GUIDE_ROOT"] = str(root/"compiler")
+            for key,env_name in [("guide","FIELD_GUIDE_ROOT"),("toolkit","MODPACK_TOOLKIT_ROOT")]:
+                env.pop(env_name,None)
+                if key not in build:
+                    continue
+                dep = build[key]
+                archive = root/(key+".zip")
+                subprocess.run(["git","archive","--format=zip","-o",str(archive),dep["revision"]],
+                               cwd=dep["checkout"],check=True)
+                with zipfile.ZipFile(archive) as files:
+                    files.extractall(root/key)
+                env[env_name] = str(root/key)
             tests("riverside/test_pack.py")
             tests("riverside/test_knowledge.py")
             output = run("node", "riverside/checks/guide.cjs", "riverside/guide/index.html")

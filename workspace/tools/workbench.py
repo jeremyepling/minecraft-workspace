@@ -17,7 +17,7 @@ import ecosystem
 HOME = ecosystem.WORKSPACE
 DATA = HOME / ".workbench"
 DB = DATA / "history.sqlite3"
-TRACKED_KINDS = {"mod", "client", "modpack", "workspace", "guide", "library", "fork"}
+TRACKED_KINDS = {"mod", "client", "modpack", "workspace", "guide", "library", "fork", "tooling"}
 STAGES = ("planned", "active", "decision", "review", "done")
 
 

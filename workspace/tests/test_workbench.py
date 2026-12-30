@@ -38,6 +38,36 @@ class WorkbenchTest(unittest.TestCase):
         self.enterContext(patch.multiple(wb, HOME=self.home, DATA=data, DB=data / "history.sqlite3"))
         self.projects, self.contracts = wb.catalog()
 
+    def test_pack_checks_use_both_committed_toolchain_pins(self):
+        import workbench_projects as checks
+        self.enterContext(patch.dict(os.environ,{k:v for k,v in os.environ.items()
+                                                if not k.startswith('GIT_')},clear=True))
+        def git(path,*args):
+            return subprocess.check_output(['git','-c','user.name=Test','-c','user.email=test@example.org',
+                                            *args],cwd=path,text=True).strip()
+        pins={}
+        for name in ('factory-field-guide','modpack-toolkit','riverside'):
+            path=self.home.parent/name
+            path.mkdir()
+            git(path,'init','-q','-b','main')
+            if name=='riverside':
+                (path/'riverside').mkdir()
+                (path/'riverside/pack.json').write_text(json.dumps(dict(game='1.21.1',loader='neoforge')))
+                lock=path/'riverside/toolchain.json'
+                lock.write_text(json.dumps(pins))
+                git(path,'add','riverside')
+            git(path,'commit','-q','--allow-empty','-m','pinned')
+            if name!='riverside':
+                pins[name]=git(path,'rev-parse','HEAD')
+                git(path,'commit','-q','--allow-empty','-m','other work')
+        spec=checks.spec('riverside','main','Full',path)
+        self.assertEqual(spec['guide']['revision'],pins['factory-field-guide'])
+        self.assertEqual(spec['toolkit']['revision'],pins['modpack-toolkit'])
+        lock.write_text('{}')
+        git(path,'commit','-qam','broken pins')
+        with self.assertRaisesRegex(ValueError,'pinned revision'):
+            checks.spec('riverside','main','Full',path)
+
     def test_brine_and_riverside_tracking_and_branch_discovery(self):
         self.enterContext(patch.dict(os.environ, {k: v for k, v in os.environ.items()
                                                    if not k.startswith("GIT_")}, clear=True))
@@ -49,12 +79,14 @@ class WorkbenchTest(unittest.TestCase):
         self.assertEqual(catalog["brine"]["parallel"], "pack-client")
         self.assertEqual(catalog["riverside"]["parallel"], "offline")
         self.assertEqual(catalog["factory-field-guide"]["parallel"], "offline")
+        self.assertEqual(catalog["modpack-toolkit"]["parallel"], "offline")
+        self.assertTrue(catalog["modpack-toolkit"]["checks"])
         self.assertEqual(catalog["wands"]["branch"], "playtest")
         self.assertEqual(catalog["minecraft-toolkit"]["parallel"], "guarded-build")
         self.assertIsNone(catalog["minecraft-workspace"]["parallel"])
         with self.assertRaises(ValueError):
             wb.plan("riverside", "Full")
-        for key in ("brine", "riverside", "factory-field-guide", "minecraft-workspace"):
+        for key in ("brine", "riverside", "factory-field-guide", "modpack-toolkit", "minecraft-workspace"):
             path = self.home.parent / self.projects[key]["checkout"]
             path.mkdir()
             subprocess.run(["git", "init", "-q", "-b", "main"], cwd=path, check=True)
