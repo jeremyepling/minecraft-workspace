@@ -46,20 +46,26 @@ def prepare(server, spec, jar):
     if digest(dest, "sha512") != jar["sha512"] or field_day.inventory(server, "fabric") != {
             spec["modId"]: dest.name, "fabric-api": api}:
         raise ValueError("Artifact identity or digest mismatch")
-    with zipfile.ZipFile(mods / api) as z:
+    return expected_runtime(server, spec["modId"], jar, api)
+
+
+def expected_runtime(server, mod_id, jar, api):
+    with zipfile.ZipFile(server / "mods" / api) as z:
         api_version = json.loads(z.read("fabric.mod.json"))["version"]
     loaders = list((server / "libraries/net/fabricmc/fabric-loader").glob("*/fabric-loader-*.jar"))
     if len(loaders) != 1:
         raise ValueError("Expected exactly one Fabric Loader")
-    return {spec["modId"]: dest.stem.split("-")[-1], "fabric-api": api_version,
-            "minecraft": "26.3", "fabricloader": loaders[0].parent.name, "java": "25"}
+    expected = {"fabric-api": api_version, "minecraft": "26.3", "fabricloader": loaders[0].parent.name, "java": "25"}
+    if jar:
+        expected[mod_id] = Path(jar["name"]).stem.split("-")[-1]
+    return expected
 
 
 def hashes(server):
     return {p.name: digest(p, "sha512") for p in (server / "mods").glob("*.jar")}
 
 
-def baseline(server, mod_id, expected, jars, checkout=None):
+def cache_path(server, mod_id, expected, jars, checkout=None):
     # The legacy local archives predate station and jar hashes. Cache a verified
     # standalone archive per runtime, jar pair and kit definition instead.
     inputs = dict(loaded=expected, jars=jars, layout=digest(field_day.LAYOUT),
@@ -68,9 +74,12 @@ def baseline(server, mod_id, expected, jars, checkout=None):
     if checkout:
         inputs["adapter"] = adapter_digest(checkout)
     key = hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
-    cache = wb.DATA / "baselines" / mod_id
-    cache.mkdir(parents=True, exist_ok=True)
-    archive = cache / key / "baseline.zip"
+    return wb.DATA / "baselines" / mod_id / key / "baseline.zip"
+
+
+def baseline(server, mod_id, expected, jars, checkout=None):
+    archive = cache_path(server, mod_id, expected, jars, checkout)
+    archive.parent.parent.mkdir(parents=True, exist_ok=True)
     if not archive.exists():
         staging = server.parent / "export"
         staging.mkdir()

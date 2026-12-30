@@ -36,7 +36,8 @@ class QueueTest(unittest.TestCase):
                      "tools/workbench_queue.py", "tools/workbench_analysis.py", "tools/workbench_ownership.py", "tools/workbench_evidence.py", "tools/workbench_recovery.py",
                      "tools/workbench_flow.py", "tools/workbench_metrics.py", "tools/ecosystem.py", "Invoke-MinecraftCheck.ps1",
                      "Invoke-MinecraftParity.ps1", "Invoke-WorkbenchJob.ps1", "tools/WorkbenchMemory.ps1",
-                     "tools/playtest/sync_jar.py", "tools/playtest/world_recipe.py"]:
+                     "tools/playtest/sync_jar.py", "tools/playtest/world_recipe.py",
+                     "tools/playtest/field_day.py", "tools/workbench_fixtures.py"]:
             destination = self.home / name
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(WORKSPACE / name, destination)
@@ -188,10 +189,14 @@ class QueueTest(unittest.TestCase):
         parent = dict(id="a"*32, spec=self.build, state="PASS", artifacts=artifacts)
         archive = queue.baseline(dict(target=TARGET, modId="hammer"))
         archive.parent.mkdir(parents=True)
+        from playtest.field_day import resolve
+        recipe = resolve("26.3", "fabric", {"hammer", "fabric-api"})
+        jars = {source.name: digest(cached), "fabric-api.jar": "0"*128}
+        recipe.update(checks={"hammer": "station"}, functions=["practice:kits"],
+                      installedJars=sorted(jars), jarSha512=jars)
         with zipfile.ZipFile(archive, "w") as world:
-            world.writestr("Field/level.dat", b"initial")
-            world.writestr("Field/world-recipe.json", json.dumps(dict(
-                name="Field", minecraft="26.3", loader="fabric", mods=["hammer"], schemaVersion=1)))
+            world.writestr("Field Day/level.dat", b"initial")
+            world.writestr("Field Day/world-recipe.json", json.dumps(recipe))
         spec = queue.consumer(parent, "prepare", TARGET)
         def prepare(letter):
             result = queue.materialize(dict(id=letter*32, spec=spec), parent)
