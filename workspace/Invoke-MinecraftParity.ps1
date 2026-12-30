@@ -34,13 +34,13 @@ $queueArgs = @()
 if ($QueueId) { $queueArgs = @('--queue-id', $QueueId) }
 $counts = @{}
 $outcome = 'FAIL'
-$jobId = $null
+$parityReceiptId = $null
 try {
-    $jobId = & python -B $history begin $path $Scope @targets @queueArgs
+    $parityReceiptId = & python -B $history begin $path $Scope @targets @queueArgs
     if ($LASTEXITCODE) { throw 'Cannot start parity history' }
 } catch {
     if ($QueueId) { throw }
-    $jobId = $null
+    $parityReceiptId = $null
     Write-Warning "Workbench unavailable. $_"
 }
 try {
@@ -61,13 +61,13 @@ try {
         & .\gradlew.bat @parityTasks
     }
     $gradleExit = $LASTEXITCODE
-    if ($jobId) {
+    if ($parityReceiptId) {
         # Snapshot only newly written test reports under the same checkout lock.
         try {
-            & python -B "$PSScriptRoot/tools/workbench_metrics.py" $jobId $started
-            if ($LASTEXITCODE) { Write-Warning "JUnit history was unavailable for $jobId" }
+            & python -B "$PSScriptRoot/tools/workbench_metrics.py" $parityReceiptId $started
+            if ($LASTEXITCODE) { Write-Warning "JUnit history was unavailable for $parityReceiptId" }
         } catch {
-            Write-Warning "JUnit history was unavailable for $jobId. $_"
+            Write-Warning "JUnit history was unavailable for $parityReceiptId. $_"
         } finally { $global:LASTEXITCODE = $gradleExit }
     }
     if ($gradleExit) { throw "Target verification failed in $path" }
@@ -92,10 +92,10 @@ try {
   }
   $outcome = 'PASS'
 } finally {
-    if ($jobId) {
+    if ($parityReceiptId) {
         $previousExit = $LASTEXITCODE
         try {
-            & python -B $history finish $jobId $outcome ($counts | ConvertTo-Json -Compress)
+            & python -B $history finish $parityReceiptId $outcome ($counts | ConvertTo-Json -Compress)
             if ($LASTEXITCODE) { throw 'Cannot finish parity history' }
         } catch {
             if ($QueueId) { throw }

@@ -304,6 +304,40 @@ class QueueTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 queue.assert_pinned(dirty)
 
+    def test_unchanged_poll_releases_reservation_without_exclusive_commit(self):
+        key = self.put()
+        self.assertEqual(self.step()[0], [key])
+        with wb.database(True) as reader, wb.database() as writer:
+            reader.execute("BEGIN")
+            self.assertEqual(queue.lookup(reader, key)["state"], "WAITING")
+            writer.execute("PRAGMA busy_timeout=50")
+            self.assertEqual(queue.admit(writer, {key}), ([], [], []))
+            writer.commit()
+        self.assertEqual(self.get(key)["state"], "WAITING")
+
+    @unittest.skipUnless(shutil.which("pwsh") and os.name == "nt", "Windows launcher")
+    def test_launcher_job_id_cannot_shadow_parity_receipt(self):
+        # Exercise PowerShell dynamic scope without launching Gradle.
+        (self.home / "Invoke-MinecraftCheck.ps1").write_text(
+            "param($JobId,$Kind,$GradleTarget,$Checkout,$Run)\n& $Run")
+        (self.home / "tools/ecosystem.py").write_text(
+            """print('{"tasks":["test"],"targets":["26.3-fabric"]}')""")
+        (self.home / "tools/workbench.py").write_text(
+            'import sys\nif "begin" in sys.argv: print("parity-id")')
+        (self.home / "tools/workbench_queue.py").write_text("")
+        (self.home / "tools/workbench_metrics.py").write_text(
+            'import sys,pathlib\npathlib.Path("observed").write_text(sys.argv[1])')
+        (self.home / "gradlew.bat").write_text("@exit /b 0")
+        reports = self.home / "versions/26.3-fabric/build/test-results/test"
+        reports.mkdir(parents=True)
+        (reports / "TEST-case.xml").write_text('<testsuite tests="1" skipped="0"/>')
+        for options in ([], ["-QueueId", "a"*32]):
+            subprocess.run(["pwsh", "-NoProfile", "-File", "Invoke-MinecraftParity.ps1",
+                            "-Checkout", ".", *options], cwd=self.home, check=True, capture_output=True)
+            observed = self.home / "observed"
+            self.assertEqual(observed.read_text(), "parity-id")
+            observed.unlink()
+
     def test_empty_queue_and_single_dispatcher(self):
         self.assertEqual(queue.run(), {})
         with queue.exclusive(wb.DATA / "dispatch.lock") as held:

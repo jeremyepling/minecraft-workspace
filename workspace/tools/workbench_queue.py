@@ -395,6 +395,10 @@ def admit(con, owned, recover_only=False, only=None):
             stamp = wb.now()
             save(con, j, "WAITING", dispatched=stamp, queueSeconds=seconds(j["queued"], stamp))
             launch.append(j["id"])
+    if not (launch or interrupted or blocked):
+        # Even an empty IMMEDIATE commit takes an exclusive SQLite lock.
+        # Polling a running worker must coexist with long dashboard readers.
+        con.rollback()
     return launch, interrupted, blocked
 
 
