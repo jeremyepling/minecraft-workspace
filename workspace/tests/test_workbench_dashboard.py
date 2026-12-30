@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -15,6 +16,19 @@ class DashboardTests(unittest.TestCase):
         self.page = ui.render(self.files, "hosted")
         self.digest = ui.build_id(self.page)
         self.tip = "a"*40
+
+    def test_task_uses_selected_runtime_outside_terminal(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(deploy.shutil, "which", return_value=None), \
+                patch.object(Path, "home", return_value=Path(tmp)):
+            marker = Path(tmp) / ".cache/codex-runtimes/codex-primary-runtime/selected-framework"
+            marker.parent.mkdir(parents=True)
+            marker.write_text(str(Path(tmp)/"current"), encoding="utf8")
+            with self.assertRaises(FileNotFoundError):
+                deploy.node_runtime()
+            exe = Path(tmp) / "current/dependencies/node/bin/node.exe"
+            exe.parent.mkdir(parents=True)
+            exe.touch()
+            self.assertEqual(deploy.node_runtime(), str(exe))
 
     def test_projection_and_shared_changes(self):
         local = ui.local()

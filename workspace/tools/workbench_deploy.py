@@ -46,6 +46,20 @@ def files_at(tip):
     return {name: git("show", tip+":workspace/dashboard/worker/"+name) for name in ui.FILES}
 
 
+def node_runtime():
+    # A Windows logon task does not inherit the Codex terminal's PATH.
+    node = shutil.which("node")
+    if node:
+        return node
+    marker = Path.home() / ".cache/codex-runtimes/codex-primary-runtime/selected-framework"
+    if marker.is_file():
+        runtime = Path(marker.read_text(encoding="utf-8-sig").strip())
+        bundled = runtime / "dependencies/node/bin/node.exe"
+        if runtime.is_absolute() and bundled.is_file():
+            return str(bundled)
+    raise FileNotFoundError("Node.js runtime unavailable")
+
+
 def validate(files):
     # Execute installed tests against only the three pinned UI inputs, with synthetic data.
     env = dict(os.environ, NODE_PATH=str(WORKSPACE/".tools/project-checks/node_modules"), PYTHONUTF8="1")
@@ -59,8 +73,9 @@ def validate(files):
         for name, content in files.items():
             (root/"worker"/name).write_text(content, encoding="utf8", newline="\n")
         ui.compose(root)
+        node = node_runtime()
         for cmd in ([sys.executable,"-B","-m","unittest","discover","-s",str(WORKSPACE/"tests"),"-p","test_workbench_site.py"],
-                    ["node","scripts/test.mjs"], ["node","scripts/test-map.mjs"]):
+                    [node,"scripts/test.mjs"], [node,"scripts/test-map.mjs"]):
             subprocess.run(cmd, cwd=root, env=env, check=True, timeout=60, creationflags=FLAGS,
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 
@@ -148,7 +163,8 @@ def reconcile():
         return record("verified", **values)
     except Exception as exc:
         # Never copy HTTP bodies, credentials, raw commands or checkout paths into status.
-        return record("failed", error=type(exc).__name__, **values)
+        reason = "NodeUnavailable" if isinstance(exc, FileNotFoundError) and str(exc) == "Node.js runtime unavailable" else type(exc).__name__
+        return record("failed", error=reason, **values)
 
 
 def watch():
