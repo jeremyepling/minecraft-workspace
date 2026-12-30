@@ -75,7 +75,19 @@ try {
         if ($Force) { throw 'Use a clean published Brine main for deployment.' }
         return
     }
-    if (!$Force -and $head -eq $previous) {
+    $profiles = if ($env:PLAYTEST_PROFILES_DIR) { $env:PLAYTEST_PROFILES_DIR } else { Join-Path $env:APPDATA 'ModrinthApp/profiles' }
+    $enrolled = [ordered]@{
+        'ultimate' = 'C:/Minecraft/CurseForge/minecraft/Instances/Create Ultimate Selection 2 _ Create Aeronautics  Create Addons & Aeronautics Addons'
+        'fabric-2612' = Join-Path $profiles '26.1.2 Fabric'
+        'neoforge-2612' = Join-Path $profiles '26.1.2 NeoForge'
+        'fabric-263' = Join-Path $profiles '26.3 Fabric'
+    }
+    $extras = & python -B "$PSScriptRoot/tools/playtest/brine_profiles.py" list
+    if ($LASTEXITCODE) { throw 'Cannot resolve registered brine profiles.' }
+    foreach ($entry in ($extras | ConvertFrom-Json)) { $enrolled[$entry.key] = $entry.path }
+    $registry = Join-Path $base 'registered.json'
+    $changed = !(Test-Path -LiteralPath $registry) -or ([IO.File]::ReadAllText($registry) -cne $extras)
+    if (!$Force -and !$changed -and $head -eq $previous) {
         if ($InstallTasks) { Start-ScheduledTask -TaskName $voiceTask }
         return
     }
@@ -88,21 +100,33 @@ try {
     foreach ($file in 'pack-voice.mjs','brine-voice.mjs','brine-supplies.mjs','codex-runtime.mjs','voice/WindowsVoiceHost.cs','voice/WindowsAudio.cs') {
         Copy-Item -LiteralPath "$brine/scripts/$file" -Destination "$hostDir/scripts/$file"
     }
-    $profiles = if ($env:PLAYTEST_PROFILES_DIR) { $env:PLAYTEST_PROFILES_DIR } else { Join-Path $env:APPDATA 'ModrinthApp/profiles' }
-    @{
-        'ultimate' = 'C:/Minecraft/CurseForge/minecraft/Instances/Create Ultimate Selection 2 _ Create Aeronautics  Create Addons & Aeronautics Addons'
-        'fabric-2612' = Join-Path $profiles '26.1.2 Fabric'
-        'neoforge-2612' = Join-Path $profiles '26.1.2 NeoForge'
-        'fabric-263' = Join-Path $profiles '26.3 Fabric'
-    } | ConvertTo-Json | Set-Content -LiteralPath "$hostDir/profiles.json" -Encoding utf8
-    & "$PSScriptRoot/Build-PlaytestMod.ps1" brine -AllProfiles *>&1 | Tee-Object -FilePath "$base/latest.log"
+    $buildOptions = if ($head -eq $previous -and !$Force) { @{RegisteredOnly=$true} } else { @{AllProfiles=$true} }
+    & "$PSScriptRoot/Build-PlaytestMod.ps1" brine @buildOptions *>&1 | Tee-Object -FilePath "$base/latest.log"
     if ($LASTEXITCODE -ne 0 -or (Get-BrinePublishedRevision) -ne $head) { throw 'Brine deployment incomplete. Will retry.' }
+    $confirmed = & python -B "$PSScriptRoot/tools/playtest/brine_profiles.py" list
+    if ($LASTEXITCODE -or $confirmed -cne $extras) { throw 'Profile enrollment changed during deployment. Will retry.' }
+    $enrolled | ConvertTo-Json | Set-Content -LiteralPath "$hostDir/profiles.tmp" -Encoding utf8
+    [IO.File]::Move("$hostDir/profiles.tmp", "$hostDir/profiles.json", $true)
+    # The running Node process reads the map at startup. Signal the existing stop hook
+    # even for profile-only changes where the published git revision stays the same.
+    if ($changed -and $head -eq $previous) {
+        try {
+            [IO.File]::WriteAllText($revision, 'reload')
+            for ($i=0; $i -lt 24; $i++) {
+                if ((Get-ScheduledTask -TaskName $voiceTask -ErrorAction SilentlyContinue).State -ne 'Running') { break }
+                Start-Sleep -Milliseconds 500
+            }
+            if ($i -eq 24) { throw 'Listener still shutting down. Will retry.' }
+        } finally { [IO.File]::WriteAllText($revision,$head) }
+    }
     [IO.File]::WriteAllText("$revision.tmp",$head)
     [IO.File]::Move("$revision.tmp",$revision,$true)
     if ((Get-ScheduledTask -TaskName $voiceTask -ErrorAction SilentlyContinue).State -in @("Ready","Running")) {
         if ($previous -and $previous -ne $head) { Start-Sleep -Seconds 5 }
         Start-ScheduledTask -TaskName $voiceTask
     }
+    [IO.File]::WriteAllText("$registry.tmp",$extras)
+    [IO.File]::Move("$registry.tmp",$registry,$true)
     Write-Output "Installed brine $head"
 } catch {
     [IO.File]::WriteAllText("$base/last-error.txt", (Get-Date -Format o) + ' ' + $_.Exception.Message)

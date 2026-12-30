@@ -30,3 +30,20 @@ From the installed workspace use the same commands as the gameplay mods.
 Use the normal track, workflow, queue, notes and metrics commands with the key brine. The main checkout lives at ../brine. Workbench discovers targets from pack-client/shared.gradle, checks the shared version contract and invokes the mod's own build script. A Full check runs the Node tests once, then verifies JUnit, package manifests, entry points and version metadata on eight targets. Iterate uses 26.3 Fabric. The queue pins revisions and caches verified jars. Client checks need a separate receipt. The context fixture in scripts/check-pack-context.py targets 1.21.1 NeoForge. Report other gameplay targets as unverified unless exercised.
 
 Old feature receipts remain searchable. On an upgrade close Minecraft and stop the former World Studio profile and voice tasks before switching hosts. Preserve local/ and the per-user .brine journal. Install the renamed tasks after the published checkout is in place. Check the new host and profile receipts before retiring old tasks. The backup jars must stay outside mods folders.
+
+## Connect a personal profile
+
+The additional profile list lives in %USERPROFILE%\.brine\profiles.json. Keep it on this PC. It maps stable names to absolute launcher folders. Riverside uses the key riverside. Keep the ModrinthApp path through the profiles junction so the updater reads the correct app.db. The four built-in profiles keep their established paths and Ultimate keeps its separate overlay.
+
+Run these examples from the installed workspace with the game closed. Registration opts this folder into brine client updates and local chat and speech processing. Each profile keeps its own voice settings. A pack cannot enroll itself.
+
+    python -B tools/playtest/brine_profiles.py register riverside "$env:APPDATA\ModrinthApp\profiles\Riverside-0.1.1"
+    python -B tools/playtest/brine_profiles.py list
+    ./Sync-Brine.ps1
+
+The normal two-minute task detects enrollment changes even when the published build stays the same. It checks the Modrinth installed content set or CurseForge instance metadata for game and loader, validates the jar and updates the listener after deployment. The registered-only route skips the Ultimate overlay. Full profile publication includes registered profiles. An unknown, missing or busy profile requires fixing the path or removing the entry. Run the following to disconnect a profile before moving or deleting it. This leaves the client jar, history and saves in place.
+
+    python -B tools/playtest/brine_profiles.py remove riverside
+    ./Sync-Brine.ps1
+
+In a focused private singleplayer world wait for the greeting. Try /brine help and then close chat and hold F8 to ask where you are. Release to send. Check the matching host PID, client version and an actual reply. A simulated speech test does not establish microphone operation. For another PC distribute a matching client and companion with a local connection prompt. Never ship personal enrollment, account credentials or Workbench update permissions.

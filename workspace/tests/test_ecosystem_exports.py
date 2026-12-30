@@ -133,6 +133,9 @@ if ($Feature) { $params.WorkshopDir = $Feature }
 
     def test_brine_build_routes_match_managed_profiles_and_ultimate_selection(self):
         shutil.copyfile(WORKSPACE / "Build-PlaytestMod.ps1", self.workspace / "Build-PlaytestMod.ps1")
+        helper = self.workspace / "tools/playtest/brine_profiles.py"
+        helper.parent.mkdir(parents=True, exist_ok=True)
+        helper.write_text("print(" + repr(json.dumps([dict(key="riverside", game="1.21.1", loader="neoforge")])) + ")")
         brine = self.root / "brine/pack-client"
         brine.mkdir(parents=True)
         (brine / "version.txt").write_text("0.1.1")
@@ -156,6 +159,7 @@ if ($Ultimate) {
             "26.1.2 fabric -> 26.1.2 Fabric", "26.1.2 neoforge -> 26.1.2 NeoForge",
             "26.3 fabric -> 26.3 Fabric", "26.3 neoforge -> 26.3 NeoForge",
             "1.21.1 neoforge -> Ultimate Selection",
+            "1.21.1 neoforge -> riverside",
         }
         self.assertEqual(set(result.stdout.splitlines()),
                          {f"Building brine 0.1.1 for {line}" for line in expected})

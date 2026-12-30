@@ -171,7 +171,7 @@ def finish_pending(profile, mod, loader, dest):
             time.sleep(15)
 
 
-def sync(loader, source, profile, *, required_id=None, allow_first_install=False):
+def sync(loader, source, profile, *, required_id=None, allow_first_install=False, minecraft="26.1.2"):
     mods = profile / "mods"
     if not mods.is_dir():
         if required_id:
@@ -186,11 +186,10 @@ def sync(loader, source, profile, *, required_id=None, allow_first_install=False
     if any(not re.fullmatch(r"[a-z][a-z0-9_\-]*", mod) for mod in ids):
         raise ValueError(f"Invalid mod ID in {source}")
     with profile_lock(profile):
-        replace_enrolled(loader, source, profile, ids, required_id=required_id, allow_first_install=allow_first_install)
+        replace_enrolled(loader, source, profile, ids, required_id=required_id, allow_first_install=allow_first_install, minecraft=minecraft)
 
 
-def replace_enrolled(loader, source, profile, ids, *, required_id=None, allow_first_install=False):
-    minecraft = "26.1.2"
+def replace_enrolled(loader, source, profile, ids, *, required_id=None, allow_first_install=False, minecraft="26.1.2"):
     if profile.name == "26.3 Fabric":
         if not ids <= LOCAL_MODS:
             print(f"Skipping {source.name}: only local mods sync to {profile.name}")

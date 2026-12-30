@@ -9,11 +9,15 @@ param(
     [ValidateSet('26.3', '26.1.2')][string]$Target,
     [switch]$AllProfiles,
     [switch]$UltimateSelection,
+    [switch]$RegisteredOnly,
     [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $enrolled = (Get-Content "$PSScriptRoot/ecosystem.json" -Raw | ConvertFrom-Json).projects | Where-Object profiles
+if ($RegisteredOnly -and ($Mod -ne 'brine' -or $UltimateSelection -or $Loader -or $Target -or $AllProfiles -or $MergeFrom)) {
+    throw 'Use -RegisteredOnly by itself with brine.'
+}
 if ($UltimateSelection -and ($Mod -ne 'brine' -or $Loader -or $Target -or $AllProfiles -or $MergeFrom)) {
     throw 'Use -UltimateSelection by itself with brine.'
 }
@@ -42,7 +46,9 @@ if ($project -and (git -C $Checkout branch --show-current) -ne $project.branch) 
 }
 if ($project.kind -eq 'client' -or (!$project -and (Test-Path -LiteralPath "$Checkout/scripts/Build-PackClient.ps1" -PathType Leaf))) {
     if ($MergeFrom) { throw 'Merge the verified brine revision separately before updating its profiles.' }
-    $targets = if ($UltimateSelection) {
+    $targets = if ($RegisteredOnly) {
+        # Only additional profiles for a registration change without a new build revision.
+    } elseif ($UltimateSelection) {
         @{ Game = '1.21.1'; Loader = 'neoforge'; Ultimate = $true }
     } elseif ($AllProfiles) {
         @{ Game = '26.1.2'; Loader = 'fabric'; Profile = '26.1.2 Fabric' }
@@ -63,6 +69,14 @@ if ($project.kind -eq 'client' -or (!$project -and (Test-Path -LiteralPath "$Che
         }
     }
     $profiles = if ($env:PLAYTEST_PROFILES_DIR) { $env:PLAYTEST_PROFILES_DIR } else { Join-Path $env:APPDATA 'ModrinthApp/profiles' }
+    if ($AllProfiles -or $RegisteredOnly) {
+        $targets = @($targets | Where-Object { $_ })
+        $extra = & python -B "$PSScriptRoot/tools/playtest/brine_profiles.py" list
+        if ($LASTEXITCODE) { throw 'Check the local brine profile registry.' }
+        foreach ($profile in ($extra | ConvertFrom-Json)) {
+            $targets += @{ Game = $profile.game; Loader = $profile.loader; Registered = $profile.key }
+        }
+    }
     $versionFile = Join-Path $Checkout 'pack-client/version.txt'
     $modVersion = (Get-Content -Raw -LiteralPath $versionFile).Trim()
     if ($modVersion -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Invalid brine pack client version.' }
@@ -71,14 +85,16 @@ if ($project.kind -eq 'client' -or (!$project -and (Test-Path -LiteralPath "$Che
     foreach ($entry in $targets) {
         $game = $entry.Game
         $platform = $entry.Loader
-        $destination = if ($entry.Ultimate) { 'Ultimate Selection' } elseif ($entry.Export) { $entry.Export } else { $entry.Profile }
+        $destination = if ($entry.Registered) { $entry.Registered } elseif ($entry.Ultimate) { 'Ultimate Selection' } elseif ($entry.Export) { $entry.Export } else { $entry.Profile }
         Write-Host "Building brine $modVersion for $game $platform -> $destination"
         if ($DryRun) { continue }
         try {
             & "$PSScriptRoot/Invoke-MinecraftCheck.ps1" -MinecraftVersion $game -Kind Build -Checkout $Checkout -Run {
                 & .\scripts\Build-PackClient.ps1 -Target $game -Loader $platform -Version $modVersion
                 $artifact = Join-Path $Checkout "pack-client/build/libs/brine-$game-$platform-$modVersion.jar"
-                if ($entry.Ultimate) {
+                if ($entry.Registered) {
+                    python -B "$PSScriptRoot/tools/playtest/brine_profiles.py" install $entry.Registered $artifact
+                } elseif ($entry.Ultimate) {
                     python -B "$PSScriptRoot/tools/playtest/sync_ultimate_brine.py" $artifact
                 } else {
                     if ($entry.Profile) {
