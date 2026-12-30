@@ -540,7 +540,7 @@ python -B tools/workbench.py refresh
 
 ### Feature handoffs
 
-Use [merge and gameplay evidence](verified-delivery.md) for the required checks, protected observations and parallel pilot.
+Use [merge and gameplay evidence](verified-delivery.md) for the required checks, protected observations and [parallel pilot](workbench-pilot.md).
 
 Use `workflow start` for a coordinated change. Name the publishing owner, observable result, and agreed scope. Choose an existing registered checkout, or use `--create` with a fresh feature branch to call the normal feature helper. Only use Full for agreed full verification.
 
