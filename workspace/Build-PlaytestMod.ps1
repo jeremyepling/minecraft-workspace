@@ -9,11 +9,16 @@ param(
     [ValidateSet('26.3', '26.1.2')][string]$Target,
     [switch]$AllProfiles,
     [switch]$RegisteredOnly,
+    [Parameter(ParameterSetName = 'Mod')][hashtable]$Deployment,
     [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
+$requestedAt = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
 $root = Split-Path -Parent $PSScriptRoot
 $enrolled = (Get-Content "$PSScriptRoot/ecosystem.json" -Raw | ConvertFrom-Json).projects | Where-Object profiles
+if ($Deployment -and ($Mod -ne 'brine' -or !($AllProfiles -or $RegisteredOnly) -or $Deployment.Revision -notmatch '^[0-9a-f]{40}$')) {
+    throw 'Expected a pinned Brine deployment.'
+}
 if ($RegisteredOnly -and ($Mod -ne 'brine' -or $Loader -or $Target -or $AllProfiles -or $MergeFrom)) {
     throw 'Use -RegisteredOnly by itself with brine.'
 }
@@ -67,39 +72,110 @@ if ($project.kind -eq 'client' -or (!$project -and (Test-Path -LiteralPath "$Che
         $extra = & python -B "$PSScriptRoot/tools/playtest/brine_profiles.py" list
         if ($LASTEXITCODE) { throw 'Check the local brine profile registry.' }
         foreach ($profile in ($extra | ConvertFrom-Json)) {
-            $targets += @{ Game = $profile.game; Loader = $profile.loader; Registered = $profile.key }
+            $targets += @{ Game = $profile.game; Loader = $profile.loader; Registered = $profile.key; Path = $profile.path }
         }
     }
     $versionFile = Join-Path $Checkout 'pack-client/version.txt'
     $modVersion = (Get-Content -Raw -LiteralPath $versionFile).Trim()
     if ($modVersion -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Invalid brine pack client version.' }
     $PSNativeCommandUseErrorActionPreference = $true
+    $bridge = Join-Path $PSScriptRoot 'tools/playtest'
+    function Assert-BrineSource {
+        if ((git -C $Checkout rev-parse HEAD) -ne $Deployment.Revision -or
+            (git -C $Checkout status --porcelain -- pack-client scripts ':!scripts/Start-Chat.ps1')) {
+            throw 'Brine sources changed during deployment. Retry with clean published main.'
+        }
+    }
+    function Install-BrineTarget($artifact) {
+        $path = if ($entry.Registered) { $entry.Path } elseif ($entry.Profile) { Join-Path $profiles $entry.Profile }
+        if ($path) {
+            $name = Split-Path $artifact -Leaf
+            $file = Join-Path $path "mods/$name"
+            $receipt = Join-Path $path '.playtest-builds/brine.sha512'
+            # Skip successful destinations on scheduled retries. A pending file must
+            # still be reconciled, including after a superseding revision.
+            $ready = $Deployment -and (Test-Path -LiteralPath $file -PathType Leaf) -and
+                (Test-Path -LiteralPath $receipt -PathType Leaf) -and
+                !(Test-Path -LiteralPath "$path/.playtest-builds/brine.pending.jar") -and
+                ([IO.File]::ReadAllText($receipt).Trim() -eq $checksum) -and
+                ((Get-FileHash -LiteralPath $file -Algorithm SHA512).Hash -eq $checksum)
+            if (!$ready) {
+                $installArgs = if ($entry.Registered) {
+                    "$bridge/brine_profiles.py", 'install', $entry.Registered, $artifact
+                } else {
+                    "$bridge/sync_jar.py", '--install-brine', $platform, $artifact, $path
+                }
+                $PSNativeCommandUseErrorActionPreference = $false
+                python -B @installArgs
+                $status = $LASTEXITCODE
+                $PSNativeCommandUseErrorActionPreference = $true
+                if ($status -eq 75 -and $Deployment) {
+                    $Deployment.Pending.Add($destination)
+                } elseif ($status) {
+                    throw "Installation failed for $destination ($status)"
+                }
+            } else { Write-Output "Already verified: $file" }
+        }
+        if ($AllProfiles -and !$entry.Registered) {
+            $archive = Join-Path $PSScriptRoot "builds/playtest-profiles/$destination.mrpack"
+            if (Test-Path -LiteralPath $archive -PathType Leaf) {
+                $receipt = "$artifact.export.sha512"
+                if ($Deployment -and (Test-Path -LiteralPath $receipt -PathType Leaf) -and
+                    [IO.File]::ReadAllText($receipt) -eq "$checksum $((Get-FileHash -LiteralPath $archive -Algorithm SHA512).Hash)") {
+                    return
+                }
+                python -B "$bridge/refresh_local_mods.py" --pack $archive --brine-jar $artifact `
+                    --minecraft $game --loader $platform --backup-dir (Join-Path $PSScriptRoot '.tmp/pack-backups')
+                if ($Deployment) {
+                    [IO.File]::WriteAllText($receipt, "$checksum $((Get-FileHash -LiteralPath $archive -Algorithm SHA512).Hash)")
+                }
+            }
+        }
+    }
     $failures = @()
     foreach ($entry in $targets) {
         $game = $entry.Game
         $platform = $entry.Loader
         $destination = if ($entry.Registered) { $entry.Registered } elseif ($entry.Export) { $entry.Export } else { $entry.Profile }
-        Write-Host "Building brine $modVersion for $game $platform -> $destination"
-        if ($DryRun) { continue }
+        if ($DryRun) { Write-Host "Building brine $modVersion for $game $platform -> $destination"; continue }
+        $name = "brine-$game-$platform-$modVersion.jar"
+        $built = Join-Path $Checkout "pack-client/build/libs/$name"
         try {
-            & "$PSScriptRoot/Invoke-MinecraftCheck.ps1" -MinecraftVersion $game -Kind Build -Checkout $Checkout -Run {
-                & .\scripts\Build-PackClient.ps1 -Target $game -Loader $platform -Version $modVersion
-                $artifact = Join-Path $Checkout "pack-client/build/libs/brine-$game-$platform-$modVersion.jar"
-                if ($entry.Registered) {
-                    python -B "$PSScriptRoot/tools/playtest/brine_profiles.py" install $entry.Registered $artifact
-                } else {
-                    if ($entry.Profile) {
-                        python -B "$PSScriptRoot/tools/playtest/sync_jar.py" --install-brine $platform $artifact (Join-Path $profiles $entry.Profile)
-                    }
-                    if ($AllProfiles) {
-                        $archive = Join-Path $PSScriptRoot "builds/playtest-profiles/$destination.mrpack"
-                        if (Test-Path -LiteralPath $archive -PathType Leaf) {
-                            python -B "$PSScriptRoot/tools/playtest/refresh_local_mods.py" --pack $archive --brine-jar $artifact `
-                                --minecraft $game --loader $platform --backup-dir (Join-Path $PSScriptRoot '.tmp/pack-backups')
-                        }
-                    }
+            if (!$Deployment) {
+                Write-Host "Building brine $modVersion for $game $platform -> $destination"
+                & "$PSScriptRoot/Invoke-MinecraftCheck.ps1" -MinecraftVersion $game -Kind Build -Checkout $Checkout -Run {
+                    & .\scripts\Build-PackClient.ps1 -Target $game -Loader $platform -Version $modVersion
+                    Install-BrineTarget $built
                 }
+                continue
             }
+            # Sync-Brine owns the deployment lock and the published revision. Only
+            # Gradle and the private snapshot need to reserve the Brine checkout.
+            Assert-BrineSource
+            $cache = Join-Path $Checkout "local/pack-deploy/$($Deployment.Revision)/artifacts"
+            $artifact = Join-Path $cache $name
+            $checksum = if (Test-Path -LiteralPath "$artifact.sha512" -PathType Leaf) { [IO.File]::ReadAllText("$artifact.sha512") }
+            if (!$checksum -or !(Test-Path -LiteralPath $artifact -PathType Leaf) -or
+                (Get-FileHash -LiteralPath $artifact -Algorithm SHA512).Hash -ne $checksum) {
+                Write-Host "Building brine $modVersion for $game $platform -> $destination"
+                & "$PSScriptRoot/Invoke-MinecraftCheck.ps1" -MinecraftVersion $game -Kind Build -Checkout $Checkout -Run {
+                    Assert-BrineSource
+                    & .\scripts\Build-PackClient.ps1 -Target $game -Loader $platform -Version $modVersion
+                    Assert-BrineSource
+                    python -B "$bridge/sync_jar.py" --validate-brine $game $platform $built
+                    $null = New-Item -ItemType Directory -Force -Path $cache
+                    Copy-Item -LiteralPath $built -Destination "$artifact.tmp" -Force
+                    $hash = (Get-FileHash -LiteralPath $built -Algorithm SHA512).Hash
+                    if ((Get-FileHash -LiteralPath "$artifact.tmp" -Algorithm SHA512).Hash -ne $hash) {
+                        throw 'Brine snapshot changed while copying'
+                    }
+                    [IO.File]::Move("$artifact.tmp",$artifact,$true)
+                    [IO.File]::WriteAllText("$artifact.sha512",$hash)
+                }
+                $checksum = [IO.File]::ReadAllText("$artifact.sha512")
+            } else { Write-Output "Reusing verified $name for $destination" }
+            Assert-BrineSource
+            Install-BrineTarget $artifact
         } catch {
             $failures += "brine $destination failed. $($_.Exception.Message)"
         }
@@ -136,5 +212,5 @@ if ($MergeFrom) {
         & python -B "$PSScriptRoot/tools/versioning/bump_patch.py" --merge-local $project.repository $MergeFrom
         if ($LASTEXITCODE) { throw 'Local merge or patch failed. Inspect main before retrying.' }
     }
-    & .\gradlew.bat @tasks --console=plain
+    & .\gradlew.bat @tasks "-PplaytestRequestedAt=$requestedAt" --console=plain
 }

@@ -13,11 +13,13 @@ from zipfile import BadZipFile, ZipFile
 
 if __package__:
     from ..ecosystem import supported_games
-    from .sync_jar import BRINE_IDENTITIES, BRINE_MOD_ID, digest, mod_ids, pack_filename, sync, targets_game, validate_brine_jar
+    from .sync_jar import (BRINE_IDENTITIES, BRINE_MOD_ID, ProfilePending, digest, mod_ids, pack_filename,
+                           profile_lock, replace_enrolled, targets_game, validate_brine_jar)
 else:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from ecosystem import supported_games
-    from sync_jar import BRINE_IDENTITIES, BRINE_MOD_ID, digest, mod_ids, pack_filename, sync, targets_game, validate_brine_jar
+    from sync_jar import (BRINE_IDENTITIES, BRINE_MOD_ID, ProfilePending, digest, mod_ids, pack_filename,
+                          profile_lock, replace_enrolled, targets_game, validate_brine_jar)
 
 CONFIG = Path.home() / ".brine/profiles.json"
 DEFAULT_KEYS = {"fabric-2612", "neoforge-2612", "fabric-263"}
@@ -188,6 +190,14 @@ def write_json(path, data):
     os.replace(f.name, path)
 
 
+def busy(profile):
+    if __package__:
+        from .profile_activity import busy as is_busy
+    else:
+        from profile_activity import busy as is_busy
+    return is_busy(profile)
+
+
 def install(entry, source):
     path = Path(entry["path"])
     game, loader = entry["game"], entry["loader"]
@@ -199,15 +209,28 @@ def install(entry, source):
     automatic = entry.get("automatic", False)
     if automatic and tuple(map(int, props["version"].split("."))) < tuple(map(int, entry["version"].split("."))):
         raise ValueError("Refusing to downgrade an automatically detected brine client")
-    if automatic and digest(path / "mods" / entry["file"]) != entry["sha512"]:
-        raise ValueError("The detected brine client changed before installation")
     if automatic and digest(source) == entry["sha512"]:
+        if digest(path / "mods" / entry["file"]) != entry["sha512"]:
+            raise ValueError("The detected brine client changed before installation")
         print(f"Playtest ready: {entry['file']} -> {path}")
         return
-    sync(loader, source, path, required_id=BRINE_MOD_ID, allow_first_install=not automatic, minecraft=game)
-    dest = path / "mods" / source.name
-    if not dest.is_file() or digest(dest) != digest(source):
-        raise ValueError("Waiting for the profile to close before activating the new host")
+    if busy(path):
+        raise ProfilePending(f"Waiting for {path.name} to close before installing {source.name}")
+    with profile_lock(path):
+        if target(path) != (game, loader):
+            raise ValueError("The selected profile changed before installation")
+        if automatic and digest(path / "mods" / entry["file"]) != entry["sha512"]:
+            raise ValueError("The detected brine client changed before installation")
+        # Recheck the running instance under the same lock as Riverside repair. Let
+        # Sync-Brine revalidate enrollment on retry instead of leaving a detached
+        # updater that could write to a removed, disabled or moved personal profile.
+        if busy(path):
+            raise ProfilePending(f"Waiting for {path.name} to close before installing {source.name}")
+        replace_enrolled(loader, source, path, {BRINE_MOD_ID}, required_id=BRINE_MOD_ID,
+                         allow_first_install=not automatic, minecraft=game, scheduled_retry=True)
+        dest = path / "mods" / source.name
+        if not dest.is_file() or digest(dest) != digest(source):
+            raise ProfilePending("Waiting for the profile to close before activating the new host")
 
 
 def main():
@@ -249,4 +272,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except ProfilePending as error:
+        print(error)
+        sys.exit(75)

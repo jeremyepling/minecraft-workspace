@@ -26,7 +26,8 @@ class PersonalProfiles(unittest.TestCase):
         self.workspace.mkdir()
         self.launcher = self.root / "Instances"
         self.launcher.mkdir()
-        for stub in (patch.object(registry, "WORKSPACE", self.workspace),
+        for stub in (patch.object(registry, "busy", return_value=False),
+                     patch.object(registry, "WORKSPACE", self.workspace),
                      patch.object(registry, "launcher_roots", return_value=[self.pack.parent, self.launcher])):
             stub.start()
             self.addCleanup(stub.stop)
@@ -104,6 +105,115 @@ class PersonalProfiles(unittest.TestCase):
                 versionRange="[1.21.1]"
             """)
         return path
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows profile lock")
+    def test_recheck_running_target_after_taking_lock(self):
+        source = self.make_build()
+        entry, = registry.profiles(dict(riverside=str(self.pack)))
+        with patch.object(registry, "busy", side_effect=[False, True]), self.assertRaises(registry.ProfilePending):
+            registry.install(entry, source)
+        self.assertFalse(list((self.pack / "mods").glob("*.jar")))
+
+    @unittest.skipUnless(sys.platform == "win32" and shutil.which("pwsh"), "Windows profile lock and pwsh")
+    def test_deployment_reuses_verified_targets_until_personal_profile_closes(self):
+        source = Path(__file__).resolve().parents[1]
+        tools = self.workspace / "tools/playtest"
+        tools.mkdir(parents=True)
+        self.config.write_text(json.dumps({"riverside":str(self.pack)}))
+        for rel in ("Sync-Brine.ps1", "Build-PlaytestMod.ps1", "ecosystem.json",
+                    "tools/ecosystem.py", "tools/playtest/sync_jar.py"):
+            shutil.copyfile(source / rel, self.workspace / rel)
+        (tools / "brine_profiles.py").write_text(f"""import sys
+sys.path.insert(0, {str(source)!r})
+from tools.playtest import brine_profiles as r
+r.CONFIG = r.Path({str(self.config)!r})
+r.WORKSPACE = r.Path({str(self.workspace)!r})
+r.launcher_roots = lambda: []
+r.busy = lambda path: (path / "active").exists()
+try:
+    r.main()
+except r.ProfilePending:
+    sys.exit(75)
+""")
+        (self.workspace / "Invoke-MinecraftCheck.ps1").write_text("""
+param($MinecraftVersion, $Kind, $Checkout, $Run)
+Push-Location $Checkout
+try { & $Run } finally { Pop-Location }
+""")
+        probe = self.workspace / "probe.ps1"
+        probe.write_text(r"""
+$ErrorActionPreference = 'Stop'
+$env:PLAYTEST_PROFILES_DIR = Join-Path (Split-Path $PSScriptRoot) 'profiles'
+function git {
+    $global:LASTEXITCODE = 0
+    if ($args -contains 'branch') { return 'main' }
+    if ($args -contains 'remote') { return 'https://github.com/jeremyepling/brine.git' }
+    if ($args -contains 'status') { return }
+    return ('a' * 40)
+}
+function Get-ScheduledTask { [pscustomobject]@{State='Ready'} }
+function Start-ScheduledTask { 'listener-restart' }
+& "$PSScriptRoot/Sync-Brine.ps1"
+""")
+        self.make_build()
+        brine = self.root / "brine"
+        (brine / "pack-client/version.txt").write_text("0.1.8")
+        deploy = brine / "local/pack-deploy"
+        revision = "a" * 40
+        for name in ["pack-voice.mjs", "brine-voice.mjs", "brine-supplies.mjs", "codex-runtime.mjs",
+                     "voice/WindowsVoiceHost.cs", "voice/WindowsAudio.cs"]:
+            file = brine / "scripts" / name
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.touch()
+        builds = brine / "scripts/count"
+        (brine / "scripts/Build-PackClient.ps1").write_text("""
+param($Target,$Loader,$Version)
+Add-Content -LiteralPath "$PSScriptRoot/count" -Value "$Target-$Loader"
+""")
+        for name in registry.DEFAULT_NAMES:
+            path = self.pack.parent / name
+            (path / "mods").mkdir(parents=True)
+            game, loader = name.lower().split()
+            with ZipFile(brine / f"pack-client/build/libs/brine-{game}-{loader}-0.1.8.jar", "w") as jar:
+                if loader == "fabric":
+                    jar.writestr("fabric.mod.json", json.dumps(
+                        dict(id="brine", version="0.1.8", depends=dict(minecraft=game))))
+                else:
+                    jar.writestr("META-INF/neoforge.mods.toml", f"""
+                        [[mods]]
+                        modId="brine"
+                        version="0.1.8"
+                        [[dependencies.brine]]
+                        modId="minecraft"
+                        versionRange="[{game}]"
+                    """)
+
+        def tick():
+            result = subprocess.run(["pwsh","-NoProfile","-File",str(probe)], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            return result.stdout
+
+        active = self.pack / "active"
+        active.touch()
+        for attempt in range(2):
+            output = tick()
+            self.assertIn("Queued", output)
+            if attempt:
+                self.assertEqual(output.count("Already verified:"), 3)
+            self.assertEqual(len(builds.read_text().splitlines()), 4)
+            self.assertFalse((deploy / "installed.txt").exists())
+            self.assertFalse((self.pack / ".playtest-builds").exists())
+            self.assertFalse(list((self.pack / "mods").iterdir()))
+        # Never trust a changed snapshot. Rebuild just the damaged target, then
+        # install the remaining destination after the player exits without Gradle.
+        (deploy / revision / "artifacts" / "brine-26.3-fabric-0.1.8.jar").write_bytes(b"damaged")
+        self.assertIn("Queued", tick())
+        self.assertEqual(builds.read_text().splitlines()[4:], ["26.3-fabric"])
+        active.unlink()
+        self.assertIn("listener-restart", tick())
+        self.assertEqual((deploy / "installed.txt").read_text(), revision)
+        self.assertEqual(len(builds.read_text().splitlines()), 5)
+        self.assertEqual(len(list((self.pack / "mods").glob("brine-*.jar"))), 1)
 
     @unittest.skipUnless(shutil.which("pwsh"), "PowerShell 7 required")
     def test_listener_refresh_for_install_idle_and_disable(self):

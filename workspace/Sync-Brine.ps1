@@ -140,7 +140,12 @@ try {
     }
     if ($Force -or !$clientsReady -or $head -ne $previous) {
         $buildOptions = if ($head -eq $previous -and !$Force -and $defaultsReady) { @{RegisteredOnly=$true} } else { @{AllProfiles=$true} }
-        & "$PSScriptRoot/Build-PlaytestMod.ps1" brine @buildOptions *>&1 | Tee-Object -FilePath "$base/latest.log"
+        $deployment = @{Revision=$head; Pending=[Collections.Generic.List[string]]::new()}
+        & "$PSScriptRoot/Build-PlaytestMod.ps1" brine @buildOptions -Deployment $deployment *>&1 | Tee-Object -FilePath "$base/latest.log"
+        if ($deployment.Pending.Count) {
+            "Queued $head until profiles are available: $($deployment.Pending -join ', ')" | Tee-Object -FilePath "$base/latest.log" -Append
+            return
+        }
         if ($LASTEXITCODE) { throw 'Brine deployment incomplete. Will retry.' }
         # A managed upgrade can change an auto-detected jar's version, name and digest.
         # Check the same profile identities before accepting the freshly verified bytes.

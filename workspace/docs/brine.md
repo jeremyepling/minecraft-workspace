@@ -9,6 +9,12 @@ brine ships a client companion to the personal test profiles. The registry key i
 3. On first setup from the installed workspace run `./Sync-Brine.ps1 -InstallTasks`. Both tasks use the PC maintenance windowless PowerShell 7 launcher when installed. Otherwise install Python with pythonw.exe for windowless startup. The current user's scheduled tasks check at login and every two minutes. One updates profiles when the published local Brine main changes. The other runs the voice listener using the installed snapshot. No automatic Git checkout, pull, merge or remote publication occurs.
 4. Check `./Sync-Brine.ps1 -Status` and the Brine checkout's ignored `local/pack-deploy/latest.log`. Match the installed revision and each destination checksum. If blocked close Minecraft and allow another check. For an immediate retry run `./Sync-Brine.ps1 -Force`. Disable the two brine tasks in Task Scheduler to suspend the service.
 
+### When a profile is busy
+
+Scheduled deployments cache each validated game and loader build under the published revision in `local/pack-deploy/<revision>/artifacts`. A retry checks SHA-512 before reusing a jar. An invalid or missing snapshot rebuilds just that target. Already verified destinations and unchanged exports skip installation. Manual builds continue to compile the selected source checkout.
+
+A running personal profile stays untouched. The next scheduled check rereads enrollment and the launcher target before installing under the same `.playtest-builds/sync.lock` byte lock used by Riverside repair. The previous voice host remains active until every client matches. For ordinary standalone playtests, Windows file locks queue a validated jar. The worker rechecks the original file and queued checksum before installation. A newer request for the same profile and mod takes precedence over a slower earlier build. A queued message means the game still has the previous build.
+
 ## Profile boundaries
 
 `./Build-PlaytestMod.ps1 brine` updates 26.3 Fabric. `-AllProfiles` also updates 26.1.2 Fabric and NeoForge, registered profiles including Riverside, and matching existing test exports. Keep the four gameplay mods pinned in Riverside until a tested pack promotion. After changing the Brine version, reconcile the private pack pin and archive before relying on the missing-file repair task.

@@ -20,6 +20,9 @@ def releaseFile = { p ->
 def profiles = System.getenv('PLAYTEST_PROFILES_DIR') ?: new File(System.getenv('APPDATA'), 'ModrinthApp/profiles').path
 def fabric263 = false
 def mainMod = null
+def singleMod = null
+def explicitRequest = gradle.startParameter.projectProperties['playtestRequestedAt']
+def requestedAt = explicitRequest ?: System.currentTimeMillis().toString()
 def wandsCheckout = false
 gradle.settingsEvaluated { settings ->
     def dir = settings.settingsDir.canonicalFile
@@ -27,9 +30,10 @@ gradle.settingsEvaluated { settings ->
     if (!dir.toPath().startsWith(root.toPath())) return
     def projects = new groovy.json.JsonSlurper().parse(new File(root, 'workspace/ecosystem.json')).projects
     def matched = projects.find { it.profiles && dir == new File(root, it.checkout).canonicalFile }
-    def owned = projects.any { it.kind == 'mod' && it.profiles &&
+    def owned = projects.find { it.kind == 'mod' && it.profiles &&
             dir.toPath().startsWith(new File(root, it.checkout).canonicalFile.parentFile.toPath()) }
     fabric263 = owned && new File(profiles, '26.3 Fabric/mods').isDirectory()
+    singleMod = wandsCheckout ? 'wands' : owned?.modId
     def mod = matched?.modId
     if (!mod) return
     def branch = settings.providers.exec {
@@ -80,7 +84,7 @@ gradle.projectsEvaluated {
         dependsOn builds
         project.allprojects.each { p -> mustRunAfter(p.tasks.matching { it.name == 'syncInstalledPlaytestModSet' }) }
         inputs.files(jars)
-        commandLine(['python', '-B', new File(scripts, 'sync_jar.py'), '--main-profiles', mainMod, profiles] +
+        commandLine(['python', '-B', new File(scripts, 'sync_jar.py'), '--requested', requestedAt, '--main-profiles', mainMod, profiles] +
                 jars.collect { it.get().asFile })
     }
     builds.each { it.finalizedBy(handoff) }
@@ -110,7 +114,7 @@ gradle.afterProject { p, state ->
     if ('assembleDevMods' in requested && collection instanceof Sync) {
         def syncCollection = p.tasks.register('syncInstalledPlaytestModSet', Exec) {
             dependsOn collection
-            commandLine 'python', '-B', script, loader, collection.destinationDir, dest
+            commandLine 'python', '-B', script, '--requested', requestedAt, loader, collection.destinationDir, dest
         }
         collection.finalizedBy syncCollection
     }
@@ -119,7 +123,9 @@ gradle.afterProject { p, state ->
         // This provider carries the dependency on the task that produces the jar.
         inputs.file(artifactFile)
         doFirst {
-            commandLine 'python', '-B', script, loader, artifactFile.get().asFile, dest
+            def args = ['python', '-B', script, '--requested', requestedAt]
+            if (singleMod && explicitRequest) args += ['--single', singleMod]
+            commandLine(args + [loader, artifactFile.get().asFile, dest])
         }
     }
     p.tasks.matching { it.name in requested && it.name in triggers }.configureEach {
