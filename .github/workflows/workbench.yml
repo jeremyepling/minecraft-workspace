@@ -47,14 +47,13 @@ jobs:
           java-version: |
             21
             25
+      - name: Cache the pinned launcher dependency
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/.gradle/caches/modules-2/files-2.1/org.ow2.asm/asm/9.9.1/ci/asm-9.9.1.jar
+          key: workbench-asm-9.9.1-${{ hashFiles('workspace/tools/playtest/mouse/build_guard.py') }}
       - name: Prepare pinned launcher dependency
-        shell: pwsh
-        run: |
-          $asm = "$HOME/.gradle/caches/modules-2/files-2.1/org.ow2.asm/asm/9.9.1/ci"
-          New-Item -ItemType Directory -Force -Path $asm | Out-Null
-          Invoke-WebRequest https://repo.maven.apache.org/maven2/org/ow2/asm/asm/9.9.1/asm-9.9.1.jar -OutFile "$asm/asm-9.9.1.jar"
-          # The guard builder verifies the pinned SHA-256 before compiling.
-          python -B workspace/tools/playtest/mouse/build_guard.py
+        run: python -B -m ci.prepare_guard
       - name: Install in a temporary root and check CLI, dashboard and MCP
         shell: pwsh
         run: ./ci/check-install.ps1
