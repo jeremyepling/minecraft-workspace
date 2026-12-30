@@ -39,6 +39,8 @@ class WorkbenchTest(unittest.TestCase):
         self.projects, self.contracts = wb.catalog()
 
     def test_brine_and_riverside_tracking_and_branch_discovery(self):
+        self.enterContext(patch.dict(os.environ, {k: v for k, v in os.environ.items()
+                                                   if not k.startswith("GIT_")}, clear=True))
         self.assertEqual(self.projects["riverside"]["kind"], "modpack")
         self.assertFalse(self.projects["riverside"]["profiles"])
         with self.assertRaises(ValueError):
