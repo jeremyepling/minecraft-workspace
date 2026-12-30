@@ -14,7 +14,7 @@ import workbench as wb
 CHECKS = {
     "modpack-toolkit": ["campaign", "book", "items", "modrinth"],
     "riverside": ["pack", "knowledge", "guide-navigation"],
-    "factory-field-guide": ["relay", "server", "example", "navigation"],
+    "quest-atlas": ["relay", "server", "example", "navigation"],
     "wands": ["26.1.2-fabric", "26.1.2-neoforge"],
     "minecraft-toolkit": ["library-build"],
 }
@@ -49,17 +49,20 @@ def spec(mod, branch, scope, path):
         pinned = git(path, "ls-tree", "--name-only", revision, "--", pins_path)
         if pinned:
             pins = json.loads(subprocess.check_output(["git","show",revision+":"+pins_path],cwd=path))
-            for project, key in [("factory-field-guide","guide"),("modpack-toolkit","toolkit")]:
+            for project, key in [("quest-atlas","guide"),("modpack-toolkit","toolkit")]:
                 checkout = wb.HOME.parent / wb.catalog()[0][project]["checkout"]
+                # Archived pack releases keep their original manifest and import names.
                 sha = pins.get(project, "")
+                if project == "quest-atlas" and project not in pins:
+                    sha = pins.get("factory-field-guide", "")
                 if not re.fullmatch("[a-f0-9]{40}",sha) or git(checkout,"rev-parse","--verify",sha+"^{commit}") != sha:
                     raise ValueError("Missing pinned revision of "+project)
                 result[key] = dict(checkout=str(checkout.resolve()),revision=sha)
         else:
             # Support archived Riverside releases before the shared toolkit.
-            guide = wb.HOME.parent / wb.catalog()[0]["factory-field-guide"]["checkout"]
+            guide = wb.HOME.parent / wb.catalog()[0]["quest-atlas"]["checkout"]
             readme = subprocess.check_output(["git", "show", revision + ":riverside/README.md"], cwd=path, text=True, encoding="utf8")
-            pins = re.findall(r"FIELD_GUIDE_ROOT[^\n]*?([a-f0-9]{40})", readme)
+            pins = re.findall(r"(?:QUEST_ATLAS_ROOT|FIELD_GUIDE_ROOT)[^\n]*?([a-f0-9]{40})", readme)
             if len(pins) != 1 or git(guide, "rev-parse", "--verify", pins[0] + "^{commit}") != pins[0]:
                 raise ValueError("Missing or ambiguous local Quest Atlas revision for Riverside")
             result["guide"] = dict(checkout=str(guide.resolve()), revision=pins[0])
@@ -119,7 +122,8 @@ def offline(build, folder):
         if build["mod"] == "riverside":
             if hashlib.sha256((source/"riverside/pack.json").read_bytes()).hexdigest() != build["pack"]["manifestSha256"]:
                 raise ValueError("Archived pack manifest differs from the committed pins")
-            for key,env_name in [("guide","FIELD_GUIDE_ROOT"),("toolkit","MODPACK_TOOLKIT_ROOT")]:
+            env.pop("FIELD_GUIDE_ROOT", None)
+            for key,env_name in [("guide","QUEST_ATLAS_ROOT"),("toolkit","MODPACK_TOOLKIT_ROOT")]:
                 env.pop(env_name,None)
                 if key not in build:
                     continue
@@ -130,16 +134,19 @@ def offline(build, folder):
                 with zipfile.ZipFile(archive) as files:
                     files.extractall(root/key)
                 env[env_name] = str(root/key)
+                if key == "guide" and (root/key/"field_guide.py").is_file():
+                    env["FIELD_GUIDE_ROOT"] = str(root/key)
             tests("riverside/test_pack.py")
             tests("riverside/test_knowledge.py")
             output = run("node", "riverside/checks/guide.cjs", "riverside/guide/index.html")
             if not re.search(r"PASS [1-9]\d* quests,", output):
                 raise ValueError("Guide navigation was not confirmed")
-        elif build["mod"] == "factory-field-guide":
+        elif build["mod"] == "quest-atlas":
             tests("desktop/test_relay.py")
             if "Server checks passed" not in run("node", "test.mjs"):
                 raise ValueError("Server checks did not finish")
-            run(sys.executable, "-B", "field_guide.py", "examples/orchard.json", "out.html")
+            renderer = "quest_atlas.py" if (source/"quest_atlas.py").is_file() else "field_guide.py"
+            run(sys.executable, "-B", renderer, "examples/orchard.json", "out.html")
             if "Independent two-region guide passed" not in run("node", "test-pack.cjs", "out.html"):
                 raise ValueError("Example guide did not pass")
         else:

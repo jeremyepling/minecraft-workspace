@@ -167,7 +167,7 @@ const text = (tag, value, cls='') => {
 const date = stamp => new Date(stamp).toLocaleString();
 get('#asof').textContent='Updated '+new Date(data.asOf).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
 const project=get('#project'), search=get('#search');
-const names={'builders-workshop':'Block & Brush',hammer:'Hammer',frenchies:'Frenchies',florafauna:'FloraFauna',brine:'Brine',riverside:'Riverside','factory-field-guide':'Quest Atlas','modpack-toolkit':'Modpack Toolkit','minecraft-toolkit':'Minecraft Toolkit',wands:'Building Wands','workbench-private-site':'Private Site','minecraft-workspace':'Workbench'};
+const names={'builders-workshop':'Block & Brush',hammer:'Hammer',frenchies:'Frenchies',florafauna:'FloraFauna',brine:'Brine',riverside:'Riverside','quest-atlas':'Quest Atlas','modpack-toolkit':'Modpack Toolkit','minecraft-toolkit':'Minecraft Toolkit',wands:'Building Wands','workbench-private-site':'Private Site','minecraft-workspace':'Workbench'};
 const mods = new Set([...Object.keys(names), ...Object.keys(data.revisions), ...data.features.map(x=>x.mod), ...data.reports.map(x=>x.mod)]);
 for (const mod of [...mods].sort()) project.add(new Option(names[mod]||mod,mod));
 const titleOf = f => f.title && f.title!==f.branch ? f.title :
@@ -377,7 +377,7 @@ const paths={
  review:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M12 7v6 M12 16v.3',
  brine:'M12 2C10 6 4 11 4 15a8 8 0 0 0 16 0C20 11 14 6 12 2z M8 15q0 3 3 3',
  'modpack-toolkit':'M3 7L12 2L21 7V17L12 22L3 17ZM3 7L12 12L21 7M12 12V22',
- 'factory-field-guide':'M12 6Q6 2 2 5V19Q6 16 12 20Q18 16 22 19V5Q18 2 12 6V20',
+ 'quest-atlas':'M12 6Q6 2 2 5V19Q6 16 12 20Q18 16 22 19V5Q18 2 12 6V20',
  'minecraft-toolkit':'M3 8H21V20H3Z M8 8V4H16V8 M3 13H21 M12 11V15',
  wands:'M3 21L16 8 M12 8L16 12 M19 1V7 M16 4H22 M5 4V10 M2 7H8',
  riverside:'M2 7l5-5 5 5 4-4 6 6 M2 12q5-3 10 0t10 0 M2 18q5-3 10 0t10 0',
@@ -395,7 +395,7 @@ function icon(name,cls=''){
  svg.append(path);
  return svg;
 }
-const colors={'builders-workshop':'var(--blue)',hammer:'var(--warn)',frenchies:'var(--accent)',florafauna:'var(--green)',brine:'var(--blue)',riverside:'var(--green)','factory-field-guide':'var(--accent)','modpack-toolkit':'var(--blue)','minecraft-toolkit':'var(--blue)',wands:'var(--warn)'};
+const colors={'builders-workshop':'var(--blue)',hammer:'var(--warn)',frenchies:'var(--accent)',florafauna:'var(--green)',brine:'var(--blue)',riverside:'var(--green)','quest-atlas':'var(--accent)','modpack-toolkit':'var(--blue)','minecraft-toolkit':'var(--blue)',wands:'var(--warn)'};
 function modIcon(mod){
  const svg=icon(mod,'modIcon');
  svg.style.color=colors[mod]||'var(--sub)';

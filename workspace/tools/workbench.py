@@ -95,6 +95,8 @@ def rows(con, kind):
         # Keep feature history discoverable without rewriting old evidence or its original hashes.
         if kind == "feature" and event.get("mod") == "world-studio":
             event["mod"] = "brine"
+        if event.get("mod") == "factory-field-guide":
+            event["mod"] = "quest-atlas"
         yield event
 
 

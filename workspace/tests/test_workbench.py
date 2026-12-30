@@ -17,6 +17,13 @@ import workbench_analysis as analysis
 
 
 class WorkbenchTest(unittest.TestCase):
+    def test_atlas_history_keeps_event_identity(self):
+        with wb.database() as con:
+            wb.append(con, "feature", wb.now(), {"mod":"factory-field-guide","branch":"feature/sample"}, "old")
+            event = next(wb.rows(con,"feature"))
+            self.assertEqual((event["id"],event["mod"]), ("old","quest-atlas"))
+            self.assertIn("factory-field-guide", con.execute("SELECT detail FROM events WHERE id='old'").fetchone()[0])
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -46,7 +53,7 @@ class WorkbenchTest(unittest.TestCase):
             return subprocess.check_output(['git','-c','user.name=Test','-c','user.email=test@example.org',
                                             *args],cwd=path,text=True).strip()
         pins={}
-        for name in ('factory-field-guide','modpack-toolkit','riverside'):
+        for name in ('quest-atlas','modpack-toolkit','riverside'):
             path=self.home.parent/name
             path.mkdir()
             git(path,'init','-q','-b','main')
@@ -61,8 +68,13 @@ class WorkbenchTest(unittest.TestCase):
                 pins[name]=git(path,'rev-parse','HEAD')
                 git(path,'commit','-q','--allow-empty','-m','other work')
         spec=checks.spec('riverside','main','Full',path)
-        self.assertEqual(spec['guide']['revision'],pins['factory-field-guide'])
+        self.assertEqual(spec['guide']['revision'],pins['quest-atlas'])
         self.assertEqual(spec['toolkit']['revision'],pins['modpack-toolkit'])
+        previous = dict(pins)
+        previous["factory-field-guide"] = previous.pop("quest-atlas")
+        lock.write_text(json.dumps(previous))
+        git(path,'commit','-qam','archived pack')
+        self.assertEqual(checks.spec('riverside','main','Full',path)['guide'], spec['guide'])
         lock.write_text('{}')
         git(path,'commit','-qam','broken pins')
         with self.assertRaisesRegex(ValueError,'pinned revision'):
@@ -78,7 +90,7 @@ class WorkbenchTest(unittest.TestCase):
         catalog = {r["project"]:r for r in mcp.call("minecraft_projects", {})}
         self.assertEqual(catalog["brine"]["parallel"], "pack-client")
         self.assertEqual(catalog["riverside"]["parallel"], "offline")
-        self.assertEqual(catalog["factory-field-guide"]["parallel"], "offline")
+        self.assertEqual(catalog["quest-atlas"]["parallel"], "offline")
         self.assertEqual(catalog["modpack-toolkit"]["parallel"], "offline")
         self.assertTrue(catalog["modpack-toolkit"]["checks"])
         self.assertEqual(catalog["wands"]["branch"], "playtest")
@@ -87,7 +99,7 @@ class WorkbenchTest(unittest.TestCase):
         self.assertIsNone(catalog["workbench-private-site"]["parallel"])
         with self.assertRaises(ValueError):
             wb.plan("riverside", "Full")
-        for key in ("brine", "riverside", "factory-field-guide", "modpack-toolkit", "minecraft-workspace"):
+        for key in ("brine", "riverside", "quest-atlas", "modpack-toolkit", "minecraft-workspace"):
             path = self.home.parent / self.projects[key]["checkout"]
             path.mkdir()
             subprocess.run(["git", "init", "-q", "-b", "main"], cwd=path, check=True)

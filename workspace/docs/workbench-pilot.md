@@ -18,7 +18,7 @@ Develop each change in a registered feature checkout. Clean primary checkouts ca
 
 ## Pack development
 
-Create clean worktrees using `./Feature.ps1 Start riverside my-change` and `./Feature.ps1 Start factory-field-guide my-change`. Start a Full workflow on each. Use one command to run independent submissions together.
+Create clean worktrees using `./Feature.ps1 Start riverside my-change` and `./Feature.ps1 Start quest-atlas my-change`. Start a Full workflow on each. Use one command to run independent submissions together.
 
 ~~~powershell
 $pack = python -B tools/workbench.py workflow start riverside feature/my-change --scope Full --owner coordinator --title "Quest progression" --acceptance "Quest IDs match the book and offline guide" | ConvertFrom-Json

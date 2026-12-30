@@ -164,10 +164,10 @@
       "exports": false
     },
     {
-      "key": "factory-field-guide",
+      "key": "quest-atlas",
       "kind": "guide",
-      "repository": "jeremyepling/factory-field-guide",
-      "checkout": "factory-field-guide",
+      "repository": "jeremyepling/quest-atlas",
+      "checkout": "quest-atlas",
       "branch": "main",
       "owns": "Quest Atlas campaign renderer, private guide and progress relay",
       "profiles": false,
@@ -198,7 +198,7 @@
     {
       "id": "riverside-guide",
       "type": "pack",
-      "projects": ["riverside", "modpack-toolkit", "factory-field-guide", "brine"],
+      "projects": ["riverside", "modpack-toolkit", "quest-atlas", "brine"],
       "scenario": "riverside-guide",
       "expect": "Riverside authors structured chapters and IDs. Modpack Toolkit generates FTB and guide records. Quest Atlas renders and relays progress. Brine reads FTB state and campaign context."
     },

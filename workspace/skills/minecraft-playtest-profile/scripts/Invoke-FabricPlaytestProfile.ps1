@@ -6,7 +6,7 @@ param(
     [string]$CoreDir,
     [string]$HammerDir,
     [string]$FrenchiesDir,
-    [Alias('WorldStudioDir')][string]$BrineDir,
+    [string]$BrineDir,
     [string]$Workspace = (Join-Path $PSScriptRoot '../../..'),
     [switch]$SkipBuild,
     [Alias('WorkshopDir')][string]$BuildersWorkshopDir

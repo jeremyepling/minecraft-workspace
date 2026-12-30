@@ -8,7 +8,7 @@ param(
     [string]$GameDir,
     [string]$Save,
     [string]$FrenchiesDir,
-    [Alias('WorldStudioDir')][string]$BrineDir,
+    [string]$BrineDir,
     [switch]$RestoreSettings,
     [string]$CoreDir,
     [string]$HammerDir,

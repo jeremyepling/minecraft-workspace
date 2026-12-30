@@ -35,7 +35,7 @@ From the installed workspace use the same commands as the gameplay mods.
 
 Use the normal track, workflow, queue, notes and metrics commands with the key brine. The main checkout lives at ../brine. Workbench discovers targets from pack-client/shared.gradle, checks the shared version contract and invokes the mod's own build script. A Full check runs the Node tests once, then verifies JUnit, package manifests, entry points and version metadata on eight targets. Iterate uses 26.3 Fabric. The queue pins revisions and caches verified jars. Client checks need a separate receipt. The context fixture in scripts/check-pack-context.py targets 1.21.1 NeoForge. Report other gameplay targets as unverified unless exercised.
 
-Old feature receipts remain searchable. On an upgrade close Minecraft and stop the former World Studio profile and voice tasks before switching hosts. Preserve local/ and the per-user .brine journal. Install the renamed tasks after the published checkout is in place. Check the new host and profile receipts before retiring old tasks. The backup jars must stay outside mods folders.
+Old feature receipts remain searchable. Close Minecraft before switching Brine hosts. Preserve local/ and the per-user .brine journal. Install the renamed tasks after the published checkout is in place. Check the new host and profile receipts before retiring old tasks. The backup jars must stay outside mods folders.
 
 ## Connect a personal profile
 

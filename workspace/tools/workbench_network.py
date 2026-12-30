@@ -12,7 +12,7 @@ ACTIVE = {"RUNNING", "WAITING", "QUEUED"}
 STATES = ACTIVE | {"PASS", "FAIL", "BLOCKED", "INTERRUPTED", "SUPERSEDED", "CANCELLED"}
 SHORT = re.compile(r"[0-9a-f]{40}")
 VERSION = re.compile(r"\d+(?:\.\d+){1,4}(?:[-+][a-zA-Z0-9.]+)?")
-PACK_TOOLS = ("modpack-toolkit", "factory-field-guide")
+PACK_TOOLS = ("modpack-toolkit", "quest-atlas")
 
 
 def build_id(root):
@@ -102,6 +102,8 @@ def pins(path, revision, projects):
             if len(versions) == 1 and VERSION.fullmatch(versions[0]):
                 result[p["key"]] = versions[0]
         for key, commit in read("toolchain.json").items():
+            if key == "factory-field-guide":  # Archived manifests
+                key = "quest-atlas"
             if key in PACK_TOOLS and SHORT.fullmatch(commit):
                 result[key] = commit[:8]
     except (OSError, KeyError, TypeError, AttributeError, ValueError, subprocess.SubprocessError):
