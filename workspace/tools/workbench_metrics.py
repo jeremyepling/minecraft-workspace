@@ -291,6 +291,9 @@ def integration_retries(mod, history, since):
             entry = dict(id=attempt, status=row["status"], stamp=row["stamp"])
             if row.get("failure"):
                 entry["failure"] = row["failure"]
+            for field in ("diagnostic", "retryOf"):
+                if field in row:
+                    entry[field] = row[field]
             attempts.append(entry)
         if len(outcomes) == 2:
             yield dict(kind="integration", revision=row["revisions"][mod], key=key,
