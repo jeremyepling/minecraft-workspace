@@ -102,6 +102,24 @@ def current(work, revision):
         return False
 
 
+def require_handoff(result, ready, approval):
+    """An open coordinated Full submission cannot be bypassed by direct parity."""
+    with wb.database(True) as con:
+        for work in wb.rows(con, "workflow"):
+            if (work["mod"], work["branch"], work["scope"]) != (result["mod"], result["branch"], "Full"):
+                continue
+            history = steps(con, work["id"])
+            if any(s["step"] in ("close", "landed") for s in history):
+                continue
+            handoff = next((row for row in ready if row["workflow"] == work["id"]), None)
+            if not handoff:
+                raise ValueError("Complete the current Full review and verification handoff before merging")
+            report = next(r for r in history if r.get("submission") == handoff["submission"]
+                          and r["step"] == "verify")
+            if report.get("evidence") != approval:
+                raise ValueError("Evidence changed. Review and report verification for this submission again.")
+
+
 def report(key, submission, step, result, owner, note, decision=None):
     if step == "ownership" and result == "pass":
         if decision not in ("local", "extend", "new"):
@@ -109,6 +127,17 @@ def report(key, submission, step, result, owner, note, decision=None):
     elif decision is not None:
         raise ValueError("Only a passing ownership report takes a decision")
     required(owner,note)
+    evidence = None
+    if step == "verify" and result == "pass":
+        with wb.database(True) as con:
+            candidate = lookup(con, "workflow", key)
+        if (candidate["mod"] != "brine" and candidate["scope"] == "Full"
+                and candidate["branch"].startswith("feature/")):
+            import workbench_gate as gate
+            import workbench_changes as changes
+            spec = queue.build_spec(candidate["mod"], candidate["branch"], "Full", False)
+            base = changes.main_snapshot(wb.catalog()[0][candidate["mod"]])
+            evidence = gate.verify(spec, base["revision"])
     with wb.database() as con:
         con.execute("BEGIN IMMEDIATE")
         work = lookup(con,"workflow",key)
@@ -120,6 +149,10 @@ def report(key, submission, step, result, owner, note, decision=None):
             raise ValueError("The submission changed or is stale. Recheck the current revision.")
         row = dict(workflow=key, submission=submission, step=step, result=result, owner=owner,
                    note=note, mod=work["mod"], revision=last["revision"])
+        if evidence is not None:
+            if spec["revision"] != last["revision"]:
+                raise ValueError("Verification no longer matches this submission")
+            row["evidence"] = evidence
         if decision:
             row["decision"] = decision
         wb.append(con,"handoff",wb.now(),row)

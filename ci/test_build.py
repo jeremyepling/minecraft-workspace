@@ -24,6 +24,30 @@ class BuildTests(unittest.TestCase):
         Path(".github").mkdir()
         Path(".github/mod-ci.json").write_text(json.dumps(self.config))
 
+    @patch("build.subprocess.run")
+    def test_brush_survival_cannot_be_omitted_by_push_messages(self, run):
+        targets = []
+        for loader in ("fabric", "neoforge"):
+            name = "26.3-" + loader
+            tasks = [f":{name}:{task}" for task in ("test", "assemble", "compilePlaytestJava")]
+            targets.append(dict(id=name, minecraft="26.3", loader=loader, tasks=tasks,
+                                server_adapter="brush-survival"))
+        def read():
+            Path(".github/mod-ci.json").write_text(json.dumps(dict(mod_id="block_and_brush", targets=targets)))
+            return build.config()
+        with patch.dict(os.environ, GITHUB_EVENT_NAME="push", GITHUB_REF="refs/heads/main",
+                        PUSH_MESSAGES="docs [unit-only]\\nship player fix"):
+            for target in read()["targets"]:
+                build.server(target, Path("."), "1.0.0")
+        self.assertEqual(run.call_count, 2)
+        self.assertEqual(run.call_args.args[0][-2:], ["scripts/survival.py", "26.3-neoforge"])
+        targets[0]["tasks"].pop()
+        with self.assertRaises(ValueError):
+            read()
+        targets.pop()
+        with self.assertRaises(ValueError):
+            read()
+
     def test_plan_uses_declared_version_and_run_identity(self):
         Path("gradle.properties").write_text("mod_version=0.0.2\n")
         build.plan(build.config())

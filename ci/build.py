@@ -21,6 +21,18 @@ def config():
         raise ValueError("Expected nonempty, unique targets")
     if not all(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", name) for name in ids):
         raise ValueError("Invalid target ID")
+    if data["mod_id"] == "block_and_brush":
+        games = {t["minecraft"] for t in targets}
+        if set(ids) != {f"{game}-{loader}" for game in games for loader in ("fabric", "neoforge")}:
+            raise ValueError("Block & Brush requires both loaders on each game")
+        if Path("versions").exists() and set(ids) != {
+                p.parent.name for p in Path("versions").glob("*/gradle.properties")}:
+            raise ValueError("Block & Brush target set differs from Stonecutter")
+        for t in targets:
+            if (t["id"] != f"{t['minecraft']}-{t['loader']}" or t.get("server_adapter") != "brush-survival"
+                    or not {f":{t['id']}:{task}" for task in ("test","assemble","compilePlaytestJava")}
+                    .issubset(t["tasks"])):
+                raise ValueError("Missing Block & Brush survival or client fixture coverage")
     return data
 
 
@@ -122,6 +134,12 @@ def build(data, target, workdir, version, output=None, commit=None):
 
 
 def server(target, workdir, version):
+    if target.get("server_adapter") == "brush-survival":
+        # The owning verifier checks the exact expected names and freshness,
+        # including the legacy NeoForge log-only target.
+        subprocess.run([sys.executable, "-I", "scripts/survival.py", target["id"]],
+                       cwd=workdir, check=True)
+        return
     tasks = target.get("server_tasks", [])
     if tasks:
         subprocess.run(command(target, tasks, version), cwd=workdir, check=True)

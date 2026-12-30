@@ -184,6 +184,9 @@ RULES = {
         (r"^(packages/|scripts/)", "Node", "pack-voice.test.mjs", "Verify host routing and isolated replies."),
     ],
     "hammer": [
+        ("mininglight|renderer|sodium", "GameTest", "HammerLightingGameTests",
+         "Verify light behavior without a renderer first. Check mining-light-sodium only on supported targets. "
+         "A rendered light alone does not verify the cut or cancellation."),
         ("mining|hammeritem|tunnel|dimension", "GameTest", "HammerMiningGameTests",
          "Check hammer:hammer_mining_cross_dimension and hammer:hammer_tunnel_gaps. A pending cut must stay in its level."),
         (java("MiningGeometry"), "JUnit", "MiningGeometryTest",
@@ -202,6 +205,8 @@ RULES = {
          "Check shared-wheels with Block & Brush and verify that only the held tool responds."),
     ],
     "builders-workshop": [
+        ("camera|grayscale", "ScriptedClient", "CameraPlaytest",
+         "Reject the unchanged frame, check contrasting grayscale patches and restore color on camera swap."),
         (java(MEASURE), "JUnit", "MalletMeasureTest",
          "Check unloaded edges, odd and even centers and repeated reads of projected columns."),
         (java(POINT), "JUnit", "PointHashTest",
@@ -249,6 +254,11 @@ RULES = {
         (java("CompanionRoster", "CompanionTravelTests", "LifecycleMatrixTests", "AgilityGoal", "ToyThrowTests"),
          "GameTest", "LifecycleMatrixTests",
          "Run lifecycle_matrix_agility_ball_catchup and lifecycle_matrix_agility_ball_dimension. Check the original ball in both dimensions."),
+        ("courier|mail|parcel|deliver|stackrecovery", "GameTest", "FrenchieDeliveryGameTests",
+         "Interrupt delivery across unload and recovery. Account for the marked stack once across owners."),
+        ("courier|mail|parcel|deliver|stackrecovery", "ScriptedClient", "DeliveryMultiplayerClient",
+         "Run test_delivery_multiplayer.ps1 -Scenario delivery on NeoForge. Verify owner and visitor views. "
+         "Check rejoin separately if the fixture does not exercise it."),
         ("courier|mail|parcel|deliver|stackrecovery", "GameTest", "StackRecoveryTests",
          "Interrupt a delivery and account for the original marked stack exactly once after recovery."),
         ("bubble", "GameTest", "BubblePlayTests", "Separate deterministic direct pops from random nose contact."),
@@ -259,6 +269,10 @@ RULES = {
          "Use pinned Create on 1.21.1 NeoForge only. Confirm the loaded provider and reserved gesture."),
     ],
     "florafauna": [
+        ("registr|content|resources/|storage|transfer|anchor", "GameTest", "FloraFaunaGameTests",
+         "Run standalone without companions. Verify registered IDs and resource loading before interaction."),
+        ("transfer|anchor|transaction|registr", "GameTest", "StorageRecoveryGameTests",
+         "Reject a partial transfer, retry and account for every item in the original and destination inventories."),
         ("husk|storage|recovery", "GameTest", "StorageRecoveryGameTests",
          "Recover once and check ownership and conservation across a retry."),
         ("symbiote|passive", "GameTest", "SymbiotePassiveGameTests", "Verify the passive ability and its prerequisite."),
@@ -307,7 +321,7 @@ def regress(mod, branch="main", base=None, scope="Iterate"):
             continue
         matched.update(hits)
         targets = spec["targets"]
-        if fixture in ("SophisticatedBackpackGameTests", "SwimClient"):
+        if fixture in ("SophisticatedBackpackGameTests", "SwimClient", "DeliveryMultiplayerClient"):
             targets = [t for t in targets if t.endswith("-neoforge")]
         if fixture == "create_wrench_reserved":
             targets = [t for t in targets if t == "1.21.1-neoforge"]

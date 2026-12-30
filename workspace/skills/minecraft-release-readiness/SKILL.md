@@ -15,3 +15,5 @@ From C:/code/minecraft/workspace run `python -B tools/workbench.py release --mod
 Report the decision with specific blockers, review items and the local packet path if generated. Keep release publication with the coordinator under the owning project's workflow. A generated packet, editorial review or READY report conveys no publishing permission.
 
 For a trailer release, follow the [production workflow](C:/code/minecraft/workspace/docs/release-marketing.md#reusable-trailer-production). Inspect the current committed recipe and marketing verify results. Distinguish an exact edit rebuild from a new capture. Check the selected scenes against gameplay changes since their actual recording revisions, and confirm only approved public outputs enter the ZIP. Report private archive readback and OneDrive sync separately. Existing release reports stay read-only.
+
+Recheck the READY record against the protected annotated tag using release --mod <mod> --strict --verify-tag before approval. Follow [production binding](../../docs/release-binding.md). A private review can change after the tag is made. See [merge and gameplay evidence](../../docs/verified-delivery.md).

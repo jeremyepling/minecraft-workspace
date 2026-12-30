@@ -1,5 +1,6 @@
 """Read-only ownership hints. The ecosystem reviewer decides whether behavior matches."""
 from pathlib import Path
+import hashlib
 import re
 
 import workbench as wb
@@ -21,7 +22,7 @@ def review(mod, checkout, paths=(), intent=""):
     candidates = [h for h in hints if re.search(CANDIDATE, h, re.I)]
     # The branch may add a consumer that does not appear in the primary checkouts yet.
     projects, _ = wb.ecosystem.registry(wb.HOME / "ecosystem.json")
-    pins, missing = {}, []
+    pins, missing, sources_by_module = {}, [], {}
     for key, project in projects.items():
         if project["kind"] != "mod":
             continue
@@ -32,6 +33,16 @@ def review(mod, checkout, paths=(), intent=""):
             missing.append(key)
             continue
         pins[key] = dict(modules=props["modules"].split(","), revision=props["revision"])
+        for module in pins[key]["modules"]:
+            if not re.fullmatch("[a-z0-9_-]+", module):
+                continue
+            folder = path.parent / "sources" / module
+            files = sorted(folder.glob("*.java"))
+            digest = hashlib.sha256()
+            for source in files:
+                digest.update(source.name.encode() + b"\0")
+                digest.update(hashlib.sha256(source.read_bytes().replace(b"\r\n", b"\n")).digest())
+            sources_by_module.setdefault(module, {})[key] = digest.hexdigest() if files else None
     for path in snapshots:
         if path.startswith("gradle/toolkit/sources/") and len(path.split("/")) >= 5:
             modules.add(path.split("/")[3])
@@ -39,7 +50,13 @@ def review(mod, checkout, paths=(), intent=""):
             modules.update(pins.get(mod, {}).get("modules", []))
     consumers = {name: sorted(key for key, pin in pins.items() if name in pin["modules"])
                  for name in sorted(modules)}
-    return dict(mod=mod, required=bool(modules or candidates or snapshots),
+    comparisons = {}
+    for name, hashes in sources_by_module.items():
+        if len(hashes) < 2:
+            continue
+        state = "UNKNOWN" if None in hashes.values() else "MATCH" if len(set(hashes.values())) == 1 else "DIFFERENT"
+        comparisons[name] = dict(status=state, consumers=hashes)
+    return dict(mod=mod, moduleSources=comparisons, required=bool(modules or candidates or snapshots),
                 recommendation="inspect-toolkit" if modules or snapshots else "local",
                 modules=consumers, pins=pins, missingPins=sorted(missing), snapshots=snapshots,
                 candidates=candidates, reviewer="minecraft_ecosystem_reviewer",

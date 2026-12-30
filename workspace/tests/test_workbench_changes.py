@@ -16,6 +16,8 @@ import ecosystem
 import workbench as wb
 import workbench_changes as changes
 import workbench_flow as flow
+import workbench_gate as gate
+import zipfile
 import workbench_integrations as checks
 from versioning import bump_patch
 
@@ -289,12 +291,84 @@ class ChangeTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "latest companion main"):
                 changes.plan(self.mod, self.branch)
 
+    def record_full(self, queued=None):
+        spec = changes.queue.build_spec(self.mod, self.branch, "Full", False)
+        for target in spec["targets"]:
+            jar = ecosystem.package_path(self.feature, target, f"hammer-{target}-0.0.1.jar")
+            jar.parent.mkdir(parents=True, exist_ok=True)
+            with zipfile.ZipFile(jar, "w") as z:
+                z.writestr("target", target)
+                if target.endswith("-fabric"):
+                    z.writestr("fabric.mod.json", '{"id":"hammer","version":"0.0.1"}')
+                else:
+                    z.writestr("META-INF/neoforge.mods.toml", '[[mods]]\nmodId="hammer"\nversion="0.0.1"\n')
+        run = wb.begin(self.feature, "Full", spec["targets"], queued)
+        if queued:
+            jars = changes.queue.store_artifacts(spec)
+            with wb.database() as con:
+                changes.queue.save(con, changes.queue.lookup(con, queued), "PASS", artifacts=jars)
+        else:
+            gate.seal(run)
+        wb.finish(run, "PASS", dict.fromkeys(spec["targets"], 1))
+        return run
+
+    def record_case(self, target):
+        event = gate.begin("hammer", self.branch, target, "cut", "tester")
+        log = self.root / "observed.log"
+        log.write_text("PASS exact perimeter")
+        gate.finish(event["id"], "pass", log, "PASS exact perimeter")
+        return event["id"]
+
+    def test_empty_integrations_cannot_bypass_full_or_gameplay(self):
+        self.start("hammer")
+        write(self.feature, ".gitignore", "build/\n")
+        write(self.feature, "src/fabric/java/Tool.java")
+        head = commit(self.feature)
+        self.addCleanup(os.chdir, Path.cwd())
+        os.chdir(self.main)
+        repo = self.projects["hammer"]["repository"]
+        self.enterContext(patch.object(changes, "affected", return_value=set()))
+        def check():
+            with changes.verified_merge(repo, self.branch, self.before, head):
+                pass
+        with self.assertRaisesRegex(ValueError, "Full parity"):
+            check()
+        run = self.record_full()
+        with self.assertRaisesRegex(ValueError, "gameplay evidence"):
+            check()
+        targets = gate.preview("hammer", self.branch)["gameplayTargets"]
+        self.assertEqual(set(targets), {t for t in self.targets if t.endswith("-fabric")})
+        for target in targets:
+            self.record_case(target)
+        check()
+        with wb.database(True) as con:
+            jar = gate.lookup(con, "direct-jars", "jars-" + run)["artifacts"][targets[0]]
+        archived = changes.queue.artifact_path(jar["sha512"])
+        valid = archived.read_bytes()
+        archived.write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "damaged"):
+            check()
+        archived.write_bytes(valid)
+        failed = gate.begin("hammer", self.branch, targets[0], "cut", "tester")
+        with self.assertRaisesRegex(ValueError, "fresh"):
+            gate.finish(failed["id"], "pass", self.main/"gradle.properties", "wrong")
+        gate.finish(failed["id"], "fail")
+        with self.assertRaisesRegex(ValueError, "gameplay receipt"):
+            check()
+        self.record_case(targets[0])
+        check()
+        later = wb.begin(self.feature, "Full", self.targets)
+        wb.finish(later, "FAIL", {})
+        with self.assertRaisesRegex(ValueError, "Full parity"):
+            check()
+        self.assertEqual(git(self.main, "rev-parse", "HEAD"), self.before)
+
     def test_companions_use_main_and_merge_requires_current_evidence(self):
         self.start("hammer")
         for name in ("florafauna", "builders-workshop", "frenchies"):
             self.repo(name)
         write(self.feature, "versions/26.3-fabric/target/main/java/MiningModeData.java")
-        write(self.feature, ".gitignore", "*.log\n")
+        write(self.feature, ".gitignore", "*.log\nbuild/\n")
         after = commit(self.feature)
         git(self.main, "update-ref", "refs/remotes/origin/" + self.branch, after)
         original = Path.cwd()
@@ -355,8 +429,8 @@ class ChangeTests(unittest.TestCase):
         with patch.object(flow.analysis, "regress", return_value={}):
             key = flow.start(self.mod, self.branch, "Full", "Tool", "Select tool", "owner")["id"]
             attempt = flow.submit(key)
-        with wb.database() as con:
-            changes.queue.save(con, changes.queue.lookup(con, attempt["queueId"]), "PASS")
+        self.record_full(attempt["queueId"])
+        self.record_case("26.3-fabric")
         flow.report(key, attempt["id"], "review", "pass", "reviewer", "reviewed")
         self.assertFalse(flow.capture_handoffs(changes.change(self.mod, self.branch)))
         flow.report(key, attempt["id"], "verify", "pass", "tester", "checked")

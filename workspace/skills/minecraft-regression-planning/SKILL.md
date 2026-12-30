@@ -24,3 +24,5 @@ For standalone changes use Workbench `integration-change` to select affected sha
 ## brine client
 
 Use the registered brine checkout or its assigned worktree and workspace/docs/brine.md. Invoke-MinecraftParity.ps1 runs shared Node tests and pack-client builds on the selected targets. Use a matching private host and disposable singleplayer client for gameplay. Keep the 26.3 Fabric lab separate. Field Day, integrated mod suites and toolkit pins apply to the gameplay mods.
+
+For the Block & Brush and Frenchies pilot, compare the planned targets and queued dependencies with the changed paths. Preserve separate gameplay checks and explicit provider gaps. See [merge and gameplay evidence](../../docs/verified-delivery.md).

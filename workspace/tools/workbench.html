@@ -210,6 +210,8 @@ const scheduled = r => {
   if(r.retryOf) info.push('Retry of '+r.retryOf.slice(0,8));
   if(spec.source) info.push('From '+spec.source.slice(0,8));
   if(r.reason) info.push(r.reason);
+  if(r.state==='FAIL') info.push('Inspect the first failure before retrying');
+  if(r.state==='SUPERSEDED') info.push('Submit the current revision');
   return [(names[r.mod]||r.mod)+' / '+({parity:spec.scope+' build',prepare:'Field Day copy',verify:'Jar check'})[r.kind],
           r.state,info.join(' · '),r];
 };
@@ -232,7 +234,8 @@ inbox.push(...data.explorations.filter(r=>!r.historical && !r.replayOf && r.outc
 for(const w of data.warnings) inbox.push(['Import warning','UNKNOWN',w,{}]);
 const handoffs=data.workflows.map(w=>[w.title,w.status,[names[w.mod],w.branch,w.scope,w.owner,w.acceptance,
  ...(w.landing?['Verified '+w.landing.revision.slice(0,8)+' → local main '+w.landing.localMain.slice(0,8)]:[]),
- ...(w.reason?[w.reason]:[]),...w.next].join(' · '),w]);
+ ...(w.reason?[w.reason]:[]),w.next.length?'Next · '+w.next[0]:'',
+ w.history?.find(h=>h.step==='submit')?.pilot?'Parallel pilot':''].filter(Boolean).join(' · '),w]);
 inbox.push(...handoffs.filter(([,state])=>['BLOCKED','STALE','HANDOFF'].includes(state)));
 const restart = r => r.mod!=='frenchies'
   ? [r.title,r.outcome,[r.target,r.players+' players',r.loaded[r.modId],r.revision.slice(0,8),r.failure || 'Saved and reopened · '+r.assertions.join(', '),date(r.stamp)].join(' · '),r]
@@ -324,7 +327,9 @@ const views=[
        [i.scope,i.installed,i.candidate?'Candidate '+i.candidate:null,i.reason].filter(Boolean).join(' · '),{...i,mod:r.mod}])])],
  ['Integrations','Integration coverage','Coverage for current main revisions. Pending rows do not schedule tests. Full feature submissions and local merges check affected integrations. See Workflows for feature results. Unavailable integrations stay hidden and are skipped.',
    data.integrations.map(r=>[[r.suite,r.target].join(' / '),r.status,
-     [r.reason || Object.keys(r.providers || r.pins || {}).join(', '),r.hidden?.length && 'Hidden without support – '+r.hidden.join(', '),r.stamp && date(r.stamp)].filter(Boolean).join(' · '),r])],
+     [r.diagnostic && [r.diagnostic.category,r.diagnostic.phase,r.diagnostic.signal].filter(Boolean).join(' / '),
+      r.retryOf && 'Previous attempt '+r.retryOf.slice(0,8),
+      r.reason || Object.keys(r.providers || r.pins || {}).join(', '),r.hidden?.length && 'Hidden without support – '+r.hidden.join(', '),r.stamp && date(r.stamp)].filter(Boolean).join(' · '),r])],
  ['Watch','Automatic regressions','Checks on primary revisions. Inspect completed steps, gaps and log paths before requesting a retry.',
    data.releases.map(r=>{const w=r.gates.watch||r.gates.inputs;return [names[r.mod],w.status,
      [r.revision?.slice(0,8),...(w.completed||[]),...(w.gaps||[]),w.reason].filter(Boolean).join(' · '),{...w,mod:r.mod}]})],

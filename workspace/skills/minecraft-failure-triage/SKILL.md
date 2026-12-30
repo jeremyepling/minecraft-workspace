@@ -12,3 +12,5 @@ Read the owning checkout guide and the [Workbench workflow](C:/code/minecraft/wo
 5. Return the precise guard assertion, failed revision and overlay, control revision, named case and report IDs to the coordinator for `compare`. Report gaps and any unverified provider or target. An agent assigned read-only diagnosis stops here.
 
 For [sequence exploration](C:/code/minecraft/workspace/docs/workbench.md#sequence-exploration), inspect `minecraft_history` with kind `explorations`. Match the named failure, source hashes and actions. Separate historical controls from live failures. Request replay through the coordinator and treat unstable reductions as inconclusive. The XML comparison workflow applies to executed suites only.
+
+Read diagnostic category, phase, first signal and retryOf before replaying. A matched signal is a lead. Link an unchanged rerun to its failed predecessor and retain both outcomes. See [merge and gameplay evidence](../../docs/verified-delivery.md).

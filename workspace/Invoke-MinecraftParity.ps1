@@ -89,6 +89,10 @@ try {
         Write-Host "$target  JUnit $($total - $skipped) passed, $skipped skipped. Package verified."
     }
     if ($QueueId) { & python -B $queueWorker $QueueId capture }
+    elseif ($parityReceiptId -and $Scope -eq 'Full' -and $matrix.adapter -ne 'pack-client') {
+        & python -B $history seal-parity $parityReceiptId | Out-Null
+        if ($LASTEXITCODE) { throw 'Could not archive direct Full parity artifacts' }
+    }
   }
   $outcome = 'PASS'
 } finally {

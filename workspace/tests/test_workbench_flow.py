@@ -102,6 +102,7 @@ class FlowTest(unittest.TestCase):
         self.spec["branch"] = branch
         key = flow.start("hammer", branch, "Full", "Tool", "Can select a tool", "owner")["id"]
         result = dict(revision=self.spec["revision"], passed=True, items=[])
+        self.enterContext(patch("workbench_changes.main_snapshot", return_value={"revision":self.spec["revision"]}))
         with patch("workbench_changes.change", return_value=result) as change:
             attempt = flow.submit(key, offline=True)
             change.assert_called_once_with("hammer", branch, run=True, offline=True)
@@ -178,6 +179,10 @@ class FlowTest(unittest.TestCase):
             path.write_text(f"modules={modules}\nrevision=abc\n")
         pin(self.root, "input,radial")
         pin(wb.HOME.parent / "builders-workshop/main", "radial,inventory")
+        for root, ending in [(self.root, b"\r\n"), (wb.HOME.parent / "builders-workshop/main", b"\n")]:
+            source = root / "gradle/toolkit/sources/radial/Wheel.java"
+            source.parent.mkdir(parents=True)
+            source.write_bytes(b"class Wheel {}" + ending)
         # The local feature checkout is clean after committing its pin.
         subprocess.check_call(["git","-C",str(self.root),"add","."])
         subprocess.check_call(["git","-C",str(self.root),"-c","user.name=Test","-c","user.email=test@example.invalid",
@@ -185,6 +190,11 @@ class FlowTest(unittest.TestCase):
         self.spec["revision"] = wb.ecosystem.git(self.root,"rev-parse","HEAD")
         work = flow.start("hammer","main","Full","Wheel geometry","Draw a hub","owner")
         self.assertEqual(work["ownership"]["modules"], {"radial":["builders-workshop","hammer"]})
+        self.assertEqual(work["ownership"]["moduleSources"]["radial"]["status"], "MATCH")
+        source.write_bytes(b"class Wheel {int x;}")
+        drift = flow.workbench_ownership.review("hammer", self.root)
+        self.assertEqual(drift["moduleSources"]["radial"]["status"], "DIFFERENT")
+        self.assertNotIn("input", drift["moduleSources"])
         self.assertIn("frenchies",work["ownership"]["missingPins"])
         self.assertEqual(work["next"][0],"minecraft_ecosystem_reviewer")
         key = work["id"]

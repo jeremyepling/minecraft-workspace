@@ -21,6 +21,31 @@ def register(sub, extra):
     cli.add_argument("--run", action="store_true")
     cli.add_argument("--offline", action="store_true")
     extra["integration-change"] = change
+    cases = sub.add_parser("gameplay", help="Preview merge requirements or pin a protected gameplay check")
+    commands = cases.add_subparsers(dest="operation", required=True)
+    for op in ("begin", "preview"):
+        cmd = commands.add_parser(op)
+        cmd.add_argument("mod")
+        cmd.add_argument("--branch", required=True)
+        if op == "begin":
+            for name in ("target", "scenario", "owner"):
+                cmd.add_argument("--" + name, required=True)
+            cmd.add_argument("--manual", action="store_true")
+    end = commands.add_parser("finish")
+    end.add_argument("key")
+    end.add_argument("result", choices=("pass", "fail"))
+    for name in ("evidence", "marker", "note"):
+        end.add_argument("--" + name)
+    def gameplay(**options):
+        from workbench_gate import dispatch
+        return dispatch(**options)
+    extra["gameplay"] = gameplay
+    seal = sub.add_parser("seal-parity", help="Archive a direct Full run under the checkout lock")
+    seal.add_argument("key")
+    def archive_direct(key):
+        from workbench_gate import seal
+        return seal(key)
+    extra["seal-parity"] = archive_direct
 
 
 def runtime(matrix, target, suite):
@@ -287,7 +312,15 @@ def verified_merge(repository, branch, before, after):
         result = assessment(mod, branch, base, specs, rows)
         if (result["base"], result["revision"]) != (before, after) or not result["passed"]:
             raise ValueError("Affected integrations are missing, stale or unsuccessful. Run the Workbench preflight.")
+        import workbench_gate as gate
         ready = flow.capture_handoffs(result)
+        approval = gate.verify(specs[mod], before)
+        if approval["shipped"]:
+            flow.require_handoff(result, ready, approval)
+        for spec in specs.values():
+            queue.assert_pinned(spec)
+        if main_snapshot(projects[mod]) != base:
+            raise ValueError("Main moved during verification")
         yield
         if ready:
             for spec in specs.values():

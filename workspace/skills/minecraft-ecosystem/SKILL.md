@@ -14,3 +14,5 @@ Follow the [version parity scope](../minecraft-version-parity/SKILL.md) for stan
 ## brine client
 
 Use the registered brine checkout or its assigned worktree and workspace/docs/brine.md. Invoke-MinecraftParity.ps1 runs shared Node tests and pack-client builds on the selected targets. Use a matching private host and disposable singleplayer client for gameplay. Keep the 26.3 Fabric lab separate. Field Day, integrated mod suites and toolkit pins apply to the gameplay mods.
+
+Compare the consumed moduleSources entries in Workbench ownership before recommending a Toolkit repin. A missing source set is unknown. Verify package relocation independently. See [merge and gameplay evidence](../../docs/verified-delivery.md).

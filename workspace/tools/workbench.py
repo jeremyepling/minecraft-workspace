@@ -562,6 +562,13 @@ def main():
     analysis.commands(sub)
     import workbench_evidence as evidence
     extra = evidence.commands(sub)
+    fixtures = sub.add_parser("fixtures", help="Check Field Day provenance without launching Minecraft")
+    for option in ("mod", "target", "source"):
+        fixtures.add_argument("--" + option)
+    def inspect_fixtures(**options):
+        from workbench_fixtures import report
+        return report(**options)
+    extra["fixtures"] = inspect_fixtures
     audit = sub.add_parser("recovery-audit", help="Verify restored integration evidence and parity JARs without launching checks")
     audit.add_argument("--mod")
     audit.add_argument("--since", help="Inclusive ISO timestamp with offset")
