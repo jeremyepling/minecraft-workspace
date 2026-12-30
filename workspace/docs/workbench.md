@@ -71,6 +71,10 @@ python -B tools/workbench.py disk --apply
 
 The first command previews eligible files. The second records a size and age inventory without deleting anything. The last command checks the directories again, removes eligible files and refreshes Workbench. `minecraft_disk` reads the latest cleanup receipt without starting a scan.
 
+On Windows, run builds through `Invoke-MinecraftCheck.ps1`. For linked Git worktrees, Workbench disables Gradle file watching during the check so an idle daemon cannot block the archive move. Shared daemons stay reusable. If a private Gradle cache must live inside the checkout, set `GRADLE_USER_HOME` **before** calling the launcher. Workbench then uses a single-use daemon. If choosing the cache inside `-Run` or via `-g`, pass `--no-daemon` yourself.
+
+For an existing watch, run an offline Gradle `help --no-watch-fs` with the same JDK, Gradle version and project options through the launcher. Verify the original daemon served the request. For a private cache, check `gradle -g <private-home> --status` and use `--stop` with that same private home only if its daemons are idle. Retry `Feature.ps1 Retire` once the handles are released. Leave shared daemons and active builds running.
+
 On Windows, the first checkout retired at least seven days after the last cleanup starts a hidden `disk --due` sweep and review. Idle weeks do no work. A file lock prevents overlapping sweeps. The dashboard and regular refreshes never trigger deletions. Create `.workbench/pause-disk-cleanup` to pause automatic runs and remove it to resume.
 
 | Material | Retention |

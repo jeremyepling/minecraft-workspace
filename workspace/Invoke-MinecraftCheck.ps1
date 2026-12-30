@@ -49,6 +49,19 @@ if ($MinecraftVersion -or $GradleTarget -or $standalone) {
     Write-Host "Workbench Java $($javaPlan.launch) at $($javaPlan.home) for $($javaPlan.targets | ConvertTo-Json -Compress)"
 }
 $clientCheck = $Kind -in 'Client','ScriptedClient'
+# Windows cannot rename a worktree while an idle Gradle daemon watches a
+# descendant. Check all inputs before Push-Location changes relative paths.
+$linkedRoots = @(
+    if ($IsWindows -and !$MinecraftVersion) {
+        foreach ($path in $Checkout) {
+            $pointer = Join-Path $path '.git'
+            if ((Test-Path -LiteralPath $pointer -PathType Leaf) -and
+                    (Get-Content -LiteralPath $pointer -TotalCount 1) -match '^gitdir: .*[\\/]worktrees[\\/][^\\/]+$') {
+                (Resolve-Path -LiteralPath $path).Path
+            }
+        }
+    }
+)
 if ($MinecraftVersion -or $clientCheck) {
     $guard = Join-Path $PSScriptRoot '.tools/mouse/mouse.jar'
     & python -B "$PSScriptRoot/tools/playtest/mouse/build_guard.py" --check
@@ -154,6 +167,20 @@ while ($true) {
                             '" "-Dorg.gradle.java.installations.paths=' + $homes + '"').Trim()
                     }
                 }
+                if ($linkedRoots.Count) {
+                    $env:GRADLE_OPTS = "$env:GRADLE_OPTS -Dorg.gradle.vfs.watch=false".Trim()
+                    # A daemon with its own cache inside the checkout also holds
+                    # lock files open. Shared daemons can still be reused.
+                    if ($env:GRADLE_USER_HOME) {
+                        $gradleCachePath = [IO.Path]::GetFullPath($env:GRADLE_USER_HOME, $PWD.Path)
+                        foreach ($linkedRoot in $linkedRoots) {
+                            if ($gradleCachePath -eq $linkedRoot -or $gradleCachePath.StartsWith("$linkedRoot\", [StringComparison]::OrdinalIgnoreCase)) {
+                                $env:GRADLE_OPTS += ' -Dorg.gradle.daemon=false'
+                                break
+                            }
+                        }
+                    }
+                }
                 if ('Workbench.MemoryProbe' -as [type]) {
                     try {
                         $samplePath = if ($memoryTrace.Path) { [IO.Path]::ChangeExtension($memoryTrace.Path, 'csv') }
@@ -196,8 +223,8 @@ while ($true) {
                 if ($javaPlan) {
                     $env:JAVA_HOME = $previousJavaHome
                     $env:PATH = $previousPath
-                    $env:GRADLE_OPTS = $previousGradleOptions
                 }
+                if ($javaPlan -or $linkedRoots.Count) { $env:GRADLE_OPTS = $previousGradleOptions }
                 $env:JAVA_TOOL_OPTIONS = $previousOptions
                 $env:MINECRAFT_PLAYTEST_INPUT = $previousInput
                 $env:ALSOFT_DRIVERS = $previousAudioDriver

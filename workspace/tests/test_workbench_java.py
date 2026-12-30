@@ -84,6 +84,37 @@ exit 0
         self.assertIn("Workbench expected Java 21, got 25", proc.stderr)
 
     @unittest.skipUnless(os.name == "nt" and shutil.which("pwsh"), "Windows launcher")
+    def test_gradle_releases_windows_worktrees(self):
+        main = self.root / "main"
+        (main / ".git").mkdir(parents=True)
+        linked = self.root / "test"
+        linked.mkdir()
+        (linked / ".git").write_text(f"gitdir: {main.as_posix()}/.git/worktrees/test\n")
+        proc = subprocess.run(["pwsh", "-NoProfile", "-Command", r"""
+$ErrorActionPreference = 'Stop'
+$env:GRADLE_OPTS = '-Dkeep=yes'
+function Test-GradleScope([string[]]$Paths, $HomePath, $Linked, $Private) {
+    $env:GRADLE_USER_HOME = $HomePath
+    try {
+        ./Invoke-MinecraftCheck.ps1 -Kind Build -Checkout $Paths -IsolatedRun -Run {
+            if ($env:GRADLE_OPTS -notmatch '-Dkeep=yes') { throw 'lost options' }
+            if ($env:GRADLE_OPTS.Contains('-Dorg.gradle.vfs.watch=false') -ne $Linked) { throw 'wrong watch policy' }
+            if ($env:GRADLE_OPTS.Contains('-Dorg.gradle.daemon=false') -ne $Private) { throw 'wrong daemon policy' }
+            throw 'intentional'
+        }
+    } catch { if ($_.Exception.Message -ne 'intentional') { throw } }
+    if ($env:GRADLE_OPTS -ne '-Dkeep=yes') { throw 'options leaked' }
+}
+Test-GradleScope $env:PRIMARY $env:CACHE $false $false
+Test-GradleScope $env:LINKED "$env:LINKED-cache" $true $false
+Test-GradleScope $env:LINKED 'local/gradle-home' $true $true
+Test-GradleScope @($env:PRIMARY, $env:LINKED) $env:CACHE $true $true
+exit 0
+"""], cwd=ROOT, capture_output=True, text=True,
+                              env=dict(os.environ, PRIMARY=str(main), LINKED=str(linked), CACHE=str(linked / "cache")))
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+
+    @unittest.skipUnless(os.name == "nt" and shutil.which("pwsh"), "Windows launcher")
     def test_scoped_gradle_environment(self):
         proc = subprocess.run(["pwsh", "-NoProfile", "-Command", r"""
 $ErrorActionPreference = 'Stop'
