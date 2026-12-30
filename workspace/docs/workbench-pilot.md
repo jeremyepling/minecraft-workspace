@@ -26,7 +26,7 @@ $packChecks = python -B tools/workbench.py workflow submit $pack.id | ConvertFro
 python -B tools/workbench.py queue parallel $packChecks.id $guideChecks.id $brineChecks.id --run
 ~~~
 
-Riverside pins Modpack Toolkit and Quest Atlas in `riverside/toolchain.json`. Both commits must exist in local Git. Older releases use the guide commit from their README. A missing revision or skipped test blocks the check. Guide work in another branch cannot alter the pinned pack run. The offline jobs extract disposable copies of tracked files. Never use a running profile, private site or personal save as a test fixture.
+Riverside pins Modpack Toolkit and Quest Atlas in `riverside/toolchain.json`. Both commits must exist in local Git. Older releases use the guide commit from their README. A missing revision or skipped test blocks the check. Guide work in another branch cannot alter the pinned pack run. The offline jobs extract disposable copies of tracked files. The [campaign contract](decisions/013-campaign-contract.md) includes the pinned Atlas conversation and inventory tests in Riverside’s knowledge suite. Never use a running profile, private site or personal save as a test fixture.
 
 For a new machine install the test libraries once under the installed workspace. Use Node 24 and Python 3.12 or later. These commands do not install or update packs.
 

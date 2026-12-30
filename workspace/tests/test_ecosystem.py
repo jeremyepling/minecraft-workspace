@@ -17,6 +17,12 @@ class EcosystemTest(unittest.TestCase):
         self.source = WORKSPACE / "ecosystem.json"
         self.projects, self.contracts = ecosystem.registry(self.source)
 
+    def test_campaign_contract_participants(self):
+        data = json.loads(self.source.read_text(encoding="utf8"))
+        guide = next(c for c in data["contracts"] if c["id"] == "riverside-guide")
+        self.assertEqual(set(guide["projects"]), {"riverside", "quest-atlas", "modpack-toolkit", "brine"})
+        self.assertEqual(guide["scenario"], "riverside-guide")
+
     def invalid(self, mutate):
         data = json.loads(self.source.read_text(encoding="utf8"))
         mutate(data)
