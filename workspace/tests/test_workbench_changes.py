@@ -17,6 +17,8 @@ import workbench as wb
 import workbench_changes as changes
 import workbench_flow as flow
 import workbench_gate as gate
+import workbench_policy as policy
+import workbench_regressions as regressions
 import zipfile
 import workbench_integrations as checks
 from versioning import bump_patch
@@ -320,15 +322,16 @@ class ChangeTests(unittest.TestCase):
 
     def record_full(self, queued=None):
         spec = changes.queue.build_spec(self.mod, self.branch, "Full", False)
+        mod_id = spec["modId"]
         for target in spec["targets"]:
-            jar = ecosystem.package_path(self.feature, target, f"hammer-{target}-0.0.1.jar")
+            jar = ecosystem.package_path(self.feature, target, f"{mod_id}-{target}-0.0.1.jar")
             jar.parent.mkdir(parents=True, exist_ok=True)
             with zipfile.ZipFile(jar, "w") as z:
                 z.writestr("target", target)
                 if target.endswith("-fabric"):
-                    z.writestr("fabric.mod.json", '{"id":"hammer","version":"0.0.1"}')
+                    z.writestr("fabric.mod.json", json.dumps(dict(id=mod_id, version="0.0.1")))
                 else:
-                    z.writestr("META-INF/neoforge.mods.toml", '[[mods]]\nmodId="hammer"\nversion="0.0.1"\n')
+                    z.writestr("META-INF/neoforge.mods.toml", f'[[mods]]\nmodId="{mod_id}"\nversion="0.0.1"\n')
         run = wb.begin(self.feature, "Full", spec["targets"], queued)
         if queued:
             jars = changes.queue.store_artifacts(spec)
@@ -379,12 +382,123 @@ class ChangeTests(unittest.TestCase):
         with wb.database(True) as con, self.assertRaises(ValueError):
             changes.queue.build_source(con, run)
 
-    def record_case(self, target):
-        event = gate.begin("hammer", self.branch, target, "cut", "tester")
+    def record_case(self, target, scenario="cut"):
+        event = gate.begin(self.mod, self.branch, target, scenario, "tester")
         log = self.root / "observed.log"
         log.write_text("PASS exact perimeter")
         gate.finish(event["id"], "pass", log, "PASS exact perimeter")
         return event["id"]
+
+    def test_version_fix_survives_followup_and_adds_only_declared_loader(self):
+        self.start("hammer")
+        write(self.feature, "src/main/java/Tool.java", "model(-1.21F);")
+        git(self.feature, "add", ".")
+        git(self.feature, "commit", "-qm", "Fix settings on 26.1.2\n\nMinecraft-Targets: 26.4.1-neoforge")
+        write(self.feature, "README.md", "Follow-up")
+        commit(self.feature)
+        plan = gate.preview(self.mod, self.branch)
+        self.assertEqual(plan["versionTargets"], ["26.1.2-fabric", "26.1.2-neoforge", "26.4.1-neoforge"])
+        self.assertEqual(len(plan["gameplayTargets"]), 5)
+        git(self.feature, "commit", "--allow-empty", "-qm", "Typo\n\nMinecraft-Targets: 1.21.1-forge")
+        with self.assertRaisesRegex(ValueError, "Invalid Minecraft-Targets"):
+            gate.preview(self.mod, self.branch)
+
+    def test_unchanged_conditional_and_removed_item_operation(self):
+        self.start("hammer")
+        path = "src/main/java/Tool.java"
+        source = "//? if >=26.1 {\nmodern();\n//?} else {\nlegacy();\n//?}\n"
+        write(self.feature, path, source)
+        base = commit(self.feature)
+        write(self.feature, path, source.replace("legacy()", "refundDisplacedItems(stack)"))
+        head = commit(self.feature)
+        def compare(before, after):
+            return policy.policy(dict(checkout=self.feature, mod=self.mod, revision=after,
+                                      targets=self.targets), before)
+        for before, after in [(base, head), (head, base)]:
+            plan = compare(before, after)
+            self.assertTrue(plan["review"])
+            self.assertEqual(plan["versionTargets"], ["1.21.1-fabric", "1.21.1-neoforge"])
+            self.assertEqual(set(plan["gameplayTargets"]), set(self.targets))
+
+    def test_loader_guard_does_not_request_other_loader(self):
+        self.start("builders-workshop")
+        source = "//? if >=26.1 {\nuseNewAPI();\n//?}\n"
+        write(self.feature, "src/neoforge/java/Widget.java", source)
+        commit(self.feature)
+        plan = gate.preview(self.mod, self.branch)
+        self.assertEqual(set(plan["gameplayTargets"]), {t for t in self.targets if t.endswith("-neoforge")})
+        self.assertEqual(plan["versionTargets"], [])
+
+    def test_nested_guard_handles_else_if_and_unknown_provider(self):
+        changeset = [" //? if has_provider {", " //? if >=26.4 {", " other();",
+                     " //?} else if >=26.1 && <26.3 {", "+patched();", " //?}", " //?}"]
+        self.assertEqual(policy.guarded_targets(changeset, self.targets),
+                         {"26.1.2-fabric", "26.1.2-neoforge"})
+
+    def test_known_delivery_failure_needs_named_case_on_both_legacy_loaders(self):
+        self.start("frenchies")
+        write(self.feature, ".gitignore", "build/\n")
+        write(self.feature, "src/main/java/delivery/DeliveryScreen.java")
+        commit(self.feature)
+        # Isolate the client receipt check from Frenchies package/provider validation.
+        self.enterContext(patch.object(gate, "parity", return_value="full"))
+        with wb.database():
+            pass
+        preview = lambda: gate.preview(self.mod, self.branch)
+        plan = preview()
+        self.assertEqual(plan["gameplayCases"], {"1.21.1-fabric":["delivery"], "1.21.1-neoforge":["delivery"]})
+        for target in plan["gameplayTargets"]:
+            self.record_case(target)
+        self.record_case("1.21.1-fabric", "delivery")
+        self.assertIn("1.21.1-neoforge / delivery", preview()["gap"])
+        self.record_case("1.21.1-neoforge", "delivery")
+        self.assertIn("evidence", preview())
+        retry = gate.begin(self.mod, self.branch, "1.21.1-fabric", "delivery", "tester")
+        gate.finish(retry["id"], "fail", note="crash")
+        self.assertIn("1.21.1-fabric / delivery", preview()["gap"])
+
+    def test_known_paint_regression_needs_the_exact_passing_method_everywhere(self):
+        self.start("builders-workshop")
+        write(self.feature, ".gitignore", "build/\n")
+        write(self.feature, "src/main/java/brush/PaintIntentV1.java")
+        commit(self.feature)
+        preview = lambda: gate.preview(self.mod, self.branch)
+        plan = preview()
+        method = "occludedLipStillCastsShadowButCannotBePainted"
+        owner = "net.j40climb.mallet.brush.PaintIntentV1Test"
+        self.assertEqual(plan["unitTests"], [owner + "#" + method])
+        def report(t, result):
+            write(self.feature, f"versions/{t}/build/test-results/test/TEST-paint.xml",
+                  f'<testsuite><testcase classname="{owner}" name="unrelated()"/>'
+                  f'<testcase classname="{owner}" name="{method}()">{result}</testcase></testsuite>')
+        for t in self.targets:
+            report(t, "")
+        report(self.targets[-1], "<skipped/>")
+        self.record_full()
+        self.assertIn(method, preview()["gap"])
+        report(self.targets[-1], "")
+        self.record_full()
+        for target in plan["gameplayTargets"]:
+            self.record_case(target)
+        self.assertIn("evidence", preview())
+
+    def test_historical_item_and_gameplay_triggers(self):
+        for path, operation in [("Tool.kt", "migrateLegacyStack(stack)"), ("HammerItem.java", "HammerEnchantments.normalize(stack)"),
+                                ("edit/MalletPlanner.java", "Cell before = displaced.get(p)"),
+                                ("Handler.java", "rollbackFailedGrant()"), ("Items.kt", "recoverCargo()")]:
+            with self.subTest(operation=operation):
+                self.assertTrue(policy.review_reasons(None, None, None, ["src/main/java/"+path], [operation]))
+        self.assertFalse(policy.review_reasons(None, None, None, ["src/test/java/RefundTest.java"], ["refund()"]))
+        units, cases = regressions.requirements("hammer", ["HammerItem.java"], self.targets, self.targets)
+        self.assertIn("progression-enchantments", cases["26.3-neoforge"])
+        self.assertIn("adaptive-progress-and-saved-stack", cases["1.21.1-fabric"])
+        units, cases = regressions.requirements("frenchies", ["SwimPose.java"], self.targets, self.targets)
+        self.assertTrue(any("newlyTrackedDiver" in method for method in units))
+        self.assertEqual(cases["26.3-fabric"], ["adventureswim"])
+        for path, method in [("PaintInsightsV1", "measuredProvider"), ("BrushRequests", "lateCloseReply"),
+                             ("Plan", "occupiedDestinations"), ("Engine", "identicalReplacement")]:
+            units, _ = regressions.requirements("builders-workshop", [path+".java"], self.targets, self.targets)
+            self.assertTrue(any(method in case for case in units))
 
     def test_shared_gameplay_samples_loaders_and_transfer_requires_review(self):
         self.start("hammer")
@@ -408,6 +522,7 @@ class ChangeTests(unittest.TestCase):
             key = flow.start(self.mod, self.branch, "Full", "Transfer", "Items conserved", "author")["id"]
             attempt = flow.submit(key, pilot=False)
             self.assertTrue(attempt["review"])
+            self.assertEqual(attempt["plan"]["mergeRequirements"]["review"], plan["review"])
             with self.assertRaisesRegex(ValueError, "independent reviewer"):
                 flow.report(key, attempt["id"], "review", "pass", "author", "Self review")
             flow.report(key, attempt["id"], "review", "pass", "reviewer", "Checked conservation")

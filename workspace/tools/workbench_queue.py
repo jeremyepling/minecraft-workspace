@@ -299,6 +299,7 @@ def artifact_path(checksum):
 def store_artifacts(spec):
     """Called inside the writer's guarded section, after every JUnit suite passes."""
     from playtest.sync_jar import digest, mod_ids
+    from workbench_regressions import METHODS
     assert_pinned(spec)
     root = Path(spec["checkout"])
     version = ecosystem.mod_metadata(root)["mod_version"]
@@ -337,13 +338,19 @@ def store_artifacts(spec):
             # The verified source and checksum survive a cache write failure.
             # Materialization and release still require the exact archived file.
             print(f"Archive unavailable for {target}: {exc}", file=sys.stderr)
-        tests = set()
+        tests, rejected = set(), set()
         for report in (ecosystem.build_path(root, target) / "test-results/test").glob("TEST-*.xml"):
             _, cases = wb.report_cases(report)
             for case in cases:
+                owner = case.get("classname", "")
+                method = owner + "#" + case.get("name", "").removesuffix("()")
                 if all(case.find(k) is None for k in ("failure", "error", "skipped")):
-                    tests.add(case.get("classname", "").rsplit(".", 1)[-1])
-        artifacts[target] = dict(name=name, sha512=checksum, tests=sorted(tests - {""}))
+                    tests.add(owner.rsplit(".", 1)[-1])
+                    if method in METHODS:
+                        tests.add(method)
+                else:
+                    rejected.add(method)
+        artifacts[target] = dict(name=name, sha512=checksum, tests=sorted(tests - rejected - {""}))
     return artifacts
 
 

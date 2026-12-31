@@ -10,6 +10,15 @@
 
 Review changes involving save migrations, transfers, payment, networking, irreversible world edits or broad ports. Workbench flags known operations and broad production changes. Exercise judgment about any missed by the planner. An ownership suggestion is advisory. Document a useful decision when appropriate. A recorded blocker must be resolved.
 
+### Version fixes and known failures
+
+Run `python -B tools/workbench.py gameplay preview <mod> --branch feature/<name>` before testing. A Full feature submission also records `plan.mergeRequirements`. The merge helper recalculates the requirements on the combined diff.
+
+- For a version-specific fix, name the affected game version in the commit message. Workbench scans the whole range, changed source hints and Stonecutter branches on both sides of an edit. A version alone adds both loaders. To request a specific runtime, use a commit trailer such as `Minecraft-Targets: 1.21.1-neoforge, 26.4.1`. Unsupported trailer values block planning. Requirements are additive. Check `versionTargets` and the final `gameplayTargets` in the preview.
+- Require an independent review of item conversion, refunds, rollback and recovery, including indirect calls. The detector covers known paths and helper names. When introducing a new operation, register its trigger and test it on addition and removal.
+- The [regression list](../tools/workbench_regressions.py) binds changed production classes to exact unit methods or gameplay scenarios. Extend the list alongside the owning mod's regression test after fixing a bug. A clean Full run records each required JUnit method on every target. A missing, skipped or failed method blocks the merge. Request a fresh Full build if an older receipt lacks method evidence.
+- For each `gameplayCases` entry, use the listed scenario name with the protected begin and finish commands below. Run Frenchies `delivery` through destination selection and confirmation on both legacy loaders, and `adventureswim` through the four-paw dive. Hammer `adaptive-progress-and-saved-stack` covers both `hammer_adaptive_mining_progress` and `hammer_adaptive_saved_stack`. Run `hammer_progression_enchantments` as `progression-enchantments` for the grindstone check. A different scenario on the same target cannot replace a listed case.
+
 For Riverside, Quest Atlas, Modpack Toolkit, Minecraft Toolkit and Wands use the [project checks](workbench-pilot.md) and preserve exact tool pins. Brine keeps its client and host checks. The offline Python runner reports skipped cases with reasons beginning `optional fixture: ` separately. A skipped essential test, empty suite, failed check or missing required runtime remains a blocker.
 
 ## What the merge helper checks

@@ -110,12 +110,16 @@ def finish(key, result, evidence=None, marker=None, note=None):
     return dict(id=key, result=result, target=start["target"], scenario=start["scenario"])
 
 
-def gameplay(con, spec, targets, matches):
+def gameplay(con, spec, targets, matches, required=None):
     latest = {}
     for row in wb.rows(con, "gameplay-start"):
         if (row["mod"] == spec["mod"] and row["branch"] == spec["branch"]
                 and row["target"] in spec["targets"] and matches(row["revision"])):
             latest.setdefault((row["target"], row["scenario"]), row["id"])
+    absent = [f"{target} / {case}" for target, cases in (required or {}).items()
+              for case in cases if (target, case) not in latest]
+    if absent:
+        raise ValueError("Missing regression gameplay evidence for " + ", ".join(absent))
     missing = sorted(set(targets) - {pair[0] for pair in latest})
     if missing:
         raise ValueError("Missing gameplay evidence for " + ", ".join(missing) +
@@ -141,7 +145,8 @@ def verify(spec, base):
     with wb.database(True) as con:
         matches = policy.equivalent(spec)
         return dict(shipped=True, parity=parity(con, spec, matches, plan["unitTests"]),
-                    cases=gameplay(con, spec, plan["gameplayTargets"], matches), review=plan["review"])
+                    cases=gameplay(con, spec, plan["gameplayTargets"], matches, plan["gameplayCases"]),
+                    review=plan["review"])
 
 
 def preview(mod, branch):

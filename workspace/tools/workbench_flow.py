@@ -97,6 +97,8 @@ def submit(key, parity=None, offline=False, fresh=False, pilot=None):
         common = wb.ecosystem.git(root, "merge-base", "refs/heads/" + target, spec["revision"])
         paths = policy.changed(root, common, spec["revision"])
         review = policy.review_reasons(root, common, spec["revision"], paths)
+        if not native and mod != "brine":
+            plan["mergeRequirements"] = policy.policy(spec, common)
     queue.assert_pinned(spec)
     if pilot:
         import workbench_pilot
@@ -313,8 +315,11 @@ def status(con, work, assessment=None):
     build = queue.lookup(con,last["queueId"])["state"] if last["queueId"] else "PASS"
     row["build"] = build
     checks = {}
+    reviewer = None
     for step in history:
         if step.get("submission") == last["id"] and "result" in step:
+            if step["step"] == "review" and "review" not in checks:
+                reviewer = step.get("owner")
             checks.setdefault(step["step"],step["result"])
     row["checks"] = checks
     if not current(work,last["revision"]):
@@ -350,7 +355,9 @@ def status(con, work, assessment=None):
                     return dict(row, status="STALE", next=["coordinator"])
                 evidence = gate.verify(spec, base)
                 row["evidence"] = evidence
-                if evidence.get("review") and checks.get("review") != "pass":
+                # Earlier submissions may predate the current risk rules.
+                if evidence.get("review") and (checks.get("review") != "pass" or not reviewer
+                                               or reviewer == work.get("owner")):
                     missing.append("minecraft_mod_reviewer")
                 if evidence.get("shipped"):
                     row["parityId"] = evidence["parity"]
