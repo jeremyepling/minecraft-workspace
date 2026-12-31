@@ -20,6 +20,7 @@ def register(sub, extra):
     cli.add_argument("--branch", required=True)
     cli.add_argument("--run", action="store_true")
     cli.add_argument("--offline", action="store_true")
+    cli.add_argument("--prepare", action="store_true", help="Integrate advanced main and refresh affected checks before merging")
     extra["integration-change"] = change
     cases = sub.add_parser("gameplay", help="Preview merge requirements or pin a protected gameplay check")
     commands = cases.add_subparsers(dest="operation", required=True)
@@ -284,7 +285,49 @@ def describe_launch(mod, revision, rows):
     return f"Workbench plan for {mod} {revision[:12]}: " + (details or "no new launches")
 
 
-def change(mod, branch, run=False, offline=False):
+def refresh_base(mod, branch, offline):
+    """An advanced base is combined and retested in the feature, never on main."""
+    import workbench_policy as policy
+    import workbench_flow as flow
+    import workbench_pilot as pilot
+    spec = queue.build_spec(mod, branch, "Full", offline)
+    workflows = []
+    if wb.DB.exists():
+        with wb.database(True) as con:
+            for work in wb.rows(con, "workflow"):
+                if (work["mod"], work["branch"], work["scope"]) != (mod, branch, "Full"):
+                    continue
+                history = flow.steps(con, work["id"])
+                if not any(s["step"] in ("landed", "close") for s in history):
+                    workflows.append(work["id"])
+            if any(j["state"] in queue.PENDING and j["spec"].get("checkout") == spec["checkout"]
+                   for j in wb.queue_rows(con)):
+                raise ValueError("Wait for the active feature check before preparing a merge")
+    if not policy.sync_base(spec):
+        return
+    print(f"Integrated local main into {branch}. Rechecking the combined feature.", file=sys.stderr)
+    for key in workflows:
+        attempt = flow.submit(key, offline=offline)
+        outcome = pilot.execute(attempt["id"])
+        if not outcome["passed"]:
+            raise ValueError(f"Combined feature checks failed: {outcome}")
+    if not workflows:
+        spec = queue.build_spec(mod, branch, "Full", offline)
+        base = main_snapshot(wb.catalog()[0][mod])["revision"]
+        if policy.policy(spec, base)["shipped"]:
+            with wb.database() as con:
+                if pilot.merge_receipt(con, spec):
+                    return
+                job = queue.insert(con, spec, build_pin=pilot.identity(pilot.pins(spec)))
+            if queue.run(selected=[job]).get(job) != "PASS":
+                raise ValueError("Combined feature Full parity failed")
+
+
+def change(mod, branch, run=False, offline=False, prepare=False):
+    if prepare:
+        if not run:
+            raise ValueError("Preparing a merge requires --run")
+        refresh_base(mod, branch, offline)
     superseded = set()
     comparison = {}
     if run:
@@ -348,7 +391,7 @@ def verified_merge(repository, branch, before, after):
         import workbench_gate as gate
         ready = flow.capture_handoffs(result)
         approval = gate.verify(specs[mod], before)
-        if approval["shipped"]:
+        if wb.DB.exists():
             flow.require_handoff(result, ready, approval)
         for spec in specs.values():
             queue.assert_pinned(spec)

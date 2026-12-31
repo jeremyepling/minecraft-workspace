@@ -15,4 +15,4 @@ Start from the requested registry ID and a working neighbor in the same feature 
 
 Report the affected IDs and targets. Distinguish resources verified in generated output from appearances and interactions observed in-game. Give the playtester a specific spawn, inventory or placement case when client verification matters.
 
-For completed registration edits, follow the GitHub publishing in `C:/code/minecraft/AGENTS.md` and verify the feature-branch push if you own publishing.
+For completed registration edits, follow the GitHub publishing in `C:/code/minecraft/AGENTS.md` and verify the integrated remote commit if you own publishing. A separate feature push is optional.

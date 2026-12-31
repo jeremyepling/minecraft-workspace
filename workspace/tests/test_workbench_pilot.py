@@ -99,6 +99,15 @@ class PilotTest(unittest.TestCase):
             parity.assert_not_called()
             self.change.assert_not_called()
 
+    def test_only_named_optional_fixtures_may_skip(self):
+        import workbench_projects as projects
+        text = "case A ... skipped 'optional fixture: missing lab'\nRan 2 tests in 0.1s\nOK (skipped=1)"
+        projects.test_summary("sample", text)
+        for invalid in (text.replace("optional fixture: ", ""), text.replace("2 tests", "1 test"),
+                        text.replace("OK", "FAILED"), text.replace("skipped=1", "skipped=2")):
+            with self.assertRaises(ValueError):
+                projects.test_summary("sample", invalid)
+
     def test_join_concurrent_work_and_block_failed_dependency(self):
         one = self.submit()
         first, full = one["pilot"]["first"], one["queueId"]

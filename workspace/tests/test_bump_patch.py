@@ -80,7 +80,7 @@ class PatchTest(unittest.TestCase):
             patch.git("switch", "-qc", branch)
             Path(name).touch()
             self.commit(name)
-            patch.git("push", "-q", "origin", branch)
+            # The local feature has never been pushed.
             patch.git("switch", "-q", "main")
             patch.merge_local(self.repo, branch)
             verify.assert_called_with(self.repo, branch, before, patch.git("rev-parse", branch).decode().strip())

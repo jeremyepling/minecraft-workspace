@@ -176,7 +176,7 @@ class FlowTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             flow.start("hammer","feature/../../other","Full","Title","Check","Owner",True)
 
-    def test_ownership_uses_feature_pins_and_requires_current_evidence(self):
+    def test_ownership_advice_uses_feature_pins_without_blocking(self):
         def pin(root, modules):
             path = root / "gradle/toolkit/toolkit.properties"
             path.parent.mkdir(parents=True)
@@ -200,30 +200,31 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(drift["moduleSources"]["radial"]["status"], "DIFFERENT")
         self.assertNotIn("input", drift["moduleSources"])
         self.assertIn("frenchies",work["ownership"]["missingPins"])
-        self.assertEqual(work["next"][0],"minecraft_ecosystem_reviewer")
+        self.assertNotIn("minecraft_ecosystem_reviewer",work["next"])
         key = work["id"]
         sub = self.inline(key)
         with wb.database() as con:
             queue.save(con, queue.lookup(con, sub["queueId"]), "PASS")
         for step in ("review","verify"):
             flow.report(key,sub["id"],step,"pass","reviewer","done")
-        self.assertEqual(flow.show(key)["next"],["minecraft_ecosystem_reviewer"])
+        self.assertEqual(flow.show(key)["status"],"HANDOFF")
         with self.assertRaises(ValueError):
             flow.report(key,sub["id"],"ownership","pass","reviewer","missing decision")
         flow.report(key,sub["id"],"ownership","pass","reviewer","Shared radial vertices", "extend")
         self.assertEqual(flow.show(key)["status"],"HANDOFF")
         self.assertEqual(flow.recall("radial vertices")["items"][0]["decision"],"extend")
         self.inline(key)
-        self.assertIn("minecraft_ecosystem_reviewer",flow.show(key)["next"])
+        self.assertNotIn("minecraft_ecosystem_reviewer",flow.show(key)["next"])
 
-    def test_diff_can_trigger_review_when_title_did_not(self):
+    def test_diff_can_suggest_review_when_title_did_not(self):
         review = flow.workbench_ownership.review
         self.assertFalse(review("hammer",self.root,["docs/selection.md"])["required"])
         plan = review("hammer",self.root,["src/main/MiningGeometry.java"])
         self.assertEqual(plan["recommendation"],"local")
-        self.assertTrue(plan["required"])
+        self.assertFalse(plan["required"])
+        self.assertTrue(plan["advisory"])
         flow.analysis.regress.return_value = {"ownership":plan}
         self.inline(self.key)
-        self.assertIn("minecraft_ecosystem_reviewer",flow.show(self.key)["next"])
+        self.assertNotIn("minecraft_ecosystem_reviewer",flow.show(self.key)["next"])
         snapshot = review("hammer",self.root,["gradle/toolkit/sources/input/Key.java"])
         self.assertIn("input",snapshot["modules"])

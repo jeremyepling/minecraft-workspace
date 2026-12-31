@@ -44,4 +44,4 @@ Compare at the same resolution, FOV, GUI scale, camera, light and dominant arm. 
 - Drop one item at a time on flat ground with a contrasting texture using normal player input in a disposable world. Check the item identity, landing and visible clearance, then compare scale, thickness, bob and rotation through several phases. Spin starts at different angles. A single edge-on frame cannot establish a missing face.
 - Block & Brush’s standalone `scripts/test_brush.ps1` exercises these views through the guarded scripted client. See its `docs/testing.md` and `ReachPlaytest` for the fixture. Pair resource checks for parent, texture and custom elements with actual game captures. Keep comparisons outside the worktree via `Save-PlaytestEvidence.ps1`.
 
-For completed model or texture edits, follow the GitHub publishing in `C:/code/minecraft/AGENTS.md` and verify the feature-branch push if you own publishing.
+For completed model or texture edits, follow the GitHub publishing in `C:/code/minecraft/AGENTS.md` and verify the integrated remote commit if you own publishing. A separate feature push is optional.

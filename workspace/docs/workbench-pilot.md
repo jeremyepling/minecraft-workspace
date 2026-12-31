@@ -26,7 +26,7 @@ $packChecks = python -B tools/workbench.py workflow submit $pack.id | ConvertFro
 python -B tools/workbench.py queue parallel $packChecks.id $guideChecks.id $brineChecks.id --run
 ~~~
 
-Riverside pins Modpack Toolkit and Quest Atlas in `riverside/toolchain.json`. Both commits must exist in local Git. Older releases use the guide commit from their README. A missing revision or skipped test blocks the check. Guide work in another branch cannot alter the pinned pack run. The offline jobs extract disposable copies of tracked files. The [campaign contract](decisions/013-campaign-contract.md) includes the pinned Atlas conversation and inventory tests in Riverside’s knowledge suite. Never use a running profile, private site or personal save as a test fixture.
+Riverside pins Modpack Toolkit and Quest Atlas in `riverside/toolchain.json`. Both commits must exist in local Git. Older releases use the guide commit from their README. A missing revision or skipped essential test blocks the check. Use a reason beginning `optional fixture: ` only for an unavailable, nonessential Python test fixture. The runner reports it separately and rejects an entirely skipped suite. Guide work in another branch cannot alter the pinned pack run. The offline jobs extract disposable copies of tracked files. The [campaign contract](decisions/013-campaign-contract.md) includes the pinned Atlas conversation and inventory tests in Riverside’s knowledge suite. Never use a running profile, private site or personal save as a test fixture.
 
 For a new machine install the test libraries once under the installed workspace. Use Node 24 and Python 3.12 or later. These commands do not install or update packs.
 
@@ -64,7 +64,7 @@ Standalone submission pins the revision, checkout, target matrix, Java versions 
 
 Only the named submissions dispatch. Earlier conflicting work keeps its place. Independent repositories can run in parallel. Full parity preserves every target. An unscoped `queue run` also finishes pending parallel submissions after their builds pass, including affected integrations. Inspect the whole queue before using it. Use scoped dispatch for retries or when another feature is active. A changed runner, base, provider, source or failed newer build prevents handoff. The queue keeps its [writer and recovery locks](decisions/007-workbench-scheduler.md). Checks retain the guarded launcher, private outputs, mouse protection and pack-only memory reservations.
 
-Inspect workflow show. A parallel pass covers the selected build and integration stages. Supply the separate review and verification reports for the actual gameplay acceptance case. Follow [save checks](workbench.md#save-and-multiplayer-checks) in order when needed. Never treat successful world creation as proof of a later reopen.
+Inspect workflow show. A parallel pass covers the selected build and integration stages. Use [automatic verification](verified-delivery.md) and add independent review for high-risk changes. Record any required gameplay case on its affected targets. Follow [save checks](workbench.md#save-and-multiplayer-checks) in order when needed. Never treat successful world creation as proof of a later reopen.
 
 ## Diagnose a failure
 

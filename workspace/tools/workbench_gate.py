@@ -1,34 +1,18 @@
 """Fail closed at the Git boundary. Evidence is local and cannot authorize publication."""
 import hashlib
 from pathlib import Path
-import subprocess
 import time
 import uuid
 
 import workbench as wb
 import workbench_queue as queue
+import workbench_policy as policy
 from workbench_evidence import lookup
 
 
 def requirements(spec, base):
-    from versioning.bump_patch import shipped
-    from workbench_changes import version_input
-    raw = subprocess.check_output(["git", "-C", spec["checkout"], "diff", "--no-renames",
-                                   "--name-only", "-z", base, spec["revision"], "--"])
-    paths = [p for p in raw.decode().split("\0") if p and shipped(p)]
-    targets = set()
-    for path in paths:
-        if path.startswith("src/"):
-            source = path.split("/")[1]
-            targets.update(t for t in spec["targets"] if source not in ("fabric", "neoforge")
-                           or t.endswith("-" + source))
-        elif path.startswith("versions/") and not path.endswith((".properties", ".gradle", ".gradle.kts")):
-            if any(s in path for s in ("/test/", "/playtest/", "/gametest/")):
-                continue
-            affected = [t for t in spec["targets"] if version_input(spec["mod"], t,
-                        wb.ecosystem.properties(Path(spec["checkout"]) / "versions" / t / "gradle.properties"), path)]
-            targets.update(affected or spec["targets"])
-    return bool(paths), sorted(targets)
+    plan = policy.policy(spec, base)
+    return plan["shipped"], plan["gameplayTargets"]
 
 
 def seal(key):
@@ -46,18 +30,33 @@ def seal(key):
         wb.append(con, "direct-jars", wb.now(), dict(artifacts=jars), "jars-" + key)
 
 
-def parity(con, spec):
-    from workbench_release import artifacts
-    run = queue.reusable_parity(con, spec)
+def parity(con, spec, matches, units):
+    from playtest.sync_jar import digest
+    run = queue.reusable_parity(con, spec, equivalent=matches)
     remedy = f"Run queue add {spec['mod']} --branch {spec['branch']} --scope Full, then queue run."
-    if not run:
+    if not run or set(run["targets"]) != set(spec["targets"]):
         raise ValueError("Missing current clean Full parity. " + remedy)
+    if run.get("queueId"):
+        job = queue.lookup(con, run["queueId"])
+        jars = job.get("artifacts", {})
+    else:
+        try:
+            jars = lookup(con, "direct-jars", "jars-" + run["id"])["artifacts"]
+        except (ValueError, KeyError) as exc:
+            raise ValueError("Missing Full build hashes. " + remedy) from exc
     version = wb.ecosystem.mod_metadata(Path(spec["checkout"]))["mod_version"]
-    result = artifacts(wb.parity_data(con), spec, spec["mod"], spec["revision"], version)
-    if result["status"] != "PASS":
-        raise ValueError(result["reason"] + ". " + remedy)
-    if result["source"] != (run.get("queueId") or run["id"]):
-        raise ValueError("Parity archive inputs differ. " + remedy)
+    if set(jars) != set(spec["targets"]):
+        raise ValueError("Missing Full build hashes. " + remedy)
+    for target, jar in jars.items():
+        name = f"{spec['modId']}-{target}-{version}.jar"
+        if jar.get("name") != name:
+            raise ValueError("Build identity mismatch for " + target)
+        path = queue.artifact_path(jar["sha512"])
+        if path.exists() and digest(path) != jar["sha512"]:
+            raise ValueError("Found damaged cached package for " + target)
+        missing = set(units) - set(jar.get("tests", []))
+        if missing:
+            raise ValueError(f"{target} missing executed unit tests {sorted(missing)}")
     return run["id"]
 
 
@@ -111,10 +110,11 @@ def finish(key, result, evidence=None, marker=None, note=None):
     return dict(id=key, result=result, target=start["target"], scenario=start["scenario"])
 
 
-def gameplay(con, spec, targets):
+def gameplay(con, spec, targets, matches):
     latest = {}
     for row in wb.rows(con, "gameplay-start"):
-        if all(row[k] == spec[k] for k in ("mod", "branch", "revision")) and row["target"] in targets:
+        if (row["mod"] == spec["mod"] and row["branch"] == spec["branch"]
+                and row["target"] in spec["targets"] and matches(row["revision"])):
             latest.setdefault((row["target"], row["scenario"]), row["id"])
     missing = sorted(set(targets) - {pair[0] for pair in latest})
     if missing:
@@ -133,22 +133,24 @@ def gameplay(con, spec, targets):
 
 
 def verify(spec, base):
-    shipped, targets = requirements(spec, base)
-    if not shipped:
+    plan = policy.policy(spec, base)
+    if not plan["shipped"]:
         return dict(shipped=False, cases=[])
     if not wb.DB.exists():
         raise ValueError("Missing current clean Full parity. No Workbench receipts are available.")
     with wb.database(True) as con:
-        return dict(shipped=True, parity=parity(con, spec), cases=gameplay(con, spec, targets))
+        matches = policy.equivalent(spec)
+        return dict(shipped=True, parity=parity(con, spec, matches, plan["unitTests"]),
+                    cases=gameplay(con, spec, plan["gameplayTargets"], matches), review=plan["review"])
 
 
 def preview(mod, branch):
     import workbench_changes as changes
     spec = queue.build_spec(mod, branch, "Full", False)
     base = changes.main_snapshot(wb.catalog()[0][mod])["revision"]
-    shipped, targets = requirements(spec, base)
+    plan = policy.policy(spec, base)
     row = dict(mod=mod, branch=branch, revision=spec["revision"], base=base,
-               fullRequired=shipped, gameplayTargets=targets)
+               fullRequired=plan["shipped"], **plan)
     try:
         if spec["dirty"]:
             raise ValueError("Commit the feature first")

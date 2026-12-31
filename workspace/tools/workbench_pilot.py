@@ -68,9 +68,16 @@ def assessment(spec):
     return changes.change(spec["mod"], spec["branch"], offline=spec["offline"])
 
 
+def merge_receipt(con, spec):
+    if spec["scope"] != "Full" or not spec["branch"].startswith("feature/") or spec["mod"] == "brine":
+        return queue.reusable_parity(con, spec)
+    from workbench_policy import equivalent
+    return queue.reusable_parity(con, spec, equivalent=equivalent(spec))
+
+
 def receipt_for(con, spec, pilot):
     if spec["kind"] != "project":
-        return queue.reusable_parity(con, spec)
+        return merge_receipt(con, spec)
     # Never treat a project check as a parity receipt, even on the same revision.
     latest = next((j for j in wb.queue_rows(con) if j["spec"] == spec and j["state"] != "CANCELLED"), None)
     if (latest and latest["id"] == pilot["full"] and latest["state"] == "PASS"
@@ -100,7 +107,19 @@ def reusable(con, graph, receipt):
     if not receipt or not receipt.get("queueId"):
         return False
     previous = queue.lookup(con, receipt["queueId"])
-    return previous.get("buildPin") == graph["buildPin"]
+    if previous.get("buildPin") == graph["buildPin"]:
+        return True
+    # Compare every runner, pin, JDK, checkout and target except the proven
+    # documentation-only revision. Release and materialization stay exact.
+    inputs = graph["inputs"]
+    build = inputs["build"]
+    old = previous["spec"]
+    if old["revision"] == build["revision"] or dict(old, revision=build["revision"]) != build:
+        return False
+    from workbench_policy import equivalent
+    fields = {k: v for k, v in inputs.items() if k not in ("integrations", "scenarios")}
+    return (equivalent(build)(old["revision"])
+            and previous.get("buildPin") == identity(dict(fields, build=old)))
 
 
 def enqueue(con, spec, graph, parity, fresh):
@@ -236,7 +255,7 @@ def execute(key, drained=False):
             current(key)
             after = assessment(spec)
             with wb.database(True) as con:
-                latest = queue.reusable_parity(con, spec)
+                latest = merge_receipt(con, spec)
                 if not latest or latest["id"] != result["parityId"]:
                     raise ValueError("Full receipt changed during integration checks")
             result.update(passed=after["passed"] and after["revision"] == spec["revision"] and

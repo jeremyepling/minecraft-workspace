@@ -560,9 +560,9 @@ $work = python -B tools/workbench.py workflow start hammer feature/example --cre
 python -B tools/workbench.py workflow show $work.id
 ```
 
-Read `ownership` before implementation. Workbench checks the brief at start and the actual changed files at submission. If either flags reuse, assign `minecraft_ecosystem_reviewer` to compare the proposed behavior with the named consumers. Read the feature pin and the other mods’ primary pins. A missing pin leaves the consumer list incomplete. Inspect new modules and removed consumers explicitly. Matching names alone cannot establish identical semantics.
+Read `ownership` before implementation. Workbench checks the brief at start and the actual changed files at submission. These hints are advisory. Ask `minecraft_ecosystem_reviewer` to resolve actual ownership questions. Read the feature pin and the other mods’ primary pins. A missing pin leaves the consumer list incomplete. Inspect new modules and removed consumers explicitly. Matching names alone cannot establish identical semantics.
 
-After submission record one decision with a reason and evidence. Choose `local` for mod policy or divergent behavior, `extend` for an existing Toolkit module, or `new` for a new pure algorithm with two confirmed consumers. For shared work cite the original Toolkit revision, affected pins, consumer tests and private jar checks. Use [the Toolkit workflow](../skills/minecraft-toolkit/SKILL.md). Reports never modify a repository or sync a snapshot.
+When useful, record the decision with a reason and evidence. Choose `local` for mod policy or divergent behavior, `extend` for an existing Toolkit module, or `new` for a new pure algorithm with two confirmed consumers. For shared work cite the original Toolkit revision, affected pins, consumer tests and private jar checks. Use [the Toolkit workflow](../skills/minecraft-toolkit/SKILL.md). Reports never modify a repository or sync a snapshot.
 
 Codex coordinates the assignments in the parent chat. Use the returned prior decisions, roles and acceptance as the brief. The implementation owner commits scoped changes. A scenario author owns missing cases. Submit after the checkout is clean.
 
@@ -572,17 +572,17 @@ python -B tools/workbench.py queue list
 python -B tools/workbench.py workflow show $work.id
 ```
 
-Submission pins the revision and stores the regression plan. It automatically reuses the latest clean pass on the exact revision, mod, scope and targets, or queues parity. Check `parityId` and `queueId` before dispatch. Use `--fresh` to request a new build or `--parity <job-id>` to require the matching receipt. Each submission still requires its own review and verification. Inspect the shared queue before `queue run`, which dispatches all pending jobs.
+Submission pins the revision and stores the regression plan. It automatically reuses the latest clean pass on the exact revision, mod, scope and targets, or queues parity. Check `parityId` and `queueId` before dispatch. Use `--fresh` to request a new build or `--parity <job-id>` to require the matching receipt. The [merge policy](verified-delivery.md) allows documentation-only evidence reuse and automatically verifies current results. Use an independent review for high-risk changes. Inspect the shared queue before `queue run`, which dispatches all pending jobs.
 
 ```powershell
-# Only when ownership review is requested. Substitute the actual decision and findings.
+# Optional ownership decision, high-risk review or a manual observation when needed.
 python -B tools/workbench.py workflow report $work.id $attempt.id ownership pass --decision local --owner minecraft_ecosystem_reviewer --note $ownershipFindings
 python -B tools/workbench.py workflow report $work.id $attempt.id review pass --owner minecraft_mod_reviewer --note $reviewFindings
 python -B tools/workbench.py workflow report $work.id $attempt.id verify pass --owner minecraft_playtester --note $evidenceAndGaps
 python -B tools/workbench.py workflow show $work.id
 ```
 
-Use `blocked` for a finding or missing required evidence. These reports are coordinator attestations. Workbench cannot authenticate the reporter or verify the prose. A changed branch, revision or local edit invalidates an open submission. Resubmit the fixed revision and gather fresh reports. A successful Iterate ends at ITERATED. Flagged changes also need a passing ownership report for this submission. Decisions are searchable through recall. A Full check with all required reports reaches HANDOFF. The coordinator still owns publication. Record the outcome with `workflow close <flow-id> --note <delivery-or-iteration-summary>` before retiring the checkout. Closed history survives retirement.
+Use `blocked` for a finding or missing required evidence. These reports are coordinator attestations. Workbench cannot authenticate the reporter or verify the prose. A changed branch, revision or local edit invalidates an open submission. Resubmit the fixed revision and check the updated requirements. A successful Iterate ends at ITERATED. Ownership suggestions do not block handoff. Decisions are searchable through recall. A Full check with all required reports reaches HANDOFF. The coordinator still owns publication. Record the outcome with `workflow close <flow-id> --note <delivery-or-iteration-summary>` before retiring the checkout. Closed history survives retirement.
 
 For a Full feature at HANDOFF, the local merge helper snapshots the checked base, submission, parity reference, attestations and integration receipt hashes before main moves. After the fast-forward it rechecks pinned checkouts and receipt files. The landing must be the candidate itself or its direct patch commit with only the expected version increment. The resulting `landed` event preserves HANDOFF even after main moves again. It records local main only. Confirm the push and use the normal close command to record delivery. An interrupted merge or incomplete submission creates no landing. Existing partial closures stay in history.
 

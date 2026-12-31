@@ -12,7 +12,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 $folder = [IO.Directory]::CreateDirectory("$PSScriptRoot/.workbench/integrations").FullName
-$options = @('integration-change', $Mod, '--branch', $Branch, '--run')
+$options = @('integration-change', $Mod, '--branch', $Branch, '--run', '--prepare')
 if ($Offline) { $options += '--offline' }
 $log = Join-Path $folder ("change-{0}.log" -f [guid]::NewGuid().ToString('N'))
 # Keep the JSON receipt separate from the launch preview and Python diagnostics.

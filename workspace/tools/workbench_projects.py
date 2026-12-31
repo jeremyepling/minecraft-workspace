@@ -91,6 +91,21 @@ def runtime(build):
                 pythonPackages=sorted(p.name for p in (root/"python").glob("*.dist-info")))
 
 
+def test_summary(script, text):
+    """Only explicitly optional fixtures may be absent. Never turn a zero-run into a pass."""
+    ran = re.search(r"(?m)^Ran ([1-9]\d*) tests? in ", text)
+    ok = re.search(r"(?m)^OK(?: \(skipped=(\d+)\))?$", text)
+    if not ran or not ok:
+        raise ValueError(f"{script} has missing or failed checks. Inspect test dependencies.")
+    skipped = int(ok[1] or 0)
+    optional = [line for line in text.splitlines()
+                if re.search(r"\.\.\. skipped ['\"]optional fixture: .+['\"]$", line, re.I)]
+    if int(ran[1]) <= skipped or len(optional) != skipped:
+        raise ValueError(f"{script} has missing or skipped checks. Inspect test dependencies.")
+    for line in optional:
+        print(f"Optional coverage gap in {script}: {line}", flush=True)
+
+
 def offline(build, folder):
     # Only tracked files from this exact commit. Never run an importer, relay or sync against a profile.
     tools = wb.HOME / ".tools/project-checks"
@@ -111,9 +126,7 @@ def offline(build, folder):
             p.check_returncode()
             return p.stdout
         def tests(script):
-            text = run(sys.executable, "-B", script)
-            if not re.search(r"(?m)^Ran [1-9]\d* tests? in ", text) or not re.search(r"(?m)^OK$", text):
-                raise ValueError(f"{script} has missing or skipped checks. Inspect test dependencies.")
+            test_summary(script, run(sys.executable, "-B", script, "-v"))
         if build["mod"] == "modpack-toolkit":
             tests("test_toolkit.py")
             return

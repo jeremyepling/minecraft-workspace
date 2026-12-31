@@ -386,6 +386,105 @@ class ChangeTests(unittest.TestCase):
         gate.finish(event["id"], "pass", log, "PASS exact perimeter")
         return event["id"]
 
+    def test_shared_gameplay_samples_loaders_and_transfer_requires_review(self):
+        self.start("hammer")
+        write(self.feature, "src/main/java/Tool.java")
+        commit(self.feature)
+        plan = gate.preview("hammer", self.branch)
+        self.assertEqual(plan["gameplayTargets"], ["26.3-fabric", "26.3-neoforge"])
+        self.assertEqual(plan["review"], [])
+        write(self.feature, "src/main/java/Tool.java", "stack.shrink(1);")
+        commit(self.feature)
+        plan = gate.preview("hammer", self.branch)
+        self.assertEqual(set(plan["gameplayTargets"]), set(self.targets))
+        self.assertTrue(plan["review"])
+        result = dict(mod="hammer", branch=self.branch)
+        with wb.database():
+            pass
+        with self.assertRaisesRegex(ValueError, "Independent review"):
+            flow.require_handoff(result, [], plan)
+        with patch.object(changes, "affected", return_value=set()), patch.object(
+                flow.analysis, "regress", return_value={}):
+            key = flow.start(self.mod, self.branch, "Full", "Transfer", "Items conserved", "author")["id"]
+            attempt = flow.submit(key, pilot=False)
+            self.assertTrue(attempt["review"])
+            with self.assertRaisesRegex(ValueError, "independent reviewer"):
+                flow.report(key, attempt["id"], "review", "pass", "author", "Self review")
+            flow.report(key, attempt["id"], "review", "pass", "reviewer", "Checked conservation")
+            self.assertNotIn("minecraft_mod_reviewer", flow.show(key)["next"])
+
+    def test_named_unit_coverage_instead_of_a_game_launch(self):
+        self.start("hammer")
+        write(self.feature, ".gitignore", "build/\n")
+        write(self.feature, "src/main/java/net/j40climb/hammer/common/item/abilities/multiblock/MiningGeometry.java")
+        commit(self.feature)
+        self.record_full()
+        row = gate.preview("hammer", self.branch)
+        self.assertFalse(row["gameplayTargets"])
+        self.assertIn("MiningGeometryTest", row["gap"])
+        for t in self.targets:
+            write(self.feature, f"versions/{t}/build/test-results/test/TEST-logic.xml",
+                  '<testsuite><testcase classname="test.MiningGeometryTest" name="shape"/></testsuite>')
+        run = self.record_full()
+        self.assertEqual(gate.preview("hammer", self.branch)["evidence"]["parity"], run)
+
+    def test_documentation_reuses_evidence_and_release_requires_archives(self):
+        import workbench_release as release
+        self.start("hammer")
+        write(self.feature, ".gitignore", "build/\n")
+        write(self.feature, "src/main/resources/assets/hammer/lang/en_us.json", "{}")
+        head = commit(self.feature)
+        run = self.record_full()
+        spec = changes.queue.build_spec(self.mod, self.branch, "Full", False)
+        with wb.database(True) as con:
+            jar = gate.lookup(con, "direct-jars", "jars-" + run)["artifacts"][self.targets[0]]
+        changes.queue.artifact_path(jar["sha512"]).unlink()
+        self.assertEqual(gate.verify(spec, self.before)["parity"], run)
+        with wb.database(True) as con:
+            release_check = release.artifacts(wb.parity_data(con), spec, "hammer", head, "0.0.1")
+        self.assertEqual(release_check["status"], "BLOCKED")
+        write(self.feature, "docs/usage.md", "Documentation")
+        commit(self.feature)
+        self.assertEqual(gate.preview("hammer", self.branch)["evidence"]["parity"], run)
+        write(self.feature, "src/main/resources/assets/hammer/lang/en_us.json", '{"name":"Tool"}')
+        commit(self.feature)
+        self.assertIn("Full parity", gate.preview("hammer", self.branch)["gap"])
+
+    def test_clean_main_advance_integrates_before_planning_and_conflicts_leave_no_edits(self):
+        self.start("hammer")
+        write(self.feature, "README.md", "mine")
+        commit(self.feature)
+        write(self.main, "docs/base.md", "base")
+        main = commit(self.main)
+        changes.refresh_base("hammer", self.branch, False)
+        self.assertEqual(git(self.feature, "rev-parse", "HEAD^2"), main)
+        self.assertEqual(git(self.main, "rev-parse", "HEAD"), main)
+        write(self.main, "README.md", "theirs")
+        commit(self.main)
+        before = git(self.feature, "rev-parse", "HEAD")
+        with self.assertRaisesRegex(ValueError, "Cannot integrate"):
+            changes.refresh_base("hammer", self.branch, False)
+        self.assertEqual(git(self.feature, "rev-parse", "HEAD"), before)
+        self.assertFalse(git(self.feature, "status", "--porcelain"))
+
+    def test_clean_update_reruns_combined_checks_and_does_not_advance_main(self):
+        self.start("hammer")
+        write(self.feature, "src/main/java/Tool.java")
+        commit(self.feature)
+        write(self.main, "src/main/java/Second.java")
+        base = commit(self.main)
+        import workbench_pilot as pilot
+        with patch.object(pilot, "pins", return_value={}), patch.object(
+                changes.queue, "run", side_effect=lambda selected: {selected[0]: "FAIL"}) as run:
+            with self.assertRaisesRegex(ValueError, "Combined feature Full parity failed"):
+                changes.refresh_base("hammer", self.branch, False)
+        job, = run.call_args.kwargs["selected"]
+        with wb.database(True) as con:
+            spec = changes.queue.lookup(con, job)["spec"]
+        self.assertEqual(git(self.feature, "rev-parse", "HEAD"), spec["revision"])
+        self.assertEqual(git(self.main, "rev-parse", "HEAD"), base)
+        self.assertEqual(spec["scope"], "Full")
+
     def test_empty_integrations_cannot_bypass_full_or_gameplay(self):
         self.start("hammer")
         write(self.feature, ".gitignore", "build/\n")
@@ -498,9 +597,9 @@ class ChangeTests(unittest.TestCase):
             attempt = flow.submit(key, pilot=False)  # Legacy inline handoff without a queue graph.
         self.record_full(attempt["queueId"])
         self.record_case("26.3-fabric")
-        flow.report(key, attempt["id"], "review", "pass", "reviewer", "reviewed")
-        self.assertFalse(flow.capture_handoffs(changes.change(self.mod, self.branch)))
-        flow.report(key, attempt["id"], "verify", "pass", "tester", "checked")
+        handoff, = flow.capture_handoffs(changes.change(self.mod, self.branch))
+        self.assertEqual(handoff["checks"], {"verify": "pass"})
+        self.assertEqual(handoff["evidence"]["parity"], handoff["parityId"])
         with self.assertRaisesRegex(RuntimeError, "interrupted"):
             with changes.verified_merge(self.projects[self.mod]["repository"], self.branch, self.before, after):
                 raise RuntimeError("interrupted")
@@ -511,6 +610,7 @@ class ChangeTests(unittest.TestCase):
             handoff = flow.show(key)
             self.assertEqual(handoff["status"], "HANDOFF")
             self.assertEqual(handoff["landing"]["base"], self.before)
+            self.assertEqual(handoff["landing"]["parityId"], handoff["history"][0]["evidence"]["parity"])
             self.assertEqual(handoff["landing"]["localMain"], git(self.main, "rev-parse", "HEAD"))
             self.assertEqual(handoff["integrations"][0]["sha256"], current["items"][0]["sha256"])
             flow.close(key, "Delivered")

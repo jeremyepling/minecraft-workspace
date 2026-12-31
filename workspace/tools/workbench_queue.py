@@ -304,7 +304,6 @@ def store_artifacts(spec):
     version = ecosystem.mod_metadata(root)["mod_version"]
     artifacts = {}
     cache = wb.DATA / "artifacts"
-    cache.mkdir(parents=True, exist_ok=True)
     for target in spec["targets"]:
         name = f"{spec['modId']}-{target}-{version}.jar"
         if Path(name).name != name:
@@ -314,25 +313,37 @@ def store_artifacts(spec):
             raise ValueError(f"Unexpected mod in {name}")
         ecosystem.verify_package(source, spec["modId"], target, version)
         checksum = digest(source)
-        dest = artifact_path(checksum)
-        if not dest.exists():
-            temporary = cache / (uuid.uuid4().hex + ".tmp")
-            try:
-                shutil.copyfile(source, temporary)
-                if digest(temporary) != checksum:
-                    raise ValueError("Build output changed while copying")
+        try:
+            cache.mkdir(parents=True, exist_ok=True)
+            dest = artifact_path(checksum)
+            if not dest.exists():
+                temporary = cache / (uuid.uuid4().hex + ".tmp")
                 try:
-                    if os.name == "nt":
-                        temporary.rename(dest)  # Atomic, fails if the destination already exists.
-                    else:
-                        os.link(temporary, dest)
-                except FileExistsError:
-                    pass  # Another checkout published the same bytes.
-            finally:
-                temporary.unlink(missing_ok=True)
-        if digest(dest) != checksum:
-            raise ValueError(f"Damaged cached artifact {dest}")
-        artifacts[target] = dict(name=name, sha512=checksum)
+                    shutil.copyfile(source, temporary)
+                    if digest(temporary) != checksum:
+                        raise ValueError("Build output changed while copying")
+                    try:
+                        if os.name == "nt":
+                            temporary.rename(dest)  # Atomic, fails if the destination already exists.
+                        else:
+                            os.link(temporary, dest)
+                    except FileExistsError:
+                        pass  # Another checkout published the same bytes.
+                finally:
+                    temporary.unlink(missing_ok=True)
+            if digest(dest) != checksum:
+                raise ValueError(f"Damaged cached artifact {dest}")
+        except OSError as exc:
+            # The verified source and checksum survive a cache write failure.
+            # Materialization and release still require the exact archived file.
+            print(f"Archive unavailable for {target}: {exc}", file=sys.stderr)
+        tests = set()
+        for report in (ecosystem.build_path(root, target) / "test-results/test").glob("TEST-*.xml"):
+            _, cases = wb.report_cases(report)
+            for case in cases:
+                if all(case.find(k) is None for k in ("failure", "error", "skipped")):
+                    tests.add(case.get("classname", "").rsplit(".", 1)[-1])
+        artifacts[target] = dict(name=name, sha512=checksum, tests=sorted(tests - {""}))
     return artifacts
 
 

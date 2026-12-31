@@ -1,13 +1,24 @@
 # Merge and gameplay evidence
 
-The merge helper rechecks current integrations on the feature tip. For changes
-that ship, it also checks the latest clean Full parity receipt, every declared
-target and the archived package names, embedded identities, versions and
-SHA-512 values. Direct Full runs and queue builds both archive their JARs.
-An older direct run without an archive needs one new Full check. A newer failed
-or unfinished run invalidates an earlier pass. Documentation and workflow-only
-edits do not require a gameplay run. Test changes still need their own focused
-verification. A build-only change cannot approve gameplay.
+## Choose checks by risk
+
+| Change | Evidence before merging |
+| --- | --- |
+| Routine | Run the relevant unit or project checks. Documentation needs no game launch. Shipped standalone changes still compile and run JUnit on every supported target. Translations need no gameplay trial. A pure helper listed in `workbench_policy.PURE` requires its named suite on every target. |
+| Substantial | Add focused gameplay and the affected provider or companion checks. Shared gameplay starts with 26.3 on both supported loaders. Loader-specific code and version adapters cover the runtimes they affect. Sensitive standalone changes require an independent review and gameplay across affected targets. |
+| Release | Use the [release checks](release-readiness.md), including the full compatibility matrix, exact candidate, archived packages and independent review. A development merge cannot authorize a release. |
+
+Review changes involving save migrations, transfers, payment, networking, irreversible world edits or broad ports. Workbench flags known operations and broad production changes. Exercise judgment about any missed by the planner. An ownership suggestion is advisory. Document a useful decision when appropriate. A recorded blocker must be resolved.
+
+For Riverside, Quest Atlas, Modpack Toolkit, Minecraft Toolkit and Wands use the [project checks](workbench-pilot.md) and preserve exact tool pins. Brine keeps its client and host checks. The offline Python runner reports skipped cases with reasons beginning `optional fixture: ` separately. A skipped essential test, empty suite, failed check or missing required runtime remains a blocker.
+
+## What the merge helper checks
+
+Use a clean committed feature. Publishing the feature ref is optional. A Full submission or the standalone merge preflight integrates an advanced clean local base in the feature checkout after checking for conflicts. Refresh local main from the verified remote before starting. Conflicts require resolution before testing. Recheck the combined revision and any new gameplay requirements. Main advances by fast-forward only after the current checks pass. Push and verify the integrated target.
+
+The helper checks affected integrations and the latest clean Full results, including verified package names and SHA-512 records. Keep archived JARs for reuse where available. A missing archived copy does not block an ordinary merge with verified hashes. Damaged copies block the check. Release and package consumers still require actual files.
+
+Standalone builds and gameplay can reuse evidence across documentation-only edits on recent first-parent history. Parallel builds still compare pinned toolchain and runner inputs. Recheck integrations and reevaluate against the new base. A newer failed or unfinished check cannot be hidden by an older pass.
 
 ## Before a feature check
 
@@ -43,10 +54,7 @@ must have an intact passing record. The reviewer checks that the scenarios and
 assertions actually cover the changed behavior. File timestamps and markers
 cannot establish reviewer identity or complete test coverage by themselves.
 
-Finish the usual review and verification reports. For a coordinated Full
-feature the verify report links the parity and gameplay IDs automatically.
-A changed receipt requires another verification report. The merge helper
-rechecks those links before advancing main. No report publishes a release.
+For a Full workflow, Workbench evaluates the latest evidence automatically. A passing check needs no separate verification report. Use a review report for sensitive changes and a blocked report for an outstanding problem. Inspect `workflow show` for gaps. The merge helper rechecks evidence before advancing main. Release review remains independent.
 
 ## Parallel trials
 

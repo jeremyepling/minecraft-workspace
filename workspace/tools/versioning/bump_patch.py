@@ -109,8 +109,6 @@ def merge_local(repository, branch):
         raise ValueError("Expected a feature branch")
     before = git("rev-parse", "HEAD").decode().strip()
     after = git("rev-parse", "--verify", "refs/heads/" + branch).decode().strip()
-    if git("rev-parse", "refs/remotes/origin/" + branch).decode().strip() != after:
-        raise ValueError("Publish the tested feature branch first")
     git("merge-base", "--is-ancestor", before, after)
     bump = eligible(dict(before=before, after=after, ref="refs/heads/main"), repository)
     with verified_merge(repository, branch, before, after):

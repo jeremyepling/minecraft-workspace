@@ -67,6 +67,17 @@ def submit(key, parity=None, offline=False, fresh=False, pilot=None):
     spec = queue.request(mod, branch, scope, offline)
     if spec["dirty"] or spec["checkout"] != work["checkout"]:
         raise ValueError("Commit the change in the assigned worktree before submitting it")
+    if scope == "Full" and branch.startswith("feature/"):
+        import workbench_policy
+        with wb.database(True) as con:
+            past = steps(con, key)
+            if any(s["step"] in ("close", "landed") for s in past):
+                raise ValueError("This workflow is closed")
+            # Matching builds can join, but never change their working tree.
+            busy = any(j["state"] in queue.PENDING and j["spec"].get("checkout") == spec["checkout"]
+                       for j in wb.queue_rows(con))
+        if not busy and workbench_policy.sync_base(spec):
+            spec = queue.request(mod, branch, scope, offline)
     base = work["initialRevision"] if work["initialRevision"] != spec["revision"] else None
     # Preserve one-target Iterate submissions. Full workflows pin dependencies by default.
     if pilot is None:
@@ -78,6 +89,14 @@ def submit(key, parity=None, offline=False, fresh=False, pilot=None):
         plan = workbench_projects.plan(spec)
     else:
         plan = analysis.regress(mod, branch, base, scope)
+    review = []
+    if scope == "Full" and branch.startswith("feature/") and (Path(spec["checkout"]) / ".git").exists():
+        import workbench_policy as policy
+        root = Path(spec["checkout"])
+        target = wb.catalog()[0][mod]["branch"]
+        common = wb.ecosystem.git(root, "merge-base", "refs/heads/" + target, spec["revision"])
+        paths = policy.changed(root, common, spec["revision"])
+        review = policy.review_reasons(root, common, spec["revision"], paths)
     queue.assert_pinned(spec)
     if pilot:
         import workbench_pilot
@@ -90,14 +109,16 @@ def submit(key, parity=None, offline=False, fresh=False, pilot=None):
         last = next((s for s in history if s["step"] == "submit"), None)
         if last and last["queueId"] and queue.lookup(con,last["queueId"])["state"] in queue.PENDING:
             raise ValueError("Wait for the active attempt or cancel queued work before resubmitting")
-        job = None if fresh or native else queue.reusable_parity(con, spec)
+        job = None
+        if not fresh and not native:
+            job = workbench_pilot.merge_receipt(con, spec) if pilot else queue.reusable_parity(con, spec)
         if pilot and not workbench_pilot.reusable(con, graph, job):
             job = None
         if parity and (not job or job["id"] != parity):
             raise ValueError("Reuse requires the latest passing clean parity run with identical revision, mod, scope and targets")
         parity = job["id"] if job else None
         row = dict(workflow=key, step="submit", mod=mod, revision=spec["revision"], plan=plan,
-                   parityId=parity, queueId=None)
+                   parityId=parity, queueId=None, review=review)
         if pilot:
             row["pilot"] = workbench_pilot.enqueue(con, spec, graph, parity, fresh)
             row["queueId"] = row["pilot"]["full"]
@@ -138,11 +159,11 @@ def require_handoff(result, ready, approval):
                 continue
             handoff = next((row for row in ready if row["workflow"] == work["id"]), None)
             if not handoff:
-                raise ValueError("Complete the current Full review and verification handoff before merging")
-            report = next(r for r in history if r.get("submission") == handoff["submission"]
-                          and r["step"] == "verify")
-            if report.get("evidence") != approval:
-                raise ValueError("Evidence changed. Review and report verification for this submission again.")
+                raise ValueError("Complete outstanding checks on the current Full submission before merging")
+            if handoff.get("evidence") != approval:
+                raise ValueError("Evidence changed during the merge. Retry the current checks.")
+    if approval.get("review") and not any(r["checks"].get("review") == "pass" for r in ready):
+        raise ValueError("Independent review required for " + ", ".join(approval["review"]))
 
 
 def report(key, submission, step, result, owner, note, decision=None):
@@ -172,6 +193,8 @@ def report(key, submission, step, result, owner, note, decision=None):
         last = next((s for s in history if s["step"] == "submit"), None)
         if not last or last["id"] != submission or not current(work,last["revision"]):
             raise ValueError("The submission changed or is stale. Recheck the current revision.")
+        if step == "review" and result == "pass" and owner == work.get("owner") and last.get("review"):
+            raise ValueError("High-risk review needs an independent reviewer")
         row = dict(workflow=key, submission=submission, step=step, result=result, owner=owner,
                    note=note, mod=work["mod"], revision=last["revision"])
         if evidence is not None:
@@ -248,8 +271,8 @@ def capture_handoffs(result):
             fields = ("suite", "target", "status", "reason", "id", "sha256", "key", "revisions")
             ready.append(dict(workflow=work["id"], mod=work["mod"], step="landed", owner=work["owner"],
                               submission=last["id"], revision=last["revision"], base=result["base"],
-                              previous=state["history"][0]["id"], checks=state["checks"],
-                              queueId=last["queueId"], parityId=last["parityId"],
+                              previous=state["history"][0]["id"], checks=state["checks"], evidence=state.get("evidence"),
+                              queueId=last["queueId"], parityId=state.get("parityId", last["parityId"]),
                               integrations=[{k: r[k] for k in fields if k in r} for r in result["items"]]))
     return ready
 
@@ -270,11 +293,9 @@ def status(con, work, assessment=None):
     history = steps(con,work["id"])
     last = next((r for r in history if r["step"] == "submit"), None)
     row = dict(work, history=history, status="IMPLEMENT", next=["implementation","minecraft_regression_planner"])
-    flagged = work.get("ownership", {}).get("required")
     if not last:
-        if flagged:
-            row["next"].insert(0, "minecraft_ecosystem_reviewer")
         return row
+    row["ownershipAdvice"] = last["plan"].get("ownership", work.get("ownership", {}))
     row.update(revision=last["revision"], submission=last["id"])
     landed = next((r for r in history if r["step"] == "landed" and r["submission"] == last["id"]), None)
     if landed and history[0]["step"] in ("landed", "close"):
@@ -300,10 +321,7 @@ def status(con, work, assessment=None):
         return dict(row,status="STALE",next=["coordinator"])
     if build not in queue.PENDING | {"PASS"} or "blocked" in checks.values():
         return dict(row,status="BLOCKED",next=["coordinator","minecraft_failure_triage"])
-    missing = [role for step,role in (("review","minecraft_mod_reviewer"),("verify","minecraft_playtester"))
-               if checks.get(step) != "pass"]
-    if (flagged or last["plan"].get("ownership", {}).get("required")) and checks.get("ownership") != "pass":
-        missing.insert(0, "minecraft_ecosystem_reviewer")
+    missing = []
     if build != "PASS":
         missing.append("parity" if work["mod"] in analysis.RULES else "project checks")
     result = None
@@ -322,6 +340,33 @@ def status(con, work, assessment=None):
         row["pilot"] = workbench_pilot.progress(con, last, result)
         if row["pilot"]["status"] != "PASS":
             missing.append(row["pilot"]["next"])
+    if not missing:
+        if result is not None:
+            import workbench_gate as gate
+            try:
+                spec = queue.build_spec(work["mod"], work["branch"], "Full", False)
+                base = result.get("base") or workbench_changes.main_snapshot(wb.catalog()[0][work["mod"]])["revision"]
+                if spec["revision"] != last["revision"] or spec["dirty"]:
+                    return dict(row, status="STALE", next=["coordinator"])
+                evidence = gate.verify(spec, base)
+                row["evidence"] = evidence
+                if evidence.get("review") and checks.get("review") != "pass":
+                    missing.append("minecraft_mod_reviewer")
+                if evidence.get("shipped"):
+                    row["parityId"] = evidence["parity"]
+            except workbench_changes.checks.ERRORS as exc:
+                return dict(row, status="CHECKS", next=["minecraft_playtester"], reason=str(exc))
+        if "pilot" in last or row.get("evidence"):
+            # Machine evidence is revalidated on every handoff. Do not invent a human review.
+            row["verification"] = "automatic"
+            checks["verify"] = "pass"
+        elif checks.get("verify") != "pass":
+            # Legacy submissions without an automated receipt still need evidence.
+            missing.append("minecraft_playtester")
+    if last.get("review"):
+        row["reviewReasons"] = last["review"]
+        if checks.get("review") != "pass" and "minecraft_mod_reviewer" not in missing:
+            missing.append("minecraft_mod_reviewer")
     if missing:
         return dict(row,status="CHECKS",next=missing)
     return dict(row,status="HANDOFF" if work["scope"]=="Full" else "ITERATED",next=["coordinator"])

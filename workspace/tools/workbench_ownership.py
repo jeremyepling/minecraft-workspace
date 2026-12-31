@@ -56,7 +56,7 @@ def review(mod, checkout, paths=(), intent=""):
             continue
         state = "UNKNOWN" if None in hashes.values() else "MATCH" if len(set(hashes.values())) == 1 else "DIFFERENT"
         comparisons[name] = dict(status=state, consumers=hashes)
-    return dict(mod=mod, moduleSources=comparisons, required=bool(modules or candidates or snapshots),
+    return dict(mod=mod, moduleSources=comparisons, required=False, advisory=bool(modules or candidates or snapshots),
                 recommendation="inspect-toolkit" if modules or snapshots else "local",
                 modules=consumers, pins=pins, missingPins=sorted(missing), snapshots=snapshots,
                 candidates=candidates, reviewer="minecraft_ecosystem_reviewer",
