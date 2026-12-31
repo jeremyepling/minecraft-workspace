@@ -156,7 +156,15 @@ def feature_cases(spec, suite, changed, properties):
     return cases
 
 
-def affected(spec, base, contracts, focused=None):
+# These standalone clients have their own launchers. Keep executing the normal plan
+# until protected checks and observed integration outcomes justify a narrower one.
+MULTIPLAYER_SCRIPTS = {
+    "frenchies": "scripts/test_delivery_multiplayer.ps1",
+    "florafauna": "scripts/test_husk_multiplayer.ps1",
+}
+
+
+def affected(spec, base, contracts, focused=None, comparison=None):
     path = Path(spec["checkout"])
     head, mod = spec["revision"], spec["mod"]
     raw = subprocess.check_output(["git", "-C", path, "diff", "--no-renames", "--name-only", "-z", base, head, "--"])
@@ -181,6 +189,10 @@ def affected(spec, base, contracts, focused=None):
         before = manifest(base) if ecosystem.git(path, "ls-tree", base, "--", matrix) else None
         pins = before, after
     selected = set()
+    script = MULTIPLAYER_SCRIPTS.get(mod)
+    compare = comparison is not None and script in changed
+    if compare:
+        comparison.update(script=script, proposedExclusions=set())
     properties = {target: ecosystem.properties(path / "versions" / target / "gradle.properties")
                   for target in spec["targets"]} if any(p.startswith("versions/") for p in changed) else {}
     for name, suite in checks.suites().items():
@@ -193,9 +205,15 @@ def affected(spec, base, contracts, focused=None):
                     focused[name, target] = [s for s in suite["scenarios"] if s in names]
             continue
         for target in spec["targets"]:
-            if (any(applies(p, target, suite, mod, properties.get(target, {})) for p in changed)
-                    or (pins and suite["owner"] == mod and ("providers" in suite or "renderer" in suite)
-                        and (pins[0] is None or runtime(pins[0], target, suite) != runtime(pins[1], target, suite)))):
+            def relevant(p):
+                return applies(p, target, suite, mod, properties.get(target, {}))
+            if any(map(relevant, changed)):
+                selected.add((name, target))
+                if (compare and not pins and suite["kind"] == "providers"
+                        and not any(map(relevant, changed - {script}))):
+                    comparison["proposedExclusions"].add((name, target))
+            elif (pins and suite["owner"] == mod and ("providers" in suite or "renderer" in suite)
+                  and (pins[0] is None or runtime(pins[0], target, suite) != runtime(pins[1], target, suite))):
                 selected.add((name, target))
     return selected
 
@@ -209,7 +227,7 @@ def main_snapshot(project):
     return dict(checkout=str(path), revision=ecosystem.git(path, "rev-parse", "HEAD"))
 
 
-def plan(mod, branch, offline=False):
+def plan(mod, branch, offline=False, comparison=None):
     if not branch.startswith("feature/"):
         raise ValueError("Choose a committed feature branch")
     projects, contracts = wb.catalog()
@@ -221,7 +239,7 @@ def plan(mod, branch, offline=False):
     if ancestor != base["revision"]:
         raise ValueError("Integrate the latest main before checking this feature")
     focused = {}
-    selected = affected(spec, ancestor, contracts, focused)
+    selected = affected(spec, ancestor, contracts, focused, comparison)
     specs = {mod: spec}
     paired = set(filter(None, os.environ.get("MINECRAFT_PAIRED_FEATURES", "").split(",")))
     if paired - {key for key, value in projects.items() if value["kind"] == "mod"}:
@@ -268,13 +286,14 @@ def describe_launch(mod, revision, rows):
 
 def change(mod, branch, run=False, offline=False):
     superseded = set()
+    comparison = {}
     if run:
         wb.DATA.mkdir(exist_ok=True)
         paired = set(filter(None, os.environ.get("MINECRAFT_PAIRED_FEATURES", "").split(",")))
         with checks.integration_lease({mod, *paired}, branch) as owner:
             if not owner:
                 raise ValueError("Integration run already active for " + branch)
-            base, specs, contracts, rows = plan(mod, branch, offline)
+            base, specs, contracts, rows = plan(mod, branch, offline, comparison)
             print(describe_launch(mod, specs[mod]["revision"], rows), file=sys.stderr, flush=True)
             checks.run_ready(rows, specs, contracts, offline, LAUNCH_STATES)
             for name, spec in specs.items():
@@ -285,8 +304,22 @@ def change(mod, branch, run=False, offline=False):
             if main_snapshot(wb.catalog()[0][mod]) != base:
                 superseded.add(mod)
     else:
-        base, specs, contracts, rows = plan(mod, branch, offline)
-    return assessment(mod, branch, base, specs, rows, superseded)
+        base, specs, contracts, rows = plan(mod, branch, offline, comparison)
+    result = assessment(mod, branch, base, specs, rows, superseded)
+    if comparison:
+        omitted = comparison["proposedExclusions"]
+        outcomes = [dict(suite=r["suite"], target=r["target"], status=r["status"], receipt=r.get("id"))
+                    for r in rows if (r["suite"], r["target"]) in omitted]
+        report = dict(mod=mod, revision=result["revision"], base=result["base"], script=comparison["script"],
+                      mode="compare-only", actual=len(rows), proposed=len(rows) - len(outcomes),
+                      proposedExclusions=outcomes, superseded=sorted(superseded),
+                      requires=["Test-BackgroundClients.ps1", "protected multiplayer scenario"],
+                      failures=[r for r in outcomes if r["status"] == "FAIL"])
+        result["selectionComparison"] = report
+        if run:
+            with wb.database() as con:
+                wb.append(con, "selection-comparison", wb.now(), report)
+    return result
 
 
 def assessment(mod, branch, base, specs, rows, superseded=()):

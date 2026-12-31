@@ -9,6 +9,7 @@ from pathlib import Path
 import sqlite3
 import subprocess
 import sys
+import time
 import uuid
 import xml.etree.ElementTree as ET
 
@@ -58,6 +59,29 @@ def now():
     return datetime.now(timezone.utc).isoformat()
 
 
+COMMIT_RETRIES = 3
+RETRY_WAIT_MS = 2000
+
+
+def commit_history(con):
+    """SQLITE_BUSY leaves COMMIT retryable. Never replay the transaction body or a worker."""
+    if not con.in_transaction:
+        return
+    started = time.monotonic()
+    for attempt in range(COMMIT_RETRIES + 1):
+        try:
+            con.commit()
+            return
+        except sqlite3.OperationalError as exc:
+            if (getattr(exc, "sqlite_errorcode", None) != sqlite3.SQLITE_BUSY or not con.in_transaction):
+                raise
+            print(f"Workbench history busy after {time.monotonic() - started:.3f}s "
+                  f"(commit {attempt + 1}/{COMMIT_RETRIES + 1})", file=sys.stderr, flush=True)
+            if attempt == COMMIT_RETRIES:
+                raise
+            con.execute(f"PRAGMA busy_timeout={RETRY_WAIT_MS}")
+
+
 @contextlib.contextmanager
 def database(readonly=False):
     if readonly:
@@ -79,6 +103,14 @@ def database(readonly=False):
                 );
             """)
         yield con
+
+
+@contextlib.contextmanager
+def receipt_write():
+    # Other writers (notably integration checks) have their own retry and revalidation rules.
+    with database() as con:
+        yield con
+        commit_history(con)
 
 
 def append(con, kind, stamp, detail, key=None):
@@ -192,13 +224,13 @@ def begin(checkout, scope, targets, queue_id=None):
                 branch=ecosystem.git(folder, "branch", "--show-current") or "(detached)",
                 revision=ecosystem.git(folder, "rev-parse", "HEAD"),
                 dirty=bool(ecosystem.git(folder, "status", "--porcelain")))
-    with database() as con:
+    with receipt_write() as con:
         append(con, "parity", now(), info, key)
     return key
 
 
 def finish(key, outcome, counts):
-    with database() as con:
+    with receipt_write() as con:
         row = con.execute("SELECT detail FROM events WHERE id=? AND kind='parity'", (key,)).fetchone()
         if not row:
             raise ValueError("Unknown parity run")
@@ -348,6 +380,12 @@ def coverage(projects, states, jobs, restarts, explorations, timings, visuals, m
                    archivedVisualPairs=sum(r["mod"] == mod for r in visuals))
 
 
+def parity_data(con):
+    return dict(jobs=list(history(con)), queue=list(queue_rows(con)),
+                directJars={row["id"][5:]: row["artifacts"] for row in rows(con, "direct-jars")
+                            if row["id"].startswith("jars-")})
+
+
 def snapshot():
     started = now()
     import workbench_integrations as integrations
@@ -380,7 +418,8 @@ def snapshot():
             entry = latest.setdefault((item["mod"], item["branch"]),
                                       dict(title=item["branch"], stage="active", scope="Unspecified"))
             latest[item["mod"], item["branch"]] = dict(entry, **item)
-        jobs, queue, reports = list(history(con)), list(queue_rows(con)), list(rows(con, "report"))
+        parity = parity_data(con)
+        jobs, queue, reports = parity["jobs"], parity["queue"], list(rows(con, "report"))
         restarts = list(rows(con, "restart"))
         multiplayer = list(rows(con, "multiplayer"))
         explorations = list(rows(con, "exploration"))
@@ -394,7 +433,7 @@ def snapshot():
         data = dict(asOf=started, revisions=states, features=list(latest.values()), decisions=features,
                     benchmarks=list(benchmarks.values()), regressions=comparisons,
                     baselines=regression.active(con),
-                    jobs=jobs, queue=queue, reports=reports, receipts=checks,
+                    **parity, reports=reports, receipts=checks,
                     explorations=explorations, restarts=restarts, timings=timings, visuals=visuals,
                     multiplayer=multiplayer, sequenceCases=list(rows(con, "sequence-case")),
                     coverage=list(coverage(projects, states, jobs, restarts, explorations, timings, visuals, multiplayer)),
@@ -402,7 +441,7 @@ def snapshot():
                     triage=analysis.failures(jobs, queue, reports, list(rows(con, "comparison")), restarts, multiplayer),
                     matrix=list(matrix(projects, contracts, states, checks)))
         data["integrations"] = integrations.report(states, projects, contracts, rows(con, "integration"))
-        data["maintenance"] = maintenance.rank(data)
+        data["maintenance"] = maintenance.rank(data, projects)
         return data
 
 

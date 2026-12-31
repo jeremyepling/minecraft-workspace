@@ -2,6 +2,7 @@ import io
 import json
 import os
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -90,6 +91,55 @@ class QueueTest(unittest.TestCase):
         with redirect_stdout(output):
             queue.main(list(args))
         return output.getvalue().strip()
+
+    def test_busy_commit_retries_only_the_write_and_rolls_back_on_exhaustion(self):
+        key = self.put()
+        with wb.database(True) as reader:
+            reader.execute("BEGIN")
+            reader.execute("SELECT * FROM queue").fetchall()
+            def release(*args, **kwargs):
+                reader.rollback()
+            with patch("builtins.print", side_effect=release) as waited, wb.receipt_write() as con:
+                con.execute("PRAGMA busy_timeout=1")
+                queue.save(con, queue.lookup(con, key), "RUNNING")
+                wb.append(con, "parity", wb.now(), dict(queueId=key, dirty=False), "receipt")
+            waited.assert_called_once()
+            self.assertEqual(self.get(key)["state"], "RUNNING")
+            reader.execute("BEGIN")
+            reader.execute("SELECT * FROM queue").fetchall()
+            with patch.object(wb, "RETRY_WAIT_MS", 1), patch("builtins.print") as attempts:
+                with self.assertRaises(sqlite3.OperationalError), wb.receipt_write() as con:
+                    con.execute("PRAGMA busy_timeout=1")
+                    queue.complete(con, queue.lookup(con, key), "FAIL")
+                self.assertEqual(attempts.call_count, wb.COMMIT_RETRIES + 1)
+            reader.rollback()
+        self.assertEqual(self.get(key)["state"], "RUNNING")
+        with wb.database(True) as con:
+            self.assertFalse(list(wb.rows(con, "finish")))
+        self.assertEqual(queue.run(recover_only=True)["interrupted"], [key])
+        self.assertEqual(queue.run(recover_only=True)["interrupted"], [])
+        with wb.database(True) as con:
+            end, = wb.rows(con, "finish")
+            self.assertEqual((end["id"], end["outcome"]), ("end-receipt", "INTERRUPTED"))
+
+    def test_failed_worker_orphan_needs_both_leases_and_cannot_replace_a_finish(self):
+        key = self.put()
+        with wb.database() as con:
+            queue.save(con, queue.lookup(con, key), "FAIL")
+            for name in ("lost", "known"):
+                wb.append(con, "parity", wb.now(), dict(queueId=key, dirty=False), name)
+            wb.append(con, "finish", wb.now(), dict(outcome="FAIL"), "end-known")
+        directory = queue.job_dir(key)
+        directory.mkdir(parents=True)
+        for lock in ("worker.lock", "launch.lock"):
+            with queue.exclusive(directory / lock) as owner:
+                self.assertTrue(owner)
+                self.assertFalse(queue.run(recover_only=True)["interrupted"])
+        self.assertEqual(queue.run(recover_only=True)["interrupted"], [key])
+        self.assertFalse(queue.run(recover_only=True)["interrupted"])
+        with wb.database(True) as con:
+            self.assertEqual({r["id"]:r["outcome"] for r in wb.history(con)},
+                             {"lost":"INTERRUPTED", "known":"FAIL"})
 
     def test_independent_work_bypasses_waiting_writer_and_desktop(self):
         first = self.put()

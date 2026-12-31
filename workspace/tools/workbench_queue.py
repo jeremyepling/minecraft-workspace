@@ -135,6 +135,68 @@ def assert_pinned(spec):
         raise Superseded(f"Build inputs changed since {spec['revision']}. Enqueue the current checkout.")
 
 
+def parity_attempts(data, mod, revision):
+    """Combine direct and queued attempts by start time. Pending queue work always blocks reuse."""
+    jobs = {}
+    for job in data["queue"]:  # Snapshots are newest first, including repeated IDs.
+        if job["kind"] != "parity" or job["mod"] != mod:
+            continue
+        spec = job["spec"]
+        if spec["revision"] == revision and not spec["dirty"] and job["state"] != "CANCELLED":
+            jobs.setdefault(job["id"], dict(job))
+    for run in data.get("jobs", ()):
+        if run["mod"] != mod or run["revision"] != revision or run.get("dirty") or "id" not in run:
+            continue
+        key = run.get("queueId") or run["id"]
+        if run.get("queueId"):
+            job = jobs.get(key)
+            if not job or "attempt" in job:
+                continue
+        else:
+            job = dict(kind="parity", mod=mod, id=key, spec=run, direct=True,
+                       artifacts=data.get("directJars", {}).get(key, {}), state="PASS")
+        state = job["state"]
+        if state == "PASS":
+            state = run["outcome"]
+            if state == "OPEN":
+                state = "RUNNING"
+            elif run["local"]:
+                state = "SUPERSEDED"
+            elif state == "PASS" and (any(job["spec"][k] != run[k] for k in ("scope", "targets"))
+                    or any(type(run["counts"].get(t)) is not int or run["counts"][t] <= 0 for t in run["targets"])):
+                state = "INVALID"
+        jobs[key] = dict(job, state=state, attempt=run["id"], stamp=run["stamp"])
+
+    # A live history must have the matching parity receipt even for a green queue row.
+    for job in jobs.values():
+        if "jobs" in data and job["state"] == "PASS" and "attempt" not in job:
+            job["state"] = "INVALID"
+
+    def order(job):
+        stamp = job.get("stamp", job.get("queued", ""))
+        if job["state"] != "PASS":
+            stamp = job.get("completed") or stamp
+        return job["state"] in PENDING and not job.get("direct"), stamp
+    return sorted(jobs.values(), key=order, reverse=True)
+
+
+def build_source(con, key):
+    """A direct archive can supply maintenance checks on the exact clean primary revision."""
+    if con.execute("SELECT 1 FROM queue WHERE id=?", (key,)).fetchone():
+        return lookup(con, key)
+    from workbench_release import artifacts
+    data = wb.parity_data(con)
+    run = next((j for j in data["jobs"] if j["id"] == key and not j.get("queueId")), None)
+    if not run:
+        raise ValueError("Unknown parity source")
+    spec = build_spec(run["mod"], "main", "Full", False)
+    version = ecosystem.mod_metadata(Path(spec["checkout"]))["mod_version"]
+    result = artifacts(data, spec, spec["mod"], spec["revision"], version)
+    if spec["dirty"] or result["status"] != "PASS" or result["source"] != key:
+        raise ValueError("Expected a current verified direct Full archive")
+    return dict(id=key, kind="parity", state="PASS", mod=spec["mod"], spec=spec, artifacts=result["jars"])
+
+
 def reusable_parity(con, spec, equivalent=None, needs_jar=False):
     """Latest clean attempt only. Handoffs require exact inputs. Watch can supply a tree comparison."""
     if spec["dirty"]:
@@ -312,10 +374,12 @@ def complete(con, job, state, reason=None):
     end = wb.now()
     duration = seconds(job["started"], end) if job.get("started") else None
     save(con, job, state, completed=end, elapsedSeconds=duration, reason=reason)
-    if state in ("INTERRUPTED", "SUPERSEDED"):
+    if job["kind"] == "parity" and state in ("FAIL", "INTERRUPTED", "SUPERSEDED"):
+        # A failed worker may have lost its finish write. Never overwrite a recorded result.
+        outcome = "INTERRUPTED" if state == "FAIL" else state
         for parity in wb.rows(con, "parity"):
             if parity.get("queueId") == job["id"]:
-                wb.append(con, "finish", end, dict(outcome=state, changed=True, counts={}), "end-" + parity["id"])
+                wb.append(con, "finish", end, dict(outcome=outcome, changed=True, counts={}), "end-" + parity["id"])
 
 
 def worker(key, action, lock_ms=0):
@@ -332,7 +396,7 @@ def worker(key, action, lock_ms=0):
         return _transition(key, action, lock_ms)
     except Superseded as error:
         # Commit the rejection separately, even though the launch must exit nonzero.
-        with wb.database() as con:
+        with wb.receipt_write() as con:
             job = lookup(con, key)
             if job["state"] in ACTIVE:
                 complete(con, job, "SUPERSEDED", str(error))
@@ -340,7 +404,7 @@ def worker(key, action, lock_ms=0):
 
 
 def _transition(key, action, lock_ms):
-    with wb.database() as con:
+    with wb.receipt_write() as con:
         job = lookup(con, key)
         spec = job["spec"]
         if action in ("start", "capture", "checked") and job.get("buildPin"):
@@ -421,6 +485,24 @@ def recover(con, job):
         return free
 
 
+def reconcile_failed(con):
+    """Close legacy orphan receipts only after both the dispatcher and worker released their leases."""
+    for run in wb.history(con):
+        key = run.get("queueId")
+        if not key or run["outcome"] != "OPEN":
+            continue
+        row = con.execute("SELECT state FROM queue WHERE id=?", (key,)).fetchone()
+        if not row or row[0] not in ("FAIL", "INTERRUPTED", "SUPERSEDED"):
+            continue
+        folder = job_dir(key)
+        folder.mkdir(parents=True, exist_ok=True)
+        with exclusive(folder / "launch.lock") as idle, exclusive(folder / "worker.lock") as free:
+            if idle and free:
+                wb.append(con, "finish", wb.now(), dict(outcome="INTERRUPTED", changed=True, counts={}),
+                          "end-" + run["id"])
+                yield key
+
+
 def admit(con, owned, recover_only=False, only=None):
     """One atomic pass in submission order. A blocked writer never holds up an unrelated checkout."""
     con.execute("BEGIN IMMEDIATE")
@@ -436,7 +518,9 @@ def admit(con, owned, recover_only=False, only=None):
                 interrupted.append(j["id"])
             else:
                 busy.update(j["spec"]["resources"])
-    if not recover_only:
+    if recover_only:
+        interrupted.extend(reconcile_failed(con))
+    else:
         for j in jobs:
             if j["state"] != "QUEUED" or (only and j["id"] not in only):
                 continue
@@ -484,7 +568,7 @@ def run(recover_only=False, *, build=None, selected=None):
             raise ValueError("Expected a clean main build")
         for spec in builds:
             assert_pinned(spec)
-        with wb.database() as con:
+        with wb.receipt_write() as con:
             con.execute("BEGIN IMMEDIATE")
             only = []
             pending = [j for j in wb.queue_rows(con) if j["state"] in PENDING]
@@ -506,7 +590,7 @@ def run(recover_only=False, *, build=None, selected=None):
             for key in guards.keys() - processes.keys():
                 guards.pop(key).close()
             # Serialize one admission pass, never the lifetime of a child.
-            with turn(wb.DATA / "dispatch.lock"), wb.database() as con:
+            with turn(wb.DATA / "dispatch.lock"), wb.receipt_write() as con:
                 launch, interrupted, blocked = admit(con, processes, recover_only, only)
                 for key in launch:
                     directory = job_dir(key)
@@ -530,7 +614,7 @@ def run(recover_only=False, *, build=None, selected=None):
                     try:
                         assert_pinned(job["spec"])
                     except (ValueError, OSError, subprocess.CalledProcessError) as exc:
-                        with wb.database() as con:
+                        with wb.receipt_write() as con:
                             state = "SUPERSEDED" if isinstance(exc, Superseded) else "FAIL"
                             complete(con, job, state, str(exc))
                         continue
@@ -543,7 +627,7 @@ def run(recover_only=False, *, build=None, selected=None):
                             stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
                 except OSError as exc:
-                    with wb.database() as con:
+                    with wb.receipt_write() as con:
                         complete(con, lookup(con, key), "FAIL", f"Could not start worker. {exc}")
             if not pending and not processes:
                 break
@@ -594,7 +678,7 @@ def main(argv):
                     if not item["passed"]:
                         print(item.get("reason", "Review affected checks"), file=sys.stderr)
         else:
-            with wb.database() as con:
+            with wb.receipt_write() as con:
                 if args.command == "list":
                     result = list(wb.queue_rows(con))
                 elif args.command == "add":

@@ -21,8 +21,18 @@ foreach ($mod in $files.Keys) {
         if ($guard -isnot [Management.Automation.Language.IfStatementAst] -or
             $guard.Extent.Text -notmatch 'MINECRAFT_PLAYTEST_INPUT' -or
             $guard.Extent.Text -match 'Start-Process|gradlew|Invoke-Expression') { throw "Missing early guard in $path" }
-        if ($file -like '*multiplayer' -and $ast.Extent.Text -notmatch '-NoNewWindow') {
-            throw "Unexpected console launcher in $path"
+        if ($file -like '*multiplayer') {
+            $launches = $ast.FindAll({
+                param($node)
+                $node -is [Management.Automation.Language.CommandAst] -and $node.GetCommandName() -eq 'Start-Process'
+            }, $true)
+            if (!$launches.Count) { throw "Missing multiplayer launcher in $path" }
+            foreach ($launch in $launches) {
+                if (!$launch.CommandElements.Where({
+                    $_ -is [Management.Automation.Language.CommandParameterAst] -and
+                    $_.ParameterName -eq 'NoNewWindow' -and $null -eq $_.Argument
+                }).Count) { throw "Unexpected console launcher in $path" }
+            }
         }
         # Use the real parameters and guard without executing any setup or launch commands.
         $preflight = [scriptblock]::Create('[CmdletBinding(DefaultParameterSetName="Selected")]' + [Environment]::NewLine + $ast.ParamBlock.Extent.Text + [Environment]::NewLine + $guard.Extent.Text)

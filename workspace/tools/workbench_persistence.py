@@ -133,7 +133,7 @@ def exercise(server, recipe, scenario, number, token, state):
 
 def run(source, two_players=False):
     with wb.database(readonly=True) as con:
-        job = queue.lookup(con, source)
+        job = queue.build_source(con, source)
     spec, jar = pinned(job)
     token = uuid.uuid4().hex
     mod, mod_id = spec["mod"], spec["modId"]

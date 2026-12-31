@@ -14,7 +14,7 @@ python -B tools/workbench.py release --mod hammer --strict
 
 | Area | Evidence |
 | --- | --- |
-| Inputs and builds | Clean registered primary revision, layout, current target matrix, latest per-target parity outcomes and a complete matching queue build. Each cached jar must have the expected filename, mod ID and SHA-512. |
+| Inputs and builds | Clean registered primary revision, layout, current target matrix, latest per-target parity outcomes and a matching Full build from the queue or a sealed direct check. Each cached jar must have the expected filename, mod ID and SHA-512. |
 | Gameplay | Generated actions, two-player save and restart, and a live two-player GameTest where registered. Frenchies uses its standalone endurance restart. Inspect named cases and the [watch](regression-watch.md) gaps. |
 | Compatibility | Check every applicable version and loader in the [integration matrix](workbench.md#integration-checks). Missing receipts require review. A failed or blocked check blocks the report. |
 | Dependencies | [Refresh the local inventory](dependency-watch.md). Distinguish an available update from a verified runtime. |
@@ -25,7 +25,7 @@ A READY export also writes a [production tag record](release-binding.md). Only t
 
 ## Packaged server restart
 
-For Frenchies, read the **packagedServers** entry in Releases. Use the [runner instructions](https://github.com/jeremyepling/frenchies/blob/main/docs/testing.md) or download the eight `server-<target>` artifacts from the Build workflow at the candidate SHA. After a clean Full queue build, import the actual JSON files from an isolated results folder.
+For Frenchies, read the **packagedServers** entry in Releases. Use the [runner instructions](https://github.com/jeremyepling/frenchies/blob/main/docs/testing.md) or download the eight `server-<target>` artifacts from the Build workflow at the candidate SHA. After a clean Full build with verified archives, import the actual JSON files from an isolated results folder.
 
 ```powershell
 $receipts = (Get-ChildItem C:/test/frenchies-results -Recurse -File -Filter server.json).FullName

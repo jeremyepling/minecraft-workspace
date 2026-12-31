@@ -8,6 +8,7 @@ import re
 import tomllib
 
 import workbench as wb
+from workbench_queue import parity_attempts, PENDING
 
 SCENARIOS = {"builders-workshop": "brush", "hammer": "hammer", "frenchies": "frenchies",
              "florafauna": "florafauna"}
@@ -82,7 +83,7 @@ def restart_context(data, mod, source):
     return ""
 
 
-def suggestions(data):
+def suggestions(data, projects=None):
     for coverage in data["coverage"]:
         mod, revision = coverage["mod"], coverage["revision"]
         if mod not in SCENARIOS:
@@ -112,21 +113,39 @@ def suggestions(data):
                     and not r.get("dirty") and not r.get("historical")]
 
         builds = coverage["builds"]
-        jobs = [q for q in data["queue"] if q["mod"] == mod and q["kind"] == "parity"
-                and q["spec"]["revision"] == revision and not q["spec"]["dirty"]]
-        pending = next((q for q in jobs if q["state"] in ("QUEUED", "RUNNING", "WAITING")), None)
-        source = next((q["id"] for q in jobs if q["state"] == "PASS" and TARGET in q.get("artifacts", {})
-                       and re.fullmatch("[0-9a-f]{32}", q["id"])), None)
+        jobs = parity_attempts(data, mod, revision)
+        pending = jobs[0] if jobs and jobs[0]["state"] in PENDING else None
+        source = None
+        full_archive = False
+        for job in jobs:
+            if job["state"] != "PASS":
+                break
+            if job["spec"].get("scope") == "Full":
+                full_archive = True
+                from workbench_release import artifacts
+                project = (projects or wb.catalog()[0])[mod]
+                try:
+                    version = wb.ecosystem.mod_metadata(wb.HOME.parent / project["checkout"])["mod_version"]
+                    result = artifacts(data, project, mod, revision, version)
+                    if result["status"] == "PASS":
+                        source = result["source"]
+                except (ValueError, KeyError, OSError):
+                    pass
+                break
+            if TARGET in job.get("artifacts", {}) and re.fullmatch("[0-9a-f]{32}", job["id"]):
+                source = job["id"]
+                break
         missing = [t for t in coverage["targets"] if builds.get(t) != "PASS"]
         if pending:
             yield issue(1, "Parity already scheduled", pending["state"], CLI+"queue list", pending["id"])
-        elif "FAIL" in builds.values() or (jobs and jobs[0]["state"] in ("FAIL", "INTERRUPTED")):
+        elif "FAIL" in builds.values() or (jobs and jobs[0]["state"] != "PASS"):
             yield issue(0, "Inspect failed parity", "Review the latest attempt before retrying.",
                         CLI+"triage --mod "+mod, jobs[0]["id"] if jobs else None)
         elif missing or not source:
-            scope = "Full" if missing else "Iterate"
+            scope = "Full" if missing or full_archive else "Iterate"
             yield issue(2, "Prepare a pinned build", f"{len(missing)} targets lack a pass." if missing
-                        else "No pinned 26.3 Fabric artifact.", CLI+f"queue add {mod} --scope {scope}")
+                        else "Full archive verification failed." if full_archive else "No pinned 26.3 Fabric artifact.",
+                        CLI+f"queue add {mod} --scope {scope}")
 
         latest_cases = {}
         for row in data.get("sequenceCases", []):
@@ -217,8 +236,8 @@ def suggestions(data):
                                     CLI+"baseline check "+key, key)
 
 
-def rank(data):
-    return sorted(suggestions(data), key=lambda r: (r["priority"], r["mod"], r["title"]))
+def rank(data, projects=None):
+    return sorted(suggestions(data, projects), key=lambda r: (r["priority"], r["mod"], r["title"]))
 
 
 def plan(mod=None):

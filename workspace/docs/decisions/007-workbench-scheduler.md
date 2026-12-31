@@ -23,3 +23,5 @@ Independent checkouts still share Windows commit. After simultaneous pack and de
 An old result stays inspectable after a retry. A pending attempt whose inputs have changed requires fresh planning. Operators retain local artifacts and logs. The queue does not own gameplay, a desktop session, CI or publication. New job kinds need explicit resource declarations and tests for overlap, isolation and interruption. See the [architecture map](../../ARCHITECTURE.md) and [regressions](../../tests/test_workbench_queue.py).
 
 The [parallel feature pilot](../workbench-pilot.md) records an optional dependency between an initial check and Full parity. It uses the same queue leases and locks. Existing submissions remain independent of the pilot.
+
+For busy SQLite commits, retry the open queue or parity transaction within a bounded wait. The original transaction owns the receipt ID. After a failed worker exits, use both file leases to confirm abandonment before repairing an unfinished receipt. Preserve terminal outcomes and require an explicit retry to start another build.

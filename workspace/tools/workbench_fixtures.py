@@ -144,7 +144,7 @@ def report(mod=None, target=None, source=None):
     jobs = []
     if wb.DB.is_file():
         with wb.database(readonly=True) as con:
-            jobs = [queue.lookup(con, source)] if source else list(wb.queue_rows(con))
+            jobs = [queue.build_source(con, source)] if source else list(wb.queue_rows(con))
     if source:
         if not jobs or jobs[0]["state"] != "PASS" or jobs[0]["kind"] != "parity" or jobs[0]["spec"]["dirty"]:
             raise ValueError("Supply a clean passing standalone parity job")

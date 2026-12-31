@@ -19,3 +19,5 @@ The registry separates official projects from compatible game and loader pairs. 
 Server checks start without optional providers, then restart with the selected official releases. Both runs must use identical compiled classes and resources. Clients use the hidden input guard. The companion scenario checks Hammer diagnostics and reopens the save to check named tools and Frenchie ownership. The wheel scenario holds the binding through the tool swap. The native Frenchie mining light runs with no lighting provider, using both the default renderer and official Sodium builds.
 
 See [running the matrix](../workbench.md#integration-checks).
+
+Evaluate proposed script dependencies alongside the live selection. Keep the existing integration outcomes authoritative, record missed failures for comparison and require independent coverage of the affected launcher before reducing any suite.

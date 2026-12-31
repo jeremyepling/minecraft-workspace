@@ -53,7 +53,7 @@ def measure(pid, send, wait):
 
 def run(source):
     with wb.database(readonly=True) as con:
-        job = queue.lookup(con, source)
+        job = queue.build_source(con, source)
     spec, jar = stations.pinned(job, benchmark=True)
     mod, mod_id = spec["mod"], spec["modId"]
     token = uuid.uuid4().hex

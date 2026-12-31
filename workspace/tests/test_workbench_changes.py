@@ -77,6 +77,33 @@ class ChangeTests(unittest.TestCase):
         spec = dict(mod=self.mod, targets=self.targets, revision=commit(self.feature), checkout=self.feature)
         return changes.affected(spec, self.before, self.contracts)
 
+    def test_delivery_plan_keeps_every_provider_and_reports_missed_failure(self):
+        self.start("frenchies")
+        write(self.feature, "scripts/test_delivery_multiplayer.ps1")
+        write(self.feature, "scripts/test_dev_world.ps1")
+        self.select()
+        def report(*args, **kwargs):
+            return [dict(suite=name, target=target, status="PENDING")
+                    for name in ("frenchies-providers", "mining-light", "mining-light-sodium")
+                    for target in self.targets]
+        def run(rows, *args):
+            for row in rows:
+                row.update(status="PASS")
+            next(r for r in rows if r["suite"] == "frenchies-providers").update(status="FAIL", id="failure")
+        with patch.object(changes.checks, "report", side_effect=report), patch.object(
+                changes.checks, "run_ready", side_effect=run):
+            result = changes.change(self.mod, self.branch, run=True)
+            self.assertFalse(result["passed"])
+            summary = result["selectionComparison"]
+            self.assertEqual((summary["actual"], summary["proposed"]), (24, 16))
+            self.assertEqual([r["receipt"] for r in summary["failures"]], ["failure"])
+            with wb.database(True) as con:
+                saved, = wb.rows(con, "selection-comparison")
+                self.assertEqual(saved["failures"], summary["failures"])
+            write(self.feature, "scripts/unknown.ps1")
+            commit(self.feature)
+            self.assertFalse(changes.change(self.mod, self.branch)["selectionComparison"]["proposedExclusions"])
+
     def test_docs_version_and_unrelated_unit_tests_are_noops(self):
         self.start("hammer")
         write(self.feature, "README.md")
@@ -311,6 +338,46 @@ class ChangeTests(unittest.TestCase):
             gate.seal(run)
         wb.finish(run, "PASS", dict.fromkeys(spec["targets"], 1))
         return run
+
+    def test_direct_full_is_a_verified_maintenance_and_release_source(self):
+        import workbench_release as release
+        import workbench_maintenance as maintenance
+        self.start("hammer")
+        write(self.feature, ".gitignore", "build/\n")
+        revision = commit(self.feature)
+        run = self.record_full()
+        git(self.main, "merge", "--ff-only", self.branch)
+        spec = changes.queue.build_spec(self.mod, "main", "Full", False)
+        def check():
+            with wb.database(True) as con:
+                return release.artifacts(wb.parity_data(con), spec, self.mod, revision, "0.0.1")
+        self.assertEqual(check()["source"], run)
+        with wb.database(True) as con:
+            data = wb.parity_data(con)
+            job = changes.queue.build_source(con, run)
+            self.assertEqual(job["spec"], spec)
+            self.assertEqual(job["artifacts"], check()["jars"])
+        data.update(coverage=[dict(mod=self.mod, revision=revision, targets=self.targets,
+                                   builds=dict.fromkeys(self.targets, "PASS"), twoPlayerGameTest="PASS")],
+                    restarts=[], explorations=[], benchmarks=[], regressions=[], baselines=[])
+        self.assertTrue(any(run in (r["command"] or "") for r in maintenance.rank(data)))
+        archive = changes.queue.artifact_path(job["artifacts"][self.targets[0]]["sha512"])
+        raw = archive.read_bytes()
+        archive.write_bytes(b"damaged")
+        self.assertEqual(check()["status"], "BLOCKED")
+        archive.write_bytes(raw)
+        with wb.database() as con:
+            key = changes.queue.insert(con, spec)
+        self.assertEqual(check()["status"], "BLOCKED")
+        with wb.database() as con:
+            changes.queue.complete(con, changes.queue.lookup(con, key), "CANCELLED")
+        self.assertEqual(check()["status"], "PASS")
+        later = wb.begin(self.main, "Full", self.targets)
+        self.assertEqual(check()["status"], "BLOCKED")
+        wb.finish(later, "FAIL", {})
+        self.assertEqual(check()["status"], "BLOCKED")
+        with wb.database(True) as con, self.assertRaises(ValueError):
+            changes.queue.build_source(con, run)
 
     def record_case(self, target):
         event = gate.begin("hammer", self.branch, target, "cut", "tester")

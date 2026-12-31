@@ -9,7 +9,7 @@ import zipfile
 
 import ecosystem
 import workbench as wb
-from workbench_queue import artifact_path
+from workbench_queue import artifact_path, parity_attempts
 
 
 def register(sub, extra):
@@ -87,8 +87,7 @@ def artifacts(data, project, mod, revision, version):
     """Check the latest full attempt. Never fall back to a pass behind a newer failed job."""
     from playtest.sync_jar import digest, mod_ids
     from workbench_maintenance import check_manifest
-    jobs = [q for q in data["queue"] if q["mod"] == mod and q["kind"] == "parity"
-            and q["spec"]["revision"] == revision and not q["spec"]["dirty"] and q["state"] != "CANCELLED"]
+    jobs = parity_attempts(data, mod, revision)
     for job in jobs:
         if job["state"] != "PASS":
             return dict(status="BLOCKED", reason="Latest parity attempt is "+job["state"], source=job["id"])
@@ -96,6 +95,8 @@ def artifacts(data, project, mod, revision, version):
             break
     else:
         return dict(status="BLOCKED", reason="No complete set of pinned jars for this revision")
+    if set(job["spec"].get("targets", project["targets"])) != set(project["targets"]):
+        return dict(status="BLOCKED", reason="Parity archive inputs differ", source=job["id"])
     jars = job.get("artifacts", {})
     bad = []
     for target in project["targets"]:

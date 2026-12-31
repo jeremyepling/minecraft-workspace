@@ -42,7 +42,7 @@ def seal(key):
         raise ValueError("Full inputs changed before archiving")
     jars = queue.store_artifacts(spec)
     queue.assert_pinned(spec)
-    with wb.database() as con:
+    with wb.receipt_write() as con:
         wb.append(con, "direct-jars", wb.now(), dict(artifacts=jars), "jars-" + key)
 
 
@@ -52,20 +52,12 @@ def parity(con, spec):
     remedy = f"Run queue add {spec['mod']} --branch {spec['branch']} --scope Full, then queue run."
     if not run:
         raise ValueError("Missing current clean Full parity. " + remedy)
-    if run.get("queueId"):
-        job = queue.lookup(con, run["queueId"])
-        if any(job["spec"][k] != spec[k] for k in ("revision", "mod", "targets", "scope", "dirty")):
-            raise ValueError("Parity archive inputs differ. " + remedy)
-    else:
-        try:
-            jars = lookup(con, "direct-jars", "jars-" + run["id"])["artifacts"]
-        except ValueError as exc:
-            raise ValueError("Direct parity has no pinned archives. " + remedy) from exc
-        job = dict(kind="parity", state="PASS", mod=spec["mod"], spec=spec, artifacts=jars, id=run["id"])
     version = wb.ecosystem.mod_metadata(Path(spec["checkout"]))["mod_version"]
-    result = artifacts(dict(queue=[job]), spec, spec["mod"], spec["revision"], version)
+    result = artifacts(wb.parity_data(con), spec, spec["mod"], spec["revision"], version)
     if result["status"] != "PASS":
         raise ValueError(result["reason"] + ". " + remedy)
+    if result["source"] != (run.get("queueId") or run["id"]):
+        raise ValueError("Parity archive inputs differ. " + remedy)
     return run["id"]
 
 
