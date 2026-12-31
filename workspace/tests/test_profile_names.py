@@ -1,5 +1,6 @@
 from contextlib import nullcontext
 import hashlib
+import os
 import json
 import sys
 import unittest
@@ -37,6 +38,72 @@ class ProfileNamesTest(unittest.TestCase):
             if mod == "florafauna":
                 jar.writestr("assets/florafauna/blockstates/storage_anchor.json", "")
         return path
+
+    def riverside_jar(self, path, mod, version):
+        with ZipFile(path, "w") as jar:
+            jar.writestr("META-INF/neoforge.mods.toml",
+                         f'[[mods]]\nmodId="{mod}"\nversion="{version}"\n[[dependencies.{mod}]]\n'
+                         'modId="minecraft"\nversionRange="[1.21.1]"')
+            if mod == "florafauna":
+                jar.writestr("assets/florafauna/blockstates/storage_anchor.json", "")
+            if mod == "frenchies":
+                for recipe in ("exercise_wheel", "chicken_training_treat", "hearty_dog_stew", "homemade_dog_biscuit"):
+                    provider = "create" if recipe == "exercise_wheel" else "farmersdelight"
+                    jar.writestr(f"data/frenchies/recipe/{recipe}.json", json.dumps({
+                        "neoforge:conditions":[{"type":"neoforge:mod_loaded","modid":provider}]}))
+        return path
+
+    def test_repair_cache_only_tracks_installs_into_an_enrolled_profile(self):
+        profile = self.root / "Riverside"
+        mods = profile / "mods"
+        mods.mkdir(parents=True)
+        receipts = profile / ".playtest-builds"
+        receipts.mkdir()
+        scope = hashlib.sha256(os.fsencode(os.path.normcase(str(profile.resolve())))).hexdigest()[:32]
+        cache = self.root / "Riverside" / "workbench-v1" / scope
+        with patch.dict(os.environ, LOCALAPPDATA=str(self.root)):
+            for mod in ("hammer", "brine", "florafauna", "frenchies", "block_and_brush"):
+                with self.subTest(mod=mod):
+                    old = self.jar(mods / f"{mod}-old.jar", mod, "1", "neoforge")
+                    source = self.riverside_jar(self.root / f"{mod}.jar", mod, "2")
+                    if mod == "hammer":
+                        updater.replace_enrolled("neoforge",source,profile,{mod},minecraft="1.21.1")
+                        self.assertFalse(cache.exists())
+                        cache.mkdir(parents=True)
+                        installed = mods / "hammer-1.21.1-neoforge-2.jar"
+                        for loader in ("fabric", "neoforge"):
+                            wrong = self.jar(self.root / "wrong.jar", loader=loader)
+                            with self.assertRaisesRegex(ValueError, "Riverside"):
+                                updater.replace_enrolled(loader, wrong, profile, {mod})
+                            self.assertEqual(installed.read_bytes(), source.read_bytes())
+                            self.assertEqual(list(cache.iterdir()), [])
+                    updater.replace_enrolled("neoforge", source, profile, {mod})
+                    cached = cache / f"{mod}.jar"
+                    self.assertFalse(old.exists())
+                    self.assertEqual(cached.read_bytes(),source.read_bytes())
+                    self.assertEqual(updater.digest(cached),(receipts/f"{mod}.sha512").read_text())
+                    other = self.riverside_jar(self.root / "other.jar",mod,"3")
+                    updater.replace_enrolled("neoforge",other,profile,{mod},minecraft="1.21.1")
+                    self.assertEqual(cached.read_bytes(),other.read_bytes())
+            self.assertEqual(len(list(cache.iterdir())),5)
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows deferred installer")
+    def test_repair_copy_advances_only_after_pending_install(self):
+        profile = self.root / "Riverside"
+        (profile / "mods").mkdir(parents=True)
+        current = self.jar(profile / "mods/hammer-old.jar",loader="neoforge")
+        source = self.riverside_jar(self.root / "new.jar","hammer","2")
+        scope = hashlib.sha256(os.fsencode(os.path.normcase(str(profile.resolve())))).hexdigest()[:32]
+        cache = self.root / "Riverside" / "workbench-v1" / scope
+        cache.mkdir(parents=True)
+        error = PermissionError()
+        error.winerror = 32
+        with patch.dict(os.environ, LOCALAPPDATA=str(self.root)):
+            with patch.object(updater,"install",side_effect=error), patch.object(updater.subprocess,"Popen"):
+                updater.sync("neoforge",source,profile,required_id="hammer",minecraft="1.21.1")
+            self.assertEqual(list(cache.iterdir()),[])
+            updater.finish_pending(profile,"hammer","neoforge",current)
+            self.assertEqual((cache/"hammer.jar").read_bytes(),source.read_bytes())
 
     def test_current_name_with_identical_bytes_and_upstream_exception(self):
         for mod in ("hammer", "florafauna", "frenchies", "block_and_brush", "wands"):

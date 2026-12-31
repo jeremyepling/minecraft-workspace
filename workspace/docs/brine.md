@@ -32,7 +32,7 @@ A running personal profile stays untouched. The next scheduled check rereads enr
 
 ## Profile boundaries
 
-`./Build-PlaytestMod.ps1 brine` updates 26.3 Fabric. `-AllProfiles` also updates 26.1.2 Fabric and NeoForge, registered profiles including Riverside, and matching existing test exports. Keep the four gameplay mods pinned in Riverside until a tested pack promotion. After changing the Brine version, reconcile the private pack pin and archive before relying on the missing-file repair task.
+`./Build-PlaytestMod.ps1 brine` updates 26.3 Fabric. `-AllProfiles` also updates 26.1.2 Fabric and NeoForge, registered profiles including Riverside, and matching existing test exports. Keep the four gameplay mods pinned in Riverside until a tested pack promotion. The [repair handoff](decisions/014-riverside-repair.md) keeps a profile-specific copy of each installed local build. Refresh the packaged pins at the next private release.
 
 The deployment helper snapshots the Windows speech, item and Codex scripts privately. Only the jar goes into client overrides. Local settings stay in the Brine checkout under `local/pack-voice`. An export on another PC requires a separately configured host. A pack with no matching host cannot execute repository operations. The voice host uses a foreground Java process and a fresh in-world session. A request to give items is checked again by the integrated server.
 

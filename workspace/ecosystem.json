@@ -149,7 +149,7 @@
       "repository": "jeremyepling/riverside",
       "checkout": "riverside",
       "branch": "main",
-      "owns": "Riverside Modrinth pack, authored campaign, surveyed map, pack-specific pages, pins and private imports",
+      "owns": "Riverside Modrinth pack, authored campaign, surveyed map, pack-specific pages, pins, private imports and repair of Workbench-installed local builds",
       "profiles": false,
       "exports": false
     },

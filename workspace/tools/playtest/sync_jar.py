@@ -123,7 +123,7 @@ def migrate_brine_jar(staged, current, target, receipts, checksum):
     try:
         if digest(target) != checksum:
             raise ValueError(f"brine verification failed in {target.parent}")
-        write_receipt(receipts, BRINE_MOD_ID, checksum)
+        write_receipt(receipts, BRINE_MOD_ID, checksum, installed=target)
     except BaseException:
         os.replace(target, staged)
         shutil.copy2(backup, current)
@@ -137,7 +137,63 @@ def write_marker(path, value):
     os.replace(file.name, path)
 
 
-def write_receipt(receipts, mod, checksum):
+def repair_directory(profile):
+    home = os.environ.get("LOCALAPPDATA")
+    if not home:
+        return None
+    scope = hashlib.sha256(os.fsencode(os.path.normcase(str(profile.resolve())))).hexdigest()[:32]
+    root = Path(home) / "Riverside" / "workbench-v1" / scope
+    if not root.is_dir():
+        return None
+    if root.resolve() != root:
+        raise ValueError("Redirected profile repair directory")
+    return root
+
+
+def repair_game(profile, loader, source, ids, minecraft):
+    if not ids & LOCAL_MODS or repair_directory(profile) is None:
+        return minecraft
+    with ZipFile(source) as jar:
+        if (loader != "neoforge" or len(ids) != 1 or "fabric.mod.json" in jar.namelist()
+                or not targets_game(jar, next(iter(ids)), "1.21.1", loader)):
+            raise ValueError(f"Expected a Riverside 1.21.1 NeoForge build in {source}")
+    return "1.21.1"
+
+
+def cache_repair_build(profile, mod, target, checksum):
+    """Only the enrolled Riverside profile consumes these local build receipts.
+
+    Called under sync.lock after installation, including deferred Windows
+    installs. The normal .sha512 receipt commits the new bytes to repair.
+    """
+    if mod not in LOCAL_MODS:
+        return
+    root = repair_directory(profile)
+    if root is None:
+        return
+    cached = root / (mod + ".jar")
+    if cached.resolve() != cached or target.resolve() != profile.resolve() / "mods" / target.name:
+        raise ValueError("Redirected profile repair path")
+    if digest(target) != checksum or mod_ids(target, "neoforge") != {mod}:
+        raise ValueError(f"Unexpected installed build for {mod}")
+    if target.name != pack_filename(target, "1.21.1", "neoforge"):
+        raise ValueError(f"Wrong repair filename for {mod}")
+    if cached.is_file() and digest(cached) == checksum:
+        return
+    with tempfile.NamedTemporaryFile(dir=root, delete=False) as tmp:
+        stage = Path(tmp.name)
+    try:
+        shutil.copyfile(target, stage)
+        if digest(stage) != checksum:
+            raise ValueError(f"Repair copy changed for {mod}")
+        os.replace(stage, cached)
+    finally:
+        stage.unlink(missing_ok=True)
+
+
+def write_receipt(receipts, mod, checksum, *, installed=None):
+    if installed is not None:
+        cache_repair_build(receipts.parent, mod, installed, checksum)
     write_marker(receipts / (mod + ".sha512"), checksum)
 
 
@@ -175,13 +231,17 @@ def finish_pending(profile, mod, loader, dest):
                     raise ValueError(f"Queued destination changed in {profile}")
                 dest = matches[0]
                 target = dest.with_name(name)
+                if mod in LOCAL_MODS and repair_directory(profile) is not None:
+                    game = repair_game(profile, loader, pending, {mod}, None)
+                    if name != pack_filename(pending, game, loader):
+                        raise ValueError(f"Invalid pending Riverside filename for {mod}")
                 try:
                     install(pending, dest, target)
                 except PermissionError as error:
                     if error.winerror not in (5, 32, 33):
                         raise
                 else:
-                    write_receipt(receipts, mod, digest(target))
+                    write_receipt(receipts, mod, request["sha512"], installed=target)
                     metadata.unlink(missing_ok=True)
                     (receipts / (mod + ".pending.name")).unlink(missing_ok=True)
                     print(f"Playtest ready: installed queued {mod} -> {target}", flush=True)
@@ -228,6 +288,7 @@ def replace_enrolled(loader, source, profile, ids, *, required_id=None, allow_fi
         with ZipFile(source) as jar:
             if loader != "fabric" or json.loads(jar.read("fabric.mod.json")).get("depends", {}).get("minecraft") != minecraft:
                 raise ValueError(f"Expected a {profile.name} build in {source}")
+    minecraft = repair_game(profile, loader, source, ids, minecraft)
     if ids & LOCAL_MODS:
         sys.path.insert(0, str(_REGISTRY.parent / "tools"))
         try:
@@ -306,7 +367,7 @@ def replace_enrolled(loader, source, profile, ids, *, required_id=None, allow_fi
                 print(f"Queued {source.name} -> {target} (waiting for Windows to release the jar)")
                 return
         for mod in ids:
-            write_receipt(receipts, mod, checksum)
+            write_receipt(receipts, mod, checksum, installed=target)
             (receipts / (mod + ".pending.jar")).unlink(missing_ok=True)
             (receipts / (mod + ".pending.name")).unlink(missing_ok=True)
             (receipts / (mod + ".pending.json")).unlink(missing_ok=True)
