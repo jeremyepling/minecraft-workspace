@@ -159,7 +159,7 @@
       "repository": "jeremyepling/modpack-toolkit",
       "checkout": "modpack-toolkit",
       "branch": "main",
-      "owns": "Versioned campaign schema, compiler, stateless queries, FTB generation and reusable Modrinth utilities",
+      "owns": "Versioned campaign schema, compiler, prerequisite, material and recipe checks, stateless queries, FTB generation and reusable Modrinth utilities",
       "profiles": false,
       "exports": false
     },
@@ -169,7 +169,7 @@
       "repository": "jeremyepling/quest-atlas",
       "checkout": "quest-atlas",
       "branch": "main",
-      "owns": "Quest Atlas guide components, campaign tools, scoped project memory and progress relay",
+      "owns": "Quest Atlas guide components, campaign presentation, scoped project memory and progress relay",
       "profiles": false,
       "exports": false
     },
@@ -190,7 +190,7 @@
       "type": "pack",
       "projects": ["riverside", "modpack-toolkit", "quest-atlas", "brine"],
       "scenario": "riverside-guide",
-      "expect": "Riverside supplies the survey and stable quest IDs. Modpack Toolkit compiles FTB and v1 data and calculates requirements. Quest Atlas renders the guide and keeps plans separate from progress. Brine relays game state. FTB confirms completion."
+      "expect": "Riverside supplies the survey and stable quest IDs. Modpack Toolkit compiles FTB and v1 data, validates campaign and recipe plans and calculates requirements. Quest Atlas renders the guide and keeps plans separate from progress. Brine relays game state. FTB confirms completion."
     },
     {
       "id": "hammer-diagnostics",
