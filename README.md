@@ -69,7 +69,9 @@ Sync the four standalone mod main builds to **26.1.2 Fabric**, **26.1.2 NeoForge
 
 For shared changes, edit this checkout and stage any new files before installing. Run the install and check commands above, then commit and push the source changes to GitHub. If a live copy already has an intentional edit, carry that edit into the tracked source before reinstalling. Open a new Codex session to pick up updated startup instructions.
 
-For Workbench updates, merge the tested feature into `main` by default, install and check the live copies, then push and verify `main`. Jeremy has given standing approval for this workflow. Honor explicit requests to pause or keep a change on a branch.
+The [workspace publishing rules](root-AGENTS.md#github-publishing) authorize pushes and merges of verified changes in every Jeremy-owned Minecraft repository by default, including forks. Check the destination owner. An external push, merge or pull request requires Jeremy's explicit approval.
+
+For Workbench updates, merge the tested feature into `main`, install and check the live copies, then push and verify `main`. Honor explicit requests to pause or keep a change on a branch.
 
 ## What the installer copies
 
