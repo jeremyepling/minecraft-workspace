@@ -68,7 +68,9 @@ def hashes(server):
 def cache_path(server, mod_id, expected, jars, checkout=None):
     # The legacy local archives predate station and jar hashes. Cache a verified
     # standalone archive per runtime, jar pair and kit definition instead.
+    from playtest import practice
     inputs = dict(loaded=expected, jars=jars, layout=digest(field_day.LAYOUT),
+                  stations=digest(practice.LAYOUT), exercises=digest(Path(practice.__file__)),
                   generator=digest(Path(field_day.__file__)), exporter=digest(Path(world_recipe.__file__)),
                   server=digest(server / "server.jar"), launcher=digest(server / "fabric-server-launch.jar"))
     if checkout:
@@ -146,7 +148,8 @@ def run(source, two_players=False):
     jars = hashes(server)
     archive = baseline(server, mod_id, expected, jars)
     before = digest(archive, "sha512")
-    world = server / "Field Day"
+    from playtest import practice
+    world = server / practice.world(mod_id)["name"]
     world_recipe.copy_world(archive, world, "26.3", "fabric", [mod_id], [mod_id])
     recipe = json.loads((world / "world-recipe.json").read_bytes())
     if (recipe["name"] != world.name or recipe["id"] != "field-day" or recipe["seed"] != 7723119

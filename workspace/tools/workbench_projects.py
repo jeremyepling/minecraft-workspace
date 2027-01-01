@@ -12,6 +12,7 @@ import zipfile
 import workbench as wb
 
 CHECKS = {
+    "minecraft-workspace": ["workspace-tests", "dashboard-dom"],
     "modpack-toolkit": ["campaign", "book", "items", "modrinth"],
     "riverside": ["pack", "knowledge", "guide-navigation"],
     "quest-atlas": ["relay", "server", "example", "navigation"],
@@ -111,7 +112,8 @@ def offline(build, folder):
     tools = wb.HOME / ".tools/project-checks"
     env = dict(os.environ, NODE_PATH=str(tools/"node_modules"), PYTHONPATH=str(tools/"python"),
                PYTHONUTF8="1", PYTHONNOUSERSITE="1")
-    with tempfile.TemporaryDirectory(dir=folder) as temp:
+    # Some Windows fixtures create nested worktrees. Keep their parent paths short.
+    with tempfile.TemporaryDirectory(dir=None if build["mod"] == "minecraft-workspace" else folder) as temp:
         root = Path(temp)
         archive = root / "source.zip"
         subprocess.run(["git", "archive", "--format=zip", "-o", str(archive), build["revision"]],
@@ -121,7 +123,7 @@ def offline(build, folder):
             files.extractall(source)
         def run(*args):
             p = subprocess.run(args, cwd=source, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                               text=True, encoding="utf8", errors="replace", timeout=240)
+                               text=True, encoding="utf8", errors="replace", timeout=1800 if build["mod"] == "minecraft-workspace" else 240)
             print(p.stdout, flush=True)
             p.check_returncode()
             return p.stdout
@@ -132,6 +134,29 @@ def offline(build, folder):
             return
         if runtime(build)["jsdom"] != "26.1.0":
             raise ValueError("Install jsdom 26.1.0 in .tools/project-checks")
+        if build["mod"] == "minecraft-workspace":
+            # Run the tracked copy in isolation, including both local and hosted DOMs.
+            source = source / "workspace"
+            from concurrent.futures import ThreadPoolExecutor
+            # Each module uses disposable fixtures. Keep the slow checkout and scheduler suites
+            # independent, and require a nonempty success summary from every module.
+            def module(path):
+                output = run(sys.executable, "-B", "-m", "unittest", "discover", "-v", "-s", "tests",
+                             "-p", path.name)
+                if path.name == "test_workbench_java.py":
+                    output = output.replace("... skipped 'Install the local JVM guard first'",
+                                            "... skipped 'optional fixture: installed JVM guard'")
+                test_summary(path.name, output)
+            paths = sorted((source / "tests").glob("test*.py"), key=lambda p: -p.stat().st_size)
+            if not paths:
+                raise ValueError("Missing Workbench tests")
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                list(pool.map(module, paths))
+            run(sys.executable, "-B", "tools/workbench_dashboard.py")
+            source = source / "dashboard"
+            for test in ("test", "test-map", "test-coordinator", "test-playtest"):
+                run("node", "scripts/" + test + ".mjs")
+            return
         if build["mod"] == "riverside":
             if hashlib.sha256((source/"riverside/pack.json").read_bytes()).hexdigest() != build["pack"]["manifestSha256"]:
                 raise ValueError("Archived pack manifest differs from the committed pins")

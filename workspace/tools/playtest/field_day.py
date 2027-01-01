@@ -1,4 +1,4 @@
-"""Resolve Field Day for the jars in a dedicated runtime. No save upgrades."""
+"""Build Practice Worlds for the jars in a dedicated runtime. No save upgrades."""
 import argparse
 import hashlib
 import json
@@ -9,8 +9,9 @@ import tomllib
 import zipfile
 
 if __package__:
-    from . import world_recipe
+    from . import practice, world_recipe
 else:
+    import practice
     import world_recipe
 
 WORKSPACE = Path(__file__).resolve().parents[2]
@@ -50,7 +51,7 @@ def inventory(runtime, loader):
     return found
 
 
-def resolve(version, loader, mods, stations=None):
+def resolve(version, loader, mods, stations=None, exercise=None):
     layout = json.loads(LAYOUT.read_text(encoding="utf8"))
     target = layout.pop("targets").get(version)
     if not target or loader not in ("fabric", "neoforge"):
@@ -77,6 +78,10 @@ def resolve(version, loader, mods, stations=None):
     layout.update(minecraft=version, loader=loader, loaderVersion=target[loader],
                   java=target["java"], format=target["format"], create=create, providers=providers,
                   kits=kits, mods=sorted(mods), stations=sorted(stations), functions=[], checks={}, jars=[], buildOnly=[])
+    if len(available) == 1:
+        practice.select(layout, next(iter(stations)), exercise)
+    elif exercise is not None:
+        raise ValueError("An exercise needs a standalone world")
     return layout
 
 
@@ -97,7 +102,7 @@ def kit_commands(recipe):
 
 
 def build(runtime, output, version, loader, java, checkout, work_dir=None, replacement=None, profile=None,
-          selected=None, stations=None, neoforge_version=None):
+          selected=None, stations=None, neoforge_version=None, exercise=None):
     mods = inventory(runtime, loader)
     exclude = set()
     if selected is not None:
@@ -113,7 +118,7 @@ def build(runtime, output, version, loader, java, checkout, work_dir=None, repla
     # The Frenchies profile can include companion jars as dependencies.
     if profile and stations is None:
         stations = ["frenchies"]
-    recipe = resolve(version, loader, mods, stations)
+    recipe = resolve(version, loader, mods, stations, exercise)
     if neoforge_version is not None:
         if loader != "neoforge" or not re.fullmatch(r"\d+\.\d+\.\d+", neoforge_version):
             raise ValueError("Supply an exact NeoForge loader version")
@@ -137,6 +142,13 @@ def build(runtime, output, version, loader, java, checkout, work_dir=None, repla
         sys.path.insert(0, str(folder))
         import build_world as adapter
         adapter.configure(recipe, profile)
+        if profile:
+            if exercise is not None:
+                raise ValueError("Select exercises only for standalone Practice Worlds")
+            recipe.pop("practice", None)
+            recipe["spawn"] = json.loads(LAYOUT.read_text(encoding="utf8"))["spawn"]
+        elif "practice" in recipe:
+            recipe["name"] = recipe["practice"]["name"]
     for key, kit in recipe["kits"].items():
         recipe["checks"][key] = " ".join(
             f"if items block {kit['x']} 64 17 container.{i} {item.split()[0]}"
@@ -155,11 +167,13 @@ def build(runtime, output, version, loader, java, checkout, work_dir=None, repla
             pack.mkdir(parents=True)
             fmt = r["format"]
             formats = {"pack_format": fmt} if isinstance(fmt, int) else {"min_format": fmt, "max_format": fmt}
-            (pack / "pack.mcmeta").write_text(json.dumps({"pack": dict(formats, description="Field Day")}))
+            (pack / "pack.mcmeta").write_text(json.dumps({"pack": dict(formats, description="Practice Worlds")}))
         if r["kits"]:
             path = pack / "data/practice/function"
             path.mkdir(parents=True)
             (path / "kits.mcfunction").write_text("\n".join(kit_commands(r)) + "\n", encoding="utf8")
+        if "practice" in r:
+            practice.prepare(pack, r)
 
     def setup(send, probe, r):
         if adapter:
@@ -170,10 +184,14 @@ def build(runtime, output, version, loader, java, checkout, work_dir=None, repla
             spawn = " ".join(map(str, r["spawn"]))
             send(f"setworldspawn {spawn} 0" + ("" if version == "1.21.1" else " 0"))
             send("gamerule " + ("spawnRadius" if version == "1.21.1" else "minecraft:respawn_radius") + " 0")
+        if "practice" in r:
+            practice.load(send, probe, r)
 
     def verify(send, probe, r):
         if adapter:
             adapter.verify(send, probe, r)
+        if "practice" in r:
+            practice.verify(send, probe, r)
 
     print(f"Building {version} {loader} with Create {recipe['create']} and mods {sorted(mods)}")
     world_recipe.build(recipe, runtime, output, prepare, setup, verify, java=java,
@@ -191,6 +209,7 @@ if __name__ == "__main__":
     cli.add_argument("--frenchies", type=Path, default=WORKSPACE.parent / "frenchies/main")
     cli.add_argument("--mods", nargs="+", choices=sorted(OWNED), help="Subset of installed first-party mods to include")
     cli.add_argument("--stations", nargs="+", choices=sorted(OWNED), help="Build only these mods' test areas")
+    cli.add_argument("--exercise", help="Initial standalone station ID, with its own spawn and starter hotbar")
     cli.add_argument("--neoforge-version", help="Exact NeoForge patch in the configured server")
     cli.add_argument("--replace-jar", type=Path, help="Replace the selected mod in the private copy")
     args = cli.parse_args()
@@ -205,4 +224,5 @@ if __name__ == "__main__":
             cli.error("Replacement JAR must contain exactly the selected mod")
         replacement = installed[mod], args.replace_jar
     build(args.runtime, args.output, args.minecraft, args.loader, args.java, args.frenchies, args.work_dir,
-          selected=args.mods, stations=args.stations, replacement=replacement, neoforge_version=args.neoforge_version)
+          selected=args.mods, stations=args.stations, replacement=replacement, neoforge_version=args.neoforge_version,
+          exercise=args.exercise)

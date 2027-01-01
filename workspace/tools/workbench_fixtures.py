@@ -37,7 +37,11 @@ def read_archive(path):
 
 def differences(recipe, target, mod_id, jar=None, loader_version=None, api=None):
     game, loader = target.rsplit("-", 1)
-    expected = field_day.resolve(game, loader, {mod_id})
+    spec = recipe.get("practice", {})
+    if not isinstance(spec, dict):
+        yield "Invalid practice specification"
+        return
+    expected = field_day.resolve(game, loader, {mod_id}, exercise=spec.get("exercise"))
     actual = set(recipe.get("mods", []))
     policy = ecosystem.integration_policy()
     unavailable = actual & (set(policy["providerTargets"]) - ecosystem.supported_providers(policy, target))
@@ -47,7 +51,7 @@ def differences(recipe, target, mod_id, jar=None, loader_version=None, api=None)
     if actual != required:
         yield "Expected only " + ", ".join(sorted(required))
     for key in ("schemaVersion", "id", "minecraft", "loader", "format", "java", "seed", "spawn",
-                "stations", "providers", "create", "kits"):
+                "stations", "providers", "create", "kits", "practice", "name"):
         if recipe.get(key) != expected[key]:
             yield f"Recipe differs in {key}"
     checks = recipe.get("checks", {})

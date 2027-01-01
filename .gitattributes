@@ -1,0 +1,3 @@
+# These new generator inputs use identical bytes in the review and installed copies.
+workspace/tools/playtest/practice.py text eol=lf
+workspace/worlds/practice.json text eol=lf

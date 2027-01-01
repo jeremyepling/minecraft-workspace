@@ -54,7 +54,7 @@ class QueueTest(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.home = Path(temp.name) / "workspace"
         self.home.mkdir()
-        for name in ["ecosystem.json", "worlds/field-day.json", "tools/workbench.py", "tools/workbench_coordinator.py", "tools/workbench_integrations.py",
+        for name in ["ecosystem.json", "worlds/field-day.json", "worlds/practice.json", "tools/practice_plan.py", "tools/playtest/practice.py", "tools/workbench_regressions.py", "tools/workbench.py", "tools/workbench_coordinator.py", "tools/workbench_integrations.py",
                      "tools/workbench_changes.py", "tools/workbench_storage.py", "tools/workbench_disk.py", "tools/workbench_archive.py",
                      "tools/workbench_regression.py", "tools/workbench_maintenance.py",
                      "tools/workbench_release.py", "tools/workbench_watch.py",
@@ -271,8 +271,8 @@ class QueueTest(unittest.TestCase):
         recipe.update(checks={"hammer": "station"}, functions=["practice:kits"],
                       installedJars=sorted(jars), jarSha512=jars)
         with zipfile.ZipFile(archive, "w") as world:
-            world.writestr("Field Day/level.dat", b"initial")
-            world.writestr("Field Day/world-recipe.json", json.dumps(recipe))
+            world.writestr(recipe["name"] + "/level.dat", b"initial")
+            world.writestr(recipe["name"] + "/world-recipe.json", json.dumps(recipe))
         spec = queue.consumer(parent, "prepare", TARGET)
         def prepare(letter):
             result = queue.materialize(dict(id=letter*32, spec=spec), parent)

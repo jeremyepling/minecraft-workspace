@@ -613,11 +613,13 @@ def playtest_reviews(con):
 def annotate_playtests(features, con):
     # Dashboard generation never probes a launcher, opens a save or imports the PC handler.
     reviews = playtest_reviews(con)
+    blocked = {r["review"] for r in rows(con, "practice-review-blocked")}
     for f in features:
         row = reviews.get(f.get("id"))
         if row and f["stage"] == "review" and f.get("ask"):
-            f["playtest"] = (dict(key=row["id"], loader=row["loader"], barrel=row["barrel"])
-                             if f.get("revision") == row["revision"] else dict(stale=True))
+            f["playtest"] = (dict(key=row["id"], loader=row["loader"], barrel=row["barrel"],
+                                  station=row.get("station"), spawn=row.get("spawn"), name=row.get("name"))
+                             if f.get("revision") == row["revision"] and row["id"] not in blocked else dict(stale=True))
 
 
 def dashboard():
@@ -638,6 +640,9 @@ def dashboard():
     import workbench_dashboard
     with database(readonly=True) as con:
         annotate_playtests(data["features"], con)
+        import practice_plan
+        data["practice"] = practice_plan.snapshot(data, con)
+        data["practiceRuntimes"] = next(rows(con, "practice-runtimes"), {}).get("targets", {})
     from workbench_network import network
     data["network"] = network(data, DATA)
     template = workbench_dashboard.local(HOME / "dashboard")

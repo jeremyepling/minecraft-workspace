@@ -38,18 +38,7 @@ def project(data):
     result = dict(version=data["version"], asOf=data["asOf"])
     for name, fields in (("features", FEATURE), ("decisions", FEATURE), ("branches", BRANCH)):
         result[name] = [pick(row, fields) for row in data[name]]
-    # Only the current review reference and public Field Day coordinates cross the PC boundary.
-    for source, row in zip(data["features"], result["features"]):
-        test = source.get("playtest")
-        if row.get("stage") != "review" or not row.get("ask") or not isinstance(test, dict):
-            continue
-        if test.get("stale") is True:
-            row["playtest"] = dict(stale=True)
-        elif (re.fullmatch(r"[a-f0-9]{32}", str(test.get("key")))
-              and re.fullmatch(r"21\.1\.\d+", str(test.get("loader")))):
-            x = test.get("barrel")
-            row["playtest"] = dict(key=str(test["key"]), loader=str(test["loader"]),
-                                   barrel=x if type(x) is int and abs(x) < 100 else None)
+    # All launch references and station plans stay local.
     result["releases"] = [
         dict(pick(row, RELEASE), gates={name: pick(gate, "status reason")
                                         for name, gate in row["gates"].items()})
@@ -147,10 +136,28 @@ def sync():
     return data["version"]
 
 
+def practice_watch():
+    """One environment at a time. Coalesce rapid handoffs and catch up after missed ticks."""
+    import subprocess
+    import sys
+    program = Path(sys.executable).with_name("python.exe")
+    script = Path(__file__).with_name("workbench_practice.py")
+    while True:
+        try:
+            with (HOME / "practice.log").open("ab") as log:
+                subprocess.run([str(program), "-B", str(script), "refresh", "--scheduled"],
+                               stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                               creationflags=subprocess.CREATE_NO_WINDOW)
+        except OSError:
+            pass
+        time.sleep(180)
+
+
 def watch():
     import threading
     import workbench_deploy
     threading.Thread(target=workbench_deploy.watch, name="workbench-ui", daemon=True).start()
+    threading.Thread(target=practice_watch, name="practice-worlds", daemon=True).start()
     sent = last_version = None
     poll_at = 0
     delay = 5

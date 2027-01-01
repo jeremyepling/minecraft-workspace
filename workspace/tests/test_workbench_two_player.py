@@ -76,13 +76,13 @@ class TwoPlayerTest(unittest.TestCase):
 
         def copy(_, world, *args):
             world.mkdir()
-            recipe = dict(name="Field Day", id="field-day", seed=7723119, loaderVersion="1",
+            recipe = dict(name=world.name, id="field-day", seed=7723119, loaderVersion="1",
                           jarSha512={}, stations=["hammer"], mods=["fabric-api", "hammer"])
             (world / "world-recipe.json").write_text(json.dumps(recipe))
             (world / "level.dat").write_bytes(b"data")
 
         def build(server, mod):
-            self.assertTrue((server / "Field Day/level.dat").exists())
+            self.assertTrue((server / "Hammer Proving Grounds/level.dat").exists())
             (server / "mods").mkdir()
             (server / "mods/workbench_probe.jar").write_bytes(b"test only")
             return "fixture"

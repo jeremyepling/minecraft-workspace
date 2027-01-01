@@ -83,7 +83,7 @@ class PersistenceTest(unittest.TestCase):
         archive.write_bytes(b"archive")
         def copy(_, world, *args):
             world.mkdir()
-            recipe = dict(name="Field Day", id="field-day", seed=7723119, loaderVersion="1",
+            recipe = dict(name=world.name, id="field-day", seed=7723119, loaderVersion="1",
                           jarSha512={}, stations=["hammer"], mods=["fabric-api","hammer"])
             (world / "world-recipe.json").write_text(json.dumps(recipe))
             (world / "level.dat").write_bytes(b"data")

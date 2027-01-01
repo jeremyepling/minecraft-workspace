@@ -2,14 +2,14 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidateSet('Start','Retire')][string]$Action,
-    [Parameter(Mandatory)][ValidateSet('florafauna','hammer','builders-workshop','frenchies','minecraft-toolkit','wands','powah','brine','riverside','quest-atlas','modpack-toolkit')][string]$Mod,
+    [Parameter(Mandatory)][ValidateSet('florafauna','hammer','builders-workshop','frenchies','minecraft-toolkit','wands','powah','brine','riverside','quest-atlas','modpack-toolkit','minecraft-workspace')][string]$Mod,
     [Parameter(Mandatory)][ValidatePattern('^[a-z0-9][a-z0-9.-]*$')][string]$Name,
     [string]$Base, [string]$Branch
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 function Write-FeatureHistory([string]$Stage) {
-    if ($Mod -notin @('hammer','builders-workshop','frenchies','florafauna','brine','riverside','quest-atlas','modpack-toolkit','minecraft-toolkit','wands')) { return }
+    if ($Mod -notin @('hammer','builders-workshop','frenchies','florafauna','brine','riverside','quest-atlas','modpack-toolkit','minecraft-toolkit','wands','minecraft-workspace')) { return }
     $previousExit = $LASTEXITCODE
     try {
         $tracking = @('--base', $Base)
@@ -27,6 +27,11 @@ $flat = $Mod -in @('brine','riverside','quest-atlas','modpack-toolkit')
 if ($flat) {
     $main = $project
     $worktrees = $project = Join-Path $root "$Mod-worktrees"
+}
+if ($Mod -eq 'minecraft-workspace') {
+    $flat = $true
+    $main = Join-Path $root 'workspace-config'
+    $worktrees = $project = Join-Path $main 'workspace-config-worktrees'
 }
 $folder = [IO.Path]::GetFullPath((Join-Path $worktrees $Name))
 if ([IO.Path]::GetDirectoryName($folder) -ne $worktrees) { throw 'Unexpected feature directory.' }

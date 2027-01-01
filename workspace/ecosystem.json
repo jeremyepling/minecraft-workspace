@@ -186,6 +186,13 @@
   ],
   "contracts": [
     {
+      "id": "practice-worlds",
+      "type": "pack",
+      "projects": ["minecraft-workspace", "riverside", "hammer", "builders-workshop", "frenchies", "florafauna"],
+      "scenario": "practice-worlds",
+      "expect": "Workbench verifies standalone artifacts, exercises, fresh kits, bounded resets and isolated Quick Play. Riverside exports its own Creative yard under the installed pack hash. Stale or unmarked saves fail closed."
+    },
+    {
       "id": "riverside-gameplay-updates",
       "type": "pack",
       "projects": ["minecraft-workspace", "riverside", "hammer", "builders-workshop", "frenchies", "florafauna"],

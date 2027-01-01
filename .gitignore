@@ -6,3 +6,4 @@ __pycache__/
 /workspace/.tools/
 /workspace/.locks/
 /workspace/.workbench/
+/workspace-config-worktrees/

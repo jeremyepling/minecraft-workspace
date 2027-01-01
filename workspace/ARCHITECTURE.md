@@ -18,7 +18,7 @@ Workbench stores [handoffs and engineering notes](docs/workbench.md#feature-hand
 
 [Workbench](docs/workbench.md) indexes feature decisions, parity runs and saved evidence locally. Its [scheduler](docs/decisions/007-workbench-scheduler.md) dispatches independent checks through the existing locks. The owning test runners still decide whether a check passed.
 
-Use [Field Day](docs/test-worlds.md) to generate independent worlds. The recipe separates the loaded mods from the selected test areas. [Triage and planning](docs/workbench.md#failure-triage) associate reviewed comparisons with archived failures and suggest checks without dispatching them.
+Use [Practice Worlds](docs/test-worlds.md) to generate independent worlds. [Local enrollment](docs/decisions/016-practice-worlds.md) isolates main builds, gameplay reviews and the Riverside pack. The recipe separates the loaded mods from the selected test areas. [Triage and planning](docs/workbench.md#failure-triage) associate reviewed comparisons with archived failures and suggest checks without dispatching them.
 
 Start with [ecosystem.json](ecosystem.json). Each project declares a purpose, repository, working branch, relative checkout and packaging policy. Each contract names participants, an observable result and a repeatable scenario. Target versions live in each checkout. A toolkit consumer’s module selection, namespace and revision come from its pinned properties. Never copy a list of current SHAs into this guide.
 

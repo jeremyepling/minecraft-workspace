@@ -1,0 +1,761 @@
+{
+  "schema": 1,
+  "worlds": {
+    "hammer": {
+      "name": "Hammer Proving Grounds",
+      "stations": [
+        {
+          "id": "quarry",
+          "title": "Quarry",
+          "origin": [0, 64, -8],
+          "keywords": ["wheel", "mode", "shape", "favorite", "walkable", "quarry", "mining", "tunnel", "torch", "preview"],
+          "risks": ["interaction", "irreversible"],
+          "kit": ["hammer:hammer", "hammer:resonant_hammer", "hammer:tempest_hammer", "minecraft:torch 32", "minecraft:cobblestone 64", "minecraft:stone 64", "minecraft:iron_pickaxe"],
+          "supplies": ["minecraft:coal 16", "minecraft:stick 16", "minecraft:lantern 8"],
+          "plots": [
+            {
+              "block": "minecraft:stone",
+              "bounds": [-5, 64, -11, 5, 70, -5]
+            },
+            {
+              "block": "minecraft:iron_ore",
+              "bounds": [-1, 65, -5, 1, 65, -5]
+            }
+          ],
+          "variants": [
+            {
+              "action": "Hold C. Aim at Walkable. Release.",
+              "expect": "Mine low for a 3 high tunnel, 5 deep."
+            },
+            {
+              "action": "Pick 3x3. Hit the middle ore.",
+              "expect": "A square opens around the ore."
+            }
+          ],
+          "retry": "Reset. Tap C twice for Single Block."
+        },
+        {
+          "id": "veins",
+          "title": "Ore strike",
+          "origin": [20, 64, -8],
+          "keywords": ["vein", "scan", "ore", "strike", "throw", "charge", "seismic", "diamond", "loot"],
+          "risks": ["interaction", "irreversible", "persistence"],
+          "kit": ["hammer:resonant_hammer", "hammer:tempest_hammer", "minecraft:diamond_ore 16", "minecraft:deepslate_diamond_ore 16", "minecraft:stone 32"],
+          "supplies": ["minecraft:iron_ore 16", "minecraft:deepslate_iron_ore 16"],
+          "plots": [
+            {
+              "block": "minecraft:stone",
+              "bounds": [-5, 64, -11, 5, 68, -8]
+            },
+            {
+              "block": "minecraft:diamond_ore",
+              "bounds": [-4, 65, -8, -2, 65, -8]
+            },
+            {
+              "block": "minecraft:deepslate_diamond_ore",
+              "bounds": [-1, 65, -8, 0, 65, -8]
+            },
+            {
+              "block": "minecraft:gold_ore",
+              "bounds": [3, 66, -10, 3, 68, -10]
+            }
+          ],
+          "variants": [
+            {
+              "action": "C: Scan. Stand and right-click.",
+              "expect": "Gold lights up behind stone."
+            },
+            {
+              "action": "C: Throw. Hold use on ore, release.",
+              "expect": "A charged hit returns loot in Survival."
+            }
+          ],
+          "retry": "Reset. Hold tool to recharge."
+        },
+        {
+          "id": "stairs",
+          "title": "Gap crossing",
+          "origin": [40, 64, -8],
+          "keywords": ["stairs", "staircase", "cobblestone", "gap", "headroom"],
+          "risks": ["interaction", "irreversible"],
+          "kit": ["hammer:hammer", "minecraft:cobblestone 64", "minecraft:cobblestone_stairs 32", "minecraft:torch 32", "minecraft:stone 64"],
+          "supplies": ["minecraft:iron_pickaxe", "minecraft:ladder 12"],
+          "plots": [
+            {
+              "block": "minecraft:stone",
+              "bounds": [-3, 64, -11, 3, 70, -9]
+            },
+            {
+              "block": "minecraft:stone",
+              "bounds": [-3, 64, -5, 3, 65, -5]
+            },
+            {
+              "block": "minecraft:air",
+              "bounds": [-3, 63, -8, 3, 63, -6]
+            }
+          ],
+          "variants": [
+            {
+              "action": "C: Stairs Up. Aim low. Mine.",
+              "expect": "Teal steps span the gap."
+            },
+            {
+              "action": "Reset. Mine across the gap.",
+              "expect": "Look for clear headroom above."
+            }
+          ],
+          "retry": "Reset. Aim at the low edge."
+        },
+        {
+          "id": "forge",
+          "title": "Forge",
+          "origin": [60, 64, -8],
+          "keywords": ["upgrade", "smithing", "forge", "grindstone", "speed", "adaptive", "instabreak", "enchantment", "efficiency", "fortune", "silk"],
+          "risks": ["persistence", "irreversible"],
+          "kit": ["hammer:hammer", "hammer:resonance_core", "hammer:tempest_core", "hammer:resonant_hammer", "hammer:tempest_hammer", "minecraft:lapis_lazuli 32"],
+          "supplies": ["minecraft:diamond 8", "minecraft:iron_ingot 32", "minecraft:stick 16"],
+          "plots": [
+            {
+              "block": "minecraft:smithing_table",
+              "bounds": [-2, 64, -5, -2, 64, -5]
+            },
+            {
+              "block": "minecraft:grindstone",
+              "bounds": [0, 64, -5, 0, 64, -5]
+            },
+            {
+              "block": "minecraft:anvil",
+              "bounds": [2, 64, -5, 2, 64, -5]
+            },
+            {
+              "block": "minecraft:dirt",
+              "bounds": [-4, 64, -10, 4, 65, -8]
+            }
+          ],
+          "variants": [
+            {
+              "action": "Smith tool + core. No template.",
+              "expect": "Resonant gets Adaptive speed."
+            },
+            {
+              "action": "C: Settings. Try Tempest on dirt.",
+              "expect": "Instabreak is a faster option."
+            }
+          ],
+          "retry": "Take a new tool from supplies."
+        },
+        {
+          "id": "summit",
+          "title": "Summit",
+          "origin": [80, 64, -8],
+          "keywords": ["surface", "teleport", "tempest", "slam", "lightning", "ability", "traversal"],
+          "risks": ["interaction"],
+          "kit": ["hammer:tempest_hammer", "minecraft:stone 64", "minecraft:ladder 16", "minecraft:cobblestone 32"],
+          "supplies": ["minecraft:torch 32", "minecraft:scaffolding 16"],
+          "plots": [
+            {
+              "block": "minecraft:stone",
+              "bounds": [-3, 68, -10, 3, 68, -5]
+            },
+            {
+              "block": "minecraft:stone",
+              "bounds": [-3, 64, -10, -3, 67, -10]
+            },
+            {
+              "block": "minecraft:stone",
+              "bounds": [3, 64, -10, 3, 67, -10]
+            }
+          ],
+          "variants": [
+            {
+              "action": "C: Surface. Use under roof.",
+              "expect": "Land on top with room to stand."
+            },
+            {
+              "action": "Use again in open sky.",
+              "expect": "No safe roof means no move."
+            }
+          ],
+          "retry": "Step outside the rim. Reset."
+        }
+      ]
+    },
+    "block_and_brush": {
+      "name": "Block & Brush Workshop",
+      "stations": [
+        {
+          "id": "studio",
+          "title": "Paint studio",
+          "origin": [0, 64, -8],
+          "keywords": ["paintbrush", "brush", "blend", "palette", "preset", "color", "shuffle", "runoff", "stroke", "texture", "wall"],
+          "risks": ["interaction", "irreversible", "persistence"],
+          "kit": ["block_and_brush:paintbrush", "block_and_brush:mallet", "block_and_brush:sculptors_chisel", "block_and_brush:architects_sketchbook", "block_and_brush:architects_camera", "minecraft:red_wool 32", "minecraft:white_wool 64", "minecraft:oak_planks 64"],
+          "supplies": ["minecraft:blue_wool 32", "minecraft:cut_copper 32", "minecraft:granite 32"],
+          "plots": [
+            {
+              "block": "minecraft:white_wool",
+              "bounds": [-5, 64, -7, -1, 67, -7]
+            },
+            {
+              "block": "minecraft:cut_copper",
+              "bounds": [1, 64, -7, 5, 67, -7]
+            }
+          ],
+          "variants": [
+            {
+              "action": "Aim at wool. J. Red wool. Apply.",
+              "expect": "See red. Press U to undo."
+            },
+            {
+              "action": "J on copper. Shuffle Blend.",
+              "expect": "Compare live colors before Apply."
+            }
+          ],
+          "retry": "Esc to cancel. U or reset here."
+        },
+        {
+          "id": "hut",
+          "title": "Roof bench",
+          "origin": [20, 64, -8],
+          "keywords": ["mallet", "outline", "path", "extrude", "roof", "gable", "circle", "break", "hut"],
+          "risks": ["interaction", "irreversible"],
+          "kit": ["block_and_brush:mallet", "minecraft:white_wool 64", "minecraft:oak_planks 64", "block_and_brush:paintbrush", "minecraft:oak_stairs 64"],
+          "supplies": ["minecraft:white_wool 64", "minecraft:red_wool 32"],
+          "plots": [
+            {
+              "block": "minecraft:white_wool",
+              "bounds": [-2, 64, -7, 2, 64, -7]
+            },
+            {
+              "block": "minecraft:gold_block",
+              "bounds": [-2, 63, -7, 2, 63, -7]
+            }
+          ],
+          "variants": [
+            {
+              "action": "C: Extrude. Left on top. Scroll +3.",
+              "expect": "Right-click for a wall 4 high."
+            },
+            {
+              "action": "Roof: left on both top ends.",
+              "expect": "Check gable. Right to build."
+            }
+          ],
+          "retry": "Press U twice or use Reset."
+        },
+        {
+          "id": "copy",
+          "title": "Copy window",
+          "origin": [40, 64, -8],
+          "keywords": ["sketchbook", "copy", "move", "cut", "paste", "blueprint", "window", "flip", "rotate", "selection"],
+          "risks": ["interaction", "irreversible", "persistence"],
+          "kit": ["block_and_brush:architects_sketchbook", "block_and_brush:mallet", "minecraft:oak_planks 64", "minecraft:glass 32", "minecraft:oak_stairs 32"],
+          "supplies": ["minecraft:stone_bricks 64", "minecraft:glass_pane 32"],
+          "plots": [
+            {
+              "block": "minecraft:oak_planks",
+              "bounds": [-5, 64, -7, -3, 66, -7]
+            },
+            {
+              "block": "minecraft:glass",
+              "bounds": [-4, 65, -7, -4, 65, -7]
+            },
+            {
+              "block": "minecraft:gold_block",
+              "bounds": [1, 63, -7, 3, 63, -7]
+            }
+          ],
+          "variants": [
+            {
+              "action": "Copy: left on corners. Right.",
+              "expect": "Paste opens with a preview."
+            },
+            {
+              "action": "Aim at gold. Right-click.",
+              "expect": "A second window appears."
+            }
+          ],
+          "retry": "U to undo. Paste once more."
+        },
+        {
+          "id": "meadow",
+          "title": "Meadow",
+          "origin": [60, 64, -8],
+          "keywords": ["chisel", "sculpt", "branch", "trail", "form", "cluster", "tree", "leaves"],
+          "risks": ["interaction", "irreversible"],
+          "kit": ["block_and_brush:sculptors_chisel", "minecraft:oak_log 32", "minecraft:oak_leaves 64", "minecraft:gravel 64", "minecraft:moss_block 64"],
+          "supplies": ["minecraft:cherry_log 32", "minecraft:cherry_leaves 64"],
+          "plots": [
+            {
+              "block": "minecraft:oak_log",
+              "bounds": [-3, 64, -8, -3, 65, -8]
+            },
+            {
+              "block": "minecraft:grass_block",
+              "bounds": [1, 64, -11, 4, 64, -8]
+            }
+          ],
+          "variants": [
+            {
+              "action": "C: Branch. Left on log. Aim up.",
+              "expect": "Right-click adds a limb."
+            },
+            {
+              "action": "C: Trail. Left on turf. Aim uphill.",
+              "expect": "Right-click lays a path."
+            }
+          ],
+          "retry": "U removes the last change."
+        },
+        {
+          "id": "history",
+          "title": "Undo yard",
+          "origin": [80, 64, -8],
+          "keywords": ["history", "undo", "redo", "material", "storage", "transaction", "refund", "attachment", "cover", "rollback", "occupant", "placement"],
+          "risks": ["persistence", "irreversible", "multiplayer"],
+          "kit": ["block_and_brush:mallet", "block_and_brush:paintbrush", "minecraft:oak_planks 32", "minecraft:white_wool 16", "minecraft:red_wool 16", "minecraft:shulker_box"],
+          "supplies": ["minecraft:oak_slab 16", "minecraft:dandelion 8", "minecraft:torch 8"],
+          "plots": [
+            {
+              "block": "minecraft:dandelion",
+              "bounds": [-2, 64, -7, 2, 64, -7]
+            },
+            {
+              "block": "minecraft:stone_bricks",
+              "bounds": [-4, 63, -7, -3, 63, -7]
+            },
+            {
+              "block": "minecraft:stone_bricks",
+              "bounds": [3, 63, -7, 4, 63, -7]
+            }
+          ],
+          "variants": [
+            {
+              "action": "Offhand wood. Outline: Path.",
+              "expect": "Left to right across flowers."
+            },
+            {
+              "action": "Press U. Try Redo on C.",
+              "expect": "Flowers return on undo only."
+            }
+          ],
+          "retry": "U before reset to clear edits."
+        },
+        {
+          "id": "view",
+          "title": "Viewfinder",
+          "origin": [100, 64, -8],
+          "keywords": ["camera", "lens", "grayscale", "photo", "tripod", "view"],
+          "risks": ["interaction", "persistence"],
+          "kit": ["block_and_brush:architects_camera", "block_and_brush:camera_grayscale_lens", "block_and_brush:camera_clear_lens", "block_and_brush:mallet", "minecraft:blue_wool 32"],
+          "supplies": ["minecraft:red_wool 32", "minecraft:yellow_wool 32"],
+          "plots": [
+            {
+              "block": "minecraft:blue_wool",
+              "bounds": [-4, 64, -8, -3, 66, -8]
+            },
+            {
+              "block": "minecraft:red_wool",
+              "bounds": [-1, 64, -8, 0, 68, -8]
+            },
+            {
+              "block": "minecraft:yellow_wool",
+              "bounds": [2, 64, -8, 3, 65, -8]
+            }
+          ],
+          "variants": [
+            {
+              "action": "Left to fly. C: Grayscale.",
+              "expect": "Check the three gray tones."
+            },
+            {
+              "action": "Right to save. Walk away.",
+              "expect": "A marker shows the saved view."
+            }
+          ],
+          "retry": "Esc cancels a new view."
+        }
+      ]
+    },
+    "frenchies": {
+      "name": "Frenchies Training Grounds",
+      "stations": [
+        {
+          "id": "kennel",
+          "title": "Kennel",
+          "origin": [0, 64, -80],
+          "keywords": ["adopt", "bed", "tame", "whistle", "recall", "roster", "owner", "coat", "rescue", "follow", "catch up"],
+          "risks": ["interaction", "persistence", "multiplayer"],
+          "kit": ["frenchies:frenchie_spawn_egg", "minecraft:bone 32", "frenchies:frenchie_whistle", "frenchies:dog_bed", "frenchies:squeaky_toy", "frenchies:bubble_toy", "frenchies:front_pack", "minecraft:lead"],
+          "supplies": ["minecraft:cooked_chicken 16", "minecraft:name_tag", "minecraft:anvil", "minecraft:oak_planks 8", "minecraft:white_wool 8", "minecraft:red_wool 8"],
+          "plots": [
+            {
+              "block": "minecraft:red_wool",
+              "bounds": [-2, 63, -8, 2, 63, -6]
+            },
+            {
+              "block": "minecraft:oak_planks",
+              "bounds": [-3, 64, -9, 3, 64, -9]
+            },
+            {
+              "block": "minecraft:oak_planks",
+              "bounds": [-3, 64, -8, -3, 64, -6]
+            },
+            {
+              "block": "minecraft:oak_planks",
+              "bounds": [3, 64, -8, 3, 64, -6]
+            }
+          ],
+          "variants": [
+            {
+              "action": "Use egg on red. Feed bones.",
+              "expect": "Tame one dog. Walk outside."
+            },
+            {
+              "action": "Crouch-use whistle. Call again.",
+              "expect": "Same dog comes back to you."
+            }
+          ],
+          "retry": "Lead dog out. Reuse this dog."
+        },
+        {
+          "id": "fetch",
+          "title": "Fetch lane",
+          "origin": [20, 64, -80],
+          "keywords": ["fetch", "toy", "squeak", "bubble", "play", "swim", "pickup", "pond", "outfit"],
+          "risks": ["interaction"],
+          "kit": ["frenchies:squeaky_toy", "frenchies:bubble_toy", "frenchies:frenchie_whistle", "frenchies:frenchie_spawn_egg", "minecraft:bone 32", "minecraft:lead"],
+          "supplies": ["frenchies:toy_basket", "minecraft:slime_ball 8", "minecraft:orange_wool 8"],
+          "plots": [
+            {
+              "block": "minecraft:water",
+              "bounds": [-4, 63, -10, -1, 63, -6]
+            },
+            {
+              "block": "minecraft:oak_slab",
+              "bounds": [2, 64, -9, 4, 64, -9]
+            }
+          ],
+          "variants": [
+            {
+              "action": "Tame dog. Hold use. Toss toy.",
+              "expect": "Watch the dog swim to fetch."
+            },
+            {
+              "action": "Use empty hand. Toss by slab.",
+              "expect": "One toy comes back each time."
+            }
+          ],
+          "retry": "Call dog out. Collect toy."
+        },
+        {
+          "id": "post",
+          "title": "Mail room",
+          "origin": [40, 64, -80],
+          "keywords": ["mailbox", "courier", "delivery", "bundle", "redstone", "comparator", "mail", "parcel", "send"],
+          "risks": ["irreversible", "persistence", "multiplayer"],
+          "kit": ["frenchies:mailbox", "minecraft:bundle", "minecraft:diamond 3", "frenchies:frenchie_whistle", "frenchies:frenchie_spawn_egg", "minecraft:bone 32", "minecraft:comparator"],
+          "supplies": ["minecraft:redstone_lamp", "minecraft:redstone 16", "minecraft:lever"],
+          "plots": [
+            {
+              "block": "minecraft:gold_block",
+              "bounds": [0, 63, -7, 0, 63, -7]
+            },
+            {
+              "block": "minecraft:redstone_lamp",
+              "bounds": [1, 64, -7, 1, 64, -7]
+            },
+            {
+              "block": "minecraft:stone",
+              "bounds": [-1, 63, -7, -1, 63, -4]
+            }
+          ],
+          "variants": [
+            {
+              "action": "Mailbox on gold. Tame a dog.",
+              "expect": "Fill bundle. Use on dog. Pick your box."
+            },
+            {
+              "action": "See lamp. Take your mail.",
+              "expect": "Lamp goes dark. One bundle."
+            }
+          ],
+          "retry": "Empty box. Remove before reset."
+        },
+        {
+          "id": "agility",
+          "title": "Agility",
+          "origin": [60, 64, -80],
+          "keywords": ["agility", "baton", "course", "hoop", "hurdle", "race", "obstacle"],
+          "risks": ["interaction"],
+          "kit": ["frenchies:agility_baton", "frenchies:agility_hurdle", "frenchies:agility_hoop", "frenchies:agility_tunnel", "frenchies:frenchie_spawn_egg", "minecraft:bone 32", "frenchies:frenchie_whistle"],
+          "supplies": ["frenchies:agility_weave", "frenchies:agility_ramp", "minecraft:lead"],
+          "plots": [
+            {
+              "block": "minecraft:cyan_wool",
+              "bounds": [-4, 63, -7, -4, 63, -7]
+            },
+            {
+              "block": "minecraft:cyan_wool",
+              "bounds": [0, 63, -7, 0, 63, -7]
+            },
+            {
+              "block": "minecraft:cyan_wool",
+              "bounds": [4, 63, -7, 4, 63, -7]
+            }
+          ],
+          "variants": [
+            {
+              "action": "Hurdles on cyan. Use baton in order.",
+              "expect": "Tame dog. Use baton on dog to run."
+            },
+            {
+              "action": "Use baton on dog mid-run.",
+              "expect": "Dog stops and follows again."
+            }
+          ],
+          "retry": "Sneak-baton to start a route."
+        },
+        {
+          "id": "copilot",
+          "title": "Copilot",
+          "origin": [80, 64, -80],
+          "keywords": ["carry", "front pack", "winged", "boat", "passenger", "helmet", "travel", "elytra", "gear", "backpack"],
+          "risks": ["interaction", "persistence"],
+          "kit": ["frenchies:front_pack", "frenchies:winged_front_pack", "minecraft:oak_boat", "frenchies:frenchie_spawn_egg", "minecraft:bone 32", "frenchies:frenchie_whistle", "minecraft:lead"],
+          "supplies": ["minecraft:firework_rocket 16", "minecraft:blue_dye 8"],
+          "plots": [
+            {
+              "block": "minecraft:water",
+              "bounds": [-4, 63, -10, 4, 63, -5]
+            },
+            {
+              "block": "minecraft:oak_planks",
+              "bounds": [-4, 63, -5, -1, 63, -5]
+            }
+          ],
+          "variants": [
+            {
+              "action": "Tame dog. Row with follower.",
+              "expect": "Dog sits in bow with vest."
+            },
+            {
+              "action": "Dismount. Wear pack. Dog menu: Carry.",
+              "expect": "Check passenger on your chest."
+            }
+          ],
+          "retry": "Put dog down. Remove boat."
+        }
+      ]
+    },
+    "florafauna": {
+      "name": "FloraFauna Gardens",
+      "stations": [
+        {
+          "id": "bloom",
+          "title": "First bloom",
+          "origin": [0, 64, -8],
+          "keywords": ["bloom", "onboarding", "pollen", "contact", "bind", "bond", "symbiote", "cocoon", "progression"],
+          "risks": ["interaction", "persistence"],
+          "kit": ["florafauna:resonant_bloom", "minecraft:oak_planks 16", "minecraft:white_wool 16", "minecraft:crafting_table", "minecraft:dandelion 16", "minecraft:bone_meal 32", "minecraft:apple 8"],
+          "supplies": ["florafauna:cocoon_chamber", "florafauna:resonant_bloom 4"],
+          "plots": [
+            {
+              "block": "florafauna:resonant_bloom",
+              "bounds": [-3, 64, -7, -3, 64, -7]
+            },
+            {
+              "block": "florafauna:resonant_bloom",
+              "bounds": [3, 64, -7, 3, 64, -7]
+            },
+            {
+              "block": "minecraft:crafting_table",
+              "bounds": [0, 64, -9, 0, 64, -9]
+            }
+          ],
+          "variants": [
+            {
+              "action": "Survival: break a bloom. Eat one.",
+              "expect": "Two pollen. One left for craft."
+            },
+            {
+              "action": "Add wool and plank. Use chamber.",
+              "expect": "Choose Bind to start your bond."
+            }
+          ],
+          "retry": "Fresh save for first hint."
+        },
+        {
+          "id": "roots",
+          "title": "Root beds",
+          "origin": [20, 64, -8],
+          "keywords": ["threadroot", "harvest", "garden", "bone meal", "growth", "craft", "plant"],
+          "risks": ["interaction"],
+          "kit": ["florafauna:threadroot", "minecraft:bone_meal 32", "minecraft:dandelion 16", "florafauna:symbiotic_pollen 8", "minecraft:oak_planks 32"],
+          "supplies": ["minecraft:iron_ingot 16", "minecraft:copper_ingot 16", "minecraft:string 16"],
+          "plots": [
+            {
+              "block": "minecraft:water",
+              "bounds": [0, 63, -10, 0, 63, -5]
+            },
+            {
+              "block": "minecraft:dirt",
+              "bounds": [-4, 63, -10, -1, 63, -5]
+            },
+            {
+              "block": "florafauna:threadroot",
+              "bounds": [3, 64, -7, 3, 64, -7]
+            }
+          ],
+          "variants": [
+            {
+              "action": "Plant root. Use bone meal.",
+              "expect": "Harvest extra. Root remains."
+            },
+            {
+              "action": "Mix pollen + dandelion.",
+              "expect": "Two roots for the next bed."
+            }
+          ],
+          "retry": "Plant on dirt or grass."
+        },
+        {
+          "id": "intake",
+          "title": "Item intake",
+          "origin": [40, 64, -8],
+          "keywords": ["item input", "intake", "storage", "anchor", "relay", "buffer", "link", "chest", "automation"],
+          "risks": ["persistence", "irreversible", "multiplayer"],
+          "kit": ["florafauna:storage_anchor", "florafauna:item_input", "minecraft:chest", "minecraft:diamond 3", "florafauna:field_relay", "minecraft:iron_pickaxe"],
+          "supplies": ["minecraft:cobblestone 64", "minecraft:hopper 4"],
+          "plots": [
+            {
+              "block": "minecraft:gold_block",
+              "bounds": [-2, 63, -7, -2, 63, -7]
+            },
+            {
+              "block": "minecraft:iron_block",
+              "bounds": [2, 63, -7, 2, 63, -7]
+            },
+            {
+              "block": "minecraft:copper_block",
+              "bounds": [3, 63, -7, 3, 63, -7]
+            }
+          ],
+          "variants": [
+            {
+              "action": "Input on gold. Anchor by chest.",
+              "expect": "Empty hand on input to pair."
+            },
+            {
+              "action": "Drop a diamond by input. Wait.",
+              "expect": "One diamond in chest. Rejoin."
+            }
+          ],
+          "retry": "Unpair. Move gear off plot."
+        },
+        {
+          "id": "pens",
+          "title": "Barrier pens",
+          "origin": [60, 64, -8],
+          "keywords": ["mob barrier", "filter", "pen", "containment", "gecko", "animal", "cow"],
+          "risks": ["interaction", "persistence", "multiplayer"],
+          "kit": ["florafauna:mob_barrier 16", "florafauna:gecko_spawn_egg", "minecraft:cow_spawn_egg", "minecraft:wheat 16", "minecraft:iron_pickaxe", "minecraft:lead"],
+          "supplies": ["minecraft:oak_fence 32", "florafauna:containment_chamber"],
+          "plots": [
+            {
+              "block": "minecraft:oak_fence",
+              "bounds": [-4, 64, -10, 4, 64, -10]
+            },
+            {
+              "block": "minecraft:oak_fence",
+              "bounds": [-4, 64, -9, -4, 64, -6]
+            },
+            {
+              "block": "minecraft:oak_fence",
+              "bounds": [4, 64, -9, 4, 64, -6]
+            },
+            {
+              "block": "minecraft:white_wool",
+              "bounds": [-3, 63, -6, 3, 63, -6]
+            }
+          ],
+          "variants": [
+            {
+              "action": "Place barriers along wool.",
+              "expect": "Hold one for outlines. Walk through."
+            },
+            {
+              "action": "Sneak-use one on a barrier.",
+              "expect": "Copy filter at no cost."
+            }
+          ],
+          "retry": "Move pets out. Mine barriers."
+        },
+        {
+          "id": "pods",
+          "title": "Mining pods",
+          "origin": [80, 64, -8],
+          "keywords": ["mining", "pod", "feral", "hardened", "hopper"],
+          "risks": ["irreversible", "persistence"],
+          "kit": ["florafauna:tier1_mining_anchor", "florafauna:tier2_mining_anchor", "minecraft:iron_pickaxe", "minecraft:hopper", "minecraft:chest", "minecraft:stone 32"],
+          "supplies": ["minecraft:diamond_pickaxe", "minecraft:cobblestone 32"],
+          "plots": [
+            {
+              "block": "minecraft:stone",
+              "bounds": [-4, 64, -8, -2, 64, -8]
+            },
+            {
+              "block": "minecraft:stone",
+              "bounds": [2, 64, -8, 4, 64, -8]
+            },
+            {
+              "block": "minecraft:gold_block",
+              "bounds": [-1, 63, -8, 1, 63, -8]
+            }
+          ],
+          "variants": [
+            {
+              "action": "Anchor by rock. Mine in Survival.",
+              "expect": "Check new pod with empty hand."
+            },
+            {
+              "action": "Break feral vs hardened pods.",
+              "expect": "Feral spills. Hardened keeps."
+            }
+          ],
+          "retry": "Collect pods and gear first."
+        },
+        {
+          "id": "dash",
+          "title": "Dash landing",
+          "origin": [100, 64, -8],
+          "keywords": ["dash", "sprint", "jump", "fall", "landing", "ability", "turn", "movement"],
+          "risks": ["interaction", "persistence"],
+          "kit": ["florafauna:cocoon_chamber", "florafauna:symbiotic_pollen 4", "minecraft:ladder 12", "minecraft:hay_block 8", "minecraft:apple 8"],
+          "supplies": ["minecraft:stone 64", "minecraft:water_bucket"],
+          "plots": [
+            {
+              "block": "minecraft:stone",
+              "bounds": [-3, 64, -11, 3, 67, -9]
+            },
+            {
+              "block": "minecraft:lime_wool",
+              "bounds": [-3, 63, -5, 3, 63, -4]
+            }
+          ],
+          "variants": [
+            {
+              "action": "Bind first. Earn Dash by sprint jumps.",
+              "expect": "Survival: aim at green. Dash."
+            },
+            {
+              "action": "Turn and dash off ledge.",
+              "expect": "First landing costs no hearts."
+            }
+          ],
+          "retry": "Fly up again in Creative."
+        }
+      ]
+    }
+  }
+}

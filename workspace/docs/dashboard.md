@@ -10,26 +10,33 @@ Edit the shared template and map in `workspace/dashboard/worker`. Keep PC-only c
 
 From the installed workspace, `python -B tools/workbench.py refresh` regenerates the local page. In a feature checkout run the dashboard and site tests in workspace/tests, then [the JavaScript checks](../dashboard/README.md). Commit UI changes on a named branch. Merge after the checks pass. Install Workbench as usual for local tools, watcher or compiler changes. Only the shared template, map script and map CSS are UI release inputs.
 
-## Playtest a gameplay review
+## Practice Worlds
 
-On the Workbench PC, choose **Playtest** under Overview, Needs you or the review details. The browser may ask to open Minecraft Workbench. Allow it to hand the review to Modrinth Quick Play. The link opens a dedicated Creative Field Day save in the 1.21.1 NeoForge preview. Save and Quit to keep progress. The same build resumes that save. Each new build gets its own copy.
+On the local Overview, choose **Launch** next to a world to play its verified main build. Open the world name for exercises, equipment, instructions, retry steps and missing stations. The separate **Playtest** button on a review starts that feature's exercise. Save and Quit to resume. A changed build or exercise gets a fresh save. The old save and personal profiles stay intact. The hosted dashboard has neither control.
 
-Close an active preview before retrying. If a link expires, refresh the page. If the preview, jar, save or helper is missing, use the linked feature conversation to request a refreshed handoff. A link on another device cannot remotely start the PC. The owner-only page sends no commands to a local web server.
+The [practice guide](test-worlds.md) shows the physical controls. Open a station to see the priority calculation. A player request carries 12 points, a manual failure 12, a failure in the history 8, irreversible edits 5, persistence and multiplayer 4 each, a known regression 4, linked changes and outstanding manual checks 3 each, interaction or missing automated checks 2 each. Matching names suggest related work. A passing JUnit class cannot prove the full exercise. Only a separate personal observation counts as a manual result.
+
+Use the installed workspace for these commands. The plan and draft commands are read-only. See [station authoring](practice-stations.md) for a worked example. Record a result only after observing that exact build and world.
+
+```powershell
+python -B tools/workbench_practice.py plan
+python -B tools/workbench_practice.py draft hammer feature/example
+python -B tools/workbench_practice.py record hammer quarry pass --revision $fullMainRevision --note 'Walkable cut matched the preview.'
+python -B tools/workbench_practice.py refresh --mod hammer
+```
+
+**Minecraft Workbench Site Sync** checks one environment per cycle, waiting three minutes between attempts. The worker uses the least recently checked environment and logs locally to `.workbench/practice.log`. Run refresh without a mod for immediate catch-up. Standalone server templates belong under `manual-playtests/frenchies-field-day/runtimes/<game>-<loader>` with the accepted EULA and matching libraries. Existing 1.21.1 NeoForge and 26.3 Fabric templates are also recognized. Fabric needs its API in mods. Missing servers appear with the exact version in each expanded record. No server or pack is downloaded.
 
 ### Hand off a gameplay review
 
-Run `handoff` from the installed workspace for an explicitly requested standalone gameplay preview. Use the passing parity queue ID for the clean feature checkout and supply the final player action and expected result. Run it again when a new revision is ready, even when the mod version and jar filename are unchanged.
+Use a passing clean 1.21.1 NeoForge parity queue ID and the final action and expected result. The handoff selects the station from the ask and feature title. Specify `--exercise` to choose it directly. Either pass a matching closed `--archive`, pass a configured `--runtime`, or omit both for automatic preparation. Re-run with the new ID after each feature revision.
 
 ```powershell
-python -B tools/workbench_playtest.py handoff $parityJob --ask 'Place a wall and confirm the preview matches the result.' --archive $closedArchive
-python -B tools/workbench_playtest.py handoff $parityJob --ask 'Place a wall and confirm the preview matches the result.' --runtime $standaloneServer
+python -B tools/workbench_playtest.py handoff $parityJob --exercise hut --ask 'Place the roof and check the outline.'
+python -B tools/workbench_playtest.py check $playtestLink
 ```
 
-1. Use one world input. `--archive` takes a closed standalone Field Day archive with the exact parity jar and installed NeoForge patch. `--runtime` builds that archive through a protected headless check using a [configured standalone server](test-worlds.md#build-for-a-workbench-review). The preview can contain companion mods. Additional Field Day providers require a separate integration test.
-2. The command registers the current user's URI handler, installs the verified jar in the 1.21.1 NeoForge preview, records the final gameplay review, enrolls its matching save and refreshes Workbench. It checks the resulting button and dry-runs its target without opening a client. Ordinary `track` and `refresh` never run this workflow.
-3. Report the preview ready after `handoff` prints `Playtest ready` with the verified link. A missing or stale button blocks that report. Give the concrete blocker and next step if the handoff fails. If a later review edit expires the link, rerun the handoff with the final request. Use `python -B tools/workbench_playtest.py check $playtestLink` to dry-run an existing link again.
-
-A changed review, new enrollment or changed checkout expires the previous link. Re-enrolling the same build keeps its marked save. Quick Play rechecks the installed build, profile activity, world identity, lock and game version, and holds the jar open during startup for up to three minutes. If the save never locks, check Modrinth before retrying. The URI accepts one opaque reference. Paths, Modrinth instance keys, jar hashes and the launch command stay on the PC.
+Report ready only after the command prints `Playtest ready` with the verified link. A changed review or worktree expires the previous link. If the profile is busy, close it and retry. For a stale or missing save, inspect the [enrollment rules](decisions/016-practice-worlds.md) and rerun preparation. Never replace an unmarked save. Ordinary dashboard refresh and browser links cannot prepare worlds.
 
 ## Automatic delivery
 

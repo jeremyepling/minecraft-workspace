@@ -55,8 +55,8 @@ class FixtureTest(unittest.TestCase):
                       functions=["practice:kits"], installedJars=sorted(self.jars), jarSha512=self.jars)
         recipe.update(changes)
         with zipfile.ZipFile(archive or self.archive, "w") as z:
-            z.writestr("Field Day/level.dat", b"test")
-            z.writestr("Field Day/world-recipe.json", json.dumps(recipe))
+            z.writestr(recipe["name"] + "/level.dat", b"test")
+            z.writestr(recipe["name"] + "/world-recipe.json", json.dumps(recipe))
 
     def test_read_only_report_never_substitutes_a_combined_or_legacy_world(self):
         for name in ("builders_workshop", "block_and_brush+hammer"):

@@ -11,6 +11,12 @@ const review={mod:'builders-workshop',stage:'review',branch:'feature/example',ti
   playtest:{key,loader:'21.1.268',barrel:0}};
 const keys='baselines benchmarks branches coverage decisions dependencies efficiency explorations integrations jobs knowledge maintenance matrix multiplayer queue receipts regressions releases reports restarts sequenceCases timings triage visuals warnings workflows';
 const data={...Object.fromEntries(keys.split(' ').map(k=>[k,[]])),version:1,asOf:new Date().toISOString(),revisions:{},
+  practice:[{mod:'hammer',name:'Hammer Proving Grounds',revision:review.revision,gaps:[],
+    ready:{key,revision:review.revision,loader:'21.1.268',state:'Ready',targets:{}},
+    exercises:[{title:'Quarry',station:'quarry',origin:[0,64,-8],kit:['hammer:hammer'],priority:9,asks:[],
+      variants:[{action:'Mine the ore.',expect:'A tunnel opens.'}],retry:'Reset Station',changes:[],failures:[],
+      checks:[],reasons:{irreversible:5}}]},
+    {mod:'riverside',name:'Riverside Industrial Yard',gaps:[],exercises:[],ready:{state:'Blocked',key:'../bad'}}],
   features:[review,{...review,id:'ordinary',branch:'feature/ordinary',title:'Other review',playtest:null},
     {...review,id:'stale',branch:'feature/stale',playtest:{stale:true}},
     {...review,id:'unsafe',branch:'feature/unsafe',playtest:{...review.playtest,key:'../other'}},
@@ -29,13 +35,22 @@ for(const [name,html] of [['local',local],['hosted',hosted]]) for(const touch of
   }});
   try{
     const w=dom.window,d=w.document;
+    if(name==='hosted'){
+      assert.equal(d.querySelectorAll('.playtest a,.practice,.launch').length,0);
+      assert.ok(![...d.scripts].some(s=>s.textContent.includes('minecraft-workbench://')));
+      continue;
+    }
+    assert.equal(d.querySelectorAll('.practice a').length,1);
+    assert.equal(d.querySelector('.practice a').href,'minecraft-workbench://practice/'+key);
+    assert.equal(d.querySelectorAll('.practice button:disabled').length,1);
+    assert.match(d.querySelector('.practice').textContent,/Reset Station/);
     function check(selector){
       const section=d.querySelector(selector);
       const links=section.querySelectorAll('.playtest a');
       assert.equal(links.length,1);
       assert.equal(links[0].href,'minecraft-workbench://playtest/'+key);
       assert.equal(links[0].closest('.issue'),null);
-      assert.match(section.textContent,/1\.21\.1 NeoForge 21\.1\.268 preview · Field Day · Creative/);
+      assert.match(section.textContent,/1\.21\.1 NeoForge 21\.1\.268 preview · Practice Worlds · Creative/);
       assert.match(section.textContent,/Barrel at 0 64 17/);
       assert.ok(section.textContent.includes(review.ask));
       links[0].addEventListener('click',event=>event.preventDefault());

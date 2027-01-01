@@ -45,7 +45,7 @@ class WorkbenchTest(unittest.TestCase):
                      "tools/workbench_marketing.py", "tools/workbench_showcase.py", "tools/workbench_dependencies.py",
                      "tools/workbench_production.py", "tools/marketing_library.py",
                      "tools/workbench_campaign.py", "tools/workbench_media_backup.py",
-                     "tools/ecosystem.py", "tools/workbench_metrics.py", "worlds/field-day.json"]:
+                     "tools/ecosystem.py", "tools/workbench_metrics.py", "worlds/field-day.json", "worlds/practice.json", "tools/practice_plan.py", "tools/playtest/practice.py", "tools/workbench_regressions.py"]:
             (self.home / path).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(WORKSPACE / path, self.home / path)
         data = self.home / ".workbench"
@@ -102,7 +102,7 @@ class WorkbenchTest(unittest.TestCase):
         self.assertTrue(catalog["modpack-toolkit"]["checks"])
         self.assertEqual(catalog["wands"]["branch"], "playtest")
         self.assertEqual(catalog["minecraft-toolkit"]["parallel"], "guarded-build")
-        self.assertIsNone(catalog["minecraft-workspace"]["parallel"])
+        self.assertEqual(catalog["minecraft-workspace"]["parallel"], "offline")
         self.assertNotIn("workbench-private-site",catalog)
         with self.assertRaises(ValueError):
             wb.plan("riverside", "Full")

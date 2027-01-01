@@ -263,6 +263,19 @@ main>footer{flex-wrap:wrap;padding:20px var(--inset);gap:4px;color:var(--muted);
  #detail button{flex-wrap:wrap}
 }
 /*@local*/
+.practice{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:12px;padding:12px var(--inset);border-bottom:1px solid var(--line)}
+.practice summary{display:flex;align-items:center;gap:9px;padding:0;min-height:32px}
+.practice summary>span{min-width:0;flex:1}
+.practice .sub{display:block;font-size:12px;line-height:1.55;overflow-wrap:anywhere}
+.practice .launch{margin:0;min-width:86px;justify-content:center;display:inline-flex;align-items:center;height:32px;border-radius:6px;color:var(--bg);background:var(--green);font-size:13px;font-weight:600;text-decoration:none}
+.practice .launch:disabled{background:var(--raised);color:var(--sub);cursor:default}
+.practice .exercise{margin:10px 0 0 22px;padding-left:12px;border-left:2px solid var(--line);font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+.practice .exercise p{margin:4px 0}
+.practice .exercise summary{min-height:24px}
+.practice .exercise code{user-select:all;white-space:normal}
+.practice .exercise ol{padding-left:20px;margin:5px 0}
+.practice .exercise li+li{margin-top:5px}
+@media(max-width:600px){.practice .exercise{margin-left:0}.practice{padding-inline:12px}.practice .launch{min-width:66px}}
 .library{display:flex;align-items:center;gap:10px;margin-top:10px;padding:7px 10px;color:var(--sub);font-weight:500;text-decoration:none;border-radius:6px}
 .library:hover{background:var(--hover);color:var(--fg)}
 .library+small{padding:0 10px 0 36px}
@@ -372,7 +385,7 @@ const scheduled = r => {
   if(r.reason) info.push(r.reason);
   if(r.state==='FAIL') info.push('Inspect the first failure before retrying');
   if(r.state==='SUPERSEDED') info.push('Submit the current revision');
-  return [(names[r.mod]||r.mod)+' / '+({project:(spec.targets||[]).join(', '),parity:spec.scope+' build',prepare:'Field Day copy',verify:'Jar check'})[r.kind],
+  return [(names[r.mod]||r.mod)+' / '+({project:(spec.targets||[]).join(', '),parity:spec.scope+' build',prepare:'Practice copy',verify:'Jar check'})[r.kind],
           r.state,info.join(' · '),r];
 };
 const retried=new Set(data.queue.filter(r=>r.state!=='CANCELLED').map(r=>r.retryOf));
@@ -449,7 +462,7 @@ const views=[
    [...data.sequenceCases.map(r=>[names[r.mod]+' / '+r.case,r.outcome.split(':')[0],
      ['Saved regression',r.revision.slice(0,8),r.actions.join(' → '),date(r.stamp)].join(' · '),r]),
     ...data.explorations.map(exploration)]],
- ['Restarts','Save and multiplayer checks','Each check reopens a private Field Day save. The player count separates station readbacks from ownership and recovery scenarios.',
+ ['Restarts','Save and multiplayer checks','Each check reopens a private practice save. The player count separates station readbacks from ownership and recovery scenarios.',
    data.restarts.map(restart)],
  ['Comparisons','Visuals and performance','Expand a capture pair to inspect both frames. Timings compare 100-tick windows across two runs and exclude startup.',
    [...data.visuals.map(r=>[r.scene,r.status,r.target+' · '+r.changed.toLocaleString()+' of '+r.pixels.toLocaleString()+' pixels changed ('+r.percent+'%)',r]),
@@ -639,6 +652,7 @@ function conversation(f,label){
  link.setAttribute('aria-label',link.title);
  return link;
 }
+/*@local*/
 function playtest(f){
  const p=f.playtest;
  if(f.stage!=='review'||!f.ask||!p) return null;
@@ -651,9 +665,9 @@ function playtest(f){
  const link=text('a','Playtest'), info=text('div','');
  link.href='minecraft-workbench://playtest/'+p.key;
  link.setAttribute('aria-label','Playtest '+titleOf(f));
- const kit=Number.isInteger(p.barrel)?'Barrel at '+p.barrel+' 64 17'+(f.mod==='builders-workshop'?' with the Mallet and Paintbrush. ':'. '):'';
+ const kit=p.station?p.station+' · Ready in hand. ':Number.isInteger(p.barrel)?'Barrel at '+p.barrel+' 64 17'+(f.mod==='builders-workshop'?' with the Mallet and Paintbrush. ':'. '):'';
  const build=text('div','1.21.1 NeoForge '+p.loader+' preview · ');
- build.append(text('span','Field Day · Creative · '+f.revision.slice(0,8)));
+ build.append(text('span',(p.name||'Practice Worlds')+' · Creative · '+f.revision.slice(0,8)));
  info.append(build,
    text('div',kit+'Reopens this build’s world on the Workbench PC.','sub'));
  const help=text('div','','sub');
@@ -663,6 +677,9 @@ function playtest(f){
  box.append(info,link);
  return box;
 }
+/*@hosted*/
+function playtest(){return null}
+/*@end*/
 function showFeature(f){
  openRecord={kind:'feature',mod:f.mod,branch:f.branch,completed:f.stage==='done'?f.id:null};
  openDetail((names[f.mod]||f.mod)+' / '+statusOf(f),titleOf(f));
@@ -786,6 +803,64 @@ function group(label,rows,symbol,style='',expanded=true,empty=''){
  get('#board').append(block);
 }
 /*@local*/
+function practiceRows(q){
+ return (data.practice||[]).filter(r=>(!project.value||project.value===r.mod)&&
+   (!q||JSON.stringify(r).toLowerCase().includes(q))).map(r=>{
+  const state=r.ready, top=r.exercises[0];
+  const box=text('article','','practice'), sheet=text('details',''), head=text('summary','');
+  const title=text('span','');
+  const version=state.revision?.slice(0,8);
+  title.append(text('b',r.name),text('span',[state.state,version,top?'Try '+top.title:state.stations?.join(' · '),
+    r.gaps.length?r.gaps.length+' uncovered':''].filter(Boolean).join(' · '),'sub'));
+  head.append(icon('arrow','chevron'),title);
+  sheet.append(head);
+  if(state.reason)title.append(text('span',state.reason,'sub'));
+  const intro=text('div','','exercise');
+  intro.append(text('b',r.mod==='riverside'?'Riverside pack':'Main · '+names[r.mod]),
+    text('span',['1.21.1 NeoForge '+(state.loader||''),state.jar,state.source&&'Build '+state.source.slice(0,8)].filter(Boolean).join(' · '),'sub'));
+  if(top)intro.append(text('p','Start with the highest priority exercise. Follow the stone path and press Reset Station to try again. Empty the plot and remove personal gear first.'));
+  if(state.stations)intro.append(text('p',state.stations.join(' · ')));
+  sheet.append(intro);
+  for(const gap of r.gaps){
+    const gapBox=text('div','','exercise');
+    gapBox.append(text('b','Station needed · '+gap.title),text('p',gap.ask||gap.next),text('code',gap.command));
+    sheet.append(gapBox);
+  }
+  for(const s of r.exercises){
+    const exercise=text('details','','exercise'), summary=text('summary','');
+    summary.append(icon('arrow','chevron'),text('b',s.title),text('span','Priority '+s.priority+' · '+(s.manual?'Manual '+s.manual.result:'No manual result'),'sub'));
+    exercise.append(summary,text('span','At '+s.origin.join(' ')+' · '+s.kit.slice(0,3).join(', '),'sub'));
+    for(const ask of s.asks)exercise.append(text('p','Requested · '+ask));
+    const steps=text('ol','');
+    for(const v of s.variants){
+      const line=text('li',v.action+' ');line.append(text('b',v.expect));steps.append(line);
+    }
+    exercise.append(steps,text('p',s.retry),text('span',Object.entries(s.reasons).map(([k,v])=>k+' +'+v).join(' · '),'sub'));
+    if(s.changes.length)exercise.append(text('span','Linked work · '+s.changes.join(' · '),'sub'));
+    if(s.regressions?.length)exercise.append(text('span','Known regressions · '+s.regressions.join(' · '),'sub'));
+    if(s.failures.length)exercise.append(text('span','Past failures · '+s.failures.join(', '),'sub'));
+    if(s.manual)exercise.append(text('p',s.manual.note));
+    exercise.append(text('span',s.checks.length?'Related checks on '+r.revision.slice(0,8)+' · Gameplay still needs hands-on verification.':'No related automated result on this revision.','sub'));
+    for(const check of s.checks)exercise.append(text('span',[check.result,check.kind,check.target,check.label,check.id.slice(0,8)].join(' · '),'sub'));
+    if(state.key)exercise.append(text('code','python -B tools/workbench_practice.py record '+r.mod+' '+s.station+' <pass|fail> --revision '+r.revision+' --note "What you observed"'));
+    sheet.append(exercise);
+  }
+  if(top){
+    const runtimes=text('details','','exercise');
+    runtimes.append(text('summary','Server baselines'));
+    for(const [t,v] of Object.entries(data.practiceRuntimes||{}))
+      runtimes.append(text('span',t+' · '+v.version+' · '+(v.configured?state.targets[t]||'Unchecked':'Missing server'),'sub'));
+    sheet.append(runtimes);
+  }
+  const ok=/^[0-9a-f]{32}$/.test(state.key||'');
+  const link=text(ok?'a':'button','Launch','launch');
+  link.setAttribute('aria-label','Launch '+r.name);
+  if(ok)link.href='minecraft-workbench://practice/'+state.key;
+  else{link.disabled=true;link.title=state.reason||state.state}
+  box.append(sheet,link);
+  return box;
+ });
+}
 function planningHeader(plan){
  const strip=text('div','','line');
  const chat=conversation({...plan,title:'Minecraft Coordinator'},'Minecraft Coordinator');
@@ -831,6 +906,9 @@ function showBoard(rows,q,label){
    group(label,rows.map(f=>workRow(f)),label);
  }else{
    group('Needs you',requests.map(f=>workRow(f,true)),'Needs you','accent',true,label==='Overview'?'No pending requests.':'');
+/*@local*/
+   if(label==='Overview')group('Practice Worlds',practiceRows(q),'cube','sub');
+/*@end*/
    group('In progress',active.filter(described).map(f=>workRow(f)),'active','active');
 /*@local*/
    group('Monitoring',rows.filter(f=>f.stage==='active' && f.monitoring && !needsYou(f)).map(f=>workRow(f)),'Current','sub');

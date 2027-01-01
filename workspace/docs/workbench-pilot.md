@@ -11,9 +11,9 @@ Run `python -B tools/workbench.py queue projects` from the installed workspace, 
 | Quest Atlas | Relay unit tests, in-memory server tests, example compilation and navigation | Hosted UI, private deployment and actual game progress |
 | Minecraft Toolkit | Guarded offline library build | Consumer pins, downstream parity and gameplay |
 | Building Wands | Guarded offline 1.21.1 NeoForge and 26.1.2 Fabric and NeoForge builds | Upstream checks, gameplay, playtest integration and delivery |
-| Workbench | Tracked tooling, build checks and shared dashboard | Installation, [UI delivery](dashboard.md) and snapshot freshness |
+| Workbench | Isolated Python suite and local and hosted DOM checks | Installation, [UI delivery](dashboard.md) and snapshot freshness |
 
-Develop each change in a registered feature checkout. Clean primary checkouts can verify already-landed work. For Riverside, Quest Atlas, Modpack Toolkit and Minecraft Toolkit, main or a clean feature checkout works. Wands also supports playtest. Each of these five uses one project job, even if it runs several ordered checks. These jobs always use parallel submission and never produce standalone parity records. Fork branches retained for upstream work appear in branch inventory. Explicit tracking controls the active feature list.
+Develop each change in a registered feature checkout. Clean primary checkouts can verify already-landed work. For Riverside, Quest Atlas, Modpack Toolkit and Minecraft Toolkit, main or a clean feature checkout works. Wands also supports playtest. These projects and Workbench each use one project job, even if it runs several ordered checks. These jobs always use parallel submission and never produce standalone parity records. Fork branches retained for upstream work appear in branch inventory. Explicit tracking controls the active feature list.
 
 ## Pack development
 

@@ -14,6 +14,7 @@ from zipfile import ZipFile
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import workbench_playtest as pt
 import workbench_site as site
+import workbench_practice as pw
 
 
 class Playtest(unittest.TestCase):
@@ -31,11 +32,17 @@ class Playtest(unittest.TestCase):
         self.db = app / "app.db"
         with closing(sqlite3.connect(self.db)) as db:
             db.executescript("""
-                CREATE TABLE instances (name,path,install_stage,applied_content_set_id,id);
-                CREATE TABLE instance_content_sets (id,game_version,loader,loader_version);
-                INSERT INTO instances VALUES ('Riverside','Riverside','installed',1,'other');
-                INSERT INTO instances VALUES ('1.21.1 NeoForge','1.21.1 NeoForge','installed',1,'local:preview');
-                INSERT INTO instance_content_sets VALUES (1,'1.21.1','neoforge','21.1.268');
+                CREATE TABLE instances (id PRIMARY KEY,path UNIQUE,applied_content_set_id,install_stage,
+                    launcher_feature_version,update_channel DEFAULT 'release',name,icon_path,created,modified,
+                    last_played,submitted_time_played,recent_time_played);
+                CREATE TABLE instance_content_sets (id PRIMARY KEY,instance_id,name,source_kind,status,
+                    game_version,protocol_version,loader,loader_version,created,modified);
+                INSERT INTO instances(id,path,applied_content_set_id,install_stage,launcher_feature_version,name)
+                VALUES ('local:preview','1.21.1 NeoForge',1,'installed','migrated_launch_hooks','1.21.1 NeoForge'),
+                ('other','Riverside',2,'installed','migrated_launch_hooks','Riverside Industrial Company');
+                INSERT INTO instance_content_sets VALUES
+                    (1,'local:preview','Default','local','available','1.21.1',767,'neoforge','21.1.268',0,0),
+                    (2,'other','Default','local','available','1.21.1',767,'neoforge','21.1.268',0,0);
             """)
         self.enterContext(patch.dict(os.environ, APPDATA=str(root), LOCALAPPDATA=str(root)))
         self.enterContext(patch.object(pt, "PROFILE", self.profile))
@@ -75,9 +82,10 @@ class Playtest(unittest.TestCase):
                       installedJars=[name], jarSha512={name: self.row["digest"]})
         self.archive = root / "new.zip"
         with ZipFile(self.archive, "w") as z:
-            z.writestr("Field Day/world-recipe.json", json.dumps(recipe))
-            z.writestr("Field Day/level.dat", gzip.compress(
-                b"\x0a\0\0\x0a\0\x04Data\x0a\0\x07Version\x08\0\x04Name\0\x061.21.1\0\0\0"))
+            z.writestr(recipe["name"] + "/world-recipe.json", json.dumps(recipe))
+            z.writestr(recipe["name"] + "/datapacks/field-day/data/practice/function/starter.mcfunction", "starter")
+            z.writestr(recipe["name"] + "/level.dat", gzip.compress(
+                b"\x0a\0\0\x0a\0\x04Data\x03\0\x08GameType\0\0\0\x01\x0a\0\x07Version\x08\0\x04Name\0\x061.21.1\0\0\0"))
 
     def prepare(self):
         self.world = pt.handoff(self.row, self.archive)
@@ -188,9 +196,11 @@ class Playtest(unittest.TestCase):
         cached.parent.mkdir()
         shutil.copyfile(artifact, cached)
         source = "f" * 32
-        spec = dict(mod=self.row["mod"], branch=self.row["branch"], revision=self.rev, dirty=None)
+        spec = dict(mod=self.row["mod"], modId="block_and_brush", branch=self.row["branch"], revision=self.rev,
+                    dirty=None, targets=[pt.TARGET], checkout=str(self.root), kind="parity")
+        self.enterContext(patch.object(pt.queue, "assert_pinned"))
         with pt.wb.database() as db:
-            detail = dict(kind="parity", spec=spec, artifacts={pt.TARGET: dict(name=self.jar.name, sha512=checksum)})
+            detail = dict(kind="parity", mod=spec["mod"], spec=spec, artifacts={pt.TARGET: dict(name=self.jar.name, sha512=checksum)})
             db.execute("INSERT INTO queue VALUES (?, 'PASS', ?)", (source, json.dumps(detail)))
         self.enterContext(patch.object(pt, "register"))
         self.enterContext(patch.object(pt.wb, "catalog", return_value=({self.row["mod"]: {}}, {})))
@@ -210,12 +220,13 @@ class Playtest(unittest.TestCase):
                 new.writestr(name, old.read(name).replace(self.row["digest"].encode(), checksum.encode()))
         return source, checksum, archive
 
-    def test_delivery_replaces_same_version_and_verifies_the_final_review(self):
+    def test_delivery_isolates_same_version_and_verifies_the_final_review(self):
         self.prepare()
         (self.world / "progress").touch()
         source, checksum, archive = self.next_delivery()
         uri, world = pt.deliver(source, "Test the updated wall", archive=archive)
-        self.assertEqual(pt.sync_jar.digest(self.jar), checksum)
+        self.assertEqual(pt.sync_jar.digest(self.jar), self.row["digest"])
+        self.assertEqual(pt.sync_jar.digest(world.parent.parent / "mods" / self.jar.name), checksum)
         self.assertEqual(pt.open_review(uri, launch=False), world)
         self.assertNotEqual(world, self.world)
         self.assertTrue((self.world / "progress").exists())
@@ -244,9 +255,9 @@ class Playtest(unittest.TestCase):
 
         def protected_build(command, *, check):
             self.assertTrue(check)
-            self.assertEqual(Path(command[3]).name, "Build-WorkbenchPlaytestWorld.ps1")
-            options = dict(zip(command[4::2], command[5::2]))
-            self.assertEqual(options["-LoaderVersion"], "21.1.268")
+            self.assertEqual(Path(command[4]).name, "Build-PracticeWorld.ps1")
+            options = dict(zip(command[5::2], command[6::2]))
+            self.assertEqual(options["-Version"], "21.1.268")
             self.assertEqual(pt.sync_jar.digest(Path(options["-Jar"])), checksum)
             shutil.copyfile(archive, options["-Archive"])
 
@@ -258,6 +269,96 @@ class Playtest(unittest.TestCase):
             with self.assertRaisesRegex(pt.Refused, "button is missing"):
                 pt.deliver(source, "Test the updated wall", runtime=runtime)
             run.assert_called_once()
+        self.launch.assert_not_called()
+
+    def main_world(self):
+        source, _, archive = self.next_delivery()
+        with pt.wb.database() as db:
+            job = pt.queue.lookup(db, source)
+            job["spec"]["branch"] = "main"
+            pt.queue.save(db, job, "PASS")
+        with pt.wb.database(True) as db:
+            main = pt.queue.lookup(db, source)
+        row = pw.prepare(main, archive=archive)
+        return row, archive, main
+
+    def test_main_warm_launch_preserves_preview_classifies_same_version_and_rechecks_every_file(self):
+        self.prepare()
+        row, archive, main = self.main_world()
+        link = pt.SCHEME + "://practice/" + row["id"]
+        world = pt.open_review(link, launch=False)
+        self.assertNotEqual(world.parent, self.saves)
+        self.assertEqual(pt.sync_jar.digest(self.jar), self.row["digest"])
+        (world / "saved-work").touch()
+        self.assertEqual(pw.prepare(main, archive=archive)["id"], row["id"])
+        self.assertTrue((world / "saved-work").exists())
+        self.assertTrue((self.saves / "Personal").is_dir())
+        with patch.object(pw.builds, "generator", return_value="changed"):
+            with self.assertRaisesRegex(pt.Refused, "inputs changed"):
+                pt.open_review(link)
+        self.busy.return_value = True
+        with self.assertRaisesRegex(pt.Refused, "busy"):
+            pt.open_review(link)
+        self.busy.return_value = False
+        mods = world.parent.parent / "mods"
+        extra = mods / "unexpected.jar"
+        extra.touch()
+        with self.assertRaises(pt.Refused):
+            pt.open_review(link)
+        extra.unlink()
+        for suffix in ("?open=Personal", "/../Personal", "#1"):
+            with self.assertRaises(pt.Refused):
+                pt.open_review(link + suffix)
+        shutil.copyfile(self.jar, mods / self.jar.name)
+        with self.assertRaises(pt.Refused):
+            pt.open_review(link)
+        self.launch.assert_not_called()
+
+    def test_same_jar_feature_main_independent_and_launch_does_not_prepare(self):
+        row, archive, main = self.main_world()
+        job = dict(main, id="e"*32, spec=dict(main["spec"], branch=self.row["branch"]))
+        with pt.wb.database() as db:
+            db.execute("INSERT INTO queue VALUES (?, 'PASS', ?)", (job["id"], json.dumps(job)))
+        other, review = pt.deliver(job["id"], "Review the wall", archive=archive)
+        with patch.object(pw, "prepare", side_effect=AssertionError("URI must be read-only")):
+            self.assertEqual(pt.open_review(other, launch=False), review)
+            world = pt.open_review(pt.SCHEME + "://practice/" + row["id"], launch=False)
+            self.assertNotEqual(world.parent.parent, review.parent.parent)
+            self.assertEqual(pt.sync_jar.digest(self.jar), self.row["digest"])
+        with closing(sqlite3.connect(self.db)) as db, db:
+            db.execute("UPDATE instance_content_sets SET instance_id='wrong' WHERE instance_id=?", (row["instance"],))
+        with self.assertRaises(pt.Refused):
+            pw.visit(row)
+        self.assertEqual(pt.open_review(other, launch=False), review)
+
+    def test_pack_control_never_adopts_a_personal_world_or_runs_exporter(self):
+        from practice_riverside import visit, NAME
+        row = dict(mod="riverside", identity="a"*64, revision=self.rev, instance="other", loader="21.1.268",
+                   stations=["Foundry"], name=NAME, branch="main", pack=True)
+        pack = self.profile.parent / "Riverside"
+        (pack / "mods").mkdir(parents=True)
+        (pack / "saves/Personal").mkdir(parents=True)
+        target = pack / "saves" / ("Workbench-riverside-" + "a"*12)
+        raw = dict(schema=1, mod="riverside", name=NAME, packSha256=row["identity"], stations=row["stations"],
+                   game=pt.GAME, loader="neoforge-21.1.268")
+        pin = {k:v for k,v in row.items() if k != "stations"}
+        with patch.object(pw.riverside, "pinned", return_value=(self.root, pack, {}, pin)), \
+                patch.object(pt.subprocess, "run", side_effect=AssertionError("unexpected exporter")):
+            with self.assertRaises(pt.Refused):
+                visit(row)
+            target.mkdir()
+            with ZipFile(self.archive) as source:
+                (target / "level.dat").write_bytes(source.read(next(n for n in source.namelist() if n.endswith("level.dat"))))
+            marker = target / "workbench-practice.json"
+            for override in (dict(path="../Personal"), dict(packSha256="a"*12+"b"*52), dict(game="26.3")):
+                marker.write_text(json.dumps(dict(raw, **override)))
+                with self.assertRaises(pt.Refused):
+                    visit(row)
+            marker.write_text(json.dumps(raw))
+            self.assertEqual(visit(row), target)
+            (pack / "mods/extra.jar").touch()
+            with self.assertRaises(pt.Refused):
+                visit(row)
         self.launch.assert_not_called()
 
     def test_mismatched_recipe_missing_app_and_wrong_saved_version(self):
@@ -302,7 +403,7 @@ class Playtest(unittest.TestCase):
     def test_wrong_loader_or_changed_instance(self):
         self.prepare()
         with closing(sqlite3.connect(self.db)) as db:
-            db.executescript("UPDATE instances SET id='other' WHERE id='local:preview';")
+            db.executescript("UPDATE instances SET id='changed' WHERE id='local:preview';")
         with self.assertRaises(pt.Refused):
             pt.open_review(self.uri)
         with closing(sqlite3.connect(self.db)) as db:
@@ -320,7 +421,6 @@ class Playtest(unittest.TestCase):
         self.assertEqual(stale["playtest"], {"stale": True})
         f["playtest"].update(instance="private", archive="private", digest="private")
         data = site.project(dict(version=1, asOf="now", features=[f], decisions=[f], branches=[], releases=[]))
-        self.assertEqual(data["features"][0]["playtest"],
-                         dict(key=self.uri.split("/")[-1], barrel=0, loader="21.1.268"))
+        self.assertNotIn("playtest", data["features"][0])
         self.assertNotIn("playtest", data["decisions"][0])
         self.assertNotIn("private", json.dumps(data))

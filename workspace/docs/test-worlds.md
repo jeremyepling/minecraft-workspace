@@ -1,6 +1,19 @@
-# Field Day test worlds
+# Practice Worlds
 
-Frenchies, Hammer, Block & Brush and FloraFauna share [one recipe](../worlds/field-day.json). Commit the recipe, datapack sources and tests. Keep generated worlds, runtime jars and session data local. The recipe is workspace JSON schema version 1. Minecraft runs ordinary datapack functions and saves a native world for each target.
+Use **Launch** for a mod's prepared main build. A feature's **Playtest** opens its own review copy. Follow the stone path between the glowing numbered boards. The left barrel contains a spare kit and supplies. Take an empty hotbar slot along for interactions that need an empty hand. Read across the two pairs of signs for actions A and B, their outcomes and a retry.
+
+| World | First tool or item | Exercises in path order |
+| --- | --- | --- |
+| Hammer Proving Grounds | Forged Hammer | Quarry, Ore strike, Gap crossing, Forge, Summit |
+| Block & Brush Workshop | Paintbrush | Paint studio, Roof bench, Copy window, Meadow, Undo yard, Viewfinder |
+| Frenchies Training Grounds | Frenchie spawn egg | Kennel, Fetch lane, Mail room, Agility, Copilot |
+| FloraFauna Gardens | Resonant Bloom | First bloom, Root beds, Item intake, Barrier pens, Mining pods, Dash landing |
+
+Each new standalone save starts in Creative. The first player with an empty inventory receives the chosen station's kit on first login. An existing inventory stays intact and closes the same one-time grant. Returning to a save keeps the player's position, selection and remaining items. Use the barrel for replacements. A review can start at another exercise. In Frenchies, the path south from the kennel leads to the original agility course and tour.
+
+**Reset Station** is the stone button under the rightmost sign. Move outside the colored rim, collect loose items, lead animals out and remove vehicles, containers and machines. Leave the labeled barrel's original stacks in their assigned slots or take them out. Press once. Green feedback confirms the marked plot and stock were rebuilt. Yellow feedback explains what needs clearing before retrying. The plot is disposable. Store personal builds and possessions elsewhere. Reset leaves other stations, inventories, pets, progression, tool history and the older tour alone. For first-contact hints or another fresh start, use a new copy.
+
+The [target matrix and integration kits](../worlds/field-day.json) and [standalone exercises](../worlds/practice.json) are versioned together. The historical `field-day` identifier, folder names, adapter and archive format remain available. Keep generated worlds, runtime jars and session data local. Minecraft runs ordinary datapack functions and saves a native world for each target.
 
 See [the design decision](decisions/005-test-worlds.md) for ownership.
 
@@ -66,9 +79,13 @@ From the installed workspace, choose an unused archive name. The examples use lo
 
 ```powershell
 $root = "$PWD/manual-playtests/frenchies-field-day"
-python -B tools/playtest/field_day.py "$root/server" "$root/next.zip" --minecraft 1.21.1 --loader neoforge --mods frenchies
+./Invoke-MinecraftCheck.ps1 -Kind Headless -MinecraftVersion 1.21.1 -Checkout $PWD.Path -Run {
+    python -B tools/playtest/field_day.py "$root/server" "$root/next.zip" --minecraft 1.21.1 --loader neoforge --mods frenchies --exercise post
+}
 python -B tools/playtest/world_recipe.py "$root/next.zip" "$root/session-01" --minecraft 1.21.1 --loader neoforge
-python -B tools/playtest/field_day.py "$root/fabric" "$root/next-fabric.zip" --minecraft 26.3 --loader fabric --mods frenchies
+./Invoke-MinecraftCheck.ps1 -Kind Headless -MinecraftVersion 26.3 -Checkout $PWD.Path -Run {
+    python -B tools/playtest/field_day.py "$root/fabric" "$root/next-fabric.zip" --minecraft 26.3 --loader fabric --mods frenchies
+}
 ```
 
 Each build uses a private loopback server. Its printed directory retains the logs and copied runtime for diagnosis. The server performs station checks, saves and stops before export. Preserve the last verified baseline until the replacement passes. Give each client its own copy under its saves directory or pass the extracted directory as the scripted client's source. Never upgrade a baseline in place or reuse a player's live world. The copy tool rejects a different game version, loader or existing destination. Rebuild when providers, recipe or fixtures change. Keep isolated GameTests for controlled cases.
@@ -84,7 +101,9 @@ For a gameplay review use [the Workbench handoff](dashboard.md#hand-off-a-gamepl
 For automatic selection, name the archive `Base-<game>-<loader>-<sorted IDs>.zip`, joining IDs with +. Keep it in manual-playtests/frenchies-field-day. That directory name is historical. Keep previous exports until the new baseline passes. Use a new output path if a file already exists.
 
 ```powershell
-python -B tools/playtest/field_day.py "$root/fabric" "$root/Base-26.3-fabric-hammer.zip" --minecraft 26.3 --loader fabric --mods hammer
+./Invoke-MinecraftCheck.ps1 -Kind Headless -MinecraftVersion 26.3 -Checkout $PWD.Path -Run {
+    python -B tools/playtest/field_day.py "$root/fabric" "$root/Base-26.3-fabric-hammer.zip" --minecraft 26.3 --loader fabric --mods hammer
+}
 ./Resolve-FieldDay.ps1 -Target 26.3 -Loader fabric -Mods hammer -Destination "$root/hammer-session"
 ```
 
@@ -94,7 +113,9 @@ With multiple first-party jars the shared builder requires explicit `--stations`
 
 ```powershell
 $archive = "$root/Base-26.3-fabric-frenchies+hammer-stations-hammer.zip"
-python -B tools/playtest/field_day.py "$root/fabric" $archive --minecraft 26.3 --loader fabric --mods hammer frenchies --stations hammer
+./Invoke-MinecraftCheck.ps1 -Kind Headless -MinecraftVersion 26.3 -Checkout $PWD.Path -Run {
+    python -B tools/playtest/field_day.py "$root/fabric" $archive --minecraft 26.3 --loader fabric --mods hammer frenchies --stations hammer
+}
 ./Resolve-FieldDay.ps1 -Target 26.3 -Loader fabric -Mods hammer,frenchies -Stations hammer -Destination "$root/hammer-integration"
 ```
 
@@ -102,10 +123,10 @@ Compare the recorded mod IDs, providers, loader version, station IDs, checks, se
 
 Use [Hammer](https://github.com/jeremyepling/hammer/blob/main/docs/testing.md) and [FloraFauna](https://github.com/jeremyepling/florafauna/blob/main/docs/testing.md) with -Target 26.3 -Loader fabric -PrepareOnly to check disposable scenario copies. Use [Block & Brush](https://github.com/jeremyepling/block-and-brush/blob/main/docs/testing.md) for manual copies. Its Brush Studio cases still control their own initial state. [Frenchies](https://github.com/jeremyepling/frenchies/blob/main/scripts/field_day/README.md) also supports its pinned NeoForge setup with companion jars.
 
-Official Create works directly in the 1.21.1 yard. With Frenchies installed, use the whistle on the wheel and follow the wrench signs to set up a cargo route. Waystones and Farmer's Delight supplies follow the installed mods on either loader. Dog backpack supplies require NeoForge and Sophisticated Backpacks with Core. Field Day verifies the approved official jar by SHA-512 and rejects Create on other targets. Each third-party add-on must match its own Minecraft version, loader and Create API.
+Official Create works directly in the 1.21.1 yard. With Frenchies installed, use the whistle on the wheel and follow the wrench signs to set up a cargo route. Waystones and Farmer's Delight supplies follow the installed mods on either loader. Dog backpack supplies require NeoForge and Sophisticated Backpacks with Core. The builder verifies the approved official jar by SHA-512 and excludes Create on other targets. Each third-party add-on must match its own Minecraft version, loader and Create API.
 
 ## Extend the layout
 
-Add basic tool and supply barrels under kits with a mod ID, title, x coordinate and item stacks. Include two instruction lines and practice plots with fill bounds and block IDs. The runner checks every slot and the first block of each plot. Without Frenchies only the matching kits are built. Frenchies adds the tour through its scripts/field_day/build_world.py adapter. Keep its signs, terrain, commands and checks together in that checkout. For new targets update the matrix, the adapter and tests together. Verify both presence and absence of optional providers, then build on the target and record the revision, loaded jars and station results.
+Follow the [station authoring and verification guide](practice-stations.md) to turn an uncovered feature into an exercise. Keep legacy integration barrels under `kits`. Frenchies adds the tour through its `scripts/field_day/build_world.py` adapter. Keep the tour's signs, terrain, commands and checks together in that checkout. For new targets update the matrix, the adapter and tests together. Verify both presence and absence of optional providers, then build on the target and record the revision, loaded jars and station results.
 
-Run `python -B -m unittest discover -s tests -p test_field_day.py` here and `python -B -m unittest scripts.field_day.test_pack` in Frenchies.
+Run `python -B -m unittest discover -s tests -p 'test_field_day*.py'` here and `python -B -m unittest scripts.field_day.test_pack` in Frenchies when the tour changes.
