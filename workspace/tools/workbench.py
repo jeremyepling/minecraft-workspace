@@ -599,6 +599,23 @@ def publish_dashboard(template, data):
     return output
 
 
+def playtest_reviews(con):
+    reviews = {}
+    for event in rows(con, "playtest"):
+        reviews.setdefault(event["feature"], event)
+    return reviews
+
+
+def annotate_playtests(features, con):
+    # Dashboard generation never probes a launcher, opens a save or imports the PC handler.
+    reviews = playtest_reviews(con)
+    for f in features:
+        row = reviews.get(f.get("id"))
+        if row and f["stage"] == "review" and f.get("ask"):
+            f["playtest"] = (dict(key=row["id"], loader=row["loader"], barrel=row["barrel"])
+                             if f.get("revision") == row["revision"] else dict(stale=True))
+
+
 def dashboard():
     import workbench_disk
     import workbench_release as release
@@ -615,9 +632,8 @@ def dashboard():
     data["diskReview"] = workbench_disk.latest("disk-review")
     data["warnings"] = issues
     import workbench_dashboard
-    import workbench_playtest
     with database(readonly=True) as con:
-        workbench_playtest.annotate(data["features"], con)
+        annotate_playtests(data["features"], con)
     from workbench_network import network
     data["network"] = network(data, DATA)
     template = workbench_dashboard.local(HOME / "dashboard")

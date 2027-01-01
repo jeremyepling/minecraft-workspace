@@ -81,7 +81,7 @@ class Playtest(unittest.TestCase):
     def prepare(self):
         self.world = pt.handoff(self.row, self.archive)
         with pt.wb.database(readonly=True) as con:
-            self.uri = "minecraft-workbench://playtest/" + pt.latest(con)["event"]["id"]
+            self.uri = "minecraft-workbench://playtest/" + pt.wb.playtest_reviews(con)["event"]["id"]
 
     def test_resume_and_exact_quick_play(self):
         self.prepare()
@@ -232,7 +232,7 @@ class Playtest(unittest.TestCase):
         f = dict(self.feature, id="event", revision=self.rev)
         stale = dict(f, revision="b" * 40)
         with pt.wb.database(readonly=True) as con:
-            pt.annotate([f, stale], con)
+            pt.wb.annotate_playtests([f, stale], con)
         self.assertEqual(stale["playtest"], {"stale": True})
         f["playtest"].update(instance="private", archive="private", digest="private")
         data = site.project(dict(version=1, asOf="now", features=[f], decisions=[f], branches=[], releases=[]))

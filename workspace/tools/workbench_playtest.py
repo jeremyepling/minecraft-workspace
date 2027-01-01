@@ -50,22 +50,6 @@ def current(mod, branch):
     return row["id"]
 
 
-def latest(con):
-    reviews = {}
-    for event in wb.rows(con, "playtest"):
-        reviews.setdefault(event["feature"], event)
-    return reviews
-
-
-def annotate(features, con):
-    reviews = latest(con)
-    for f in features:
-        row = reviews.get(f.get("id"))
-        if row and f["stage"] == "review" and f.get("ask"):
-            f["playtest"] = (dict(key=row["id"], loader=row["loader"], barrel=row["barrel"])
-                             if f.get("revision") == row["revision"] else dict(stale=True))
-
-
 def instance():
     app = Path(os.environ["APPDATA"]) / "ModrinthApp"
     require((app / "profiles").resolve() == PROFILE.parent and PROFILE.resolve() == PROFILE
@@ -190,7 +174,7 @@ def checked_target(row, archive, startup):
             stream = startup.enter_context((PROFILE / "mods" / jar["name"]).open("rb"))
             require(hashlib.file_digest(stream, "sha512").hexdigest() == row["digest"], STALE)
             with wb.database(readonly=True) as con:
-                require(latest(con)[row["feature"]]["id"] == row["id"], EXPIRED)
+                require(wb.playtest_reviews(con)[row["feature"]]["id"] == row["id"], EXPIRED)
             pending.touch()
             startup.callback(pending.unlink, missing_ok=True)
             actions.quick_play(local, key, world.name)
@@ -201,7 +185,7 @@ def open_review(uri, launch=True):
     match = re.fullmatch(SCHEME + r"://playtest/([0-9a-f]{32})", uri)
     require(match, EXPIRED)
     with wb.database(readonly=True) as con:
-        row = next((e for e in latest(con).values() if e["id"] == match[1]), None)
+        row = next((e for e in wb.playtest_reviews(con).values() if e["id"] == match[1]), None)
     require(row, EXPIRED)
     return handoff(row, launch=launch)
 
