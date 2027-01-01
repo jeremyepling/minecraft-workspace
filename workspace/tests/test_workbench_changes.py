@@ -503,6 +503,13 @@ class ChangeTests(unittest.TestCase):
             units, _ = regressions.requirements("builders-workshop", [path+".java"], self.targets, self.targets)
             self.assertTrue(any(method in case for case in units))
 
+    def test_mallet_terrain_and_air_regressions(self):
+        for name in ("ExtrudePlants", "SurfaceFinder"):
+            _, cases = regressions.requirements("builders-workshop", [name + ".java"], self.targets, self.targets)
+            self.assertEqual(cases, {t: ["survival_material_freedom"] for t in self.targets})
+        units, _ = regressions.requirements("builders-workshop", ["BrushPackets.java"], self.targets, self.targets)
+        self.assertIn("net.j40climb.mallet.BrushPacketsTest#airTargetsAcceptOnlyPinnedCircleAdjustments", units)
+
     def test_shared_gameplay_samples_loaders_and_transfer_requires_review(self):
         self.start("hammer")
         write(self.feature, "src/main/java/Tool.java")

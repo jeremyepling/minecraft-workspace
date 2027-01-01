@@ -5,6 +5,8 @@ from pathlib import PurePosixPath
 # (mod, affected source names, exact JUnit methods). A different passing method
 # in the same class must not conceal a removed or disabled regression.
 UNIT_CASES = (
+    ("builders-workshop", {"BrushPackets"},
+     "net.j40climb.mallet.BrushPacketsTest#airTargetsAcceptOnlyPinnedCircleAdjustments"),
     ("builders-workshop", {"PaintIntentV1", "PaintAtlasV1"},
      "net.j40climb.mallet.brush.PaintIntentV1Test#occludedLipStillCastsShadowButCannotBePainted"),
     ("builders-workshop", {"PaintInsightsV1", "PaintAtlasV1"},
@@ -23,6 +25,7 @@ METHODS = frozenset(case for _, _, case in UNIT_CASES)
 # Versions here are extra requirements, independent of commit descriptions.
 # None means run the scenario on the targets already selected by the policy.
 GAMEPLAY_CASES = (
+    ("builders-workshop", {"ExtrudePlants", "SurfaceFinder"}, None, "survival_material_freedom"),
     ("florafauna", {"DashPayload", "ServerPlayerAdaptationMixin", "SymbioteAbilityEvents"}, None, "dash-safe-landing"),
     ("frenchies", {"DeliveryScreen", "DeliveryPreview"}, "1.21.1", "delivery"),
     ("frenchies", {"SwimPose"}, None, "adventureswim"),
