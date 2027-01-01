@@ -22,11 +22,35 @@ UNIT_CASES = (
 )
 METHODS = frozenset(case for _, _, case in UNIT_CASES)
 
+# Exact GameTest IDs. Scenario labels alone are insufficient evidence.
+GAME_TESTS = {
+    ("florafauna", "dash-safe-landing"): {"florafauna:dash_safe_landing"},
+    ("frenchies", "mail-power"): {"frenchies:mailbox_offline_delivery"},
+    ("frenchies", "mailbox-comparator"): {"frenchies:mailbox_offline_delivery"},
+    ("builders-workshop", "survival_material_freedom"): {"block_and_brush:survival_material_freedom"},
+    ("hammer", "adaptive-progress-and-saved-stack"): {
+        "hammer:hammer_adaptive_mining_progress", "hammer:hammer_adaptive_saved_stack"},
+    ("hammer", "progression-enchantments"): {"hammer:hammer_progression_enchantments"},
+}
+
+# The movement hook lives in a separate mixin. Changes in a caller must still
+# exercise the original 26.3 failure and the new 26.4 callback on both loaders.
+DASH_SOURCES = {"DashPayload", "ServerPlayerAdaptationMixin", "SymbioteAbilityEvents"}
+
+
+def runtime_families(mod, sources, available):
+    if mod == "florafauna" and any(PurePosixPath(s).stem in DASH_SOURCES for s in sources):
+        return {t for t in available if t.startswith(("26.3-", "26.3.", "26.4-", "26.4."))}
+    return set()
+
+
 # Versions here are extra requirements, independent of commit descriptions.
 # None means run the scenario on the targets already selected by the policy.
 GAMEPLAY_CASES = (
+    ("builders-workshop", {"BrushPackets"}, None, "air-placement"),
+    ("frenchies", {"MailboxBlock", "MailboxBlockEntity"}, None, "mail-power"),
     ("builders-workshop", {"ExtrudePlants", "SurfaceFinder"}, None, "survival_material_freedom"),
-    ("florafauna", {"DashPayload", "ServerPlayerAdaptationMixin", "SymbioteAbilityEvents"}, None, "dash-safe-landing"),
+    ("florafauna", DASH_SOURCES, None, "dash-safe-landing"),
     ("frenchies", {"DeliveryScreen", "DeliveryPreview"}, "1.21.1", "delivery"),
     ("frenchies", {"SwimPose"}, None, "adventureswim"),
     ("hammer", {"HammerEnchantments", "HammerItem"}, None, "adaptive-progress-and-saved-stack"),

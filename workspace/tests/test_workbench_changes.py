@@ -429,6 +429,114 @@ class ChangeTests(unittest.TestCase):
         self.assertEqual(set(plan["gameplayTargets"]), {t for t in self.targets if t.endswith("-neoforge")})
         self.assertEqual(plan["versionTargets"], [])
 
+    def test_named_gametest_needs_exact_completion(self):
+        name = "florafauna:dash_safe_landing"
+        def verify(text):
+            gate.verify_outcome("florafauna", "dash-safe-landing", text.encode(), name)
+        success = "\nAll 1 required tests passed :)"
+        for selector in (f"Will run tests matching {name} (1 tests)",
+                         f"Each test that matches {name} will be run 1 times (total: 1)",
+                         f"Running test batch '{name}:0' (1 tests)..."):
+            verify(selector + success)
+            for bad in (selector, success + selector, selector + "\n1 required tests failed",
+                        selector + success + "\n1 required tests failed",
+                        selector + success + "\nBUILD FAILED", selector + success + success,
+                        selector + success.replace("1", "2"), name + selector.replace(name, "other:id") + success):
+                with self.subTest(bad=bad), self.assertRaises(ValueError):
+                    verify(bad)
+        batch = "Running test batch 'example:motion:0' (1 tests)"
+        with self.assertRaises(ValueError):
+            gate.verify_outcome("hammer", "new-case", batch.encode(), "example:motion")
+        gate.verify_outcome("hammer", "new-case", (batch + success).encode(), "example:motion")
+        case = f'<testcase name="{name}"/>'
+        verify("<testsuite>" + case + "</testsuite>")
+        for bad in (case + case, case + "<failure/>", case + "<error/>", case + "<skipped/>",
+                    case.replace("/>", ' status="notrun"/>'), case[:-1], case.replace(name, name + "2")):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                verify("<testsuite>" + bad + "</testsuite>")
+        with self.assertRaises(ValueError):
+            verify('<testsuite failures="1">' + case + "</testsuite>")
+
+    def test_archived_selector_alone_is_invalid_even_with_matching_hash(self):
+        import hashlib
+        with wb.database() as con:
+            raw = b"Will run tests matching florafauna:dash_safe_landing (1 tests)"
+            digest = hashlib.sha256(raw).hexdigest()
+            write(wb.DATA, "gameplay/" + digest, raw.decode())
+            spec = dict(mod="florafauna", branch=self.branch, targets=self.targets)
+            row = dict(spec, target=self.targets[0], scenario="dash-safe-landing", revision="a"*40)
+            wb.append(con, "gameplay-start", wb.now(), row, "old")
+            wb.append(con, "gameplay-result", wb.now(), dict(row, sha256=digest, marker=raw.decode(),
+                      case="old", result="pass"), "result-old")
+            with self.assertRaisesRegex(ValueError, "gameplay receipt"):
+                gate.gameplay(con, spec, [self.targets[0]], lambda rev: True)
+
+    def test_mailbox_and_pinned_circle_evidence(self):
+        for mod, path, scenario in (("frenchies", "MailboxBlock.java", "mail-power"),
+                                    ("builders-workshop", "BrushPackets.java", "air-placement")):
+            _, cases = regressions.requirements(mod, [path], self.targets, self.targets)
+            self.assertEqual(cases, {t:[scenario] for t in self.targets})
+        with self.assertRaises(ValueError):
+            gate.verify_outcome("frenchies", "mail-power",
+                                b'<testsuite><testcase name="other"/></testsuite>', "other")
+        scroll = "Brush Studio OK: scroll once at the pinned Circle to increase its radius"
+        complete, end = "Brush Studio OK: Air placement complete", "Brush Studio: PASS"
+        gate.verify_outcome("builders-workshop", "air-placement", (scroll+complete+end).encode(), end)
+        for bad in [end, end+scroll+complete, complete+scroll+end, scroll+complete+end+"BUILD FAILED"]:
+            with self.assertRaises(ValueError):
+                gate.verify_outcome("builders-workshop", "air-placement", bad.encode(), end)
+
+    def test_unchanged_gradle_adapter_and_removed_call_add_runtime_both_loaders(self):
+        self.start("hammer")
+        script = "gradle/version-compat.gradle"
+        source = "src/main/java/Move.java"
+        write(self.feature, script, "direction = stonecutter.eval(current.version, '>=26.4')\n"
+              "replace('player.doCheckFallDamage(', 'player.fall(')\n")
+        write(self.feature, source, "player.doCheckFallDamage(0);\nother();")
+        before = commit(self.feature)
+        for code, expected in [("player.doCheckFallDamage(0);\nextra();", True), ("other();", True),
+                               ("unrelated();", False)]:
+            write(self.feature, source, code)
+            after = commit(self.feature)
+            plan = policy.policy(dict(checkout=self.feature, mod=self.mod, revision=after,
+                                      targets=self.targets), before)
+            self.assertEqual(plan["versionTargets"], [t for t in self.targets if t.startswith("26.4")] if expected else [])
+            before = after
+
+    def test_dash_requires_original_and_new_callback_without_adapter_in_diff(self):
+        self.start("florafauna")
+        write(self.feature, "src/main/java/DashPayload.java", "aim();")
+        plan = policy.policy(dict(checkout=self.feature, mod=self.mod, revision=commit(self.feature),
+                                  targets=self.targets), self.before)
+        self.assertEqual(plan["gameplayCases"], {t:["dash-safe-landing"] for t in self.targets
+                                                 if t.startswith(("1.21.1-", "26.3-", "26.4."))})
+
+    def test_hosted_failure_only_blocks_matching_release_and_newer_observation_wins(self):
+        import workbench_network as network
+        import workbench_release as release
+        project, rev = self.projects["hammer"], "a"*40
+        run = dict(headSha=rev, databaseId=123, status="completed", conclusion="failure")
+        with patch.object(network.subprocess, "check_output", return_value=json.dumps([run])) as gh:
+            network.observe_ci("hammer", rev)
+            self.assertIn("--commit", gh.call_args.args[0])
+            self.assertNotEqual(gh.call_args.kwargs["timeout"], None)
+        self.assertIsNone(release.hosted_failure(project, "b"*40))
+        failure = release.hosted_failure(project, rev)
+        self.assertEqual(failure["status"], "BLOCKED")
+        self.assertEqual(failure["runs"], ["https://github.com/jeremyepling/hammer/actions/runs/123"])
+        with patch.object(network.subprocess, "check_output", side_effect=OSError):
+            with self.assertRaises(ValueError):
+                network.observe_ci("hammer", rev)
+        self.assertEqual(release.hosted_failure(project, rev), failure)
+        old = wb.HOME / "evidence/workbench/zzz" / f"ci-hammer-{rev}.json"
+        write(old.parent, old.name, json.dumps([run]))
+        os.utime(old, (1,1))
+        for status, conclusion in [("in_progress", ""), ("completed", "success")]:
+            update = dict(run, status=status, conclusion=conclusion)
+            with patch.object(network.subprocess, "check_output", return_value=json.dumps([update])):
+                network.observe_ci("hammer", rev)
+            self.assertIsNone(release.hosted_failure(project, rev))
+
     def test_nested_guard_handles_else_if_and_unknown_provider(self):
         changeset = [" //? if has_provider {", " //? if >=26.4 {", " other();",
                      " //?} else if >=26.1 && <26.3 {", "+patched();", " //?}", " //?}"]

@@ -1,5 +1,13 @@
 # Merge and gameplay evidence
 
+## Hosted checks
+
+At each bounded background poll, run `python -B tools/workbench.py observe-ci <mod> <full-pushed-sha>`
+from the installed workspace. It uses the registered GitHub repository and the signed-in CLI.
+A cached failure blocks release readiness for that SHA and lists the failed run links.
+An empty or failed lookup preserves earlier evidence. A newer successful observation
+clears the warning. Local merge checks remain independent of network access and CI timing.
+
 ## Choose checks by risk
 
 | Change | Evidence before merging |
@@ -16,6 +24,7 @@ Run `python -B tools/workbench.py gameplay preview <mod> --branch feature/<name>
 
 - For a version-specific fix, name the affected game version in the commit message. Workbench scans the whole range, changed source hints and Stonecutter branches on both sides of an edit. A version alone adds both loaders. To request a specific runtime, use a commit trailer such as `Minecraft-Targets: 1.21.1-neoforge, 26.4.1`. Unsupported trailer values block planning. Requirements are additive. Check `versionTargets` and the final `gameplayTargets` in the preview.
 - Require an independent review of item conversion, refunds, rollback and recovery, including indirect calls. The detector covers known paths and helper names. When introducing a new operation, register its trigger and test it on addition and removal.
+- The preview checks literal Stonecutter replacements in both committed trees, even when only a caller changes. It samples each matching version boundary on both loaders. The Dash rule also requires the original 26.3 landing and 26.4.x movement callback. Keep using `Minecraft-Targets` for dynamic replacements, indirect dependencies or additional known failures.
 - The [regression list](../tools/workbench_regressions.py) binds changed production classes to exact unit methods or gameplay scenarios. Extend the list alongside the owning mod's regression test after fixing a bug. A clean Full run records each required JUnit method on every target. A missing, skipped or failed method blocks the merge. Request a fresh Full build if an older receipt lacks method evidence.
 - For each `gameplayCases` entry, use the listed scenario name with the protected begin and finish commands below. Run Frenchies `delivery` through destination selection and confirmation on both legacy loaders, and `adventureswim` through the four-paw dive. Hammer `adaptive-progress-and-saved-stack` covers both `hammer_adaptive_mining_progress` and `hammer_adaptive_saved_stack`. Run `hammer_progression_enchantments` as `progression-enchantments` for the grindstone check. A different scenario on the same target cannot replace a listed case.
 
@@ -56,6 +65,14 @@ python -B tools/workbench.py gameplay finish $case.id pass --evidence $freshLog 
 # On failure, use this instead of reporting a pass.
 # python -B tools/workbench.py gameplay finish $case.id fail --note 'First failed assertion and log location'
 ```
+
+Supply the fresh GameTest XML with the exact test name as marker. The named
+case must pass once without skips, errors or failures. A filtered single-test
+log needs the named selector followed by one successful final summary. The
+legacy Dash runner can use its explicit landing completion line. Workbench
+checks the archive again at merge. For `mail-power` use
+`frenchies:mailbox_offline_delivery`. For `air-placement` capture the pinned
+Circle radius increase, completed Air placement and final Brush Studio pass in order.
 
 The success line must identify the named observation. A generic launcher return
 is insufficient. For genuine manual observations add `--manual` at begin,

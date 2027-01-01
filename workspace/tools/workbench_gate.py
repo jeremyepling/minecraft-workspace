@@ -1,5 +1,7 @@
 """Fail closed at the Git boundary. Evidence is local and cannot authorize publication."""
 import hashlib
+import re
+import xml.etree.ElementTree as ET
 from pathlib import Path
 import time
 import uuid
@@ -74,6 +76,73 @@ def begin(mod, branch, target, scenario, owner, manual=False):
     return dict(row, id=key)
 
 
+def verify_outcome(mod, scenario, raw, marker):
+    """Validate the archived test outcome as well as the caller-supplied marker."""
+    from workbench_regressions import GAME_TESTS
+    if not (marker or "").strip() or marker.encode() not in raw:
+        raise ValueError("The named success marker was not found in this run's log")
+    required = GAME_TESTS.get((mod, scenario), set())
+    if (mod, scenario) == ("builders-workshop", "air-placement"):
+        scroll = raw.find(b"Brush Studio OK: scroll once at the pinned Circle to increase its radius")
+        done = raw.find(b"Brush Studio OK: Air placement complete", scroll)
+        if (scroll < 0 or done < 0 or raw.find(b"Brush Studio: PASS", done) < 0
+                or any(bad in raw for bad in (b"Brush Studio: FAIL", b"BUILD FAILED"))):
+            raise ValueError("Expected pinned Circle scroll, completed Air placement and client pass")
+        return
+
+    if raw.removeprefix(b"\xef\xbb\xbf").lstrip().startswith(b"<"):
+        if len(raw) > 8_000_000 or b"<!DOCTYPE" in raw.upper() or b"\0" in raw:
+            raise ValueError("Expected a small UTF-8 GameTest report without a DTD")
+        try:
+            root = ET.fromstring(raw)
+        except ET.ParseError as exc:
+            raise ValueError("Malformed GameTest XML") from exc
+        cases = [case.get("name") for case in root.iter("testcase")]
+        if (root.tag not in ("testsuite", "testsuites") or not cases
+                or any(node.tag in ("failure", "error", "skipped") for node in root.iter())
+                or any(node.get(k, "0") != "0" for node in root.iter() if node.tag in ("testsuite", "testsuites")
+                       for k in ("failures", "errors", "skipped", "disabled"))
+                or any(node.get("status", "").lower() in ("notrun", "skipped", "failed", "disabled", "error")
+                       for node in root.iter("testcase"))):
+            raise ValueError("Expected passing GameTest cases without failures, errors or skips")
+        if not required:
+            required = {name for name in cases if name and marker in (name, f'name="{name}"')}
+        if not required or any(cases.count(name) != 1 for name in required):
+            raise ValueError("Missing or duplicate named GameTest in report")
+        return
+
+    # A selector is printed before the game runs. It is also present in failure logs.
+    text = re.sub(r"\x1b\[[0-9;]*m", "", raw.decode("utf-8", errors="replace"))
+    selectors = re.findall(r"(?:Will run tests matching|Each test that matches) (\S+)", text)
+    if selectors:
+        selection = re.search(r"(?:Will run tests matching \S+ \(1 tests?\)|"
+                              r"Each test that matches \S+ will be run 1 times \(total: 1\))", text)
+    elif required or "Running test batch '" in text or re.search(r"\brequired tests? (passed|failed)\b", text):
+        # Legacy runners sometimes print only a namespace for the selected batch.
+        # Require a fully qualified batch or the fixture's explicit completion.
+        batches = re.findall(r"Running test batch '([\w.-]+:[\w./-]+):\d+' \(1 tests?\)", text)
+        name = next(iter(required)) if len(required) == 1 else None
+        if not required and len(batches) == 1 and batches[0] in marker:
+            name = batches[0]
+        selection = None
+        if name:
+            selection = re.search(r"Running test batch '" + re.escape(name) + r":\d+' \(1 tests?\)", text)
+            if name == "florafauna:dash_safe_landing" and not selection:
+                selection = re.search(r"\bdash_safe_landing passed delayed, blocked and horizontal ledge landings\b", text)
+            selectors = [name]
+    else:
+        return  # Non-GameTest client and custom runner markers.
+    if (not selection or len(selectors) != 1 or (required and required != set(selectors))
+            or (not required and selectors[0] not in marker)):
+        raise ValueError("Expected the exact named GameTest selection or a passing XML report")
+    successes = list(re.finditer(r"\bAll \d+ required tests? passed\b", text))
+    if (len(successes) != 1 or successes[0].start() <= selection.end()
+            or not successes[0][0].startswith("All 1 ")
+            or re.search(r"\b(?:[1-9]\d* (?:required |optional )?tests? (?:failed|skipped)|"
+                         r"BUILD FAILED|FAILURE: Build failed)\b", text, re.I)):
+        raise ValueError("GameTest selection requires a successful final result without failures")
+
+
 def finish(key, result, evidence=None, marker=None, note=None):
     with wb.database(True) as con:
         start = lookup(con, "gameplay-start", key)
@@ -91,8 +160,8 @@ def finish(key, result, evidence=None, marker=None, note=None):
         if start["manual"]:
             if not (note or "").strip():
                 raise ValueError("Manual evidence needs a description of the observation")
-        elif not (marker or "").strip() or marker.encode() not in raw:
-            raise ValueError("The named success marker was not found in this run's log")
+        else:
+            verify_outcome(start["mod"], start["scenario"], raw, marker)
         row["sha256"] = hashlib.sha256(raw).hexdigest()
         dest = wb.DATA / "gameplay" / row["sha256"]
         dest.parent.mkdir(exist_ok=True)
@@ -127,8 +196,11 @@ def gameplay(con, spec, targets, matches, required=None):
     for pair, key in latest.items():
         try:
             result = lookup(con, "gameplay-result", "result-" + key)
-            valid = result["result"] == "pass" and result["case"] == key and (
-                hashlib.sha256((wb.DATA / "gameplay" / result["sha256"]).read_bytes()).hexdigest() == result["sha256"])
+            raw = (wb.DATA / "gameplay" / result["sha256"]).read_bytes()
+            valid = (result["result"] == "pass" and result["case"] == key
+                     and hashlib.sha256(raw).hexdigest() == result["sha256"])
+            if valid and not result.get("manual"):
+                verify_outcome(spec["mod"], pair[1], raw, result.get("marker"))
         except (KeyError, OSError, ValueError):
             valid = False
         if not valid:

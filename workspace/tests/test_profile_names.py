@@ -18,11 +18,17 @@ from tools.playtest import sync_jar as updater
 from export_mrpack import installed_changes
 
 
+def fixture_root(name):
+    # Hosted Windows TEMP can contain a DOS short alias. Canonicalize only
+    # the trusted fixture parent, leaving repair children subject to checks.
+    return Path(name).resolve(strict=True)
+
+
 class ProfileNamesTest(unittest.TestCase):
     def setUp(self):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name)
+        self.root = fixture_root(temp.name)
         self.profile = self.root / "26.1.2 Fabric"
         self.mods = self.profile / "mods"
         self.mods.mkdir(parents=True)
@@ -112,6 +118,31 @@ class ProfileNamesTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "disabled"):
             updater.sync("neoforge", source, preview, required_id="hammer")
         self.assertFalse(list(mods.glob("*.jar")))
+
+    @unittest.skipUnless(os.name == "nt", "Windows path aliases")
+    def test_repair_fixture_recognizes_short_and_long_temporary_roots(self):
+        import ctypes
+        parent = self.root / "Workbench Test With Spaces"
+        parent.mkdir()
+        short = ctypes.create_unicode_buffer(32768)
+        size = ctypes.windll.kernel32.GetShortPathNameW(str(parent), short, len(short))
+        self.assertTrue(0 < size < len(short))
+        # Volumes with 8.3 names disabled may return the original long path.
+        self.assertEqual(fixture_root(short.value), parent)
+        self.assertEqual(fixture_root(parent), parent)
+
+    def test_repair_rejects_redirected_child_even_under_canonical_home(self):
+        scope = hashlib.sha256(os.fsencode(os.path.normcase(str(self.profile.resolve())))).hexdigest()[:32]
+        cache = self.root / "Riverside" / "workbench-v1" / scope
+        cache.mkdir(parents=True)
+        resolve = Path.resolve
+        def redirect(path, *args, **kwargs):
+            if path == cache:
+                return self.root / "other"
+            return resolve(path, *args, **kwargs)
+        with patch.dict(os.environ, LOCALAPPDATA=str(self.root)), patch.object(Path, "resolve", redirect):
+            with self.assertRaisesRegex(ValueError, "Redirected profile repair directory"):
+                updater.repair_directory(self.profile)
 
     def test_repair_cache_only_tracks_installs_into_an_enrolled_profile(self):
         profile = self.root / "Riverside"

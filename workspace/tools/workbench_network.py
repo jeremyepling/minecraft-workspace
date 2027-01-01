@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import sqlite3
 import subprocess
+import uuid
 
 ACTIVE = {"RUNNING", "WAITING", "QUEUED"}
 STATES = ACTIVE | {"PASS", "FAIL", "BLOCKED", "INTERRUPTED", "SUPERSEDED", "CANCELLED"}
@@ -47,10 +48,41 @@ def summary(job):
                 count=len(spec.get("targets", [])), at=stamp(job))
 
 
+def observe_ci(mod, revision):
+    """One bounded observation, outside merge, snapshot and release processing."""
+    import workbench as wb
+    project = wb.catalog()[0].get(mod)
+    if not project or not SHORT.fullmatch(revision):
+        raise ValueError("Expected a registered project and full Git SHA")
+    repository = project["repository"]
+    repo = repository.split("/")[-1]
+    try:
+        raw = subprocess.check_output(
+            ["gh", "run", "list", "--repo", repository, "--commit", revision, "--limit", "100",
+             "--json", "headSha,status,conclusion,databaseId"],
+            timeout=20, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            env=dict(os.environ, GH_PROMPT_DISABLED="1", GIT_TERMINAL_PROMPT="0"))
+        runs = [r for r in json.loads(raw) if r["headSha"] == revision]
+    except (KeyError, TypeError, ValueError, OSError, subprocess.SubprocessError) as exc:
+        raise ValueError("Cannot read GitHub Actions. Preserved prior observations.") from exc
+    if runs:
+        path = wb.HOME / "evidence/workbench/hosted" / f"ci-{repo}-{revision}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temp = path.with_suffix("." + uuid.uuid4().hex + ".tmp")
+        try:
+            temp.write_text(json.dumps(runs), encoding="utf-8")
+            temp.replace(path)
+        finally:
+            temp.unlink(missing_ok=True)
+    return dict(mod=mod, revision=revision, runs=len(runs), ci=github(wb.HOME, repo, revision))
+
+
 def github(workspace, repo, revision):
     # Bounded background checks write only local, timestamped observations.
     files = (workspace/"evidence/workbench").glob("*/ci-" + repo + "-" + revision + ".json")
-    for path in sorted(files, reverse=True):
+    latest = None
+    for path in files:
         try:
             runs = [r for r in json.loads(path.read_text(encoding="utf-8-sig"))
                     if r.get("headSha") == revision]
@@ -59,9 +91,13 @@ def github(workspace, repo, revision):
             failures = [r for r in runs if r.get("conclusion") in ("failure","timed_out","action_required")]
             state = ("Failed" if failures else "Pending" if any(r.get("status") != "completed" for r in runs)
                      else "Passed" if all(r.get("conclusion") == "success" for r in runs) else "Incomplete")
-            return dict(state=state, observed=int(path.stat().st_mtime))
+            observed = path.stat().st_mtime_ns
+            if latest is None or observed > latest[0]:
+                ids = [r["databaseId"] for r in failures if isinstance(r.get("databaseId"), int)]
+                latest = observed, dict(state=state, observed=observed // 1_000_000_000, failedRuns=ids)
         except (ValueError, TypeError, OSError, AttributeError):
             continue
+    return latest[1] if latest else None
 
 
 def deployed(jar):

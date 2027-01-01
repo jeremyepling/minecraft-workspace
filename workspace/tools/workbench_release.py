@@ -13,6 +13,11 @@ from workbench_queue import artifact_path, parity_attempts
 
 
 def register(sub, extra):
+    from workbench_network import observe_ci
+    ci = sub.add_parser("observe-ci", help="Cache a single GitHub Actions observation for the pushed SHA")
+    ci.add_argument("mod")
+    ci.add_argument("revision")
+    extra["observe-ci"] = observe_ci
     release = sub.add_parser("release", help="Check evidence and plan presence. Use marketing prepare separately for production.")
     release.add_argument("--mod")
     release.add_argument("--export", action="store_true")
@@ -348,6 +353,16 @@ def compare_patch(data, project, coverage, delivered=None):
                 deliveryArchive=delivered.get("source"), targets=targets, integrations=checks, summary=summary)
 
 
+def hosted_failure(project, revision):
+    from workbench_network import github
+    repo = project["repository"]
+    ci = github(wb.HOME, repo.split("/")[-1], revision)
+    if ci and ci["state"] == "Failed":
+        return dict(status="BLOCKED", revision=revision, observed=ci["observed"],
+                    reason="GitHub Actions failed on this revision.",
+                    runs=[f"https://github.com/{repo}/actions/runs/{run}" for run in ci["failedRuns"]])
+
+
 def inspect(data, project, coverage, reviews, dependency):
     import workbench_marketing as marketing
     import workbench_watch as watch
@@ -357,6 +372,8 @@ def inspect(data, project, coverage, reviews, dependency):
     gates = {"dependencies": dependency}
     try:
         require_clean(project, mod, rev)
+        if failure := hosted_failure(project, rev):
+            gates["github"] = failure
         problems = ecosystem.check_layout(wb.HOME.parent, project, "26.3-fabric")
         if problems:
             raise ValueError(", ".join(problems))
@@ -370,8 +387,10 @@ def inspect(data, project, coverage, reviews, dependency):
             gates[area] = reviewed_gate(area, gates[area], reviews)
         require_clean(project, mod, rev)
     except (KeyError, OSError, ValueError, subprocess.CalledProcessError) as exc:
-        return dict(mod=mod, revision=rev, status="BLOCKED", blocked=["inputs"], pending=[],
-                    gates={"inputs": dict(status="BLOCKED", reason=str(exc)[:500])})
+        blocked = {"inputs": dict(status="BLOCKED", reason=str(exc)[:500])}
+        if "github" in gates:
+            blocked["github"] = gates["github"]
+        return dict(mod=mod, revision=rev, status="BLOCKED", blocked=list(blocked), pending=[], gates=blocked)
     from workbench_campaign import plan_status
     gates["marketingPlan"] = plan_status(mod, rev)
     result = evaluate(data, coverage, gates, review)

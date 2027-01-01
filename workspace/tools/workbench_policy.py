@@ -1,6 +1,7 @@
 """Local merge policy. Release checks always evaluate their own exact candidate."""
 from functools import lru_cache
 from pathlib import Path
+import operator
 import re
 import subprocess
 
@@ -101,22 +102,23 @@ def review_reasons(root, base, head, paths, lines=None):
 VERSION = re.compile(r"(?<![\w.])((?:1\.\d+\.\d+|2\d\.\d+(?:\.\d+)?))(?!\w|\.\d)(?:-(fabric|neoforge)\b)?", re.I)
 
 
+OPS = {"<": operator.lt, ">": operator.gt, "<=": operator.le, ">=": operator.ge,
+       "==": operator.eq, "=": operator.eq, "!=": operator.ne}
+
+
+def matches_runtime(expr, target):
+    game, loader = target.rsplit("-", 1)
+    if expr in ("fabric", "neoforge"):
+        return loader == expr
+    test = re.fullmatch(r"(<=|>=|==|!=|[<>=])?\s*(\d+(?:\.\d+)+)", expr)
+    if not test:
+        return None
+    version = lambda value: tuple(map(int, value.split(".")))
+    return OPS[test[1] or "="](version(game), version(test[2]))
+
+
 def guarded_targets(diff, available):
     """Read both sides, including unchanged enclosing Stonecutter directives."""
-    import operator
-    ops = {"<": operator.lt, ">": operator.gt, "<=": operator.le, ">=": operator.ge,
-           "==": operator.eq, "=": operator.eq, "!=": operator.ne}
-
-    def matches(expr, target):
-        game, loader = target.rsplit("-", 1)
-        if expr in ("fabric", "neoforge"):
-            return loader == expr
-        test = re.fullmatch(r"(<=|>=|==|!=|[<>=])?\s*(\d+(?:\.\d+)+)", expr)
-        if not test:
-            return None
-        version = lambda value: tuple(map(int, value.split(".")))
-        return ops[test[1] or "="](version(game), version(test[2]))
-
     selected = set()
     for sign in "+-":
         stack = []
@@ -145,7 +147,7 @@ def guarded_targets(diff, available):
                     terms = [s.strip() for s in token[3:-1].split("&&")]
                     possible, definite = set(), set()
                     for target in remaining:
-                        results = [matches(term, target) for term in terms]
+                        results = [matches_runtime(term, target) for term in terms]
                         if False not in results:
                             possible.add(target)
                         if all(results):
@@ -155,6 +157,50 @@ def guarded_targets(diff, available):
                     stack.append((remaining, set()))
             if stack and line.startswith(sign):
                 selected.update(stack[-1][0])
+    return selected
+
+
+# Read only literal Stonecutter rules from the two pinned trees. This covers
+# unchanged adapters and removed calls without evaluating untrusted Gradle.
+LITERAL = re.compile(r"""^\s*replace\(\s*(['"])(.+?)\1\s*,\s*(['"])(.+?)\3\s*\)""")
+EVAL = re.compile(r"""stonecutter\.eval\(current\.version,\s*['"]([^'"]+)['"]\)""")
+DIRECT = re.compile(r"""(?:project\.)?minecraft_version\s*(==|!=)\s*['"]([\d.]+)['"]""")
+
+
+def replacement_targets(root, revision, source, available):
+    if not source:
+        return set()
+    result = subprocess.run(
+        ["git", "-C", root, "grep", "-E", r"^[[:space:]]*(direction[[:space:]]*=|replace\(|if[[:space:]]*\(|\})",
+         revision, "--", "gradle/*.gradle", "build.gradle"], stdout=subprocess.PIPE)
+    if result.returncode == 1:
+        return set()
+    result.check_returncode()
+    active, selected = set(), set()
+    previous = guard = None
+    for row in result.stdout.decode(errors="replace").splitlines():
+        _, path, line = row.split(":", 2)
+        if path != previous:
+            previous, active, guard = path, set(), None
+        text = line.strip()
+        if text.startswith("if (project.usesMinecraft26_4Apis)"):
+            guard = len(line) - len(line.lstrip())
+        elif text.startswith("}"):
+            active = set()
+            if guard is not None and len(line) - len(line.lstrip()) <= guard:
+                guard = None
+        elif text.startswith("direction"):
+            expr = text.partition("=")[2].strip()
+            conditions = EVAL.findall(expr) + [op + ver for op, ver in DIRECT.findall(expr)]
+            if "project.usesMinecraft26_4Apis" in expr or (guard is not None and expr == "true"):
+                conditions.append(">=26.4")
+            active = {t for t in available if any(matches_runtime(c, t) for c in conditions)}
+        elif active and (rule := LITERAL.match(line)) and any(token in source for token in rule.group(2, 4)):
+            # One representative per loader on the other side of the API boundary.
+            for loader in ("fabric", "neoforge"):
+                candidates = [t for t in active if t.endswith("-" + loader)]
+                if candidates:
+                    selected.add(min(candidates, key=lambda t: tuple(map(int, t.split("-")[0].split(".")))))
     return selected
 
 
@@ -202,7 +248,7 @@ PURE = {
 def policy(spec, base):
     from versioning.bump_patch import shipped
     from workbench_changes import version_input
-    from workbench_regressions import requirements
+    from workbench_regressions import requirements, runtime_families
     root, head = spec["checkout"], spec["revision"]
     paths = changed(root, base, head)
     production = [p for p in paths if shipped(p)]
@@ -251,6 +297,11 @@ def policy(spec, base):
                 shared_diff.append(line)
         versions = version_targets(root, base, head, spec["targets"], changed_lines(shared_diff), shared)
         versions.update(guarded_targets(shared_diff, spec["targets"]))
+        versions.update(runtime_families(spec["mod"], sources, spec["targets"]))
+        if shared_diff and not set(spec["targets"]) <= versions:
+            for rev, sign in ((base, "-"), (head, "+")):
+                source = "\n".join(line[1:] for line in shared_diff if line.startswith((" ", sign)))
+                versions.update(replacement_targets(root, rev, source, spec["targets"]))
     targets.update(versions)
     methods, cases = requirements(spec["mod"], sources, spec["targets"], targets)
     targets.update(cases)

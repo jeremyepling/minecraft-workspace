@@ -713,7 +713,7 @@ def main():
         func = {**extra, "refresh": dashboard, "track": track, "status": snapshot, "plan": plan,
                 "triage": analysis.triage, "compare": analysis.compare, "regress": analysis.regress}[action]
         result = func(**args)
-        if (action == "track" or (action == "workflow" and args["operation"] == "start")
+        if (action in ("track", "observe-ci") or (action == "workflow" and args["operation"] == "start")
                 or (action == "disk" and result.get("mode") in ("apply", "review"))):
             try:
                 dashboard()
