@@ -331,6 +331,33 @@ class Playtest(unittest.TestCase):
             pw.visit(row)
         self.assertEqual(pt.open_review(other, launch=False), review)
 
+    def test_new_attempt_and_blocked_receipts_expire_copied_links(self):
+        source, _, archive = self.next_delivery()
+        link, world = pt.deliver(source, "Try the wall", archive=archive)
+        with pt.wb.receipt_write() as db:
+            pt.wb.append(db, "practice-review-blocked", pt.wb.now(), dict(review=link.split("/")[-1]))
+        with self.assertRaises(pt.Refused):
+            pt.open_review(link, launch=False)
+        new_link, revisited = pt.deliver(source, "Try the wall", archive=archive)
+        self.assertNotEqual(new_link, link)
+        self.assertEqual(world, revisited)
+        with pt.wb.database() as db:
+            db.execute("INSERT INTO queue SELECT ?,state,detail FROM queue WHERE id=?", ("d"*32, source))
+        with self.assertRaises(pt.Refused):
+            pt.open_review(new_link, launch=False)
+        current, revisited = pt.deliver("d"*32, "Try the wall", archive=archive)
+        self.assertEqual(revisited, world)
+        self.assertNotEqual(current, new_link)
+
+    def test_manual_report_cannot_follow_same_revision_world_replacement(self):
+        row, _, _ = self.main_world()
+        argv = ["practice", "record", row["mod"], "studio", "pass",
+                "--revision", self.rev, "--note", "Observed", "--world", "stale"]
+        with patch.object(sys, "argv", argv), self.assertRaises(pt.Refused):
+            pw.main()
+        with pt.wb.database(True) as con:
+            self.assertFalse(list(pt.wb.rows(con, "practice-manual")))
+
     def test_pack_control_never_adopts_a_personal_world_or_runs_exporter(self):
         from practice_riverside import visit, NAME
         row = dict(mod="riverside", identity="a"*64, revision=self.rev, instance="other", loader="21.1.268",

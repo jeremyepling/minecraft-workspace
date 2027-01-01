@@ -112,6 +112,15 @@ def inspect(spec, source=None):
                 if target == FAST and mod_id != "frenchies" and not source["spec"].get("dirty"):
                     row["next"] = "./Invoke-WorkbenchPersistence.ps1 -SourceId " + source["id"]
         loader, api, cached = template(mod_id, jar, source) if target == FAST else (None, None, None)
+        if target == "1.21.1-neoforge" and jar and wb.DB.is_file():
+            with wb.database(True) as con:
+                enrolled = next((r for r in wb.rows(con, "practice") if r["mod"] == mod), {})
+            if enrolled.get("cacheKey") and enrolled.get("source") == source.get("id"):
+                import practice_build
+                adapter = Path(source["spec"]["checkout"]) if mod_id == "frenchies" else None
+                if practice_build.generator(adapter) == enrolled["generator"]:
+                    cached = queue.baseline(dict(spec, cacheKey=enrolled["cacheKey"]))
+                    loader = enrolled["loader"]
         selected = manual
         if cached and cached.is_file():
             selected = cached

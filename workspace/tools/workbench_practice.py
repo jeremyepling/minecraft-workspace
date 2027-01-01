@@ -101,6 +101,10 @@ def lookup(token):
     with wb.database(True) as con:
         rows = [*latest(con, "practice").values(), *wb.playtest_reviews(con).values()]
         row = next((r for r in rows if r["id"] == token and r.get("isolated")), None)
+        if row and row["branch"] == "main":
+            require(latest(con, "practice-status").get(row["mod"], {}).get("state") != "Blocked", REFRESH)
+        elif row:
+            require(not any(r["review"] == token for r in wb.rows(con, "practice-review-blocked")), pt.EXPIRED)
     require(row, pt.EXPIRED)
     return row
 
@@ -148,6 +152,8 @@ def prepare(job, *, ask=None, exercise=None, archive=None, runtime=None):
                loader=version, jar=artifact["name"], digest=artifact["sha512"], recipe=pt.fingerprint(recipe),
                exercise=exercise, station=station["title"], spawn=recipe["spawn"], packs=packs,
                generator=gen, barrel=None)
+    if not feature and archive.parent.parent == wb.DATA / "baselines" / mod_id:
+        row["cacheKey"] = archive.parent.name
     row["identity"] = pt.fingerprint([profiles.identity(row), revision, row["recipe"], packs, gen])
     title = recipe["name"] + (" · Review " if feature else " · Main ") + profiles.identity(row)[:8]
     checked(job)
@@ -220,6 +226,7 @@ def upkeep(mod, targets, allow_build=False):
         queue.run(build=spec)
         job = jobs(mod, "main", spec["revision"])
     checked(job)
+    builds.trusted_adapter(job["spec"])
     row = prepare(job)
     coverage = {TARGET: "Ready"}
     status(mod, "Ready", targets=coverage)
@@ -270,15 +277,8 @@ def catch_up(selection, *, scheduled=False):
             if not feature or feature["id"] != review["feature"] or feature["stage"] != "review":
                 continue
             try:
-                if mod == "frenchies":
-                    # This adapter is Python. Leave changed feature code to the explicit handoff.
-                    with wb.database(True) as con:
-                        root = Path(queue.lookup(con, review["source"])["spec"]["checkout"])
-                    primary = wb.HOME.parent / "frenchies/main"
-                    require(builds.persistence.adapter_digest(root) == builds.persistence.adapter_digest(primary),
-                            REFRESH)
-                with wb.database(True) as con:
-                    job = queue.lookup(con, review["source"])
+                job = checked(jobs(mod, review["branch"], review["revision"]))
+                builds.trusted_adapter(job["spec"])
                 prepare(job, ask=feature["ask"], exercise=review["exercise"])
             except Exception as error:
                 print("Review", mod, describe(error), flush=True)
@@ -306,17 +306,18 @@ def main():
     record.add_argument("result", choices=("pass", "fail"))
     record.add_argument("--revision", required=True)
     record.add_argument("--note", required=True)
+    record.add_argument("--world", required=True, help="World identity shown with the station")
     args = cli.parse_args()
     if args.action == "refresh":
         catch_up([args.mod] if args.mod else [*plans.MODS, "riverside"], scheduled=args.scheduled)
     elif args.action == "record":
         with wb.database(True) as con:
             row = latest(con, "practice")[args.mod]
-        require(row["revision"] == args.revision and args.note.strip(), pt.EXPIRED)
+        require(row["revision"] == args.revision and row["identity"] == args.world and args.note.strip(), pt.EXPIRED)
         plans.choose(args.mod, "", exercise=args.station)
         visit(row)
         with wb.receipt_write() as con:
-            require(latest(con, "practice")[args.mod]["id"] == row["id"], pt.EXPIRED)
+            require(latest(con, "practice")[args.mod] == row and row["identity"] == args.world, pt.EXPIRED)
             wb.append(con, "practice-manual", wb.now(), dict(mod=args.mod, station=args.station, result=args.result,
                       note=args.note, revision=args.revision, world=row["identity"]))
         wb.dashboard()

@@ -103,7 +103,8 @@ def baseline(server, mod_id, expected, jars, checkout=None):
 def adapter_digest(checkout):
     scripts = checkout / "scripts"
     files = [scripts / "provider_matrix.py", *sorted((scripts / "field_day").rglob("*"))]
-    return {p.relative_to(scripts).as_posix(): digest(p) for p in files
+    files += [checkout / "gradle/providers.json", checkout / ".github/mod-ci.json"]
+    return {p.relative_to(checkout).as_posix(): digest(p) for p in files
             if p.is_file() and "__pycache__" not in p.parts}
 
 

@@ -1,11 +1,13 @@
 """Protected headless preparation. Never called by rendering or Quick Play."""
 import argparse
+import io
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import zipfile
 
+import ecosystem
 import workbench as wb
 import workbench_fixtures as fixtures
 import workbench_persistence as persistence
@@ -62,6 +64,29 @@ def inputs(runtime, target, version):
     return {name: sync_jar.digest(runtime / name) for name in ("server.jar", "fabric-server-launch.jar", "mods/" + api)}
 
 
+def pinned_adapter(stage, spec):
+    # Never put a mutable worktree or untracked Python module on the server builder's import path.
+    root, revision = Path(spec["checkout"]), spec["revision"]
+    paths = ["scripts/field_day", "scripts/provider_matrix.py", "gradle/providers.json", ".github/mod-ci.json"]
+    raw = subprocess.check_output(["git", "archive", "--format=zip", revision, "--", *paths], cwd=root)
+    checkout = stage / "adapter"
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        archive.extractall(checkout)
+    return checkout
+
+
+def trusted_adapter(spec):
+    if spec["modId"] != "frenchies":
+        return
+    primary = wb.HOME.parent / "frenchies/main"
+    revision = ecosystem.git(primary, "rev-parse", "origin/main")
+    pt.require(ecosystem.git(primary, "rev-parse", "HEAD") == revision
+               and not ecosystem.git(primary, "status", "--porcelain"), pt.STALE)
+    files = ("scripts/field_day", "scripts/provider_matrix.py", "gradle/providers.json", ".github/mod-ci.json")
+    pt.require(not ecosystem.git(primary, "diff", "--name-only", revision, spec["revision"], "--", *files),
+               "Frenchies adapter changed. Use an explicit handoff to review this generator.")
+
+
 def archive(job, target, version, exercise, runtime_path=None):
     spec = job["spec"]
     mod_id = spec["modId"]
@@ -80,7 +105,7 @@ def archive(job, target, version, exercise, runtime_path=None):
         loaded = persistence.expected_runtime(source, mod_id, artifact, api)
         path = persistence.cache_path(source, mod_id, loaded, jars, adapter)
     else:
-        path = wb.DATA / "practice-builds" / key / "baseline.zip"
+        path = wb.DATA / "baselines" / mod_id / key / "baseline.zip"
     proof = path.parent / "sha512"
     if not path.exists():
         path.parent.parent.mkdir(parents=True, exist_ok=True)
@@ -92,6 +117,8 @@ def archive(job, target, version, exercise, runtime_path=None):
                        "Build-PracticeWorld.ps1"), "-Workspace", str(wb.HOME), "-Checkout", str(checkout),
                        "-Target", target, "-Runtime", str(source), "-Archive", str(output), "-Version", version,
                        "-Exercise", exercise, "-ModId", mod_id, "-Jar", str(jar), "-Name", artifact["name"]]
+            if adapter:
+                command += ["-Adapter", str(pinned_adapter(Path(temp), spec))]
             subprocess.run(command, check=True)
             pt.require(gen == generator(adapter) and resources == inputs(source, target, version), pt.STALE)
             check(output, mod_id, artifact, target, version, exercise, resources)
@@ -131,7 +158,7 @@ def build(args):
             api = field_day.inventory(args.runtime, loader)["fabric-api"]
             shutil.copyfile(args.runtime / "mods" / api, mods / api)
         shutil.copyfile(args.jar, mods / args.name)
-        field_day.build(server, args.archive, game, loader, "java", args.checkout, work_dir=root,
+        field_day.build(server, args.archive, game, loader, "java", args.adapter or args.checkout, work_dir=root,
                         selected=[args.mod_id], exercise=args.exercise,
                         neoforge_version=args.version if args.target == TARGET else None)
 
@@ -142,4 +169,5 @@ if __name__ == "__main__":
         parser.add_argument("--" + key, type=Path, required=True)
     for key in ("name", "target", "exercise", "version", "mod-id"):
         parser.add_argument("--" + key, required=True)
+    parser.add_argument("--adapter", type=Path)
     build(parser.parse_args())

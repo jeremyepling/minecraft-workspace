@@ -33,7 +33,6 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
-import net.neoforged.neoforge.network.connection.ConnectionType;
 import net.neoforged.neoforge.network.registration.NetworkRegistry;
 
 import java.nio.file.Files;
@@ -46,7 +45,7 @@ import java.util.UUID;
 /** Installed only in a fresh loopback server, never in a player's profile. */
 @Mod("practice_probe")
 public class Probe {
-    private enum Phase { START, FRESH, RETURN, MOVED, CARGO, NAMED, LATE_CELL, OCCUPIED, RESTORED, REPEAT,
+    private enum Phase { START, FRESH, RETURN, MOVED, CARGO, NAMED, LATE_CELL, OCCUPIED, WALL, RESTORED, REPEAT,
                          EMPTY_LOGIN, EMPTY, NEXT, AGAIN, DONE }
     private final Properties config = new Properties();
     private final UUID uuid = UUID.fromString("756b9dda-6c9e-4db5-82a1-9a05714b59dd");
@@ -119,8 +118,7 @@ public class Probe {
         new EmbeddedChannel(connection);
         // Match a modded NeoForge login so entity attachment updates can reach the test client.
         NetworkRegistry.configureMockConnection(connection);
-        list.placeNewPlayer(connection, player,
-                new CommonListenerCookie(profile, 0, ClientInformation.createDefault(), false, ConnectionType.NEOFORGE));
+        list.placeNewPlayer(connection, player, CommonListenerCookie.createInitial(profile, false));
     }
 
     private void click() {
@@ -185,6 +183,7 @@ public class Probe {
             case CARGO, NAMED -> "stock";
             case LATE_CELL -> "container";
             case OCCUPIED -> "occupied";
+            case WALL -> "boundary";
             default -> "ready";
         };
         var feedback = server.getCommandStorage().get(ResourceLocation.fromNamespaceAndPath("practice", "reset"));
@@ -194,8 +193,8 @@ public class Probe {
         compare(barrel(server, station), success ? original : guarded, "station stock");
         compare(barrel(server, (station + 1) % count()), neighbor, "neighbor stock");
         compare(player.getInventory(), carried, "player inventory");
-        var box = new AABB(Vec3.atLowerCornerOf(origin.offset(-5, -1, -11)),
-                           Vec3.atLowerCornerOf(origin.offset(6, 7, -2)));
+        var box = new AABB(Vec3.atLowerCornerOf(origin.offset(-6, -2, -12)),
+                           Vec3.atLowerCornerOf(origin.offset(7, 8, -1)));
         require(level.getEntitiesOfClass(ItemEntity.class, box).isEmpty(), "unexpected drops");
         if (success) require(level.getEntitiesOfClass(Mob.class, box).isEmpty(), "unexpected animals");
     }
@@ -224,6 +223,7 @@ public class Probe {
             };
             if (++ticks < settle) return;
             var hazard = pos(0).offset(5, 6, -3);
+            var support = pos(0).offset(5, 0, -4);
             var level = server.overworld();
             switch (phase) {
                 case START -> {
@@ -305,11 +305,27 @@ public class Probe {
                     checkReset(server, false);
                     require(level.getEntity(witness.getUUID()) == witness && witness.isAlive(), "animal lost");
                     witness.setPos(Vec3.atBottomCenterOf(pos(0).offset(-6, 0, 2)));
+                    // The support is disposable, the torch on its outer face is outside the reset volume.
+                    level.setBlockAndUpdate(support, Blocks.STONE.defaultBlockState());
+                    var torch = Blocks.WALL_TORCH.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING,
+                            Direction.EAST);
+                    require(level.setBlockAndUpdate(support.east(), torch) && torch.canSurvive(level, support.east()),
+                            "invalid wall attachment setup");
+                    click();
+                    advance(Phase.WALL);
+                }
+                case WALL -> {
+                    checkReset(server, false);
+                    inspect(server);
+                    require(level.getBlockState(support).is(Blocks.STONE)
+                            && level.getBlockState(support.east()).is(Blocks.WALL_TORCH), "wall attachment lost");
+                    level.removeBlock(support.east(), false);
                     depleteAndPress(server);
                     advance(Phase.RESTORED);
                 }
                 case RESTORED -> {
                     checkReset(server, true);
+                    require(level.getBlockState(support).isAir(), "inside support not cleared after safe retry");
                     click();
                     advance(Phase.REPEAT);
                 }
@@ -346,7 +362,7 @@ public class Probe {
                         advance(Phase.NEXT);
                     } else {
                         server.getPlayerList().remove(player);
-                        finish("PASS " + count() + " stations, signs, stock, kit, transfers, refusals, animal safety, repeated resets at every station and rejoin");
+                        finish("PASS " + count() + " stations, signs, stock, kit, transfers, refusals, wall attachment, animal safety, repeated resets at every station and rejoin");
                     }
                 }
                 default -> throw new IllegalStateException("Unexpected phase");

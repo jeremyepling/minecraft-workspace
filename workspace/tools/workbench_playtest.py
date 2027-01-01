@@ -219,7 +219,7 @@ def open_review(uri, launch=True):
     require(row, EXPIRED)
     if row.get("isolated"):
         import workbench_practice as worlds
-        return worlds.visit(row, launch=launch)
+        return worlds.visit(worlds.lookup(row["id"]), launch=launch)
     return handoff(row, launch=launch)
 
 

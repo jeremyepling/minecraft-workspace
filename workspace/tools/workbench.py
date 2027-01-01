@@ -613,7 +613,12 @@ def playtest_reviews(con):
 def annotate_playtests(features, con):
     # Dashboard generation never probes a launcher, opens a save or imports the PC handler.
     reviews = playtest_reviews(con)
+    from practice_plan import newest
     blocked = {r["review"] for r in rows(con, "practice-review-blocked")}
+    if any(r.get("isolated") for r in reviews.values()):
+        jobs = list(queue_rows(con))
+        blocked.update(r["id"] for r in reviews.values()
+                       if r.get("isolated") and newest(jobs, r) != r["source"])
     for f in features:
         row = reviews.get(f.get("id"))
         if row and f["stage"] == "review" and f.get("ask"):

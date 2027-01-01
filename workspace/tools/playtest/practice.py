@@ -117,6 +117,11 @@ def restore(station):
         yield f"item replace block {coords(station, -4, 64, 0)} container.{slot} with {item}"
 
 
+def rim_color(station):
+    index = station["origin"][0] // 20
+    return "minecraft:" + COLORS[index % len(COLORS)] + "_concrete"
+
+
 def reset(station):
     """All checks precede writes to the world. Never touch a player, entity or neighboring plot."""
     def refuse(condition, reason):
@@ -128,7 +133,7 @@ def reset(station):
     for dx in (-6, 6):
         for dz in (-12, 1):
             yield refuse(f"unless loaded {coords(station, dx, 64, dz)}", "occupied")
-    yield refuse(f"if entity @e[x={x-5},y=63,z={z-11},dx=10,dy=7,dz=8]", "occupied")
+    yield refuse(f"if entity @e[x={x-6},y=62,z={z-12},dx=12,dy=9,dz=10]", "occupied")
     yield refuse(f"if entity @e[type=minecraft:hopper_minecart,x={x-5},y=62,z={z-1},dx=2,dy=2,dz=2]", "stock")
     yield refuse(f"unless block {barrel} {STOCK}", "stock")
     yield refuse(f"if block {coords(station, -4, 63, 0)} minecraft:hopper", "stock")
@@ -149,12 +154,21 @@ def reset(station):
             yield f"data remove {scratch} {path}.{entry}.count"
     yield f"execute store success {scratch} changed byte 1 run data modify {scratch} expected set from {scratch} seen"
     yield refuse(f"unless data {scratch} {{changed:0b}}", "stock")
-    # An empty container can still be owned, linked or hold a pending passenger. Never erase one.
-    for dx in range(-5, 6):
-        for dz in range(-11, -2):
+    # Removing a support can break a torch outside the plot or release water through a hole.
+    # Require the original solid rim, undisturbed subsoil and air clearance before any fill.
+    for dx in range(-6, 7):
+        for dz in range(-12, -1):
+            yield refuse(f"unless block {coords(station, dx, 71, dz)} minecraft:air", "boundary")
+            if dx in (-6, 6) or dz in (-12, -2):
+                yield refuse(f"unless block {coords(station, dx, 63, dz)} {rim_color(station)}", "boundary")
+                for y in range(64, 71):
+                    yield refuse(f"unless block {coords(station, dx, y, dz)} minecraft:air", "boundary")
+                continue
+            below = coords(station, dx, 62, dz)
+            yield refuse(f"unless block {below} minecraft:dirt unless block {below} minecraft:grass_block", "boundary")
+            # Even an empty container can be owned, linked or hold a pending passenger.
             for y in range(63, 71):
                 yield refuse(f"if data block {coords(station, dx, y, dz)} id", "container")
-            yield refuse(f"unless block {coords(station, dx, 71, dz)} minecraft:air", "container")
     yield from restore(station)
     yield 'data modify storage practice:reset result set value "ready"'
     yield 'tellraw @a[distance=..12] {"text":"' + station["title"] + ' reset. Supplies restored.","color":"green"}'
@@ -179,7 +193,7 @@ def build_stations(recipe):
     for index, station in enumerate(stations):
         key, title = station["id"], station["title"]
         x, _, _ = station["origin"]
-        color = "minecraft:" + COLORS[index % len(COLORS)] + "_concrete"
+        color = rim_color(station)
         barrel = coords(station, -4, 64, 0)
         yield f"fill {coords(station, -6, 63, -12, 6, 63, -2)} {color}"
         yield f"fill {coords(station, -5, 63, -1, 5, 63, 2)} minecraft:stone_bricks"
@@ -224,7 +238,8 @@ def prepare(pack, recipe):
         function("reset/" + station["id"], reset(station))
     for reason, remedy in {
         "occupied": "Clear the colored plot of people, animals, vehicles and drops. Stay nearby and retry.",
-        "container": "Remove containers, machines and overhead builds from the colored plot. Then retry.",
+        "container": "Remove containers and machines from the colored plot. Then retry.",
+        "boundary": "Clear attachments and builds above the rim. Restore the colored border and dirt below the floor.",
         "stock": "Remove personal items and hoppers. Leave only original stock in its own slots, then retry.",
     }.items():
         function("blocked/" + reason, [

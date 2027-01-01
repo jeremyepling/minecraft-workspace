@@ -122,11 +122,14 @@ def offline(build, folder):
         with zipfile.ZipFile(archive) as files:
             files.extractall(source)
         def run(*args):
-            p = subprocess.run(args, cwd=source, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                               text=True, encoding="utf8", errors="replace", timeout=1800 if build["mod"] == "minecraft-workspace" else 240)
-            print(p.stdout, flush=True)
+            # unittest emits its summary on stderr. A test can itself print example skip summaries.
+            split = "unittest" in args
+            p = subprocess.run(args, cwd=source, env=env, stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE if split else subprocess.STDOUT, text=True,
+                               encoding="utf8", errors="replace", timeout=600 if split else 240)
+            print(p.stdout + (p.stderr or ""), flush=True)
             p.check_returncode()
-            return p.stdout
+            return p.stderr if split else p.stdout
         def tests(script):
             test_summary(script, run(sys.executable, "-B", script, "-v"))
         if build["mod"] == "modpack-toolkit":

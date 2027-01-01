@@ -148,6 +148,13 @@ def latest(con, kind):
     return current
 
 
+def newest(queue, row):
+    return next((j["id"] for j in queue if j.get("kind") == "parity" and j.get("mod") == row["mod"]
+                 and j["spec"].get("branch") == row["branch"] and j["spec"].get("revision") == row["revision"]
+                 and not j["spec"].get("dirty") and TARGET in j["spec"]["targets"]
+                 and j["state"] != "CANCELLED"), None)
+
+
 def snapshot(data, con):
     # Read receipts only. No filesystem probes of profiles, URI registration or preparation.
     ready, states = latest(con, "practice"), latest(con, "practice-status")
@@ -157,6 +164,9 @@ def snapshot(data, con):
         row, state = ready.get(mod), states.get(mod, {})
         revision = data["revisions"].get(mod)
         current = row and row["revision"] == revision
+        if current and mod in MODS and row.get("source") != newest(data.get("queue", []), row):
+            current = False
+            state = dict(state="Updating", reason="A newer build needs verification. Run practice refresh.")
         view = dict(state=state.get("state", "Not prepared"), reason=state.get("reason", WAIT),
                     targets=state.get("targets", {}))
         if row:

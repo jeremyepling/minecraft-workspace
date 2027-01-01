@@ -16,12 +16,12 @@ On the local Overview, choose **Launch** next to a world to play its verified ma
 
 The [practice guide](test-worlds.md) shows the physical controls. Open a station to see the priority calculation. A player request carries 12 points, a manual failure 12, a failure in the history 8, irreversible edits 5, persistence and multiplayer 4 each, a known regression 4, linked changes and outstanding manual checks 3 each, interaction or missing automated checks 2 each. Matching names suggest related work. A passing JUnit class cannot prove the full exercise. Only a separate personal observation counts as a manual result.
 
-Use the installed workspace for these commands. The plan and draft commands are read-only. See [station authoring](practice-stations.md) for a worked example. Record a result only after observing that exact build and world.
+Use the installed workspace for these commands. The plan and expanded station show the world identity needed to record a result. The plan and draft commands are read-only. See [station authoring](practice-stations.md) for a worked example. Record a result only after observing that exact build and world.
 
 ```powershell
 python -B tools/workbench_practice.py plan
 python -B tools/workbench_practice.py draft hammer feature/example
-python -B tools/workbench_practice.py record hammer quarry pass --revision $fullMainRevision --note 'Walkable cut matched the preview.'
+python -B tools/workbench_practice.py record hammer quarry pass --revision $fullMainRevision --world $worldIdentity --note 'Walkable cut matched the preview.'
 python -B tools/workbench_practice.py refresh --mod hammer
 ```
 
