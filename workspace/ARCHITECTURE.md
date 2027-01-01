@@ -63,6 +63,8 @@ The [Brine profile handoff](docs/brine.md) links a versioned client-only pack ja
 
 ## Personal projects and deployment
 
+The [Riverside update watcher](docs/decisions/015-riverside-updates.md) checks published gameplay versions. An agent verifies the private pack before Workbench updates the idle profile. Riverside owns release pins, the private import and missing-file repair.
+
 The [Riverside campaign](https://github.com/jeremyepling/riverside/tree/main/riverside/campaign) is the source for the FTB book, Brine knowledge and guide. [Modpack Toolkit](https://github.com/jeremyepling/modpack-toolkit) owns the [campaign contract](docs/decisions/013-campaign-contract.md), compiler, prerequisite, material and recipe checks, stateless analysis and pack utilities. [Quest Atlas](https://github.com/jeremyepling/quest-atlas) owns reusable guide components, conversation context, local project memory and the desktop relay. Brine owns the game adapter. FTB validates progress and rewards. Workbench uses the Riverside toolchain pins for [isolated checks](docs/workbench-pilot.md#pack-development).
 
 Workbench tracks Brine and the Riverside Modrinth pack separately. Riverside owns pack pins, repairs and private imports. Brine owns its client and voice host. Workbench owns the [Windows session probe and deployment scheduler](docs/decisions/007-workbench-scheduler.md). Both profile writers take the same lock and revalidate before installing. [The repair handoff](docs/decisions/014-riverside-repair.md) keeps local mod recovery aligned with Workbench installations. Tracking Riverside creates no standalone build or release targets.

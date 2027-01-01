@@ -27,3 +27,5 @@ or a different game version must never change the repair source for Riverside.
 The [Riverside repair guide](https://github.com/jeremyepling/riverside/blob/main/riverside/README.md#automatic-repair)
 covers verification and release pins. The private import remains reproducible.
 No Git commit, download or new pack export is needed for a routine repair update.
+
+The [gameplay update watcher](015-riverside-updates.md) prepares new releases separately. It uses this same installation and repair handoff.

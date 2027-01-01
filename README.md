@@ -2,6 +2,8 @@
 
 ## Campaign projects
 
+For [automatic Riverside gameplay updates](workspace/docs/decisions/015-riverside-updates.md), run `./Enable-RiversideUpdates.ps1` from the installed workspace. This separate per-user task checks GitHub for new gameplay versions and starts a local Codex verification agent only for pending updates.
+
 [Workbench](workspace/docs/workbench-pilot.md#pack-development) registers [Riverside](https://github.com/jeremyepling/riverside), [Modpack Toolkit](https://github.com/jeremyepling/modpack-toolkit), [Quest Atlas](https://github.com/jeremyepling/quest-atlas) and [Brine](https://github.com/jeremyepling/brine). Riverside owns the content. Modpack Toolkit generates the FTB book and shared quest records. The guide renders those records, and Brine connects the running game. Workbench tests the exact compiler and renderer commits in the pack's toolchain manifest. The existing Minecraft Toolkit remains a separate Java library.
 
 [Standalone release readiness](workspace/docs/release-readiness.md) combines [dependency tracking](workspace/docs/dependency-watch.md), [automatic regression checks](workspace/docs/regression-watch.md) and [release marketing](workspace/docs/release-marketing.md). The [release editor](workspace/agents/minecraft_release_editor.toml) drafts player-facing copy and the [release reviewer](workspace/agents/minecraft_release_reviewer.toml) checks evidence and remaining gaps.

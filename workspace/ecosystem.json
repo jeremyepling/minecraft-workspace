@@ -186,6 +186,13 @@
   ],
   "contracts": [
     {
+      "id": "riverside-gameplay-updates",
+      "type": "pack",
+      "projects": ["minecraft-workspace", "riverside", "hammer", "builders-workshop", "frenchies", "florafauna"],
+      "scenario": "riverside-gameplay-updates",
+      "expect": "Published gameplay versions trigger a verified private Riverside pack. Only idle profiles receive the checked 1.21.1 NeoForge jars and matching repair history."
+    },
+    {
       "id": "riverside-guide",
       "type": "pack",
       "projects": ["riverside", "modpack-toolkit", "quest-atlas", "brine"],
