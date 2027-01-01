@@ -21,6 +21,8 @@ Run `python -B tools/workbench.py gameplay preview <mod> --branch feature/<name>
 
 For Riverside, Quest Atlas, Modpack Toolkit, Minecraft Toolkit and Wands use the [project checks](workbench-pilot.md) and preserve exact tool pins. Brine keeps its client and host checks. The offline Python runner reports skipped cases with reasons beginning `optional fixture: ` separately. A skipped essential test, empty suite, failed check or missing required runtime remains a blocker.
 
+For FloraFauna's `dash-safe-landing`, run `florafauna:dash_safe_landing` on the selected targets. Check that a delayed takeoff protects the first landing and the next ordinary fall still hurts.
+
 ## What the merge helper checks
 
 Use a clean committed feature. Publishing the feature ref is optional. A Full submission or the standalone merge preflight integrates an advanced clean local base in the feature checkout after checking for conflicts. Refresh local main from the verified remote before starting. Conflicts require resolution before testing. Recheck the combined revision and any new gameplay requirements. Main advances by fast-forward only after the current checks pass. Push and verify the integrated target.

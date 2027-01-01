@@ -495,6 +495,9 @@ class ChangeTests(unittest.TestCase):
         units, cases = regressions.requirements("frenchies", ["SwimPose.java"], self.targets, self.targets)
         self.assertTrue(any("newlyTrackedDiver" in method for method in units))
         self.assertEqual(cases["26.3-fabric"], ["adventureswim"])
+        for source in ("DashPayload", "ServerPlayerAdaptationMixin", "SymbioteAbilityEvents"):
+            _, cases = regressions.requirements("florafauna", [source + ".java"], self.targets, ["26.3-fabric"])
+            self.assertEqual(cases, {"26.3-fabric": ["dash-safe-landing"]})
         for path, method in [("PaintInsightsV1", "measuredProvider"), ("BrushRequests", "lateCloseReply"),
                              ("Plan", "occupiedDestinations"), ("Engine", "identicalReplacement")]:
             units, _ = regressions.requirements("builders-workshop", [path+".java"], self.targets, self.targets)

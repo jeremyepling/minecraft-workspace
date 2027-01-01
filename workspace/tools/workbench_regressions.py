@@ -23,6 +23,7 @@ METHODS = frozenset(case for _, _, case in UNIT_CASES)
 # Versions here are extra requirements, independent of commit descriptions.
 # None means run the scenario on the targets already selected by the policy.
 GAMEPLAY_CASES = (
+    ("florafauna", {"DashPayload", "ServerPlayerAdaptationMixin", "SymbioteAbilityEvents"}, None, "dash-safe-landing"),
     ("frenchies", {"DeliveryScreen", "DeliveryPreview"}, "1.21.1", "delivery"),
     ("frenchies", {"SwimPose"}, None, "adventureswim"),
     ("hammer", {"HammerEnchantments", "HammerItem"}, None, "adaptive-progress-and-saved-stack"),
