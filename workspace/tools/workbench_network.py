@@ -1,6 +1,6 @@
 """Owner-only, allowlisted repository and delivery facts. No paths or raw log text."""
 from contextlib import closing
-from datetime import datetime
+from datetime import datetime, timezone
 from functools import lru_cache
 import hashlib
 import json
@@ -16,7 +16,7 @@ from zipfile import BadZipFile, ZipFile
 from playtest.riverside_delivery import GAME, IDS as GAMEPLAY_IDS, NAME as RIVERSIDE_NAME
 
 ACTIVE = {"RUNNING", "WAITING", "QUEUED"}
-STATES = ACTIVE | {"PASS", "FAIL", "BLOCKED", "INTERRUPTED", "SUPERSEDED", "CANCELLED"}
+STATES = ACTIVE | {"PASS", "FAIL", "BLOCKED", "INTERRUPTED", "SUPERSEDED", "INCOMPLETE", "OPEN"}
 SHORT = re.compile(r"[0-9a-f]{40}")
 VERSION = re.compile(r"\d+(?:\.\d+){1,4}(?:[-+][a-zA-Z0-9.]+)?")
 PACK_TOOLS = ("modpack-toolkit", "quest-atlas")
@@ -152,36 +152,107 @@ def promotion(record, preview, riverside, path, branch):
     return result
 
 
-def live_jobs(db, fallback):
+def live_checks(db, data):
+    fallback = {key: data.get(key, default) for key, default in
+                (("queue", []), ("jobs", []), ("directJars", {}))}
     if not db.is_file():
         return fallback
+    from workbench import parity_data
+
     try:
-        connection = sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, timeout=.2)
-        try:
-            return [dict(json.loads(detail), state=state) for detail, state in connection.execute(
-                "SELECT detail,state FROM queue ORDER BY rowid DESC")]
-        finally:
-            connection.close()
+        with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, timeout=.2)) as con:
+            con.row_factory = sqlite3.Row
+            con.execute("BEGIN")
+            return parity_data(con)
     except (sqlite3.Error, ValueError):
         return fallback
 
 
-def stamp(job):
-    for field in ("completed", "started", "dispatched", "queued"):
+def stamp(job, fields=("completed", "started", "dispatched", "queued", "stamp")):
+    for field in fields:
         try:
-            return datetime.fromisoformat(job[field]).isoformat()
+            value = datetime.fromisoformat(job[field])
+            return (value if value.tzinfo else value.replace(tzinfo=timezone.utc)).astimezone(timezone.utc)
         except (TypeError, ValueError, KeyError):
             continue
 
 
-def summary(job):
+def summary(job, *, direct=False, current=True):
     spec = job["spec"]
-    rev = spec.get("revision", "")
+    rev, targets, recorded = spec.get("revision", ""), spec.get("targets", []), stamp(job)
     return dict(state=job["state"] if job["state"] in STATES else "UNKNOWN",
                 revision=rev if SHORT.fullmatch(rev) else None,
                 scope="Project" if job["kind"] == "project" else
                 "Full" if spec.get("scope") == "Full" else "Iterate",
-                count=len(spec.get("targets", [])), at=stamp(job))
+                count=len(targets), at=recorded.isoformat() if recorded else None,
+                source="Direct" if direct else "Queue", current=current,
+                target=targets[0] if len(targets) == 1 and isinstance(targets[0], str)
+                and re.fullmatch(r"\d+(?:\.\d+){1,3}-(?:fabric|neoforge)", targets[0]) else None)
+
+
+def local_checks(node, jobs, runs, jars):
+    """Use exact clean inputs. Keep pending work and results in distinct rows."""
+    revision = node["revision"]
+    linked = {}
+    for run in runs:  # Newest start first, including retries of a queue job.
+        if run.get("queueId"):
+            linked.setdefault(run["queueId"], run)
+
+    def exact(spec):
+        return spec.get("revision") == revision and not spec.get("dirty")
+
+    def parity_state(run, spec):
+        if not run or not exact(run) or any(run[k] != spec.get(k) for k in ("scope", "targets")):
+            return "INCOMPLETE"
+        if run["local"]:
+            return "SUPERSEDED"
+        if run["outcome"] == "PASS":
+            counts = run["counts"]
+            if not counts or set(counts) != set(run["targets"]) or any(type(n) is not int or n <= 0 for n in counts.values()):
+                return "INCOMPLETE"
+        return run["outcome"]
+
+    results, active = [], []
+    for job in jobs:
+        spec, state = job["spec"], job["state"]
+        if state in ACTIVE:
+            active.append(summary(job, current=exact(spec)))
+        elif state != "CANCELLED" and exact(spec):
+            run = linked.get(job.get("id")) if job["kind"] == "parity" else None
+            if state == "PASS":
+                if job["kind"] == "parity":
+                    state = parity_state(run, spec)
+                elif not job.get("projectChecks") or job["projectChecks"] != spec.get("targets"):
+                    state = "INCOMPLETE"
+            if state == "OPEN":
+                state = "INCOMPLETE"
+            started = (run and stamp(run, ("stamp",))) or stamp(job, ("started", "dispatched", "queued", "completed"))
+            results.append((started, summary(dict(job, state=state)), job.get("artifacts", {})))
+
+    for run in runs:
+        if run.get("queueId") or not exact(run):
+            continue
+        state = parity_state(run, run)
+        item = summary(dict(run, spec=run, state=state, kind="parity"), direct=True)
+        if state == "OPEN":
+            active.append(item)
+        else:
+            results.append((stamp(run, ("stamp",)), item, jars.get(run["id"], {})))
+
+    active.sort(key=lambda item: (item["current"], item["at"] or ""), reverse=True)
+    node["active"] = active[:12]
+    latest = {}
+    for started, item, artifacts in sorted(results, key=lambda row: row[0] or datetime.min.replace(tzinfo=timezone.utc), reverse=True):
+        key = "focused" if item["scope"] == "Iterate" else "check"
+        latest.setdefault(key, (started, item, artifacts))
+    for key, (_, item, _) in latest.items():
+        node[key] = item
+    if "focused" in latest:
+        node["focused"]["latest"] = next(iter(latest)) == "focused"
+    if "check" in latest and node["check"]["state"] == "PASS" and not node["dirty"]:
+        jar = latest["check"][2].get("1.21.1-neoforge")
+        if jar:
+            node["profile"] = deployed(jar)
 
 
 def observe_ci(mod, revision):
@@ -279,7 +350,8 @@ def pins(path, revision, projects):
 def network(data, home):
     workspace = home.parent
     projects = json.loads((workspace/"ecosystem.json").read_text(encoding="utf-8-sig"))["projects"]
-    jobs = live_jobs(home/"history.sqlite3", data.get("queue", []))
+    evidence = live_checks(home/"history.sqlite3", data)
+    jobs, runs = evidence["queue"], evidence["jobs"]
     records, preview, riverside, promotion_update = ({}, {}, {}, 0)
     if any(p["kind"] == "mod" and p.get("modId") in GAMEPLAY_IDS for p in projects):
         records, preview, riverside, promotion_update = promotion_inputs()
@@ -333,21 +405,16 @@ def network(data, home):
                 pass
         repo = project["repository"].split("/")[-1]
         node["ci"] = github(workspace, repo, revision)
-        matching = [j for j in jobs if j["mod"] == mod and j["kind"] in ("parity","project")]
-        node["active"] = [summary(j) for j in matching if j["state"] in ACTIVE][:12]
-        checked = next((j for j in matching if j["spec"].get("revision") == revision
-                        and not j["spec"].get("dirty") and j["state"] != "CANCELLED"
-                        and j["spec"].get("scope") == "Full"), None)
-        if checked:
-            node["check"] = summary(checked)
-            if checked["state"] == "PASS" and not dirty:
-                jar = checked.get("artifacts", {}).get("1.21.1-neoforge")
-                if jar:
-                    node["profile"] = deployed(jar)
+        if re.fullmatch(r"jeremyepling/[A-Za-z0-9_.-]+", project["repository"]):
+            node["repository"] = project["repository"]
+        local_checks(node, [j for j in jobs if j["mod"] == mod and j["kind"] in ("parity", "project")],
+                     [r for r in runs if r["mod"] == mod], evidence["directJars"])
+        if any(f.get("mod") == mod and f.get("stage") == "done" and f.get("landed") == revision and f.get("note")
+               for f in data.get("features", [])):
+            node["featureNote"] = True
     # A finished feature job leaves the active list even if it never matched main.
     # Advance the snapshot for that transition so a stale running card cannot persist.
-    latest = max((int(datetime.fromisoformat(t).timestamp() * 1_000_000)
-                  for job in jobs if (t := stamp(job))), default=0)
+    latest = max((int(t.timestamp() * 1_000_000) for job in (*jobs, *runs) if (t := stamp(job))), default=0)
     for node in nodes:
         if node.get("ci"):
             latest = max(latest, node["ci"]["observed"] * 1_000_000)

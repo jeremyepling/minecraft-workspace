@@ -41,6 +41,80 @@ class SiteTests(unittest.TestCase):
             self.assertFalse(final["nodes"][0]["active"])
             self.assertNotIn("check", final["nodes"][0])
 
+    def test_map_uses_live_receipts_and_keeps_their_scopes_distinct(self):
+        import workbench as wb
+        import workbench_network as graph
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t)
+            home = root / ".workbench"
+            sha, older = "a" * 40, "b" * 40
+            targets = ["1.21.1-neoforge", "1.21.1-fabric"]
+            registry = [dict(key=mod, branch="main", checkout="private path", repository="jeremyepling/" + mod,
+                             kind=kind) for mod, kind in (("hammer", "mod"), ("minecraft-toolkit", "library"))]
+            (root / "ecosystem.json").write_text(json.dumps(dict(projects=registry)))
+            data = dict(revisions={"hammer": sha, "minecraft-toolkit": sha}, features=[
+                dict(mod="minecraft-toolkit", stage="done", landed=sha, note="secret note details")])
+            stale = dict(mod="minecraft-toolkit", kind="project", state="PASS", projectChecks=["library-build"],
+                         spec=dict(revision=older, targets=["library-build"], scope="Full"))
+
+            def when(second):
+                return f"2027-01-01T06:00:{second:02}+00:00"
+
+            def run(con, key, second, outcome, *, scope="Full", queue_id=None, revision=sha, dirty=False, changed=False):
+                planned = targets if scope == "Full" else targets[:1]
+                wb.append(con, "parity", when(second), dict(mod="hammer", scope=scope, targets=planned,
+                    revision=revision, dirty=dirty, queueId=queue_id, checkout="private path"), key)
+                if outcome:
+                    wb.append(con, "finish", when(second+1), dict(outcome=outcome, changed=changed,
+                        counts=dict.fromkeys(planned, 110) if outcome == "PASS" else {}), "end-" + key)
+
+            def snapshot():
+                return graph.network(data, home)
+
+            with patch.object(wb, "DATA", home), patch.object(wb, "DB", home / "history.sqlite3"):
+                with wb.database() as con:
+                    con.execute("INSERT INTO queue VALUES (?,?,?)", ("old", "PASS", json.dumps(stale)))
+                    run(con, "failed", 1, "FAIL")
+                    run(con, "passed", 3, "PASS")
+                    run(con, "wrong-revision", 5, "FAIL", revision=older)
+                    run(con, "dirty", 7, "FAIL", dirty=True)
+                    run(con, "focused", 9, "PASS", scope="Iterate")
+                first = snapshot()
+                hammer, toolkit = first["nodes"]
+                self.assertEqual((hammer["check"]["state"], hammer["check"]["source"], hammer["check"]["count"]),
+                                 ("PASS", "Direct", 2))
+                self.assertEqual(hammer["focused"]["target"], targets[0])
+                self.assertTrue(hammer["focused"]["latest"])
+                self.assertTrue(toolkit["featureNote"])
+                self.assertNotIn("check", toolkit)
+                self.assertNotIn("secret", str(first))
+                self.assertNotIn("private path", str(first))
+                with wb.database() as con:
+                    run(con, "new-failure", 11, "FAIL")
+                    run(con, "unclosed", 13, None)
+                failed = snapshot()
+                self.assertGreater(failed["observedVersion"], first["observedVersion"])
+                hammer = failed["nodes"][0]
+                self.assertEqual(hammer["check"]["state"], "FAIL")
+                self.assertFalse(hammer["focused"]["latest"])
+                self.assertEqual(hammer["active"][0]["state"], "OPEN")
+
+                queued = dict(mod="hammer", kind="parity", started=when(15), completed=when(17),
+                              spec=dict(revision=sha, targets=targets, scope="Full"))
+                with wb.database() as con:
+                    con.execute("INSERT INTO queue VALUES (?,?,?)", ("retry", "PASS", json.dumps(queued)))
+                self.assertEqual(snapshot()["nodes"][0]["check"]["state"], "INCOMPLETE")
+                with wb.database() as con:
+                    run(con, "retry-receipt", 15, "PASS", queue_id="retry")
+                check = snapshot()["nodes"][0]["check"]
+                self.assertEqual((check["state"], check["source"]), ("PASS", "Queue"))
+                with wb.database() as con:
+                    con.execute("UPDATE queue SET state='FAIL' WHERE id='retry'")
+                self.assertEqual(snapshot()["nodes"][0]["check"]["state"], "FAIL")
+                with wb.database() as con:
+                    run(con, "changed", 19, "PASS", changed=True)
+                self.assertEqual(snapshot()["nodes"][0]["check"]["state"], "SUPERSEDED")
+
     def test_riverside_promotion_projects_only_versions_and_allowlisted_diagnosis(self):
         import workbench_network as graph
         with tempfile.TemporaryDirectory() as t:
