@@ -416,8 +416,14 @@ class Playtest(unittest.TestCase):
             marker.write_text(json.dumps(raw))
             self.assertEqual(visit(row), target)
             (pack / "mods/extra.jar").touch()
-            with self.assertRaises(pt.Refused):
+            with self.assertRaisesRegex(pt.Refused, "Riverside.*refresh Practice Worlds.*Unexpected extra.jar"):
                 visit(row)
+            with patch.object(pw.riverside, "pinned", return_value=(self.root, pack, {"pinned.jar": "a"*64}, pin)):
+                with self.assertRaisesRegex(pt.Refused, "Riverside.*Expected pinned.jar.*Unexpected extra.jar"):
+                    visit(row)
+            with patch.object(pw.riverside, "pinned", return_value=(self.root, pack, {"extra.jar": "a"*64}, pin)):
+                with self.assertRaisesRegex(pt.Refused, "Riverside.*File contents changed for extra.jar"):
+                    visit(row)
         self.launch.assert_not_called()
 
     def test_mismatched_recipe_missing_app_and_wrong_saved_version(self):

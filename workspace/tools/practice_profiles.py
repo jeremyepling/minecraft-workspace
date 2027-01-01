@@ -128,14 +128,23 @@ def idle(profile):
     return pending
 
 
-def check_jars(profile, expected, algorithm, held):
+def check_jars(profile, expected, algorithm, held, *, mismatch=pt.STALE):
     mods = safe(profile / "mods")
     paths = {p.name: safe(p) for p in mods.iterdir() if p.suffix.lower() == ".jar"}
-    require(paths.keys() == expected.keys(), pt.STALE)
+    missing = sorted(expected.keys() - paths.keys())
+    extra = sorted(paths.keys() - expected.keys())
+    if missing or extra:
+        detail = []
+        if missing:
+            detail.append("Expected " + ", ".join(missing[:2]))
+        if extra:
+            detail.append("Unexpected " + ", ".join(extra[:2]))
+        raise pt.Refused(mismatch + " " + ". ".join(detail) + ".")
     for name, path in paths.items():
         stream = held.enter_context(path.open("rb"))
-        require(hashlib.file_digest(stream, algorithm).hexdigest() == expected[name], pt.STALE)
-    require(set(paths) == {p.name for p in mods.iterdir() if p.suffix.lower() == ".jar"}, pt.STALE)
+        require(hashlib.file_digest(stream, algorithm).hexdigest() == expected[name],
+                mismatch + " File contents changed for " + name + ".")
+    require(set(paths) == {p.name for p in mods.iterdir() if p.suffix.lower() == ".jar"}, mismatch)
 
 
 def world_files(world):

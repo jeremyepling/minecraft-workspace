@@ -15,7 +15,7 @@ import workbench_playtest as pt
 
 NAME = "Riverside Industrial Yard"
 MISSING = "Riverside practice is missing. Prepare it from verified Riverside main."
-MISMATCH = "Riverside pins changed. Verify the installed pack before refreshing practice."
+MISMATCH = "Riverside does not match the verified pack. Check the installed release, then refresh Practice Worlds."
 
 
 def pinned():
@@ -69,14 +69,14 @@ def visit(enrolled=None, *, launch=False, prepare=False):
         delivery.checked_job(wb.DB, row["revision"], row["identity"])
         with sync_jar.profile_lock(profile), ExitStack() as held:
             profiles.idle(profile)
-            profiles.check_jars(profile, pins, "sha256", held)
+            profiles.check_jars(profile, pins, "sha256", held, mismatch=MISMATCH)
         pt.require(pinned()[3] == row, MISMATCH)
         subprocess.run([sys.executable, "-B", "riverside/practice/export.py", "--prepare"], cwd=repo,
                        check=True, timeout=1800)
     with sync_jar.profile_lock(profile), ExitStack() as held:
         pending = profiles.idle(profile)
         pt.require(world.is_dir(), MISSING)
-        profiles.check_jars(profile, pins, "sha256", held)
+        profiles.check_jars(profile, pins, "sha256", held, mismatch=MISMATCH)
         stations = validate(world, row)
         pt.require(pinned()[3] == row, MISMATCH)
         if enrolled is not None:
