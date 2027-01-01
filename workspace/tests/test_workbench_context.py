@@ -119,7 +119,7 @@ class ContextPilot(unittest.TestCase):
 
     def test_real_command_with_isolated_python(self):
         (self.home / "tools").mkdir()
-        for name in ("workbench_context.py", "workbench.py", "ecosystem.py"):
+        for name in ("workbench_context.py", "workbench.py", "workbench_coordinator.py", "ecosystem.py"):
             shutil.copy(WORKSPACE / "tools" / name, self.home / "tools")
         wb.track(*self.key, note="secret-test")
         settings = tomllib.loads(self.config.read_text("utf8"))

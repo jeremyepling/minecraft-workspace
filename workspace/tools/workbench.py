@@ -14,6 +14,7 @@ import uuid
 import xml.etree.ElementTree as ET
 
 import ecosystem
+import workbench_coordinator as planning
 
 HOME = ecosystem.WORKSPACE
 DATA = HOME / ".workbench"
@@ -202,7 +203,8 @@ def _track(mod, branch, *, clear_tasks=False, resolved=False, thread=None, **fie
                     append(con, "feature-thread", now(), dict(feature=old["id"], thread=thread))
                 return dict(old, thread=thread)
         entry = dict(mod=mod, branch=branch, title=branch, scope="Unspecified", stage="active",
-                     acceptance="", note="", owner="", tasks=[], ask="", base="", tip="", landed="", thread="")
+                     acceptance="", note="", owner="", tasks=[], ask="", base="", tip="", landed="", thread="",
+                     lane="idea", priority="normal", after="", monitoring=False)
         reopening = old.get("stage") == "done" and fields.get("stage") not in (None, "done")
         if not reopening:
             entry.update({k: old[k] for k in entry if k in old})
@@ -219,6 +221,13 @@ def _track(mod, branch, *, clear_tasks=False, resolved=False, thread=None, **fie
             entry["ask"] = ""
         if resolved and entry["stage"] in ("decision", "review"):
             entry["stage"] = "active"
+        if entry["stage"] != "active":
+            if fields.get("monitoring"):
+                raise ValueError("Only ongoing work can be monitored")
+            entry["monitoring"] = False
+        if fields.get("lane") is not None and entry["stage"] != "planned":
+            raise ValueError("Use --stage planned for an idea, ready work or parked work")
+        planning.validate(entry, projects, feature_history(con))
         append(con, "feature", now(), entry)
     return entry
 
@@ -395,6 +404,19 @@ def parity_data(con):
                             if row["id"].startswith("jars-")})
 
 
+def coordinator(register=None, capacity=None):
+    if register is not None or capacity is not None:
+        with database() as con:
+            con.execute("BEGIN IMMEDIATE")
+            previous = next(rows(con, "coordinator"), {})
+            settings = dict(thread=thread_id(register) if register else previous.get("thread", ""),
+                            capacity=capacity if capacity is not None else previous.get("capacity", 2))
+            if not settings["thread"] or not 1 <= settings["capacity"] <= 20:
+                raise ValueError("Register a Codex thread and use a target of 1 to 20 features")
+            append(con, "coordinator", now(), settings)
+    return snapshot()["coordinator"]
+
+
 def snapshot():
     started = now()
     import workbench_integrations as integrations
@@ -451,6 +473,7 @@ def snapshot():
                     matrix=list(matrix(projects, contracts, states, checks)))
         data["integrations"] = integrations.report(states, projects, contracts, rows(con, "integration"))
         data["maintenance"] = maintenance.rank(data, projects)
+        data["coordinator"] = planning.board(data["features"], next(rows(con, "coordinator"), {}), queue)
         return data
 
 
@@ -686,7 +709,18 @@ def main():
     sub.add_parser("explore", help="Explore and replay deterministic mod scenarios")
     for name in ("refresh", "status", "mcp"):
         sub.add_parser(name)
+    manager = sub.add_parser("coordinator", help="Show the project inbox and suggested starts. Does not launch work.")
+    manager.add_argument("--register", type=thread_id, help="Pin the coordinator identity in local Workbench history")
+    manager.add_argument("--capacity", type=int, help="Advisory number of concurrent feature commitments")
+    extra["coordinator"] = coordinator
     feature = sub.add_parser("track")
+    feature.add_argument("--lane", choices=planning.LANES, help="Planned work only. Defaults to idea.")
+    feature.add_argument("--priority", choices=planning.PRIORITIES)
+    feature.add_argument("--monitoring", action=argparse.BooleanOptionalAction, default=None,
+                         help="Follow ongoing observations without occupying an implementation slot")
+    deps = feature.add_mutually_exclusive_group()
+    deps.add_argument("--after", help="Wait for a tracked project:branch to be done")
+    deps.add_argument("--clear-after", action="store_const", const="", dest="after")
     feature.add_argument("mod")
     feature.add_argument("branch")
     feature.add_argument("--thread", type=thread_id, help="Link or transfer this feature to a local Codex thread UUID")
@@ -725,7 +759,8 @@ def main():
         func = {**extra, "refresh": dashboard, "track": track, "status": snapshot, "plan": plan,
                 "triage": analysis.triage, "compare": analysis.compare, "regress": analysis.regress}[action]
         result = func(**args)
-        if (action in ("track", "observe-ci") or (action == "workflow" and args["operation"] == "start")
+        if (action in ("track", "observe-ci") or (action == "coordinator" and any(args.values()))
+                or (action == "workflow" and args["operation"] == "start")
                 or (action == "disk" and result.get("mode") in ("apply", "review"))):
             try:
                 dashboard()

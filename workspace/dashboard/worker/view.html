@@ -560,6 +560,12 @@ function workRow(f,asking=false){
  const summary=asking?requestFor(f):f.stage==='done'?f.note||f.acceptance:f.acceptance||f.tasks?.[0];
  const row=issue(f,titleOf(f),summary,f.stage==='decision'?'review':f.stage,f.stage,()=>showFeature(f));
  if(f.id) row.dataset.feature=f.id;
+/*@local*/
+ if(f.stage==='planned'){
+   const reason=data.coordinator?.waiting.find(i=>i.mod===f.mod && i.branch===f.branch)?.reason;
+   row.querySelector('div').append(text('span',[f.priority||'normal', f.lane||'idea',reason].filter(Boolean).join(' / '),'sub'));
+ }
+/*@end*/
  if(f.tasks?.length && f.tasks[0]!==summary) row.querySelector('div').append(text('span','Next · '+f.tasks[0],'sub'));
  const branch=text('span',f.branch,'branch');branch.prepend(icon('Branches'),' ');
  row.append(branch);
@@ -611,10 +617,40 @@ function group(label,rows,symbol,style='',expanded=true,empty=''){
  if(!rows.length) block.append(text('div',empty,'empty'));
  get('#board').append(block);
 }
+/*@local*/
+function planningHeader(plan){
+ const strip=text('div','','line');
+ const chat=conversation({...plan,title:'Minecraft Coordinator'},'Minecraft Coordinator');
+ if(chat){chat.prepend(icon('chat'));strip.append(chat)}
+ strip.append(text('span',plan.active.length+' of '+plan.capacity+' suggested feature slots in use','sub'));
+ strip.append(badge(plan.ready.length+' ready'));
+ get('#board').append(strip);
+}
+function planningGroups(plan,rows){
+ for(const [key,label] of [['ready','Suggested next'],['waiting','Waiting'],['ideas','Ideas'],['parked','Parked']]){
+   const matches=plan[key].map(i=>rows.find(f=>f.mod===i.mod && f.branch===i.branch)).filter(Boolean);
+   group(label,matches.map(f=>workRow(f)),'Upcoming',key==='ready'?'accent':'sub',key!=='parked');
+ }
+}
+/*@end*/
 function showBoard(rows,q,label){
+/*@local*/
+ const plan=data.coordinator;
+ if(plan && ['Overview','Upcoming'].includes(label) && !q && !project.value)planningHeader(plan);
+ if(plan && label==='Upcoming'){
+   planningGroups(plan,rows);
+   group('Needs you',rows.filter(needsYou).map(f=>workRow(f,true)),'Needs you','accent');
+   if(!rows.length)get('#board').append(text('div',q?'No matching plans.':'Tell Minecraft Coordinator an idea to save it here.','empty'));
+   return;
+ }
+/*@end*/
  const requests=rows.filter(needsYou);
  const described=f=>f.title!==f.branch || f.acceptance || f.tasks?.length;
+/*@local*/
+ const active=rows.filter(f=>f.stage==='active' && !needsYou(f) && !f.monitoring);
+/*@hosted*/
  const active=rows.filter(f=>f.stage==='active' && !needsYou(f));
+/*@end*/
  const planned=rows.filter(f=>f.stage==='planned' && !needsYou(f));
  if(label==='Branches'){
    const working=b=>b.local && openWork.some(f=>f.mod===b.mod && f.branch===b.branch);
@@ -628,9 +664,16 @@ function showBoard(rows,q,label){
  }else{
    group('Needs you',requests.map(f=>workRow(f,true)),'Needs you','accent',true,label==='Overview'?'No pending requests.':'');
    group('In progress',active.filter(described).map(f=>workRow(f)),'active','active');
+/*@local*/
+   group('Monitoring',rows.filter(f=>f.stage==='active' && f.monitoring && !needsYou(f)).map(f=>workRow(f)),'Current','sub');
+/*@end*/
    group('Worktrees without goals',active.filter(f=>!described(f)).map(f=>workRow(f)),'Branches','sub',!!q||label==='Current');
    if(label==='Overview'){
      group('Riverside promotion',promotionRows(q),'riverside','sub');
+/*@local*/
+     if(plan && planned.length)planningGroups(plan,planned);
+     else
+/*@end*/
      group('Upcoming',planned.map(f=>workRow(f)),'Upcoming','sub',true,q?'No matching plans.':'No upcoming work recorded.');
      if(!q) group('Release readiness',data.releases.filter(r=>!project.value || project.value===r.mod).map(releaseRow),'Releases','sub');
    }

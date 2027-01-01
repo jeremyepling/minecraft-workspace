@@ -66,7 +66,7 @@ Set-Content $phase 'private result'
         write(self.workshop, "dirty", "latest")
         shutil.copyfile(ROOT / "Invoke-ModSet.ps1", self.home / "Invoke-ModSet.ps1")
         shutil.copyfile(ROOT / "ecosystem.json", self.home / "ecosystem.json")
-        for name in ("workbench_modset", "workbench", "ecosystem", "workbench_private_checkouts",
+        for name in ("workbench_modset", "workbench", "workbench_coordinator", "ecosystem", "workbench_private_checkouts",
                      "workbench_integrations", "workbench_queue"):
             write(self.home, "tools/" + name + ".py", (ROOT / "tools" / (name + ".py")).read_text(encoding="utf8"))
         subprocess.run(["pwsh", "-NoProfile", "-File", str(self.home / "Invoke-ModSet.ps1"),

@@ -54,7 +54,7 @@ class QueueTest(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.home = Path(temp.name) / "workspace"
         self.home.mkdir()
-        for name in ["ecosystem.json", "worlds/field-day.json", "tools/workbench.py", "tools/workbench_integrations.py",
+        for name in ["ecosystem.json", "worlds/field-day.json", "tools/workbench.py", "tools/workbench_coordinator.py", "tools/workbench_integrations.py",
                      "tools/workbench_changes.py", "tools/workbench_storage.py", "tools/workbench_disk.py", "tools/workbench_archive.py",
                      "tools/workbench_regression.py", "tools/workbench_maintenance.py",
                      "tools/workbench_release.py", "tools/workbench_watch.py",

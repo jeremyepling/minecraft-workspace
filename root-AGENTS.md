@@ -42,6 +42,10 @@ Frenchie gameplay, models, equipment and couriers belong in `frenchies`. Hammer 
 
 Older FloraFauna branches, including `1.21.11`, predate the split. Use them as historical references. If a request combines a current standalone feature with a pre-split repository or version, flag the discrepancy and establish the intended destination before editing. An explicitly confirmed historical backport can use its historical branch.
 
+## Minecraft Coordinator
+
+Use the [coordinator guide](workspace/docs/coordinator.md) for the pinned Minecraft Coordinator, cross-project planning and saved ideas. The registered coordinator checks the whole board via `minecraft_coordinator` or `python -B tools/workbench.py coordinator` from the installed workspace at intake and resume, even with zero pilot matches. Keep the individual feature conversation as its owner. Save proposed work without launching it. Rank only authorized, ready ideas against dependencies and available attention. Reconcile with live evidence before acting.
+
 ## Keep Workbench current across conversations
 
 For Hammer, Block & Brush, Frenchies, FloraFauna, Brine (`brine`), Riverside (`riverside`), Quest Atlas (`quest-atlas`), Modpack Toolkit (`modpack-toolkit`), Minecraft Toolkit (`minecraft-toolkit`), Building Wands (`wands`) and Workbench (`minecraft-workspace`), the coordinating chat records work when Jeremy asks for a concrete change, agrees to a goal or wants an idea saved for later. A question, brainstorm or hypothetical alone creates no work. Check `minecraft_features` and reuse the matching mod and branch across follow-ups. Use the installed workspace's [feature commands](workspace/docs/workbench.md#features). Workers report to the coordinator instead of creating duplicate items.

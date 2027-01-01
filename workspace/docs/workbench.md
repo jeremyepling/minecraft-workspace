@@ -596,6 +596,8 @@ Local notes are shared among chats on this PC through the installed workspace da
 
 ### Features
 
+Use [Minecraft Coordinator](coordinator.md) for the pinned conversation, idea capture, dependencies, priority, capacity and cross-project status.
+
 The [Minecraft context pilot](context-pilot.md) saves a short local checkpoint when tracking changes. It includes recovery instructions, daily measurement definitions and the rollback command.
 
 Click a linked feature row to open the coordinating chat in the local Codex app. The arrow opens the Workbench details, including the same link and the branch. Unlinked rows open details directly. A browser may ask to open Codex.

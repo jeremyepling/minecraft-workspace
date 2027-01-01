@@ -35,7 +35,7 @@ class WorkbenchTest(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.home = Path(temp.name) / "workspace"
         (self.home / "tools").mkdir(parents=True)
-        for path in ["ecosystem.json", "dashboard/worker/view.html", "dashboard/worker/map.js", "dashboard/worker/map.css", "tools/workbench_dashboard.py", "tools/workbench_network.py", "tools/workbench.py", "tools/workbench_integrations.py",
+        for path in ["ecosystem.json", "dashboard/worker/view.html", "dashboard/worker/map.js", "dashboard/worker/map.css", "tools/workbench_dashboard.py", "tools/workbench_network.py", "tools/workbench.py", "tools/workbench_coordinator.py", "tools/workbench_integrations.py",
                      "tools/workbench_private_checkouts.py", "tools/workbench_changes.py", "tools/workbench_storage.py", "tools/workbench_disk.py", "tools/workbench_archive.py",
                      "tools/workbench_java.py", "tools/workbench_survival.py",
                      "tools/playtest/riverside_delivery.py", "tools/playtest/sync_jar.py",
@@ -331,6 +331,58 @@ class WorkbenchTest(unittest.TestCase):
             for counts in ({}, {"x": 0}, {"x": 1, "z": 2}):
                 with self.assertRaises(ValueError):
                     wb.finish("a", "PASS", counts)
+
+    def test_coordinator_keeps_idea_ranking_separate_from_delivery(self):
+        hub = "ac1039ab-a53a-4193-8b38-663e676b2d51"
+        detail = "4a53eba7-79e7-4da6-a112-1f9c98a473d7"
+        wb.coordinator(register=hub, capacity=1)
+        def plan(mod, name, **opts):
+            wb.track(mod, "feature/"+name, stage="planned", title=name, acceptance="Verify "+name, **opts)
+        plan("hammer","first",lane="ready",thread=detail)
+        plan("brine","second",lane="ready",priority="high")
+        plan("riverside","future",lane="ready",after="hammer:feature/first")
+        plan("hammer","rough",priority="high")
+        plan("hammer","later",lane="parked")
+        board=mcp.call("minecraft_coordinator",{})
+        self.assertEqual(board["thread"],hub)
+        self.assertEqual(board["suggested"],["brine:feature/second"])
+        self.assertEqual({r["title"] for r in board["waiting"]},{"first","future"})
+        self.assertEqual(board["ideas"][0]["title"],"rough")
+        self.assertEqual(board["parked"][0]["title"],"later")
+        wb.track("brine","feature/second",stage="active")
+        self.assertEqual(wb.coordinator()["slots"],0)
+        wb.track("brine","feature/second",monitoring=True)
+        self.assertEqual(wb.coordinator()["slots"],1)
+        self.assertEqual(wb.coordinator()["monitoring"][0]["title"],"second")
+        wb.track("brine","feature/second",stage="review",ask="Try it")
+        board=wb.coordinator()
+        self.assertEqual(board["ready"][0]["thread"],detail)
+        self.assertEqual(board["needsYou"][0]["ask"],"Try it")
+        wb.track("hammer","feature/first",stage="done")
+        self.assertEqual(wb.coordinator()["suggested"],["riverside:feature/future"])
+        self.assertEqual(wb.coordinator(capacity=2)["thread"],hub)
+        with self.assertRaises(ValueError):
+            mcp.call("minecraft_coordinator",{"capacity":4})
+
+    def test_coordinator_blocks_unknown_and_cyclic_dependencies_and_live_checks(self):
+        with self.assertRaises(ValueError):
+            wb.coordinator(register="invalid")
+        with self.assertRaises(ValueError):
+            wb.track("hammer","feature/invalid",stage="planned",lane="ready")
+        wb.track("hammer","feature/a",stage="planned",lane="ready",acceptance="Test",after="brine:feature/b")
+        self.assertFalse(wb.coordinator()["suggested"])
+        with self.assertRaises(ValueError):
+            wb.track("brine","feature/b",stage="planned",after="hammer:feature/a")
+        wb.track("hammer","feature/a",after="")
+        wb.track("hammer","feature/b",stage="planned",lane="ready",acceptance="Verify")
+        bare=dict(mod="brine",branch="feature/unknown",stage="active")
+        features=wb.snapshot()["features"]+[bare]
+        board=wb.planning.board(features,{},[dict(id="sample",mod="hammer",state="RUNNING")])
+        self.assertEqual(len(board["waiting"]),2)
+        self.assertEqual(len(board["verify"]),1)
+        self.assertEqual(board["slots"],2)
+        self.assertEqual(len(wb.planning.board(features,{})["suggested"]),1)
+        self.assertEqual(len(wb.snapshot()["features"]),2)
 
     def test_mcp_stdio_and_invalid_requests(self):
         wb.track("hammer", "feature/test", stage="review")
