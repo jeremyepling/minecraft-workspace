@@ -1,7 +1,6 @@
 """Owner-only, allowlisted repository and delivery facts. No paths or raw log text."""
 from contextlib import closing
 from datetime import datetime, timezone
-from functools import lru_cache
 import hashlib
 import json
 import os
@@ -13,6 +12,7 @@ import tomllib
 import uuid
 from zipfile import BadZipFile, ZipFile
 
+import workbench_preview as preview_builds
 from playtest.riverside_delivery import GAME, IDS as GAMEPLAY_IDS, NAME as RIVERSIDE_NAME
 
 ACTIVE = {"RUNNING", "WAITING", "QUEUED"}
@@ -74,40 +74,50 @@ def riverside_profile(launcher):
     return None
 
 
-@lru_cache(maxsize=1024)
-def enabled_versions(path, _signature):
-    # Cache ZIP metadata across hosted polls. The file signature changes on a replacement.
-    try:
-        with ZipFile(path) as jar:
-            entry = jar.getinfo("META-INF/neoforge.mods.toml")
-            if entry.file_size > 256 * 1024:
-                return {}
-            metadata = tomllib.loads(jar.read(entry).decode("utf-8-sig"))
-        return {mod["modId"]: version_field(mod.get("version")) for mod in metadata.get("mods", [])
-                if isinstance(mod, dict) and mod.get("modId") in GAMEPLAY_IDS}
-    except (OSError, KeyError, ValueError, RuntimeError, TypeError, BadZipFile):
-        return {}
-
-
-def installed_versions(profile):
+def installed(profile, *, preview=False):
+    """Read identity and bytes together. Never reuse a checksum by name, size or timestamp."""
     if profile is None:
         return {}, 0
     matches = {mod: [] for mod in GAMEPLAY_IDS}
     try:
         mods = profile / "mods"
-        if mods.resolve() != profile.parent.resolve() / profile.name / "mods" or (profile / "install-journal.json").exists():
+        journal = profile / "install-journal.json"
+        if mods.resolve() != profile.parent.resolve() / profile.name / "mods" or journal.exists():
             return {}, 0
         started = mods.stat().st_mtime_ns
-        for jar in mods.iterdir():
-            if jar.suffix.lower() != ".jar" or jar.is_symlink() or not jar.is_file():
+        latest = started
+        for path in mods.iterdir():
+            if path.suffix.lower() != ".jar":
                 continue
-            st = jar.stat()
-            signature = (st.st_size, st.st_ctime_ns, st.st_mtime_ns)
-            for mod, version in enabled_versions(jar, signature).items():
-                matches[mod].append(version)
-        if started == mods.stat().st_mtime_ns:
-            return {mod: found[0] for mod, found in matches.items() if len(found) == 1}, started // 1000
-    except OSError:
+            if path.is_symlink() or not path.is_file():
+                return {}, 0
+            with path.open("rb") as stream:
+                before = os.fstat(stream.fileno())
+                with ZipFile(stream) as jar:
+                    try:
+                        entry = jar.getinfo("META-INF/neoforge.mods.toml")
+                    except KeyError:
+                        continue
+                    if entry.file_size > 256 * 1024:
+                        return {}, 0
+                    metadata = tomllib.loads(jar.read(entry).decode("utf-8-sig"))
+                for mod in metadata.get("mods", []):
+                    key = mod.get("modId")
+                    if key in matches:
+                        row = dict(version=version_field(mod.get("version")))
+                        if preview:
+                            stream.seek(0)
+                            row["sha512"] = hashlib.file_digest(stream, "sha512").hexdigest()
+                        matches[key].append(row)
+                        latest = max(latest, before.st_mtime_ns)
+                after = path.stat()
+                if (not os.path.samestat(before, after) or before.st_size != after.st_size
+                        or before.st_mtime_ns != after.st_mtime_ns):
+                    return {}, 0
+        if started == mods.stat().st_mtime_ns and not journal.exists():
+            return {mod: found[0] if len(found) == 1 else dict(issue="duplicate" if found else "missing")
+                    for mod, found in matches.items()}, latest // 1000
+    except (OSError, ValueError, RuntimeError, TypeError, AttributeError, BadZipFile):
         pass
     return {}, 0
 
@@ -116,8 +126,8 @@ def promotion_inputs():
     roaming = Path(os.environ.get("APPDATA", Path.home() / "AppData/Roaming")) / "ModrinthApp"
     launcher = Path(os.environ.get("MODRINTH_HOME") or roaming)
     profiles = Path(os.environ.get("PLAYTEST_PROFILES_DIR") or roaming / "profiles")
-    preview, preview_stamp = installed_versions(profiles / f"{GAME} NeoForge")
-    riverside, riverside_stamp = installed_versions(riverside_profile(launcher))
+    preview, preview_stamp = installed(profiles / f"{GAME} NeoForge", preview=True)
+    riverside, riverside_stamp = installed(riverside_profile(launcher))
     records, recorded = {}, 0
     if home := os.environ.get("LOCALAPPDATA"):
         path = Path(home) / "Riverside/gameplay-updates/promotions.json"
@@ -249,7 +259,7 @@ def local_checks(node, jobs, runs, jars):
         node[key] = item
     if "focused" in latest:
         node["focused"]["latest"] = next(iter(latest)) == "focused"
-    if "check" in latest and node["check"]["state"] == "PASS" and not node["dirty"]:
+    if "promotion" not in node and "check" in latest and node["check"]["state"] == "PASS" and not node["dirty"]:
         jar = latest["check"][2].get("1.21.1-neoforge")
         if jar:
             node["profile"] = deployed(jar)
@@ -347,7 +357,35 @@ def pins(path, revision, projects):
     return result
 
 
-def network(data, home):
+def review_comparison(comparison, data, mod, mod_id):
+    """Only the current enrolled review is relevant. Do not visit or prepare the world."""
+    for feature in data.get("features", []):
+        if feature.get("mod") != mod or not (key := (feature.get("playtest") or {}).get("key")):
+            continue
+        row = data.get("isolatedReviews", {}).get(key)
+        if not row or row["mod"] != mod or row["branch"] != feature["branch"] or row["feature"] != feature["id"]:
+            continue
+        review = dict(branch=row["branch"], revision=row["revision"], state="stale")
+        comparison.setdefault("reviews", []).append(review)
+        branch = next((b for b in comparison["branches"] if b["branch"] == row["branch"]), {})
+        if (branch.get("revision") != row["revision"] or branch.get("state") == "dirty"
+                or row["digest"] not in branch.get("hashes", [])):
+            continue
+        import practice_profiles as profiles
+        try:
+            with profiles.db() as con:
+                profile, _ = profiles.instance(con, row)
+            jars, _ = installed(profile, preview=True)
+            jar = jars.get(mod_id, {})
+            if jar.get("sha512") == row["digest"]:
+                review.update(state="match", version=jar.get("version"), sha512=row["digest"])
+            else:
+                review.update(state=jar.get("issue", "different" if jar else "unavailable"))
+        except (OSError, ValueError, sqlite3.Error, profiles.pt.Refused):
+            review.update(state="unavailable")
+
+
+def network(data, home, *, local=False):
     workspace = home.parent
     projects = json.loads((workspace/"ecosystem.json").read_text(encoding="utf-8-sig"))["projects"]
     evidence = live_checks(home/"history.sqlite3", data)
@@ -368,8 +406,18 @@ def network(data, home):
         nodes.append(node)
         mod_id = project.get("modId")
         if project["kind"] == "mod" and mod_id in GAMEPLAY_IDS:
-            node["promotion"] = promotion(records.get(mod_id), preview.get(mod_id), riverside.get(mod_id),
-                                          path, project["branch"])
+            jar = preview.get(mod_id, dict(issue="unavailable"))
+            node["promotion"] = promotion(records.get(mod_id), jar.get("version"),
+                                          riverside.get(mod_id, {}).get("version"), path, project["branch"])
+            comparison = preview_builds.compare(home, project, jar, evidence, local=local)
+            node["promotion"]["comparison"] = comparison
+            # Hosted polls may read an older dashboard. Bind the remaining checks to the same live main.
+            if current := comparison["main"].get("revision"):
+                revision = node["revision"] = current
+                node["dirty"] = (comparison["main"].get("state") == "dirty" if local
+                                 else comparison["main"].get("dirty", False))
+            if local:
+                review_comparison(comparison, data, mod, mod_id)
         if not revision:
             continue
         if project["kind"] == "mod":

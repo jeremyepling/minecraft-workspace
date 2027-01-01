@@ -25,6 +25,9 @@ nodes[2].promotion={development:{version:'0.1.4',revision:'a'.repeat(40)},previe
  state:'blocked',diagnosis:'The candidate failed and the installed pack passed.',retryAfter:1820000000};
 nodes[3].promotion={development:{version:'0.2.0'},preview:'0.1.9',riverside:'0.1.8',state:'verifying'};
 nodes[4].promotion={development:{version:'0.3.1'},preview:'0.3.1',riverside:'0.3.0',state:'current'};
+nodes[2].promotion.comparison={state:'different',main:nodes[2].promotion.development};
+nodes[3].promotion.comparison={state:'match',main:{version:'0.2.0',revision:'b'.repeat(40)}};
+nodes[3].promotion.preview='0.2.0';
 const data={asOf:new Date().toISOString(),version:42,features:[],branches:[],decisions:[],releases:[],network:{nodes,links}};
 const history=['live','rollback','live'].map((state,i)=>({state,revision:String(i).repeat(40),created:Date.now(),digest:'a'.repeat(16)}));
 const db={prepare(sql){return {bind(){return this},run:async()=>{},all:async()=>({results:history}),first:async()=>sql.includes('dashboard_releases')?null:({body:JSON.stringify(data),version:42})}}};
@@ -32,6 +35,11 @@ const render=path=>worker.fetch(new Request('https://site.test'+path),{DB:db},{w
 nodes[1].expected=(await (await render('/version')).json()).build;
 nodes[1].hosted=nodes[1].expected;
 const localPath=process.argv.find(arg=>arg.startsWith('--local='))?.slice('--local='.length);
+if(localPath)Object.assign(nodes[2].promotion.comparison,{
+ sha512:'c'.repeat(128),branches:[{branch:'feature/private',revision:'d'.repeat(40),version:'0.1.3',state:'different'}],
+ matches:[{branch:'feature/private',revision:'e'.repeat(40),source:'Parity'}],
+ reviews:[{branch:'feature/private',revision:'d'.repeat(40),state:'match'}]
+});
 const page=localPath?readFileSync(localPath,'utf8').replace('/*DATA*/',JSON.stringify({
  ...Object.fromEntries(('jobs reports queue matrix benchmarks regressions coverage integrations explorations warnings '+
    'workflows restarts multiplayer maintenance visuals triage sequenceCases timings knowledge baselines dependencies efficiency')
@@ -101,9 +109,22 @@ d.querySelector('[data-view="0"]').click();
 await navigated;
 const promotions=d.querySelector('[data-key="Riverside promotion"]');
 assert.equal(promotions.querySelectorAll('.promotion').length,3);
-assert.match(promotions.textContent,/HammerBlockedLatest development0\.1\.4 · aaaaaaaaInstalled preview0\.1\.3Installed Riverside0\.1\.2/);
+assert.match(promotions.textContent,/HammerIntegration PreviewDiffers from main0\.1\.3.*Local main0\.1\.4 · aaaaaaaaRiversideBlocked0\.1\.2/);
 assert.match(promotions.textContent,/The candidate failed and the installed pack passed\..*Retry after/);
-assert.match(promotions.textContent,/FrenchiesVersion mismatch.*Riverside has 0\.3\.0 installed\. Latest development is 0\.3\.1\./);
+assert.match(promotions.textContent,/Frenchies.*Version mismatch.*Riverside has 0\.3\.0 installed\. Published main is 0\.3\.1\./);
+assert.match(promotions.textContent,/Matches main0\.2\.0/);
+assert.match(promotions.textContent,/Comparison unavailable/);
+promotions.querySelector('.preview-answer').click();
+assert.match(d.querySelector('#detail').textContent,/Integration Preview · 1.21.1 NeoForgeDiffers from main/);
+if(localPath){
+ assert.match(promotions.textContent,/Matches earlier feature\/private · eeeeeeee · Tip 0.1.3 · dddddddd/);
+ assert.match(promotions.textContent,/Feature Playtest · Matches feature\/private/);
+ assert.match(d.querySelector('#detail').textContent,/Preview SHA-512c{128}.*feature\/private.*Differs from Integration Preview/);
+}else assert.doesNotMatch(promotions.textContent,/feature\/private/);
+d.querySelector('dialog').close();
+w.Date.now=()=>Date.parse(data.asOf)+60*60*1000;
+w.markComparisonAge();
+assert.equal(promotions.querySelectorAll('.preview-answer.past').length,3);
 d.querySelector('#search').value='candidate failed';
 d.querySelector('#search').oninput();
 assert.equal(d.querySelectorAll('.promotion').length,1);

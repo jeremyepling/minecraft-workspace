@@ -14,30 +14,88 @@ function promotionStatus(p){
  const [label,tone]=promotionLabels[p.state]||promotionLabels.unknown;
  if(['current','installed'].includes(p.state) && p.development?.version && p.riverside && p.development.version!==p.riverside){
    return ['Version mismatch','CHANGED','Watcher reports '+label.toLowerCase()+'. Riverside has '+p.riverside+
-     ' installed. Latest development is '+p.development.version+'.'];
+     ' installed. Published main is '+p.development.version+'.'];
  }
  return [label,tone,p.diagnosis];
 }
-function promotionVersions(p){
- return [['Latest development',[p.development?.version,p.development?.revision?.slice(0,8)].filter(Boolean).join(' · ')],
-   ['Installed preview',p.preview],['Installed Riverside',p.riverside]].map(([label,value])=>[label,value||'Unavailable']);
+function markComparisonAge(){
+ const checked=Date.parse(data.asOf);
+ const old=!checked || Date.now()-checked>15*60*1000;
+ for(const el of document.querySelectorAll('.preview-answer')){
+   el.classList.toggle('past',old);
+   el.title='Snapshot · '+date(data.asOf)+' · View build evidence';
+ }
+}
+setInterval(markComparisonAge,60000);
+const previewLabels={
+ match:'Matches main',different:'Differs from main',multiple:'Multiple main builds',
+ dirty:'Main has local edits',unbuilt:'No verified main build',unknown:'Main unverified',
+ unavailable:'Profile unavailable',missing:'No enabled JAR',duplicate:'Duplicate JARs'
+};
+const buildLabel=b=>[b?.version,b?.revision?.slice(0,8)].filter(Boolean).join(' · ')||'Unavailable';
+const branchStates={match:'Matches Integration Preview',different:'Differs from Integration Preview',multiple:'Multiple builds',
+ dirty:'Local edits',unbuilt:'No verified build',unknown:'Unverified'};
+function previewFacts(p){
+ const c=p.comparison||{}, main=c.main, branches=c.branches||[], matches=c.matches||[];
+ const answer=previewLabels[c.state]||'Comparison unavailable';
+ const revisions=[...new Set(matches.map(m=>m.revision))];
+ const preview=[p.preview,revisions.length===1?revisions[0].slice(0,8):
+   revisions.length?revisions.length+' matching revisions':null].filter(Boolean).join(' · ');
+ const notes=[], reviews=[];
+ for(const b of branches){
+   if(b.state==='match') notes.push('Matches '+b.branch+' · '+buildLabel(b));
+   for(const m of matches.filter(m=>m.branch===b.branch && m.revision!==b.revision)){
+     notes.push('Matches earlier '+m.branch+' · '+m.revision.slice(0,8)+' · Tip '+buildLabel(b)+' · '+branchStates[b.state].toLowerCase());
+   }
+ }
+ for(const m of matches){
+   if(m.branch==='main' && main?.revision && m.revision!==main.revision && c.state!=='match')
+     notes.push('Matches earlier main · '+m.revision.slice(0,8));
+   if(m.branch!=='main' && !branches.some(b=>b.branch===m.branch) && m.revision!==main?.revision)
+     notes.push('Recorded match · '+m.branch+' · '+m.revision.slice(0,8));
+ }
+ for(const r of c.reviews||[]){
+   const state=r.state==='match'?'Matches '+r.branch:r.state==='stale'?'Outdated':r.state==='different'?'Different build':'Unverified';
+   const detail=state+' · '+buildLabel(r);
+   notes.push('Feature Playtest · '+detail);
+   reviews.push(['Feature Playtest',detail+(r.sha512?' · SHA-512 '+r.sha512.slice(0,12):'')]);
+ }
+ const mainRow=main?['Local main',buildLabel(main)]:['Published main',buildLabel(p.development)];
+ const evidence=[['Installed build',preview||'Unavailable'],mainRow];
+ if(!c.sha512 && c.state==='match') evidence.push(['Comparison','Identical SHA-512 for this main build']);
+ if(!c.sha512 && c.state==='different') evidence.push(['Comparison','SHA-512 differs from this main build']);
+ if(main?.revision && p.development?.revision && main.revision!==p.development.revision)
+   evidence.push(['Published main',buildLabel(p.development)]);
+ if(c.sha512) evidence.push(['Integration Preview SHA-512',c.sha512]);
+ if(main?.hashes) evidence.push(['Main SHA-512',main.hashes.join(' · ')]);
+ for(const b of branches) evidence.push([b.branch,[buildLabel(b),branchStates[b.state],...(b.hashes||[]).map(h=>h.slice(0,12))].join(' · ')]);
+ for(const m of matches) evidence.push(['Matching build',m.branch+' · '+m.revision.slice(0,12)+' · '+m.source]);
+ evidence.push(...reviews);
+ return {answer,preview,mainRow,notes,evidence};
 }
 function promotionRows(q){
  const rows=[];
- for(const {mod,promotion:p} of data.network?.nodes||[]){
+ for(const node of data.network?.nodes||[]){
+   const {mod,promotion:p}=node;
    if(!p || (project.value && ![mod,'riverside'].includes(project.value))) continue;
    const [status,tone,diagnosis]=promotionStatus(p);
-   const versions=promotionVersions(p);
-   if(q && ![labelFor(mod),status,diagnosis,...versions.flat()].join(' ').toLowerCase().includes(q)) continue;
+   const {answer,preview,mainRow,notes,evidence}=previewFacts(p);
+   if(q && ![labelFor(mod),status,diagnosis,answer,p.riverside,...notes,...evidence.flat()].join(' ').toLowerCase().includes(q)) continue;
    const card=text('article','','promotion'), title=text('div','','promotion-title');
-   title.append(modIcon(mod),text('b',labelFor(mod)),badge(status,tone));
+   title.append(modIcon(mod),text('b',labelFor(mod)));
    const list=text('dl');
-   for(const [label,value] of versions){
-     const item=text('div');
-     item.append(text('dt',label),text('dd',value));
+   const button=text('button',answer,'preview-answer '+(p.comparison?.state==='match'?'PASS':'CHANGED'));
+   button.setAttribute('aria-label',labelFor(mod)+' Integration Preview · '+answer+' · View build evidence');
+   button.onclick=()=>showNode(node);
+   for(const [label,value,signal] of [['Integration Preview',preview,button],mainRow,['Riverside',p.riverside,badge(status,tone)]]){
+     const item=text('div'), dd=text('dd');
+     if(signal) dd.append(signal);
+     if(value || !signal || label==='Riverside') dd.append(text('span',value||'Unavailable'));
+     item.append(text('dt',label),dd);
      list.append(item);
    }
    card.append(title,list);
+   for(const note of notes) card.append(text('p',note,'sub'));
    if(diagnosis) card.append(text('p',diagnosis,'sub'));
    if(p.retryAfter) card.append(text('p','Retry after '+date(p.retryAfter*1000),'sub'));
    rows.push(card);
@@ -122,13 +180,15 @@ function showNode(n){
  }
  rows.push(['Next step',nextCheck(n)]);
  if(release) rows.push(['Release',release.status+' · '+(release.version||'Version unknown')],['Blocked by',release.blocked.join(', ')],['Pending',release.pending.join(', ')]);
- if(['hammer','builders-workshop','frenchies','florafauna','brine'].includes(key)){
+ if(key==='brine'){
    rows.push(['1.21.1 NeoForge',n.profile==='Matches'?'Profile JAR matches tested bytes':n.profile==='Different'?'Profile JAR differs':'No verified profile match']);
  }
  if(n.promotion){
    const p=n.promotion;
    const [status,,diagnosis]=promotionStatus(p);
-   rows.push(...promotionVersions(p),['Riverside promotion',status],
+   const {answer,evidence}=previewFacts(p);
+   rows.unshift(['Integration Preview · 1.21.1 NeoForge',answer],['Compared at',date(data.asOf)],...evidence);
+   rows.push(['Riverside',p.riverside||'Unavailable'],['Riverside promotion',status],
      [p.state==='blocked'?'Blocking failure':'Promotion detail',diagnosis],['Retry after',p.retryAfter&&date(p.retryAfter*1000)]);
  }
  if(key==='minecraft-workspace'){
@@ -204,6 +264,10 @@ function renderMap(list,q){
    text('p','Each card shows a status for the displayed commit. Open a project for its local checks, GitHub CI and delivery details.'));
  const definitions=text('dl');
  for(const [label,meaning] of [
+   ['Integration Preview','The shared 1.21.1 NeoForge profile should match main. Workbench compares the enabled JAR by mod ID and SHA-512 against clean builds of local main. Equal versions can have different bytes. Select a comparison in Overview to inspect the evidence.'],
+   ['Feature Playtest','An isolated build for one feature. Its result is independent of Integration Preview.'],
+   ['Practice Worlds','Exercises for verified main builds run in separate worlds.'],
+   ['Riverside','The watcher tracks promotion against published main. Current describes promotion status only.'],
    ['Full build passed','The local build and unit tests passed across the recorded target matrix. A focused build covers only its selected targets.'],
    ['Project checks passed','The registered Workbench checks for that project passed locally. The checks vary by project.'],
    ['CI passed','The GitHub Actions runs Workbench observed for this commit passed. CI and local checks can report different results.'],

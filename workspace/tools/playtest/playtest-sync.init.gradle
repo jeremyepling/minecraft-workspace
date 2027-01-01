@@ -63,6 +63,7 @@ def explicitRequest = gradle.startParameter.projectProperties['playtestRequested
 def requestedAt = explicitRequest ?: System.currentTimeMillis().toString()
 def wandsCheckout = false
 def riversideNotification = null
+def previewPin = []
 gradle.settingsEvaluated { settings ->
     def dir = settings.settingsDir.canonicalFile
     wandsCheckout = settings.rootProject.name == 'wands' || dir.toPath().startsWith(new File(root, 'wands').toPath())
@@ -74,6 +75,19 @@ gradle.settingsEvaluated { settings ->
     fabric263 = owned && new File(profiles, '26.3 Fabric/mods').isDirectory()
     neo1211 = (owned || wandsCheckout) && new File(profiles, '1.21.1 NeoForge/mods').isDirectory()
     singleMod = wandsCheckout ? 'wands' : owned?.modId
+    // Pin clean inputs before any tasks run. Provider output is a configuration cache input.
+    if (owned && gradle.startParameter.excludedTaskNames.empty) {
+        def status = settings.providers.exec {
+            workingDir dir
+            commandLine 'git', '--no-optional-locks', 'status', '--porcelain=v2', '--branch', '--untracked-files=normal'
+            ignoreExitValue = true
+        }.standardOutput.asText.get().readLines()
+        def oid = status.find { it ==~ /# branch\.oid [a-f0-9]{40}/ }
+        def head = status.find { it.startsWith('# branch.head ') }
+        if (oid && head && status.every { it.startsWith('# ') }) {
+            previewPin = ['--preview-pin', dir.path, oid.tokenize().last(), head.tokenize().last()]
+        }
+    }
     def mod = matched?.modId
     if (!mod) return
     def branch = settings.providers.exec {
@@ -89,15 +103,9 @@ gradle.settingsEvaluated { settings ->
     if (notify && matched.kind == 'mod' && branch == 'main' && notifier.isFile() &&
             System.getProperty('os.name').startsWith('Windows') && !gradle.startParameter.dryRun &&
             gradle.startParameter.excludedTaskNames.empty) {
-        def status = settings.providers.exec {
-            workingDir dir
-            commandLine 'git', '--no-optional-locks', 'status', '--porcelain=v2', '--branch', '--untracked-files=normal'
-            ignoreExitValue = true
-        }.standardOutput.asText.get().readLines()
-        def oid = status.find { it ==~ /# branch\.oid [a-f0-9]{40}/ }
-        if (oid && status.contains('# branch.head main') && status.every { it.startsWith('# ') }) {
+        if (previewPin && previewPin.last() == 'main') {
             riversideNotification = [script: notifier.path, checkout: dir.path,
-                                     projectKey: matched.key, revision: oid.tokenize().last()]
+                                     projectKey: matched.key, revision: previewPin[2]]
         }
     }
     if (requested.contains('syncMainPlaytestProfiles') ||
@@ -156,7 +164,7 @@ gradle.projectsEvaluated {
         dependsOn builds
         project.allprojects.each { p -> mustRunAfter(p.tasks.matching { it.name == 'syncInstalledPlaytestModSet' }) }
         inputs.files(jars)
-        def args = ['python', '-B', new File(scripts, 'sync_jar.py'), '--requested', requestedAt]
+        def args = ['python', '-B', new File(scripts, 'sync_jar.py'), '--requested', requestedAt] + previewPin
         if (allProfiles) {
             args += ['--main-profiles', mainMod, profiles]
             if (neo1211) args += ['--neo1211', jars.last().get().asFile]
@@ -203,7 +211,7 @@ gradle.afterProject { p, state ->
         // This provider carries the dependency on the task that produces the jar.
         inputs.file(artifactFile)
         doFirst {
-            def args = ['python', '-B', script, '--requested', requestedAt]
+            def args = ['python', '-B', script, '--requested', requestedAt] + previewPin
             if (singleMod && explicitRequest) args += ['--single', singleMod]
             commandLine(args + [loader, artifactFile.get().asFile, dest])
         }

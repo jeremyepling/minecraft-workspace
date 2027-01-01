@@ -158,6 +158,7 @@ class SiteTests(unittest.TestCase):
                             LOCALAPPDATA=str(root)), patch.object(graph, "development", return_value={}):
                 snapshot = graph.network(dict(revisions={}), root / ".workbench")
                 hammer, frenchies, brush, florafauna = [node["promotion"] for node in snapshot["nodes"]]
+                self.assertEqual(hammer.pop("comparison"), dict(state="unknown", main={}))
                 self.assertEqual(hammer, dict(development=dict(version="1.2.5", revision="a" * 40),
                     preview="1.2.4", riverside="1.2.3", state="blocked", retryAfter=1820000000,
                     diagnosis="The candidate failed and the installed pack passed. Create Deep Seas failed during disconnect."))

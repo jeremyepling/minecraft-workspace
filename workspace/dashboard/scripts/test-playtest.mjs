@@ -48,9 +48,10 @@ for(const [name,html] of [['local',local],['hosted',hosted]]) for(const touch of
       const section=d.querySelector(selector);
       const links=section.querySelectorAll('.playtest a');
       assert.equal(links.length,1);
+      assert.equal(links[0].textContent,'Feature Playtest');
       assert.equal(links[0].href,'minecraft-workbench://playtest/'+key);
       assert.equal(links[0].closest('.issue'),null);
-      assert.match(section.textContent,/1\.21\.1 NeoForge 21\.1\.268 preview · Practice Worlds · Creative/);
+      assert.match(section.textContent,/1\.21\.1 NeoForge 21\.1\.268 · Feature world · Creative/);
       assert.match(section.textContent,/Barrel at 0 64 17/);
       assert.ok(section.textContent.includes(review.ask));
       links[0].addEventListener('click',event=>event.preventDefault());
@@ -58,7 +59,7 @@ for(const [name,html] of [['local',local],['hosted',hosted]]) for(const touch of
       assert.match(section.textContent,/Allow the browser/);
     }
     check('#board');
-    assert.match(d.querySelector('#board').textContent,/preview changed/);
+    assert.match(d.querySelector('#board').textContent,/Feature Playtest changed/);
     const changed=new Promise(resolve=>w.addEventListener('hashchange',resolve,{once:true}));
     [...d.querySelectorAll('[data-view]')].find(b=>b.textContent.includes('Needs you')).click();
     await changed;

@@ -142,20 +142,30 @@ select:hover{background:var(--hover)}
 .playtest span:not(.sub){display:inline-block}
 .playtest .sub{font-size:12px;margin-top:2px;text-wrap:pretty}
 .playtest .sub:empty{display:none}
-.playtest a{display:inline-flex;align-items:center;gap:8px;border-radius:6px;padding:7px 14px;background:var(--green);color:var(--bg);text-decoration:none;font-weight:600}
+.playtest a{flex:none;display:inline-flex;align-items:center;gap:8px;border-radius:6px;padding:7px 14px;background:var(--green);color:var(--bg);text-decoration:none;font-weight:600}
 .playtest a:hover{filter:brightness(1.1)}
 .playtest a::before{content:"";border:5px solid transparent;border-left:8px solid currentColor;border-right:0}
 #detail .playtest{padding:0;border:0;margin-block:16px}
 #detail .playtest>div{padding:0;border:0}
 
 /* Promotion comparison */
-.promotion{display:grid;grid-template-columns:minmax(290px,32%) 1fr;gap:5px 16px;align-items:end;padding:11px var(--inset);font-size:13px}
-.promotion-title{display:grid;grid-template-columns:16px 106px 1fr;align-items:center;gap:10px}
-.promotion dl{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:8px;margin:0}
+.promotion{display:grid;grid-template-columns:145px minmax(0,1fr);gap:5px 16px;align-items:start;padding:11px var(--inset);font-size:13px}
+.promotion-title{display:flex;align-items:center;gap:10px}
+.promotion dl{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr) minmax(0,1fr);gap:12px;margin:0}
 .promotion dt{font-size:12px;color:var(--muted);margin-bottom:6px}
-.promotion dd{margin:0;overflow-wrap:anywhere}
+.promotion dd{display:flex;align-items:baseline;gap:2px 10px;flex-wrap:wrap;margin:0;overflow-wrap:anywhere}
+.promotion dd span{min-width:0}
+.promotion .preview-answer{padding:0;text-align:inherit;font-weight:600;font-size:13px;overflow-wrap:anywhere}
+.preview-answer.past::before{content:"At last update";font-weight:400;color:var(--muted)}
+.preview-answer.past{flex-wrap:wrap;gap:4px}
+.preview-answer:hover,.preview-answer:focus-visible{text-decoration:underline;text-underline-offset:3px}
+@container (min-width:850px){
+ .heading+.promotion .promotion-title{margin-top:calc(6px + 1.4 * 12px)}
+ .promotion dt{line-height:1.4}
+}
 .promotion p{grid-column:1/-1;margin:0 0 0 var(--indent);overflow-wrap:anywhere}
 @container (min-width:850px){
+ .promotion p{margin-left:161px}
  .promotion+.promotion dt{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
 }
 
@@ -223,7 +233,6 @@ main>footer{flex-wrap:wrap;padding:20px var(--inset);gap:4px;color:var(--muted);
  .issue:not(.release){grid-template-columns:16px minmax(0,1fr) 138px 104px}
  .issue time{display:none}
  .promotion{grid-template-columns:1fr;gap:8px}
- .promotion-title{grid-template-columns:16px 1fr auto}
  .promotion dl{margin-left:var(--indent)}
  .promotion dt{margin-bottom:2px}
 }
@@ -255,7 +264,7 @@ main>footer{flex-wrap:wrap;padding:20px var(--inset);gap:4px;color:var(--muted);
  .promotion dl>div{display:flex;justify-content:space-between;gap:6px}
  .promotion dl{grid-template-columns:1fr;gap:3px;margin-left:var(--indent)}
  .promotion dt{flex:none;margin:0}
- .promotion dd{text-align:right}
+ .promotion dd{text-align:right;justify-content:flex-end}
  #board>.line{gap:4px 8px}
  #board>.line .sub{order:1;flex-basis:100%}
 }
@@ -602,7 +611,7 @@ const featureFor=b=>data.features.find(f=>b.mod===f.mod && b.branch===f.branch);
 const statusOf=f=>({active:'In progress',planned:'Planned',decision:'Decision',review:'Review',done:'Done'}[f.stage]);
 const scopeOf=f=>f.scope==='Iterate'?'1.21.1 NeoForge':f.scope==='Full'?'All targets':null;
 const requestFor=f=>f.ask || (f.stage==='decision'?f.note:'') ||
-   (f.stage==='review'?'Review the preview and give feedback.':'Decision requested');
+   (f.stage==='review'?'Try the feature and give feedback.':'Decision requested');
 const badge=(value,style=value)=>text('span',value,'badge '+style);
 const dialog=get('dialog'), detail=get('#detail');
 let openRecord;
@@ -659,18 +668,18 @@ function playtest(f){
  if(f.stage!=='review'||!f.ask||!p) return null;
  const box=text('div','','playtest');
  if(p.stale){
-   box.append(text('span','The preview changed. Ask for a new playtest in the feature chat.','sub'));
+   box.append(text('span','Feature Playtest changed. Request a fresh link in the feature chat.','sub'));
    return box;
  }
  if(!/^[a-f0-9]{32}$/.test(p.key)||!/^21\.1\.\d+$/.test(p.loader)||!/^[a-f0-9]{40}$/.test(f.revision)) return null;
- const link=text('a','Playtest'), info=text('div','');
+ const link=text('a','Feature Playtest'), info=text('div','');
  link.href='minecraft-workbench://playtest/'+p.key;
- link.setAttribute('aria-label','Playtest '+titleOf(f));
+ link.setAttribute('aria-label','Feature Playtest '+titleOf(f));
  const kit=p.station?p.station+' · Ready in hand. ':Number.isInteger(p.barrel)?'Barrel at '+p.barrel+' 64 17'+(f.mod==='builders-workshop'?' with the Mallet and Paintbrush. ':'. '):'';
- const build=text('div','1.21.1 NeoForge '+p.loader+' preview · ');
- build.append(text('span',(p.name||'Practice Worlds')+' · Creative · '+f.revision.slice(0,8)));
+ const build=text('div','1.21.1 NeoForge '+p.loader+' · ');
+ build.append(text('span',(p.name||'Feature world')+' · Creative · '+f.revision.slice(0,8)));
  info.append(build,
-   text('div',kit+'Reopens this build’s world on the Workbench PC.','sub'));
+   text('div',kit+'Reopens this feature’s isolated world on the Workbench PC.','sub'));
  const help=text('div','','sub');
  help.setAttribute('role','status');
  link.onclick=()=>{help.textContent='Allow the browser to open Workbench. If nothing opens, use the feature chat to request a fresh link on the playtest PC.'};
@@ -916,6 +925,7 @@ function showBoard(rows,q,label){
    group('Worktrees without goals',active.filter(f=>!described(f)).map(f=>workRow(f)),'Branches','sub',!!q||label==='Current');
    if(label==='Overview'){
      group('Riverside promotion',promotionRows(q),'riverside','sub');
+     markComparisonAge();
 /*@local*/
      if(plan && planned.length)planningGroups(plan,planned);
      else

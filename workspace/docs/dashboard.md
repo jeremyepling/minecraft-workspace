@@ -2,7 +2,15 @@
 
 Workbench owns both the local engineering dashboard and the owner-only hosted dashboard. Record UI work against `minecraft-workspace`. In Map, choose Workbench or the UI badge to compare the hosted build to the expected build and inspect recent deployments. The Live indicator refers to snapshot freshness.
 
-Overview shows Riverside promotion for each of the four gameplay mods. Latest development comes from the watcher's published main observation or the last fetched `origin/main`. Installed versions come from enabled JAR metadata in the 1.21.1 NeoForge preview and registered Riverside profiles. The promotion status and blocking diagnosis come from the Riverside watcher. A version mismatch appears when the watcher reports a current or installed promotion and the observed Riverside version differs. Only recognized states, versions, revisions, retry times and fixed diagnosis summaries go to the owner-only dashboard.
+## Which build is installed?
+
+In Overview, read **Integration Preview** under Riverside promotion. This shared 1.21.1 NeoForge profile should match local main. Select **Matches main**, **Differs from main** or the reason a comparison is unavailable to see the same evidence as Map. Workbench reads each enabled JAR by mod ID and compares its full SHA-512. The version and short Git revision help identify the build. Several revisions can produce identical bytes.
+
+The local view checks live feature worktrees and distinguishes current matches from older builds. Local edits, missing clean builds, conflicting hashes for one revision, duplicate JARs and unreadable profiles prevent a definite answer. A snapshot more than 15 minutes old is marked **At last update**. Refresh Workbench to check again.
+
+Clean queued and direct parity receipts identify builds. Direct Gradle handoffs also record the source revision and checksum under the PC's private Workbench data when the branch and revision stay clean through installation. A standalone checksum marker cannot establish the source revision. These observations grant no verification or release approval.
+
+**Feature Playtest** compares a separate enrolled feature installation with that feature's current build. **Practice Worlds** provides exercises on verified main builds. **Riverside** shows the installed pack version and watcher status. The watcher compares versions against published main, falling back to the last fetched `origin/main` for display. Current promotion does not guarantee identical JARs. The owner-only comparison carries the main version, revision and a fixed result. Feature matches, hashes and isolated installation details stay on this PC.
 
 ## Edit and test
 
@@ -12,7 +20,7 @@ From the installed workspace, `python -B tools/workbench.py refresh` regenerates
 
 ## Practice Worlds
 
-On the local Overview, choose **Launch** next to a world to play its verified main build. Open the world name for exercises, equipment, instructions, retry steps and missing stations. The separate **Playtest** button on a review starts that feature's exercise. Save and Quit to resume. A changed build or exercise gets a fresh save. The old save and personal profiles stay intact. The hosted dashboard has neither control.
+On the local Overview, choose **Launch** next to a world to play its verified main build. Open the world name for exercises, equipment, instructions, retry steps and missing stations. The separate **Feature Playtest** button on a review starts that feature's exercise. Save and Quit to resume. A changed build or exercise gets a fresh save. The old save and personal profiles stay intact. The hosted dashboard has neither control.
 
 The [practice guide](test-worlds.md) shows the physical controls. Open a station to see the priority calculation. A player request carries 12 points, a manual failure 12, a failure in the history 8, irreversible edits 5, persistence and multiplayer 4 each, a known regression 4, linked changes and outstanding manual checks 3 each, interaction or missing automated checks 2 each. Matching names suggest related work. A passing JUnit class cannot prove the full exercise. Only a separate personal observation counts as a manual result.
 

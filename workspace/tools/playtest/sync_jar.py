@@ -250,8 +250,35 @@ def finish_pending(profile, mod, loader, dest):
             time.sleep(15)
 
 
+def record_preview(pin, source, mod, checksum):
+    """A successful handoff proves build bytes, never gameplay or parity."""
+    checkout, revision, branch = pin
+    if not re.fullmatch("[a-f0-9]{40}", revision) or not (branch == "main" or branch.startswith("feature/")):
+        return
+    try:
+        root = Path(checkout).resolve(strict=True)
+        if (not source.resolve(strict=True).is_relative_to(root) or digest(source) != checksum
+                or not any(p["kind"] == "mod" and p.get("modId") == mod and
+                           root.is_relative_to((_REGISTRY.parent.parent / p["checkout"]).resolve().parent)
+                           for p in _PROJECTS)):
+            return
+        status = subprocess.check_output(
+            ["git", "--no-optional-locks", "status", "--porcelain=v2", "--branch", "--untracked-files=normal"],
+            cwd=root, timeout=5, stderr=subprocess.DEVNULL,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).decode().splitlines()
+        if (f"# branch.oid {revision}" not in status or f"# branch.head {branch}" not in status
+                or any(not line.startswith("# ") for line in status)):
+            return
+        folder = _REGISTRY.parent / ".workbench/preview-builds" / mod
+        folder.mkdir(parents=True, exist_ok=True)
+        record = dict(modId=mod, target="1.21.1-neoforge", revision=revision, branch=branch, sha512=checksum)
+        write_marker(folder / f"{revision}-{checksum[:16]}.json", json.dumps(record))
+    except (OSError, ValueError, subprocess.SubprocessError):
+        print("Preview build receipt unavailable", file=sys.stderr)
+
+
 def sync(loader, source, profile, *, required_id=None, allow_first_install=False, minecraft="26.1.2",
-         requested=None):
+         requested=None, preview_pin=None):
     mods = profile / "mods"
     if not mods.is_dir():
         if required_id:
@@ -272,8 +299,10 @@ def sync(loader, source, profile, *, required_id=None, allow_first_install=False
             if order.exists() and int(order.read_text("ascii")) > requested:
                 print(f"Superseded {source.name} for {profile.name} by a newer request")
                 return
-        replace_enrolled(loader, source, profile, ids, required_id=required_id,
-                         allow_first_install=allow_first_install, minecraft=minecraft)
+        checksum = replace_enrolled(loader, source, profile, ids, required_id=required_id,
+                                    allow_first_install=allow_first_install, minecraft=minecraft)
+        if preview_pin and checksum and profile.name == "1.21.1 NeoForge":
+            record_preview(preview_pin, source, next(iter(ids)), checksum)
         if order:
             write_marker(order, str(requested))
 
@@ -391,13 +420,14 @@ def replace_enrolled(loader, source, profile, ids, *, required_id=None, allow_fi
             (receipts / (mod + ".pending.name")).unlink(missing_ok=True)
             (receipts / (mod + ".pending.json")).unlink(missing_ok=True)
     print(f"Playtest ready: {source.name} -> {target}")
+    return checksum
 
 
-def sync_main_profiles(mod, profiles, fabric, neoforge, fabric_263=None, *, neo_1211=None, requested=None):
+def sync_main_profiles(mod, profiles, fabric, neoforge, fabric_263=None, *, neo_1211=None, requested=None, preview_pin=None):
     sync("fabric", fabric, profiles / "26.1.2 Fabric", required_id=mod, requested=requested)
     sync("neoforge", neoforge, profiles / "26.1.2 NeoForge", required_id=mod, requested=requested)
     if neo_1211 is not None:
-        sync("neoforge", neo_1211, profiles / "1.21.1 NeoForge", required_id=mod, requested=requested)
+        sync("neoforge", neo_1211, profiles / "1.21.1 NeoForge", required_id=mod, requested=requested, preview_pin=preview_pin)
     if mod in LOCAL_MODS and fabric_263 is not None:
         sync("fabric", fabric_263, profiles / "26.3 Fabric", required_id=mod, requested=requested)
 
@@ -423,13 +453,17 @@ if __name__ == "__main__":
     if sys.argv[1] == "--requested":
         requested = int(sys.argv[2])
         del sys.argv[1:3]
+    pin = None
+    if sys.argv[1] == "--preview-pin":
+        pin = sys.argv[2:5]
+        del sys.argv[1:5]
     if sys.argv[1] == "--validate-brine":
         game, loader, source = sys.argv[2:]
         validate_brine_jar(Path(source), game, loader)
         sys.exit(0)
     if sys.argv[1] == "--single":
         mod, loader, source, profile = sys.argv[2:]
-        sync(loader, Path(source), Path(profile), required_id=mod, requested=requested)
+        sync(loader, Path(source), Path(profile), required_id=mod, requested=requested, preview_pin=pin)
         sys.exit(0)
     if sys.argv[1] == "--install-brine":
         loader, source, profile = sys.argv[2:]
@@ -448,9 +482,9 @@ if __name__ == "__main__":
         if sys.argv[4] == "--neo1211":
             neo_1211 = Path(sys.argv[5])
             del sys.argv[4:6]
-        sync_main_profiles(sys.argv[2], *map(Path, sys.argv[3:]), neo_1211=neo_1211, requested=requested)
+        sync_main_profiles(sys.argv[2], *map(Path, sys.argv[3:]), neo_1211=neo_1211, requested=requested, preview_pin=pin)
         sys.exit(0)
     source = Path(sys.argv[2])
     artifacts = sorted(source.glob("*.jar")) if source.is_dir() else [source]
     for artifact in artifacts:
-        sync(sys.argv[1], artifact, Path(sys.argv[3]), requested=requested)
+        sync(sys.argv[1], artifact, Path(sys.argv[3]), requested=requested, preview_pin=pin)

@@ -158,7 +158,7 @@ def watch():
     import workbench_deploy
     threading.Thread(target=workbench_deploy.watch, name="workbench-ui", daemon=True).start()
     threading.Thread(target=practice_watch, name="practice-worlds", daemon=True).start()
-    sent = last_version = None
+    sent = last_version = last_promotions = None
     poll_at = 0
     delay = 5
     while True:
@@ -170,9 +170,15 @@ def watch():
                 time.sleep(5)
                 continue
             data = snapshot()
+            # A checkout can advance or become dirty without changing any dashboard or JAR timestamp.
+            promotions = [n["promotion"] for n in data["network"]["nodes"] if "promotion" in n]
+            if last_version is not None and data["version"] <= last_version:
+                data["version"] = last_version
+                if promotions != last_promotions:
+                    data["version"] = max(last_version + 1, time.time_ns() // 1000)
             if last_version != data["version"]:
                 status = health(data, upload(data))
-                last_version = data["version"]
+                last_version, last_promotions = data["version"], promotions
             elif time.monotonic() >= poll_at:
                 status = health(data)
                 if status["state"] == "behind":

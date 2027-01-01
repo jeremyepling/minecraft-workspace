@@ -648,8 +648,10 @@ def dashboard():
         import practice_plan
         data["practice"] = practice_plan.snapshot(data, con)
         data["practiceRuntimes"] = next(rows(con, "practice-runtimes"), {}).get("targets", {})
+        data["isolatedReviews"] = {r["id"]: r for r in playtest_reviews(con).values() if r.get("isolated")}
     from workbench_network import network
-    data["network"] = network(data, DATA)
+    data["network"] = network(data, DATA, local=True)
+    del data["isolatedReviews"]
     template = workbench_dashboard.local(HOME / "dashboard")
     output = publish_dashboard(template, data)
     return dict(path=str(output), warnings=issues, **{k: len(data[k]) for k in

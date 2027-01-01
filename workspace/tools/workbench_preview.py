@@ -1,0 +1,121 @@
+"""Compare installed preview bytes with clean, revision-bound builds on this PC."""
+import json
+from pathlib import Path
+import re
+import subprocess
+
+TARGET = "1.21.1-neoforge"
+REV = re.compile("[0-9a-f]{40}")
+DIGEST = re.compile("[0-9a-f]{128}")
+GIT_ERRORS = (OSError, ValueError, subprocess.SubprocessError)
+
+
+def git(path, *args):
+    return subprocess.check_output(["git", "--no-optional-locks", *args], cwd=path, timeout=5,
+                                   stderr=subprocess.DEVNULL,
+                                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).decode()
+
+
+def heads(path, local):
+    """Re-read registered tips and cleanliness. Saved dashboard branch rows may be obsolete."""
+    try:
+        blocks = git(path, "worktree", "list", "--porcelain", "-z").split("\0\0")
+    except GIT_ERRORS:
+        return {}
+    result = {}
+    for block in blocks:
+        fields = dict(line.split(" ", 1) for line in block.split("\0") if " " in line)
+        branch = fields.get("branch", "").removeprefix("refs/heads/")
+        if branch != "main" and not (local and branch.startswith("feature/")):
+            continue
+        row = result[branch] = dict(branch=branch, state="unknown")
+        revision = fields.get("HEAD", "")
+        folder = Path(fields["worktree"])
+        try:
+            if not REV.fullmatch(revision) or (branch == "main" and folder.resolve() != path.resolve()):
+                continue
+            status = git(folder, "status", "--porcelain=v2", "--branch", "--untracked-files=normal").splitlines()
+            if f"# branch.oid {revision}" not in status or f"# branch.head {branch}" not in status:
+                continue
+            row.update(revision=revision, state="dirty" if any(not s.startswith("# ") for s in status) else "unbuilt")
+            properties = git(folder, "show", revision + ":gradle.properties")
+            versions = re.findall(r"(?m)^mod_version[ \t]*=[ \t]*([^\s]+)[ \t]*\r?$", properties)
+            if len(versions) == 1 and re.fullmatch(r"\d+(?:\.\d+){1,4}(?:[-+][a-zA-Z0-9.]+)?", versions[0]):
+                row["version"] = versions[0]
+        except GIT_ERRORS:
+            continue
+    return result
+
+
+def receipts(home, project, evidence):
+    mod, mod_id = project["key"], project["modId"]
+    queued = {j["id"]: j for j in evidence["queue"]
+              if j.get("id") and j["kind"] == "parity" and j["mod"] == mod}
+    seen = set()
+    for run in evidence["jobs"]:  # Newest attempt first for a retried queue entry.
+        key = run.get("queueId")
+        if run["mod"] != mod or (key and key in seen):
+            continue
+        if key:
+            seen.add(key)
+        targets, counts = run.get("targets", []), run.get("counts", {})
+        if (run.get("outcome") != "PASS" or run.get("local", True) or run.get("dirty", True)
+                or run.get("scope") not in ("Full", "Iterate") or TARGET not in targets
+                or set(counts) != set(targets) or any(type(n) is not int or n <= 0 for n in counts.values())):
+            continue
+        if key:
+            job = queued.get(key, {})
+            spec = job.get("spec", {})
+            if (job.get("state") != "PASS" or spec.get("dirty", True) or spec.get("modId") != mod_id
+                    or any(spec.get(k) != run.get(k) for k in ("branch", "revision", "scope", "targets"))):
+                continue
+            artifacts = job.get("artifacts", {})
+        else:
+            artifacts = evidence["directJars"].get(run["id"], {})
+        if isinstance(artifacts, dict) and set(artifacts) == set(targets) and isinstance(artifacts[TARGET], dict):
+            yield run, artifacts[TARGET].get("sha512"), "Parity"
+
+    # Legacy profile markers contain only a digest and cannot identify a commit.
+    for path in (home / "preview-builds" / mod_id).glob("*.json"):
+        try:
+            item = json.loads(path.read_text(encoding="utf8"))
+            if isinstance(item, dict) and item.get("target") == TARGET and item.get("modId") == mod_id:
+                yield item, item.get("sha512"), "Direct install"
+        except (ValueError, OSError):
+            continue
+
+
+def compare(home, project, installed, evidence, *, local):
+    branches = heads(home.parent.parent / project["checkout"], local)
+    main = branches.pop("main", dict(state="unknown"))
+    checksum = installed.get("sha512")
+    builds, matches = {}, {}
+    for item, digest, source in receipts(home, project, evidence):
+        rev, name = item.get("revision"), item.get("branch")
+        if not (isinstance(rev, str) and REV.fullmatch(rev) and isinstance(digest, str)
+                and DIGEST.fullmatch(digest) and isinstance(name, str)):
+            continue
+        builds.setdefault(rev, set()).add(digest)
+        if checksum == digest:
+            matches.setdefault((name, rev), source)
+
+    for row in [main, *branches.values()]:
+        hashes = builds.get(row.get("revision"), set())
+        if row["state"] == "unbuilt" and hashes:
+            if not checksum:
+                row["state"] = "unknown"
+            elif len(hashes) > 1:
+                row["state"] = "multiple"
+            else:
+                row["state"] = "match" if checksum in hashes else "different"
+        if local and hashes:
+            row["hashes"] = sorted(hashes)
+    # No feature names, receipts, paths, private revisions or digests in the hosted comparison.
+    result = dict(state=installed.get("issue") or main["state"],
+                  main={k: main[k] for k in ("revision", "version") if k in main})
+    if main.get("state") == "dirty":
+        result["main"]["dirty"] = True
+    if local:
+        result.update(main=main, sha512=checksum, branches=list(branches.values()),
+                      matches=[dict(branch=name, revision=rev, source=source) for (name, rev), source in matches.items()])
+    return result
