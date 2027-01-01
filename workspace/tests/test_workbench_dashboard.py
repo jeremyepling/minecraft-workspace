@@ -80,6 +80,12 @@ class DashboardTests(unittest.TestCase):
         self.assertNotEqual(self.page, ui.render(files,"hosted"))
         self.assertIn("color:inherit",ui.render(files,"local"))
 
+    def test_repeated_promotion_labels_stay_in_the_scrolling_pane(self):
+        # Without a containing block, clipped labels extend the document below the viewport.
+        for page in (ui.local(), self.page):
+            if ".promotion+.promotion dt{position:absolute" in page:
+                self.assertRegex(page, r"(?m)^main\s*\{[^}]*position:\s*relative\b")
+
     def test_unchanged_main_never_uploads_or_runs_checks(self):
         with patch.object(deploy,"main_tip",return_value=self.tip), patch.object(deploy,"files_at",return_value=self.files), \
                 patch.object(deploy,"remote",return_value=dict(id=1,state="live",build=self.digest)) as remote, \
