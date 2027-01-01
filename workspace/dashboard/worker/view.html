@@ -83,6 +83,14 @@ select{border:1px solid var(--line);padding:3px 7px;border-radius:6px;background
 .linked button:hover{background:var(--select);color:var(--fg)}
 .chat{display:inline-flex;align-items:center;gap:6px;color:var(--accent);text-decoration:none}
 .chat:hover{text-decoration:underline}
+.playtest{display:flex;align-items:center;gap:14px;padding:10px clamp(16px,4vw,44px) 14px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--green) 4%,transparent)}
+.playtest>div{flex:1;min-width:0}
+.playable .issue .sub{white-space:normal;overflow-wrap:anywhere}
+.playtest a{display:inline-flex;align-items:center;gap:6px;border-radius:6px;padding:7px 13px;background:var(--green);color:var(--bg);text-decoration:none;font-weight:600}
+.playtest a:hover{filter:brightness(1.1)}
+.playtest a:before{content:"";border:5px solid transparent;border-left:8px solid currentColor;border-right:0}
+#detail .playtest{padding:12px;border:1px solid var(--line);border-radius:8px;margin-block:14px}
+@media(max-width:580px){.playtest{flex-direction:column;align-items:flex-start;gap:8px}}
 .mod{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--sub);white-space:nowrap}
 .mod svg,aside .modIcon{width:15px;height:15px}
 .badge{font-size:11.5px;white-space:nowrap;font-weight:500;display:inline-flex;gap:5px;align-items:center;border-radius:5px;padding:2px 7px;color:var(--sub);background:color-mix(in srgb,currentColor 8%,transparent)}
@@ -515,6 +523,28 @@ function conversation(f,label){
  link.setAttribute('aria-label',link.title);
  return link;
 }
+function playtest(f){
+ const p=f.playtest;
+ if(f.stage!=='review'||!f.ask||!p) return null;
+ const box=text('div','','playtest');
+ if(p.stale){
+   box.append(text('span','The preview changed. Ask for a new playtest in the feature chat.','sub'));
+   return box;
+ }
+ if(!/^[a-f0-9]{32}$/.test(p.key)||!/^21\.1\.\d+$/.test(p.loader)||!/^[a-f0-9]{40}$/.test(f.revision)) return null;
+ const link=text('a','Playtest'), info=text('div','');
+ link.href='minecraft-workbench://playtest/'+p.key;
+ link.setAttribute('aria-label','Playtest '+titleOf(f));
+ const kit=Number.isInteger(p.barrel)?'Barrel at '+p.barrel+' 64 17'+(f.mod==='builders-workshop'?' with the Mallet and Paintbrush. ':'. '):'';
+ info.append(text('div','1.21.1 NeoForge '+p.loader+' preview · Field Day · Creative · '+f.revision.slice(0,8)),
+   text('div',kit+'Reopens this build’s world on the Workbench PC.','sub'));
+ const help=text('div','','sub');
+ help.setAttribute('role','status');
+ link.onclick=()=>{help.textContent='Allow the browser to open Workbench. If nothing opens, use the feature chat to request a fresh link on the playtest PC.'};
+ info.append(help);
+ box.append(info,link);
+ return box;
+}
 function showFeature(f){
  openRecord={kind:'feature',mod:f.mod,branch:f.branch,completed:f.stage==='done'?f.id:null};
  openDetail((names[f.mod]||f.mod)+' / '+statusOf(f),titleOf(f));
@@ -522,6 +552,8 @@ function showFeature(f){
  if(chat){chat.prepend(icon('chat'));detail.append(chat)}
  else detail.append(text('p','No Codex conversation linked.'));
  if(needsYou(f)) detail.append(text('p',requestFor(f),'ask'));
+ const test=playtest(f);
+ if(test) detail.append(test);
  if(f.acceptance) detail.append(text('h3','Goal'),text('p',f.acceptance));
  if(f.tasks?.length){
    const ol=text('ol','');
@@ -574,7 +606,14 @@ function workRow(f,asking=false){
  else if(scopeOf(f)) row.append(badge(scopeOf(f)));
  if(f.stamp) row.append(text('time',new Date(f.stamp).toLocaleDateString(undefined,{month:'short',day:'numeric'})));
  const chat=matchMedia('(pointer:coarse)').matches?null:conversation(f,'');
- if(!chat) return row;
+ const test=asking && playtest(f);
+ function withTest(content){
+   if(!test) return content;
+   const block=text('div','','playable');
+   block.append(content,test);
+   return block;
+ }
+ if(!chat) return withTest(row);
  const wrap=text('div','','linked'), details=text('button','');
  chat.className='issue';
  if(f.id) chat.dataset.feature=f.id;
@@ -585,7 +624,7 @@ function workRow(f,asking=false){
  details.append(icon('arrow'));
  details.onclick=()=>showFeature(f);
  wrap.append(chat,details);
- return wrap;
+ return withTest(wrap);
 }
 function branchRow(b){
  const f=featureFor(b);

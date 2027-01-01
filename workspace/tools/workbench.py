@@ -615,6 +615,9 @@ def dashboard():
     data["diskReview"] = workbench_disk.latest("disk-review")
     data["warnings"] = issues
     import workbench_dashboard
+    import workbench_playtest
+    with database(readonly=True) as con:
+        workbench_playtest.annotate(data["features"], con)
     from workbench_network import network
     data["network"] = network(data, DATA)
     template = workbench_dashboard.local(HOME / "dashboard")
