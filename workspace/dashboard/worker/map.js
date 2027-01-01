@@ -213,6 +213,7 @@ function renderMap(list,q){
  ]){
    definitions.append(text('dt',label),text('dd',meaning));
  }
+ guide.querySelector('summary').prepend(icon('arrow','chevron'));
  guide.append(definitions);
  root.append(text('p','Statuses follow the displayed commit. Select a project for the evidence behind its label.','mapIntro'),guide);
  if(!matches.size){root.append(text('p','No matching project. Clear the search or choose All projects.','empty'));list.append(root);return}
@@ -231,6 +232,7 @@ function renderMap(list,q){
    const info=text('span','','netInfo');
    info.append(text('span',label,'netState'),text('code',n.revision?.slice(0,7)||''));
    const sub=text('small',projectCaption(n));
+   sub.title=sub.textContent;
    b.append(title,info,sub);
    b.onclick=()=>showNode(n);
    cards.set(key,b);canvas.append(b);
@@ -238,7 +240,7 @@ function renderMap(list,q){
  function draw(){
    svg.replaceChildren();
    if(!svg.clientWidth) return;
-   const area=canvas.getBoundingClientRect();
+   const area=svg.getBoundingClientRect();
    function loc(el){const r=el.getBoundingClientRect();return {left:r.left-area.left,right:r.right-area.left,top:r.top-area.top,bottom:r.bottom-area.top,x:r.left-area.left+r.width/2,y:r.top-area.top+r.height/2}}
    for(const [from,to] of graph.links){
      if(!cards.has(from)||!cards.has(to)) continue;
