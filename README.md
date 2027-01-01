@@ -60,7 +60,7 @@ Run `./workspace/tests/Test-PlaytestInput.ps1` in the configuration checkout to 
 
 Follow [Main patch and local builds](workspace/docs/release-management.md) to verify automatic version commits before packaging and to refresh local exports.
 
-Use **1.21.1 NeoForge** for everyday testing, including Wands and the Brine pack client. Use a separate Modrinth instance named `1.21.1 NeoForge` with the same loader as Riverside. Only the verified pack updater delivers gameplay changes to Riverside. Use `-AllProfiles` to include the other installed targets. Match enabled jars by mod ID. Use `<modid>-<minecraft>-<loader>-<version>.jar` for Hammer, Frenchies, Block & Brush and FloraFauna in profiles and exports. Keep the exact upstream build filename for Building Wands. Verify one enabled jar per ID and check its SHA-512 against the build.
+Use **1.21.1 NeoForge** for everyday testing, including Wands and the Brine pack client. Use [Integration Preview](workspace/docs/decisions/017-integration-preview.md) and enable automatic upkeep with `./Enable-IntegrationPreview.ps1` in the installed workspace. Keep Feature Playtest and Practice Worlds separate. Only the verified pack updater delivers gameplay changes to Riverside. Use `-AllProfiles` to include the other installed targets. Match enabled jars by mod ID. Use `<modid>-<minecraft>-<loader>-<version>.jar` for Hammer, Frenchies, Block & Brush and FloraFauna in profiles and exports. Keep the exact upstream build filename for Building Wands. Verify one enabled jar per ID and check its SHA-512 against the build.
 
 ## Where to edit
 
@@ -105,7 +105,7 @@ The installer manages tracked paths and leaves other local files alone. Global p
 | [Release readiness](workspace/skills/minecraft-release-readiness/SKILL.md) | Inspect a pinned standalone release and its open checks. |
 | [Release marketing](workspace/skills/minecraft-release-marketing/SKILL.md) | Prepare README, release copy, gameplay clips and guide updates. |
 | [Model iteration](workspace/skills/minecraft-model-iteration/SKILL.md) | Fit Minecraft models, choose painted or raised details, apply Blockbench edits and compare gameplay views. |
-| [Playtest profile](workspace/skills/minecraft-playtest-profile/SKILL.md) | Package and verify local builds in the 1.21.1 NeoForge test profile and other installed profiles. Manage settings and refresh versioned pack exports. |
+| [Playtest profile](workspace/skills/minecraft-playtest-profile/SKILL.md) | Package and verify local builds in Integration Preview and other installed profiles. Manage settings and refresh versioned pack exports. |
 | [Release maintenance](workspace/skills/minecraft-release-maintenance/SKILL.md) | Verify version coverage and releases for the four standalone mods. |
 | [State lifecycle](workspace/skills/minecraft-state-lifecycle/SKILL.md) | Test a retained action across travel, interruption, owner changes and reloads. |
 | [Scenario authoring](workspace/skills/minecraft-scenario-authoring/SKILL.md) | Build or repair a repeatable GameTest, multiplayer, or scripted client fixture. |

@@ -46,14 +46,29 @@ if ($project -and (git -C $Checkout branch --show-current) -ne $project.branch) 
     throw "Profile checkout $Checkout must be on $($project.branch)."
 }
 if ($AllProfiles -and !$project) { throw 'Use the registered main or playtest checkout for -AllProfiles.' }
+if (!$project) {
+    throw 'Feature Playtest requires a clean passing queue build. Use tools/workbench_playtest.py handoff with the queue ID and --ask. No shared profile was changed.'
+}
 # Match Riverside's version in an independent Modrinth instance. Never resolve by game version alone.
 if (!$AllProfiles -and !$RegisteredOnly) {
     if (!$Target) { $Target = if ($Loader -eq 'fabric') { '26.3' } elseif ($Loader -eq 'both') { '26.1.2' } else { '1.21.1' } }
     if (!$Loader) { $Loader = if ($Target -eq '1.21.1') { 'neoforge' } else { 'fabric' } }
     if ($Target -eq '1.21.1' -and $Loader -ne 'neoforge') { throw 'The managed 1.21.1 playtest profile uses NeoForge.' }
 }
-if ($project.kind -eq 'client' -or (!$project -and (Test-Path -LiteralPath "$Checkout/scripts/Build-PackClient.ps1" -PathType Leaf))) {
-    if ($MergeFrom) { throw 'Merge the verified brine revision separately before updating its profiles.' }
+function Update-IntegrationPreview {
+    $PSNativeCommandUseErrorActionPreference = $false
+    & python -B "$PSScriptRoot/tools/workbench_integration_preview.py" --apply --mod $project.key
+    if ($LASTEXITCODE -eq 75) {
+        Write-Warning 'Integration Preview deferred. Scheduled upkeep retries after publication and when the game is idle.'
+    } elseif ($LASTEXITCODE) { throw 'Integration Preview check failed.' }
+}
+if ($project.kind -eq 'client' -and $MergeFrom) { throw 'Merge the verified brine revision separately before updating its profiles.' }
+if ($project.kind -eq 'client' -and $Target -eq '1.21.1') {
+    if ($DryRun) { Write-Host 'Verify published Brine deployment -> Integration Preview' }
+    else { Update-IntegrationPreview }
+    return
+}
+if ($project.kind -eq 'client') {
     $targets = if ($RegisteredOnly) {
         # Only additional profiles for a registration change without a new build revision.
     } elseif ($AllProfiles) {
@@ -216,4 +231,7 @@ if ($MergeFrom) {
         if ($LASTEXITCODE) { throw 'Local merge or patch failed. Inspect main before retrying.' }
     }
     & .\gradlew.bat @tasks "-PplaytestRequestedAt=$requestedAt" --console=plain
+    if ($LASTEXITCODE) { throw 'Playtest build failed.' }
 }
+# Verification takes its own checkout lock. Release Gradle's lock first.
+if ($Target -eq '1.21.1') { Update-IntegrationPreview }

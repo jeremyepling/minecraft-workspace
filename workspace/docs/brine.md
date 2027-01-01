@@ -32,7 +32,7 @@ A running personal profile stays untouched. The next scheduled check rereads enr
 
 ## Profile boundaries
 
-`./Build-PlaytestMod.ps1 brine` updates 1.21.1 NeoForge. `-AllProfiles` also updates 26.3 Fabric, 26.1.2 Fabric and NeoForge, registered profiles including Riverside, and matching existing test exports. A [separate watcher](decisions/015-riverside-updates.md) promotes verified releases of the four gameplay mods into Riverside. The [repair handoff](decisions/014-riverside-repair.md) keeps a profile-specific copy of each installed local build.
+`./Build-PlaytestMod.ps1 brine` checks [Integration Preview](decisions/017-integration-preview.md) against the published 1.21.1 NeoForge deployment. `-AllProfiles` also updates 26.3 Fabric, 26.1.2 Fabric and NeoForge, registered profiles including Riverside, and matching existing test exports. A [separate watcher](decisions/015-riverside-updates.md) promotes verified releases of the four gameplay mods into Riverside. The [repair handoff](decisions/014-riverside-repair.md) keeps a profile-specific copy of each installed local build.
 
 The deployment helper snapshots the Windows speech, item and Codex scripts privately. Only the jar goes into client overrides. Local settings stay in the Brine checkout under `local/pack-voice`. An export on another PC requires a separately configured host. A pack with no matching host cannot execute repository operations. The voice host uses a foreground Java process and a fresh in-world session. A request to give items is checked again by the integrated server.
 

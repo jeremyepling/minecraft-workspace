@@ -295,15 +295,56 @@ def artifact_path(checksum):
     return wb.DATA / "artifacts" / (checksum[:48] + ".jar")
 
 
+def archive_jar(source, target):
+    from playtest.sync_jar import digest
+    cache = wb.DATA / "artifacts"
+    checksum = digest(source)
+    try:
+        cache.mkdir(parents=True, exist_ok=True)
+        dest = artifact_path(checksum)
+        if not dest.exists():
+            temporary = cache / (uuid.uuid4().hex + ".tmp")
+            try:
+                shutil.copyfile(source, temporary)
+                if digest(temporary) != checksum:
+                    raise ValueError("Build output changed while copying")
+                try:
+                    if os.name == "nt":
+                        temporary.rename(dest)  # Atomic, fails if the destination already exists.
+                    else:
+                        os.link(temporary, dest)
+                except FileExistsError:
+                    pass  # Another checkout published the same bytes.
+            finally:
+                temporary.unlink(missing_ok=True)
+        if digest(dest) != checksum:
+            raise ValueError(f"Damaged cached artifact {dest}")
+    except OSError as exc:
+        # The verified source and checksum survive a cache write failure.
+        # Materialization and release still require the exact archived file.
+        print(f"Archive unavailable for {target}: {exc}", file=sys.stderr)
+    return checksum
+
+
+def wands_artifact(spec):
+    # Capture the release output while the project still holds the checkout lock.
+    from playtest.sync_jar import mod_ids
+    target = "1.21.1-neoforge"
+    root = Path(spec["checkout"]) / "versions" / target / "build/libs"
+    source, = root.glob("BuildingWands_*_neoforge_1.21.1.jar")
+    if source.resolve() != source or mod_ids(source, "neoforge") != {"wands"}:
+        raise ValueError("Unexpected Building Wands release artifact")
+    return {target: dict(name=source.name, sha512=archive_jar(source, target))}
+
+
 def store_artifacts(spec):
     """Called inside the writer's guarded section, after every JUnit suite passes."""
-    from playtest.sync_jar import digest, mod_ids
+    from playtest.sync_jar import mod_ids
     from workbench_regressions import METHODS
     assert_pinned(spec)
     root = Path(spec["checkout"])
     version = ecosystem.mod_metadata(root)["mod_version"]
     artifacts = {}
-    cache = wb.DATA / "artifacts"
     for target in spec["targets"]:
         name = f"{spec['modId']}-{target}-{version}.jar"
         if Path(name).name != name:
@@ -312,31 +353,7 @@ def store_artifacts(spec):
         if mod_ids(source, target.rsplit("-", 1)[1]) != {spec["modId"]}:
             raise ValueError(f"Unexpected mod in {name}")
         ecosystem.verify_package(source, spec["modId"], target, version)
-        checksum = digest(source)
-        try:
-            cache.mkdir(parents=True, exist_ok=True)
-            dest = artifact_path(checksum)
-            if not dest.exists():
-                temporary = cache / (uuid.uuid4().hex + ".tmp")
-                try:
-                    shutil.copyfile(source, temporary)
-                    if digest(temporary) != checksum:
-                        raise ValueError("Build output changed while copying")
-                    try:
-                        if os.name == "nt":
-                            temporary.rename(dest)  # Atomic, fails if the destination already exists.
-                        else:
-                            os.link(temporary, dest)
-                    except FileExistsError:
-                        pass  # Another checkout published the same bytes.
-                finally:
-                    temporary.unlink(missing_ok=True)
-            if digest(dest) != checksum:
-                raise ValueError(f"Damaged cached artifact {dest}")
-        except OSError as exc:
-            # The verified source and checksum survive a cache write failure.
-            # Materialization and release still require the exact archived file.
-            print(f"Archive unavailable for {target}: {exc}", file=sys.stderr)
+        checksum = archive_jar(source, target)
         tests, rejected = set(), set()
         for report in (ecosystem.build_path(root, target) / "test-results/test").glob("TEST-*.xml"):
             _, cases = wb.report_cases(report)
@@ -436,7 +453,11 @@ def _transition(key, action, lock_ms):
             save(con, job, "RUNNING", started=wb.now(), lockSeconds=lock_ms / 1000)
         elif action == "checked" and job["state"] == "RUNNING" and spec["kind"] == "project":
             assert_pinned(spec)
-            save(con, job, "RUNNING", projectChecks=spec["targets"])
+            extra = {}
+            if spec["mod"] == "wands" and spec["branch"] == "playtest":
+                extra["artifacts"] = wands_artifact(spec)
+                assert_pinned(spec)
+            save(con, job, "RUNNING", projectChecks=spec["targets"], **extra)
         elif action == "capture" and job["state"] == "RUNNING" and spec["kind"] == "parity":
             save(con, job, "RUNNING", artifacts=store_artifacts(spec))
         elif action == "copy" and job["state"] == "RUNNING":
@@ -581,8 +602,9 @@ def run(recover_only=False, *, build=None, selected=None):
                     waiting.update(job["spec"]["resources"])
     if build is not None:
         builds = [build] if isinstance(build, dict) else list(build)
-        if recover_only or not builds or any(b["branch"] != "main" or b["dirty"] for b in builds):
-            raise ValueError("Expected a clean main build")
+        if recover_only or not builds or any(b["dirty"] or not (b["branch"] == "main" or
+                (b["mod"], b["branch"], b["kind"]) == ("wands", "playtest", "project")) for b in builds):
+            raise ValueError("Expected a clean main build or Wands playtest project")
         for spec in builds:
             assert_pinned(spec)
         with wb.receipt_write() as con:

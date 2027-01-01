@@ -55,7 +55,28 @@ def profile_lock(profile):
 
 
 _REGISTRY = Path(__file__).resolve().parents[2] / "ecosystem.json"
-_PROJECTS = json.loads(_REGISTRY.read_text(encoding="utf-8"))["projects"]
+_POLICY = json.loads(_REGISTRY.read_text(encoding="utf-8"))
+_PROJECTS = _POLICY["projects"]
+PREVIEW = _POLICY["integrationPreview"]
+
+
+PREVIEW_PATH = Path("C:/Minecraft/Modrinth/profiles") / PREVIEW["directory"]
+
+
+def is_preview(profile):
+    # Match the actual launcher junction and aliases, never a similarly named pack.
+    return profile.resolve() == PREVIEW_PATH or profile.absolute() == PREVIEW_PATH
+
+
+def guard_destination(profile):
+    # No generic build, direct CLI, aliased destination or legacy pending worker may
+    # install here. Only workbench_integration_preview selects and commits archives.
+    if is_preview(profile) or (profile / ".workbench-instance").exists():
+        raise ValueError("Use Integration Preview upkeep or the verified Feature Playtest handoff")
+    if (profile / "mods").resolve() != profile.resolve() / "mods":
+        raise ValueError("Redirected mods directory")
+
+
 LOCAL_MODS = {p["modId"] for p in _PROJECTS if p["profiles"] and p["kind"] in {"mod", "client"}}
 CLIENT_ONLY_MODS = {p["modId"] for p in _PROJECTS if p["exports"] and p.get("clientOnly")}
 BRINE_MOD_ID = "brine"
@@ -198,6 +219,7 @@ def write_receipt(receipts, mod, checksum, *, installed=None):
 
 
 def finish_pending(profile, mod, loader, dest):
+    guard_destination(profile)
     receipts = profile / ".playtest-builds"
     pending = receipts / (mod + ".pending.jar")
     import msvcrt
@@ -207,6 +229,7 @@ def finish_pending(profile, mod, loader, dest):
         claimed = False
         while True:
             with profile_lock(profile):
+                guard_destination(profile)
                 if not claimed:
                     worker.seek(0)
                     try:
@@ -277,8 +300,18 @@ def record_preview(pin, source, mod, checksum):
         print("Preview build receipt unavailable", file=sys.stderr)
 
 
+def observe_build(pin, source, mod):
+    # A Gradle receipt can explain a comparison. It never authorizes installation.
+    if pin and mod in LOCAL_MODS and mod_ids(source, "neoforge") == {mod}:
+        with ZipFile(source) as jar:
+            if targets_game(jar, mod, "1.21.1", "neoforge"):
+                record_preview(pin, source, mod, digest(source))
+    print("Integration Preview uses verified archives. Use Feature Playtest for feature builds.")
+
+
 def sync(loader, source, profile, *, required_id=None, allow_first_install=False, minecraft="26.1.2",
-         requested=None, preview_pin=None):
+         requested=None):
+    guard_destination(profile)
     mods = profile / "mods"
     if not mods.is_dir():
         if required_id:
@@ -299,30 +332,15 @@ def sync(loader, source, profile, *, required_id=None, allow_first_install=False
             if order.exists() and int(order.read_text("ascii")) > requested:
                 print(f"Superseded {source.name} for {profile.name} by a newer request")
                 return
-        checksum = replace_enrolled(loader, source, profile, ids, required_id=required_id,
-                                    allow_first_install=allow_first_install, minecraft=minecraft)
-        if preview_pin and checksum and profile.name == "1.21.1 NeoForge":
-            record_preview(preview_pin, source, next(iter(ids)), checksum)
+        replace_enrolled(loader, source, profile, ids, required_id=required_id,
+                         allow_first_install=allow_first_install, minecraft=minecraft)
         if order:
             write_marker(order, str(requested))
 
 
 def replace_enrolled(loader, source, profile, ids, *, required_id=None, allow_first_install=False,
                      minecraft="26.1.2", scheduled_retry=False):
-    if profile.name == "1.21.1 NeoForge":
-        if ((profile / "mods").resolve() != profile.parent.resolve() / profile.name / "mods"
-                or repair_directory(profile)):
-            raise ValueError("The iteration profile must be separate from the Riverside installation")
-        if not ids <= LOCAL_MODS | {"wands"}:
-            print(f"Skipping {source.name}: only playtest mods sync to {profile.name}")
-            return
-        minecraft = "1.21.1"
-        with ZipFile(source) as jar:
-            # Wands has no Minecraft version range in its legacy NeoForge manifest.
-            if (loader != "neoforge" or len(ids) != 1 or
-                    (ids == {"wands"} and not source.name.endswith("_neoforge_1.21.1.jar")) or
-                    (ids != {"wands"} and not targets_game(jar, next(iter(ids)), minecraft, loader))):
-                raise ValueError(f"Expected a {profile.name} build in {source}")
+    guard_destination(profile)
     if profile.name == "26.3 Fabric":
         if not ids <= LOCAL_MODS:
             print(f"Skipping {source.name}: only local mods sync to {profile.name}")
@@ -349,11 +367,6 @@ def replace_enrolled(loader, source, profile, ids, *, required_id=None, allow_fi
         accepted = BRINE_IDENTITIES
         if any(accepted & mod_ids(jar, loader) for jar in mods.glob("*.jar.disabled")):
             raise ValueError(f"Review the disabled brine build in {mods} before updating")
-    elif profile.name == "1.21.1 NeoForge" and required_id and ids == {required_id}:
-        # Only an explicit handoff can seed a new profile. Preserve disabled mods.
-        if any(ids & mod_ids(j, loader) for j in mods.glob("*.jar.disabled")):
-            raise ValueError(f"Review the disabled {required_id} build in {profile.name}")
-        allow_first_install = True
     matches = [(jar, installed_ids) for jar in mods.glob("*.jar")
                if accepted & (installed_ids := mod_ids(jar, loader))]
     dest = None
@@ -427,7 +440,7 @@ def sync_main_profiles(mod, profiles, fabric, neoforge, fabric_263=None, *, neo_
     sync("fabric", fabric, profiles / "26.1.2 Fabric", required_id=mod, requested=requested)
     sync("neoforge", neoforge, profiles / "26.1.2 NeoForge", required_id=mod, requested=requested)
     if neo_1211 is not None:
-        sync("neoforge", neo_1211, profiles / "1.21.1 NeoForge", required_id=mod, requested=requested, preview_pin=preview_pin)
+        observe_build(preview_pin, neo_1211, mod)
     if mod in LOCAL_MODS and fabric_263 is not None:
         sync("fabric", fabric_263, profiles / "26.3 Fabric", required_id=mod, requested=requested)
 
@@ -457,13 +470,17 @@ if __name__ == "__main__":
     if sys.argv[1] == "--preview-pin":
         pin = sys.argv[2:5]
         del sys.argv[1:5]
+    if sys.argv[1] == "--observe-preview":
+        mod, source = sys.argv[2:]
+        observe_build(pin, Path(source), mod)
+        sys.exit(0)
     if sys.argv[1] == "--validate-brine":
         game, loader, source = sys.argv[2:]
         validate_brine_jar(Path(source), game, loader)
         sys.exit(0)
     if sys.argv[1] == "--single":
         mod, loader, source, profile = sys.argv[2:]
-        sync(loader, Path(source), Path(profile), required_id=mod, requested=requested, preview_pin=pin)
+        sync(loader, Path(source), Path(profile), required_id=mod, requested=requested)
         sys.exit(0)
     if sys.argv[1] == "--install-brine":
         loader, source, profile = sys.argv[2:]
@@ -487,4 +504,4 @@ if __name__ == "__main__":
     source = Path(sys.argv[2])
     artifacts = sorted(source.glob("*.jar")) if source.is_dir() else [source]
     for artifact in artifacts:
-        sync(sys.argv[1], artifact, Path(sys.argv[3]), requested=requested, preview_pin=pin)
+        sync(sys.argv[1], artifact, Path(sys.argv[3]), requested=requested)

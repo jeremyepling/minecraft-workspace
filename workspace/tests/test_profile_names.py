@@ -72,11 +72,18 @@ class ProfileNamesTest(unittest.TestCase):
             folder.mkdir(parents=True)
             (folder / "gradle.properties").touch()
         def plan(*args):
-            return subprocess.check_output(["pwsh", "-NoProfile", "-File", str(app / "Build-PlaytestMod.ps1"),
-                                            "-Checkout", str(checkout), "-DryRun", *args], text=True, timeout=20)
-        self.assertEqual(plan().split()[-1], ":1.21.1-neoforge:assemble")
-        self.assertEqual(plan("-Target", "26.3").split()[-1], ":26.3-fabric:assemble")
-        self.assertEqual(plan("-Target", "26.1.2", "-Loader", "both").split()[-2:],
+            return subprocess.run(["pwsh", "-NoProfile", "-File", str(app / "Build-PlaytestMod.ps1"),
+                                   "-Checkout", str(checkout), "-DryRun", *args],
+                                  capture_output=True, text=True, timeout=20)
+        blocked = plan()
+        self.assertNotEqual(blocked.returncode, 0)
+        self.assertIn("Feature Playtest", blocked.stderr)
+        checkout = self.root / "hammer/main"
+        (checkout.parent / "worktrees/demo").rename(checkout)
+        subprocess.check_call(["git", "init", "-q", "-b", "main", str(checkout)])
+        self.assertEqual(plan().stdout.split()[-1], ":1.21.1-neoforge:assemble")
+        self.assertEqual(plan("-Target", "26.3").stdout.split()[-1], ":26.3-fabric:assemble")
+        self.assertEqual(plan("-Target", "26.1.2", "-Loader", "both").stdout.split()[-2:],
                          [":26.1.2-fabric:assemble", ":26.1.2-neoforge:assemble"])
 
     def test_unfinished_brine_build_cannot_target_registered_profiles(self):
@@ -91,33 +98,28 @@ class ProfileNamesTest(unittest.TestCase):
         (checkout / "pack-client/version.txt").write_text("0.1.0")
         cmd = ["pwsh", "-NoProfile", "-File", str(app / "Build-PlaytestMod.ps1"),
                "-Checkout", str(checkout), "-DryRun"]
-        self.assertIn("-> 1.21.1 NeoForge", subprocess.check_output(cmd, text=True, timeout=20))
+        self.assertIn("Feature Playtest", subprocess.run(cmd, capture_output=True, text=True, timeout=20).stderr)
         all_profiles = subprocess.run([*cmd, "-AllProfiles"], text=True, capture_output=True, timeout=20)
         self.assertNotEqual(all_profiles.returncode, 0)
         self.assertIn("registered main or playtest checkout", all_profiles.stderr)
 
     def test_iteration_bootstrap_and_update_are_isolated_from_riverside(self):
         preview = self.root / "1.21.1 NeoForge"
+        self.enterContext(patch.object(updater, "PREVIEW_PATH", preview.resolve()))
         mods = preview / "mods"
         mods.mkdir(parents=True)
         pack = self.root / "Riverside-0.1.1" / "mods"
         pack.mkdir(parents=True)
         live = self.riverside_jar(pack / "hammer.jar", "hammer", "1")
         saved = live.read_bytes()
-        for version in ("2", "3"):
-            source = self.riverside_jar(self.root / "preview.jar", "hammer", version)
-            updater.sync("neoforge", source, preview, required_id="hammer")
-            installed, = mods.glob("*.jar")
-            self.assertEqual(installed.name, f"hammer-1.21.1-neoforge-{version}.jar")
-            self.assertEqual(updater.digest(installed), updater.digest(source))
-            self.assertEqual(live.read_bytes(), saved)
-        wrong = self.jar(self.root / "wrong.jar", loader="neoforge")
-        with self.assertRaisesRegex(ValueError, "1.21.1 NeoForge"):
-            updater.sync("neoforge", wrong, preview, required_id="hammer")
-        installed.rename(installed.with_suffix(".jar.disabled"))
-        with self.assertRaisesRegex(ValueError, "disabled"):
-            updater.sync("neoforge", source, preview, required_id="hammer")
-        self.assertFalse(list(mods.glob("*.jar")))
+        source = self.riverside_jar(self.root / "preview.jar", "hammer", "2")
+        for attempt in (lambda: updater.sync("neoforge", source, preview, required_id="hammer"),
+                        lambda: updater.replace_enrolled("neoforge", source, preview, {"hammer"}),
+                        lambda: updater.finish_pending(preview, "hammer", "neoforge", mods / "hammer.jar")):
+            with self.assertRaisesRegex(ValueError, "Integration Preview"):
+                attempt()
+        self.assertFalse(list(mods.iterdir()))
+        self.assertEqual(live.read_bytes(), saved)
 
     @unittest.skipUnless(os.name == "nt", "Windows path aliases")
     def test_repair_fixture_recognizes_short_and_long_temporary_roots(self):
@@ -302,11 +304,11 @@ class ProfileNamesTest(unittest.TestCase):
                     self.assertEqual((profile / ".playtest-builds" / f"{mod}.sha512").read_text(), updater.digest(source))
 
     def test_all_profiles_keep_their_own_runtime_artifacts(self):
-        with patch.object(updater, "sync") as sync:
+        with patch.object(updater, "sync") as sync, patch.object(updater, "observe_build") as observe:
             updater.sync_main_profiles("hammer", self.root, "a.jar", "b.jar", "c.jar", neo_1211="d.jar")
+            observe.assert_called_once_with(None, "d.jar", "hammer")
             self.assertEqual({args.args[2].name: args.args[1] for args in sync.call_args_list},
-                             {"26.1.2 Fabric": "a.jar", "26.1.2 NeoForge": "b.jar", "26.3 Fabric": "c.jar",
-                              "1.21.1 NeoForge": "d.jar"})
+                             {"26.1.2 Fabric": "a.jar", "26.1.2 NeoForge": "b.jar", "26.3 Fabric": "c.jar"})
 
     def test_two_profile_sync_never_reuses_fabric_jar_for_263(self):
         with patch.object(updater, "sync") as sync:

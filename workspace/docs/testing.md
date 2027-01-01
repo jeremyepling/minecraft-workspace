@@ -10,7 +10,7 @@ Use **1.21.1 NeoForge** for fast integration. Run a focused test or use `./Invok
 
 ### Choosing a check
 
-- **Iterate** when Jeremy asks to try an idea, tune it or show a preview. Keep the feature worktree and use a focused scenario or the single-target build. For a requested manual build use `Build-PlaytestMod.ps1 -Checkout <feature-checkout>`. Leave main and its version untouched.
+- **Iterate** when Jeremy asks to try an idea, tune it or show a preview. Keep the feature worktree and use a focused scenario or the single-target build. Use the [Feature Playtest handoff](dashboard.md#hand-off-a-gameplay-review) for an isolated manual review. Leave main and its version untouched.
 - **Full** when preparing a completed feature for main or when a wide pass is requested. Port the shared behavior and regression, adapt compatibility code, check every target and exercise the changed gameplay. For verification alone, report findings without publishing. For delivery, follow [release management](release-management.md).
 - Keep the agreed scope on follow-ups. If unclear, the coordinator asks whether to keep iterating on 1.21.1 NeoForge or prepare the full cross-version release. Workers send uncertainty to the coordinator.
 

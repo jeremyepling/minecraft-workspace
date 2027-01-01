@@ -35,6 +35,27 @@ abstract class NotifyRiversideAfterBuild implements FlowAction<NotifyRiversideAf
     }
 }
 
+// Only wake the fixed per-user task after the entire build succeeds. It selects
+// the current registered checkout and PASS archive independently of Gradle.
+abstract class WakeIntegrationPreview implements FlowAction<WakeIntegrationPreview.Parameters> {
+    interface Parameters extends FlowParameters {
+        @Input Property<BuildWorkResult> getResult()
+    }
+
+    void execute(Parameters parameters) {
+        if (parameters.result.get().failure.present) return
+        try {
+            def exe = new File(System.getenv('SystemRoot'), 'System32/schtasks.exe')
+            new ProcessBuilder(exe.path, '/Run', '/TN', 'Minecraft Workbench - Integration Preview')
+                .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                .redirectError(ProcessBuilder.Redirect.DISCARD)
+                .start().outputStream.close()
+        } catch (IOException | SecurityException ignored) {
+            // The bounded periodic run is independent of the build.
+        }
+    }
+}
+
 // Installed in the user's Gradle init.d by Install-MinecraftWorkspace.ps1.
 def root = new File(System.getenv('MINECRAFT_WORKSPACE') ?: 'C:/code/minecraft').canonicalFile
 def scripts = new File(root, 'workspace/tools/playtest')
@@ -64,6 +85,8 @@ def requestedAt = explicitRequest ?: System.currentTimeMillis().toString()
 def wandsCheckout = false
 def riversideNotification = null
 def previewPin = []
+def wakePreview = false
+def primaryCheckout = false
 gradle.settingsEvaluated { settings ->
     def dir = settings.settingsDir.canonicalFile
     wandsCheckout = settings.rootProject.name == 'wands' || dir.toPath().startsWith(new File(root, 'wands').toPath())
@@ -76,7 +99,7 @@ gradle.settingsEvaluated { settings ->
     neo1211 = (owned || wandsCheckout) && new File(profiles, '1.21.1 NeoForge/mods').isDirectory()
     singleMod = wandsCheckout ? 'wands' : owned?.modId
     // Pin clean inputs before any tasks run. Provider output is a configuration cache input.
-    if (owned && gradle.startParameter.excludedTaskNames.empty) {
+    if ((owned || wandsCheckout) && gradle.startParameter.excludedTaskNames.empty) {
         def status = settings.providers.exec {
             workingDir dir
             commandLine 'git', '--no-optional-locks', 'status', '--porcelain=v2', '--branch', '--untracked-files=normal'
@@ -95,6 +118,11 @@ gradle.settingsEvaluated { settings ->
         commandLine 'git', 'rev-parse', '--abbrev-ref', 'HEAD'
     }.standardOutput.asText.get().trim()
     if (branch != matched.branch) return
+    primaryCheckout = true
+    wakePreview = neo1211 && previewPin && previewPin.last() == branch &&
+        !gradle.startParameter.dryRun && System.getProperty('os.name').startsWith('Windows') &&
+        gradle.startParameter.taskNames.any { it in ['build', ':build', ':syncMainPlaytestProfiles', 'syncMainPlaytestProfiles'] ||
+                                             it.startsWith(':1.21.1-neoforge:') }
     // The wrapper packages 1.21.1 NeoForge with assemble. A direct root build is also a main handoff.
     def names = gradle.startParameter.taskNames
     def notify = names.any { it in ['build', ':build', ':1.21.1-neoforge:build'] } ||
@@ -114,6 +142,12 @@ gradle.settingsEvaluated { settings ->
 
 gradle.projectsEvaluated {
     def project = gradle.rootProject
+    if (wakePreview) {
+        def services = project.objects.newInstance(RiversideFlowServices)
+        services.flows.always(WakeIntegrationPreview) {
+            parameters.result = services.results.buildWorkResult
+        }
+    }
     if (riversideNotification) {
         def services = project.objects.newInstance(RiversideFlowServices)
         services.flows.always(NotifyRiversideAfterBuild) {
@@ -170,7 +204,7 @@ gradle.projectsEvaluated {
             if (neo1211) args += ['--neo1211', jars.last().get().asFile]
             args += jars.take(neo1211 ? jars.size() - 1 : jars.size()).collect { it.get().asFile }
         } else {
-            args += ['--single', mainMod, 'neoforge', jars.first().get().asFile, new File(profiles, '1.21.1 NeoForge')]
+            args += ['--observe-preview', mainMod, jars.first().get().asFile]
         }
         commandLine(args)
     }
@@ -196,10 +230,11 @@ gradle.afterProject { p, state ->
     if (p.plugins.hasPlugin('dev.isxander.modstitch.publishing')) triggers += 'shadowJar'
     def game = p.name in ['1.21.1-neoforge', '26.3-fabric'] ? p.name.tokenize('-').first() : '26.1.2'
     def profile = game + (loader == 'fabric' ? ' Fabric' : ' NeoForge')
+    if (singleMod && !primaryCheckout && game != '1.21.1') return
     def dest = new File(profiles, profile)
     def script = new File(scripts, 'sync_jar.py')
     def collection = p.tasks.findByName('assembleDevMods')
-    if ('assembleDevMods' in requested && collection instanceof Sync) {
+    if (game != '1.21.1' && 'assembleDevMods' in requested && collection instanceof Sync) {
         def syncCollection = p.tasks.register('syncInstalledPlaytestModSet', Exec) {
             dependsOn collection
             commandLine 'python', '-B', script, '--requested', requestedAt, loader, collection.destinationDir, dest
@@ -212,8 +247,12 @@ gradle.afterProject { p, state ->
         inputs.file(artifactFile)
         doFirst {
             def args = ['python', '-B', script, '--requested', requestedAt] + previewPin
-            if (singleMod && explicitRequest) args += ['--single', singleMod]
-            commandLine(args + [loader, artifactFile.get().asFile, dest])
+            if (game == '1.21.1') {
+                commandLine(args + ['--observe-preview', singleMod, artifactFile.get().asFile])
+            } else {
+                if (singleMod && explicitRequest) args += ['--single', singleMod]
+                commandLine(args + [loader, artifactFile.get().asFile, dest])
+            }
         }
     }
     p.tasks.matching { it.name in requested && it.name in triggers }.configureEach {

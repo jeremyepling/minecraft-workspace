@@ -206,6 +206,19 @@ def install(entry, source):
         props = dict(line.split("=", 1) for line in jar.read("brine.properties").decode().splitlines() if "=" in line)
         if props["loader"] != loader or props["minecraft"] != game:
             raise ValueError("Wrong brine build metadata")
+    if __package__:
+        from .sync_jar import is_preview
+    else:
+        from sync_jar import is_preview
+    if is_preview(path):
+        # Use the same entry point as the scheduled catch-up. No generic install,
+        # including the already-installed shortcut, can approve an unpinned jar.
+        import workbench_integration_preview as preview
+        try:
+            preview.deploy_brine(path, source)
+        except preview.jars.ProfilePending as exc:
+            raise ProfilePending(str(exc)) from exc
+        return
     automatic = entry.get("automatic", False)
     if automatic and tuple(map(int, props["version"].split("."))) < tuple(map(int, entry["version"].split("."))):
         raise ValueError("Refusing to downgrade an automatically detected brine client")

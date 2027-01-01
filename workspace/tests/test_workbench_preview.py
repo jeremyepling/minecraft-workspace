@@ -149,4 +149,4 @@ class PreviewTest(unittest.TestCase):
             sync_jar.record_preview((self.main, self.rev, "main"), source, "hammer", self.digest)
             result = self.comparison()
             self.assertEqual(result["state"], "match")
-            self.assertEqual(result["matches"][0]["source"], "Direct install")
+            self.assertEqual(result["matches"][0]["source"], "Gradle build")

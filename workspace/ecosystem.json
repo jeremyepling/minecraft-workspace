@@ -1,5 +1,11 @@
 {
   "schemaVersion": 1,
+  "integrationPreview": {
+    "title": "Integration Preview",
+    "directory": "1.21.1 NeoForge",
+    "target": "1.21.1-neoforge",
+    "projects": ["hammer", "builders-workshop", "frenchies", "florafauna", "wands", "brine"]
+  },
   "iterationTarget": "1.21.1-neoforge",
   "testWorld": "worlds/field-day.json",
   "officialProviders": {

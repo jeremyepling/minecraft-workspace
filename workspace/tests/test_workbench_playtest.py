@@ -244,6 +244,26 @@ class Playtest(unittest.TestCase):
         self.assertEqual((final["ask"], final["tip"]), ("Test the updated wall", self.rev))
         self.launch.assert_not_called()
 
+    def test_rename_preserves_instance_and_supports_isolated_feature_registration(self):
+        import workbench_integration_preview as preview
+        self.prepare()
+        with closing(sqlite3.connect(self.db)) as db, db:
+            db.execute("INSERT INTO instance_sync_preferences VALUES ('local:preview','game_options',0)")
+        original = pt.instance()
+        preview.rename()
+        preview.rename()
+        self.assertEqual(pt.instance(), original)
+        with self.assertRaisesRegex(pt.Refused, "expired"):
+            pt.open_review(self.uri, launch=False)
+        source, _, archive = self.next_delivery()
+        uri, world = pt.deliver(source, "Test the wall", archive=archive)
+        self.assertEqual(pt.open_review(uri, launch=False), world)
+        with closing(sqlite3.connect(self.db)) as db:
+            titles = dict(db.execute("SELECT path,name FROM instances"))
+        self.assertEqual(titles[self.profile.name], "Integration Preview")
+        self.assertTrue(titles[world.parent.parent.name].startswith("Feature Playtest"))
+        self.assertEqual(titles["Riverside"], "Riverside Industrial Company")
+
     def test_launch_checkpoint_and_repair_preserve_user_choices_and_world(self):
         source, _, archive = self.next_delivery()
         uri, world = pt.deliver(source, "Test the updated wall", archive=archive)

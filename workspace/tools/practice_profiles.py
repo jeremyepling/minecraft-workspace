@@ -57,6 +57,11 @@ def identity(row):
     return pt.fingerprint([row[k] for k in ("mod", "branch", "digest", "loader")])
 
 
+def display_name(row):
+    label = "Practice World" if row["branch"] == "main" else "Feature Playtest"
+    return label + " · " + row["name"] + " · " + identity(row)[:8]
+
+
 def directory(row):
     return pt.PROFILE.parent / ("Workbench-" + row["mod"] + "-" + identity(row)[:16])
 
@@ -120,7 +125,7 @@ def register(row, jar, title):
                         and not con.execute("SELECT 1 FROM sqlite_master WHERE type='trigger' AND tbl_name=?",
                                             (table,)).fetchone(), SCHEMA)
             base, _, version, name, extra = installed(con, pt.PROFILE.name)
-            require(safe(base) == pt.PROFILE and name == base.name and version == row["loader"]
+            require(safe(base) == pt.PROFILE and name in pt.PREVIEW_TITLES and version == row["loader"]
                     and extra == ("local", "available", 767, "migrated_launch_hooks", "release"), SCHEMA)
             require(not con.execute("SELECT 1 FROM instances WHERE lower(rtrim(path,' .'))=lower(?) "
                                     "OR lower(name)=lower(?)", (profile.name, title)).fetchone(), UNSAFE)

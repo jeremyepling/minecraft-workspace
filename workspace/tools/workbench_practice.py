@@ -156,7 +156,7 @@ def prepare(job, *, ask=None, exercise=None, archive=None, runtime=None):
     if not feature and archive.parent.parent == wb.DATA / "baselines" / mod_id:
         row["cacheKey"] = archive.parent.name
     row["identity"] = pt.fingerprint([profiles.identity(row), revision, row["recipe"], packs, gen])
-    title = recipe["name"] + (" · Review " if feature else " · Main ") + profiles.identity(row)[:8]
+    title = profiles.display_name(row)
     checked(job)
     require(pt.instance()[1] == version, REFRESH)
     row["instance"] = profiles.register(row, jar, title)

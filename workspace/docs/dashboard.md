@@ -4,11 +4,11 @@ Workbench owns both the local engineering dashboard and the owner-only hosted da
 
 ## Which build is installed?
 
-In Overview, read **Integration Preview** under Riverside promotion. This shared 1.21.1 NeoForge profile should match local main. Select **Matches main**, **Differs from main** or the reason a comparison is unavailable to see the same evidence as Map. Workbench reads each enabled JAR by mod ID and compares its full SHA-512. The version and short Git revision help identify the build. Several revisions can produce identical bytes.
+In Overview, read **Integration Preview** under Riverside promotion. The [automatic updater](decisions/017-integration-preview.md) checks this shared 1.21.1 NeoForge profile against verified primary builds. Select **Matches main**, **Differs from main** or the reason a comparison is unavailable to see the same evidence as Map. Workbench reads each enabled JAR by mod ID and compares its full SHA-512. The version and short Git revision help identify the build. Several revisions can produce identical bytes.
 
 The local view checks live feature worktrees and distinguishes current matches from older builds. Local edits, missing clean builds, conflicting hashes for one revision, duplicate JARs and unreadable profiles prevent a definite answer. A snapshot more than 15 minutes old is marked **At last update**. Refresh Workbench to check again.
 
-Clean queued and direct parity receipts identify builds. Direct Gradle handoffs also record the source revision and checksum under the PC's private Workbench data when the branch and revision stay clean through installation. A standalone checksum marker cannot establish the source revision. These observations grant no verification or release approval.
+Clean queued and direct parity receipts identify builds. Direct Gradle handoffs also record the source revision and checksum under the PC's private Workbench data when the branch and revision stay clean through packaging. A standalone checksum marker cannot establish the source revision. These observations grant no verification or release approval.
 
 **Feature Playtest** compares a separate enrolled feature installation with that feature's current build. **Practice Worlds** provides exercises on verified main builds. **Riverside** shows the installed pack version and watcher status. The watcher compares versions against published main, falling back to the last fetched `origin/main` for display. Current promotion does not guarantee identical JARs. The owner-only comparison carries the main version, revision and a fixed result. Feature matches, hashes and isolated installation details stay on this PC.
 

@@ -29,7 +29,8 @@ import workbench_world_actions as actions
 
 GAME, LOADER = "1.21.1", "neoforge"
 TARGET = f"{GAME}-{LOADER}"
-PROFILE = Path("C:/Minecraft/Modrinth/profiles/1.21.1 NeoForge")
+PROFILE = sync_jar.PREVIEW_PATH
+PREVIEW_TITLES = (PROFILE.name, sync_jar.PREVIEW["title"])
 SCHEME = "minecraft-workbench"
 EXPIRED = "This playtest has expired. Refresh Workbench and use the current review."
 STALE = "The preview no longer matches this build. Ask in the feature chat for a refreshed playtest."
@@ -57,15 +58,17 @@ def current(mod, branch):
     return row["id"]
 
 
-def instance():
+def instance(*, legacy=False):
     app = Path(os.environ["APPDATA"]) / "ModrinthApp"
     require((app / "profiles").resolve() == PROFILE.parent and PROFILE.resolve() == PROFILE
             and not sync_jar.repair_directory(PROFILE)
             and library.available(PROFILE) and not (PROFILE / "install-journal.json").exists(), STALE)
     name, game, loader, version, key = library.modrinth(app / "app.db").get(
         PROFILE.name.casefold(), (None,) * 5)
-    require((name, game, loader) == (PROFILE.name, GAME, LOADER) and key
+    require(name in PREVIEW_TITLES and (game, loader) == (GAME, LOADER) and key
             and re.fullmatch(r"21\.1\.\d+", version or ""), STALE)
+    if legacy:
+        require(name == PROFILE.name, EXPIRED)
     return key, version
 
 
@@ -161,8 +164,10 @@ def checked_target(row, archive, startup):
     """Serialize against profile installers. Only explicit preparation may create a save."""
     mod, branch = row["mod"], row["branch"]
     require(current(mod, branch) == row["feature"], EXPIRED)
-    key, version = instance()
+    # Expire legacy links to the shared folder once the launcher name migrates.
+    key, version = instance(legacy=True)
     with sync_jar.profile_lock(PROFILE):
+        require(instance(legacy=True) == (key, version), EXPIRED)
         pending = PROFILE / ".playtest-builds/quick-play.pending"
         idle(pending)
         mod_id, jar = build(mod, branch, row["revision"], row["digest"])
@@ -189,7 +194,7 @@ def checked_target(row, archive, startup):
             require(fingerprint(json.loads((world / "world-recipe.json").read_bytes())) == row["recipe"], SAVE)
         local = Path(os.environ["LOCALAPPDATA"])
         require((local / "Modrinth App/Modrinth App.exe").is_file(), "Install Modrinth App on this PC.")
-        require(instance() == (key, version) and current(mod, branch) == row["feature"], EXPIRED)
+        require(instance(legacy=True) == (key, version) and current(mod, branch) == row["feature"], EXPIRED)
         if archive is not None:
             with wb.receipt_write() as con:
                 row["id"] = wb.append(con, "playtest", wb.now(),
@@ -260,9 +265,6 @@ def main(args):
     cli = argparse.ArgumentParser(description=__doc__)
     commands = cli.add_subparsers(dest="action", required=True)
     commands.add_parser("register")
-    prepare = commands.add_parser("prepare")
-    prepare.add_argument("source", help="Passing, clean parity queue ID for this feature")
-    prepare.add_argument("archive", type=Path)
     delivery = commands.add_parser("handoff", help="Install, enroll and verify a gameplay review")
     delivery.add_argument("source", help="Passing, clean parity queue ID for this feature")
     delivery.add_argument("--ask", required=True, help="Gameplay action and expected result for the final review")
@@ -283,9 +285,6 @@ def main(args):
         except (OSError, ValueError, KeyError, RuntimeError, zipfile.BadZipFile, subprocess.CalledProcessError) as exc:
             cli.exit(1, f"Gameplay handoff blocked. {exc}\nResolve the issue above, then rerun handoff before reporting ready.\n")
         print("Playtest ready:", world.name, uri)
-    else:
-        print("Prepared", handoff(review(opts.source), archive=opts.archive).name)
-        wb.dashboard()
 
 
 if __name__ == "__main__":

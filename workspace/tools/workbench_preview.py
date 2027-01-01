@@ -80,7 +80,7 @@ def receipts(home, project, evidence):
         try:
             item = json.loads(path.read_text(encoding="utf8"))
             if isinstance(item, dict) and item.get("target") == TARGET and item.get("modId") == mod_id:
-                yield item, item.get("sha512"), "Direct install"
+                yield item, item.get("sha512"), "Gradle build"
         except (ValueError, OSError):
             continue
 
