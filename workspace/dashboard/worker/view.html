@@ -790,7 +790,6 @@ function planningHeader(plan){
  const strip=text('div','','line');
  const chat=conversation({...plan,title:'Minecraft Coordinator'},'Minecraft Coordinator');
  if(chat){chat.prepend(icon('chat'));strip.append(chat)}
- strip.append(text('span',plan.active.length+' of '+plan.capacity+' suggested feature slots in use','sub'));
  strip.append(badge(plan.ready.length+' ready'));
  get('#board').append(strip);
 }
