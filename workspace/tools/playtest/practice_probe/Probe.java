@@ -33,6 +33,8 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforge.network.connection.ConnectionType;
+import net.neoforged.neoforge.network.registration.NetworkRegistry;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -115,7 +117,10 @@ public class Probe {
         player = list.getPlayerForLogin(profile, ClientInformation.createDefault());
         var connection = new Connection(PacketFlow.SERVERBOUND);
         new EmbeddedChannel(connection);
-        list.placeNewPlayer(connection, player, CommonListenerCookie.createInitial(profile, false));
+        // Match a modded NeoForge login so entity attachment updates can reach the test client.
+        NetworkRegistry.configureMockConnection(connection);
+        list.placeNewPlayer(connection, player,
+                new CommonListenerCookie(profile, 0, ClientInformation.createDefault(), false, ConnectionType.NEOFORGE));
     }
 
     private void click() {
