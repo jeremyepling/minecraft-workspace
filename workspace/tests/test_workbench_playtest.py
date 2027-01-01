@@ -331,6 +331,38 @@ class Playtest(unittest.TestCase):
             pw.visit(row)
         self.assertEqual(pt.open_review(other, launch=False), review)
 
+    def test_scheduled_busy_and_unchanged_reviews_preserve_links_without_executing_an_adapter(self):
+        row, archive, main = self.main_world()
+        job = dict(main, id="e"*32, spec=dict(main["spec"], branch=self.row["branch"]))
+        with pt.wb.database() as db:
+            db.execute("INSERT INTO queue VALUES (?, 'PASS', ?)", (job["id"], json.dumps(job)))
+        link, review = pt.deliver(job["id"], "Review the wall", archive=archive)
+        launch = pt.SCHEME + "://practice/" + row["id"]
+        main_save = pt.open_review(launch, launch=False)
+        self.enterContext(patch.object(pw, "matrix", return_value={}))
+        self.enterContext(patch.object(pw, "upkeep", side_effect=pt.Refused(pt.BUSY)))
+        guard = self.enterContext(patch.object(pw.builds, "trusted_adapter", side_effect=pt.Refused("changed")))
+        pw.status(row["mod"], "Ready", targets={pt.TARGET: "Ready"})
+        self.busy.return_value = True
+        pw.catch_up([row["mod"]], scheduled=True)
+        self.busy.return_value = False
+        with pt.wb.database(True) as db:
+            state = pw.latest(db, "practice-status")[row["mod"]]
+            self.assertEqual((state["state"], state["targets"]), ("Deferred", {pt.TARGET: "Ready"}))
+        self.assertEqual(pt.open_review(launch, launch=False), main_save)
+        self.assertEqual(pt.open_review(link, launch=False), review)
+        pw.catch_up([row["mod"]], scheduled=True)
+        guard.assert_not_called()
+        self.assertEqual(pt.open_review(link, launch=False), review)
+        pw.status(row["mod"], "Blocked")
+        with patch.object(pw.builds, "generator", return_value="changed"):
+            pw.catch_up([row["mod"]], scheduled=True)
+        guard.assert_called_once()
+        for uri in (launch, link):
+            with self.assertRaises(pt.Refused):
+                pt.open_review(uri, launch=False)
+        self.launch.assert_not_called()
+
     def test_new_attempt_and_blocked_receipts_expire_copied_links(self):
         source, _, archive = self.next_delivery()
         link, world = pt.deliver(source, "Try the wall", archive=archive)

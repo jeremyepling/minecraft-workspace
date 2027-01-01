@@ -244,6 +244,24 @@ def upkeep(mod, targets, allow_build=False):
     return row
 
 
+def busy(error):
+    return isinstance(error, PermissionError) or isinstance(error, pt.Refused) and str(error) == pt.BUSY
+
+
+def refresh_review(review, feature):
+    # A verified feature adapter can differ from main. Recheck the enrolled world without
+    # running that adapter. Only a rebuild needs permission to execute generator code.
+    try:
+        visit(lookup(review["id"]))
+        return
+    except pt.Refused as error:
+        if busy(error):
+            raise
+    job = checked(jobs(review["mod"], review["branch"], review["revision"]))
+    builds.trusted_adapter(job["spec"])
+    prepare(job, ask=feature["ask"], exercise=review["exercise"])
+
+
 def catch_up(selection, *, scheduled=False):
     # Serialize the updater, but keep all independent dashboard reads and URI checks available.
     with queue.exclusive(wb.DATA / "practice.lock") as owner:
@@ -259,12 +277,18 @@ def catch_up(selection, *, scheduled=False):
             selection = sorted(selection, key=lambda m: previous.get(m, {}).get("stamp", ""))[:1]
         errors = []
         for mod in selection:
-            status(mod, "Updating", "Checking the installed build and world.")
+            last = previous.get(mod, {})
+            blocked = last.get("state") == "Blocked"
+            if not blocked:
+                status(mod, "Updating", "Checking the installed build and world.", targets=last.get("targets", {}))
             try:
                 row = upkeep(mod, targets, allow_build=True)
                 print(mod, row["revision"], pt.SCHEME + "://practice/" + row["id"], flush=True)
             except Exception as error:
-                status(mod, "Blocked", describe(error))
+                if busy(error) and not blocked:
+                    status(mod, "Deferred", describe(error), targets=last.get("targets", {}))
+                else:
+                    status(mod, "Blocked", describe(error))
                 print(mod, repr(error), flush=True)
                 errors.append(mod)
         # Only already authorized, enrolled review requests can be refreshed automatically.
@@ -277,11 +301,11 @@ def catch_up(selection, *, scheduled=False):
             if not feature or feature["id"] != review["feature"] or feature["stage"] != "review":
                 continue
             try:
-                job = checked(jobs(mod, review["branch"], review["revision"]))
-                builds.trusted_adapter(job["spec"])
-                prepare(job, ask=feature["ask"], exercise=review["exercise"])
+                refresh_review(review, feature)
             except Exception as error:
                 print("Review", mod, describe(error), flush=True)
+                if busy(error):
+                    continue
                 with wb.receipt_write() as con:
                     wb.append(con, "practice-review-blocked", wb.now(),
                               dict(review=review["id"], reason=describe(error)))
