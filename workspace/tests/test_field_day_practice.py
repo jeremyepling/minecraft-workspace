@@ -66,6 +66,41 @@ class PracticeWorldTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unknown"):
             field_day.resolve("1.21.1", "neoforge", {"hammer"}, exercise="kennel")
 
+    def test_studio_starts_with_three_single_wool_samples_and_tools(self):
+        for game in json.loads(field_day.LAYOUT.read_text())["targets"]:
+            for loader in ("neoforge", "fabric"):
+                with self.subTest(game=game, loader=loader):
+                    recipe = field_day.resolve(game, loader, {"block_and_brush"})
+                    self.assertEqual(recipe["practice"]["exercise"], "studio")
+                    kit = recipe["practice"]["stations"][0]["kit"]
+                    self.assertEqual(kit[:5], ["block_and_brush:paintbrush", "block_and_brush:sculptors_chisel",
+                                               "minecraft:red_wool", "minecraft:light_blue_wool", "minecraft:yellow_wool"])
+                    self.assertFalse(any("_wool" in item for item in kit[5:]))
+                    self.assertIn("block_and_brush:mallet", kit)
+
+    def test_station_edits_preserve_other_saves_and_invalidate_both_target_keys(self):
+        import workbench_persistence as persistence
+        import practice_build
+        def keys(mod):
+            return persistence.station_digest(mod), practice_build.generator(mod)
+
+        hammer = keys("hammer")
+        workshop = keys("block_and_brush")
+        # Simulate an already enrolled world independently of future Hammer kit edits.
+        import hashlib
+        original = hashlib.sha256(json.dumps(practice.world("hammer"), sort_keys=True).encode()).hexdigest()
+        with patch.dict(persistence.ORIGINAL_WORLDS, hammer=original):
+            self.assertEqual(persistence.station_digest("hammer"), persistence.ORIGINAL_CATALOG["sha256"])
+            self.assertEqual(persistence.station_digest("hammer", "sha512"), persistence.ORIGINAL_CATALOG["sha512"])
+        catalog = json.loads(practice.LAYOUT.read_bytes())
+        catalog["worlds"]["block_and_brush"]["stations"][0]["kit"][2] = "minecraft:green_wool"
+        path = self.root / "practice.json"
+        path.write_text(json.dumps(catalog))
+        with patch.object(practice, "LAYOUT", path):
+            self.assertEqual(hammer, keys("hammer"))
+            for first, second in zip(workshop, keys("block_and_brush")):
+                self.assertNotEqual(first, second)
+
     def test_combined_layout_stays_legacy(self):
         recipe = field_day.resolve("1.21.1", "neoforge", {"hammer", "frenchies"}, ["hammer"])
         self.assertNotIn("practice", recipe)

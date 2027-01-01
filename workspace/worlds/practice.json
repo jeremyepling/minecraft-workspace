@@ -189,8 +189,8 @@
           "origin": [0, 64, -8],
           "keywords": ["paintbrush", "brush", "blend", "palette", "preset", "color", "shuffle", "runoff", "stroke", "texture", "wall"],
           "risks": ["interaction", "irreversible", "persistence"],
-          "kit": ["block_and_brush:paintbrush", "block_and_brush:mallet", "block_and_brush:sculptors_chisel", "block_and_brush:architects_sketchbook", "block_and_brush:architects_camera", "minecraft:red_wool 32", "minecraft:white_wool 64", "minecraft:oak_planks 64"],
-          "supplies": ["minecraft:blue_wool 32", "minecraft:cut_copper 32", "minecraft:granite 32"],
+          "kit": ["block_and_brush:paintbrush", "block_and_brush:sculptors_chisel", "minecraft:red_wool", "minecraft:light_blue_wool", "minecraft:yellow_wool", "block_and_brush:mallet", "block_and_brush:architects_sketchbook", "block_and_brush:architects_camera"],
+          "supplies": ["minecraft:red_wool 32", "minecraft:white_wool 64", "minecraft:oak_planks 64", "minecraft:blue_wool 32", "minecraft:cut_copper 32", "minecraft:granite 32"],
           "plots": [
             {
               "block": "minecraft:white_wool",

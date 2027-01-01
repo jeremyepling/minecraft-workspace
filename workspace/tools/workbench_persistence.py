@@ -65,12 +65,36 @@ def hashes(server):
     return {p.name: digest(p, "sha512") for p in (server / "mods").glob("*.jar")}
 
 
+# The first published practice saves (29cbe37) used the entire catalog as a cache
+# input. Preserve those keys for unchanged worlds, including their on-disk progress.
+# New or edited specs use their own digest so another world's kit cannot retire a save.
+ORIGINAL_WORLDS = {
+    "hammer": "9befe1c4ca65d0fe5053811ef8d36de73c820fbe44b823fb04530ef2e9c6a88f",
+    "block_and_brush": "f2a909f3f7601909cd9276551bcd811f5d0e934fe58aeaa4bd9131852b86fae6",
+    "frenchies": "13de89a51b07bbd6fccec95cb6fb0cbf60110d61c7dbd12c568fafe0719b44db",
+    "florafauna": "9f9d66744f548b297f2a29be20d586d3c9266a107790d1206e1233a548173a51",
+}
+ORIGINAL_CATALOG = {
+    "sha256": "af3e88a4cbb56ecd68fb9d33c72fecb74c1194288a7d772525e2215c21b5d2b4",
+    "sha512": ("159f1f709d7b8754686ed5f5eae403e0a026e2491de90401685976de15eb1273"
+               "a22856905bbf8a35f1811cae5db86fecbe6d62551081791afe2191990947055a"),
+}
+
+
+def station_digest(mod_id, algorithm="sha256"):
+    from playtest import practice
+    spec = json.dumps(practice.world(mod_id), sort_keys=True).encode()
+    if hashlib.sha256(spec).hexdigest() == ORIGINAL_WORLDS.get(mod_id):
+        return ORIGINAL_CATALOG[algorithm]
+    return hashlib.new(algorithm, spec).hexdigest()
+
+
 def cache_path(server, mod_id, expected, jars, checkout=None):
     # The legacy local archives predate station and jar hashes. Cache a verified
     # standalone archive per runtime, jar pair and kit definition instead.
     from playtest import practice
     inputs = dict(loaded=expected, jars=jars, layout=digest(field_day.LAYOUT),
-                  stations=digest(practice.LAYOUT), exercises=digest(Path(practice.__file__)),
+                  stations=station_digest(mod_id), exercises=digest(Path(practice.__file__)),
                   generator=digest(Path(field_day.__file__)), exporter=digest(Path(world_recipe.__file__)),
                   server=digest(server / "server.jar"), launcher=digest(server / "fabric-server-launch.jar"))
     if checkout:

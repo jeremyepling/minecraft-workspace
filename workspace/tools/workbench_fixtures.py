@@ -118,7 +118,7 @@ def inspect(spec, source=None):
             if enrolled.get("cacheKey") and enrolled.get("source") == source.get("id"):
                 import practice_build
                 adapter = Path(source["spec"]["checkout"]) if mod_id == "frenchies" else None
-                if practice_build.generator(adapter) == enrolled["generator"]:
+                if practice_build.generator(mod_id, adapter) == enrolled["generator"]:
                     cached = queue.baseline(dict(spec, cacheKey=enrolled["cacheKey"]))
                     loader = enrolled["loader"]
         selected = manual

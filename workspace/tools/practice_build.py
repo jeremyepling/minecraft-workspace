@@ -19,10 +19,10 @@ TARGET = pt.TARGET
 FABRIC = "26.3-fabric"
 
 
-def generator(checkout=None):
-    sources = [field_day.LAYOUT, practice.LAYOUT, Path(field_day.__file__),
-               Path(world_recipe.__file__), Path(practice.__file__)]
-    return pt.fingerprint([*[sync_jar.digest(p) for p in sources],
+def generator(mod_id, checkout=None):
+    sources = [Path(field_day.__file__), Path(world_recipe.__file__), Path(practice.__file__)]
+    return pt.fingerprint([sync_jar.digest(field_day.LAYOUT), persistence.station_digest(mod_id, "sha512"),
+                           *[sync_jar.digest(p) for p in sources],
                            persistence.adapter_digest(checkout) if checkout else None])
 
 
@@ -97,7 +97,7 @@ def archive(job, target, version, exercise, runtime_path=None):
     pt.require(source, f"Missing {target} {version} server. Configure runtimes/{target} with an accepted EULA.")
     resources = inputs(source, target, version)
     adapter = checkout if mod_id == "frenchies" else None
-    gen = generator(adapter)
+    gen = generator(mod_id, adapter)
     key = pt.fingerprint([gen, target, version, resources, artifact["sha512"], exercise, spec["revision"]])
     if target == FABRIC and runtime_path is None and source.name == "fabric":
         api = next(k[5:] for k in resources if k.startswith("mods/"))
@@ -120,7 +120,7 @@ def archive(job, target, version, exercise, runtime_path=None):
             if adapter:
                 command += ["-Adapter", str(pinned_adapter(Path(temp), spec))]
             subprocess.run(command, check=True)
-            pt.require(gen == generator(adapter) and resources == inputs(source, target, version), pt.STALE)
+            pt.require(gen == generator(mod_id, adapter) and resources == inputs(source, target, version), pt.STALE)
             check(output, mod_id, artifact, target, version, exercise, resources)
             (stage / "sha512").write_text(sync_jar.digest(output), encoding="ascii")
             try:

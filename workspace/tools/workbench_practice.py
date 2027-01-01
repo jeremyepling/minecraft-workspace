@@ -59,7 +59,7 @@ def context(row):
     if row["branch"] != "main":
         require(pt.current(mod, row["branch"]) == row["feature"], pt.EXPIRED)
     adapter = Path(spec["checkout"]) if mod == "frenchies" else None
-    require(row["generator"] == builds.generator(adapter) and pt.instance()[1] == row["loader"], REFRESH)
+    require(row["generator"] == builds.generator(spec["modId"], adapter) and pt.instance()[1] == row["loader"], REFRESH)
     return spec["modId"]
 
 
@@ -134,7 +134,7 @@ def prepare(job, *, ask=None, exercise=None, archive=None, runtime=None):
         require(ask and ask.strip() and previous and previous["stage"] in ("active", "review"), pt.EXPIRED)
     exercise = plans.choose(mod, ask or "", (previous or {}).get("title", ""), exercise)
     mod_id, checkout = spec["modId"], Path(spec["checkout"])
-    gen = builds.generator(checkout if mod == "frenchies" else None)
+    gen = builds.generator(mod_id, checkout if mod == "frenchies" else None)
     _, version = pt.instance()
     jar = builds.verified_jar(artifact, mod_id, TARGET)
     archive = archive or builds.archive(job, TARGET, version, exercise, runtime)
