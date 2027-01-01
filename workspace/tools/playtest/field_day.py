@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 import sys
 import tomllib
 import zipfile
@@ -96,7 +97,7 @@ def kit_commands(recipe):
 
 
 def build(runtime, output, version, loader, java, checkout, work_dir=None, replacement=None, profile=None,
-          selected=None, stations=None):
+          selected=None, stations=None, neoforge_version=None):
     mods = inventory(runtime, loader)
     exclude = set()
     if selected is not None:
@@ -113,6 +114,12 @@ def build(runtime, output, version, loader, java, checkout, work_dir=None, repla
     if profile and stations is None:
         stations = ["frenchies"]
     recipe = resolve(version, loader, mods, stations)
+    if neoforge_version is not None:
+        if loader != "neoforge" or not re.fullmatch(r"\d+\.\d+\.\d+", neoforge_version):
+            raise ValueError("Supply an exact NeoForge loader version")
+        if not (runtime / world_recipe.neoforge_args(neoforge_version)).is_file():
+            raise ValueError(f"Use a configured NeoForge {neoforge_version} server runtime")
+        recipe["loaderVersion"] = neoforge_version
     import workbench_java
     java = workbench_java.executable(version, java)
     if recipe["create"] == "native":
@@ -184,6 +191,18 @@ if __name__ == "__main__":
     cli.add_argument("--frenchies", type=Path, default=WORKSPACE.parent / "frenchies/main")
     cli.add_argument("--mods", nargs="+", choices=sorted(OWNED), help="Subset of installed first-party mods to include")
     cli.add_argument("--stations", nargs="+", choices=sorted(OWNED), help="Build only these mods' test areas")
+    cli.add_argument("--neoforge-version", help="Exact NeoForge patch in the configured server")
+    cli.add_argument("--replace-jar", type=Path, help="Replace the selected mod in the private copy")
     args = cli.parse_args()
+    replacement = None
+    if args.replace_jar:
+        installed = inventory(args.runtime, args.loader)
+        if len(args.mods or []) != 1 or set(installed) != set(args.mods):
+            cli.error("Use a standalone server containing only the selected mod with --replace-jar")
+        mod = args.mods[0]
+        from playtest.sync_jar import mod_ids
+        if mod_ids(args.replace_jar, args.loader) != {mod}:
+            cli.error("Replacement JAR must contain exactly the selected mod")
+        replacement = installed[mod], args.replace_jar
     build(args.runtime, args.output, args.minecraft, args.loader, args.java, args.frenchies, args.work_dir,
-          selected=args.mods, stations=args.stations)
+          selected=args.mods, stations=args.stations, replacement=replacement, neoforge_version=args.neoforge_version)

@@ -46,6 +46,7 @@ class Playtest(unittest.TestCase):
         self.wait = self.enterContext(patch.object(pt, "wait_for_world"))
         self.launch = self.enterContext(patch.object(pt.actions.subprocess, "Popen"))
         self.enterContext(patch.object(pt.queue, "worktree", return_value=root))
+        self.root = root
         self.rev = "a" * 40
         self.git = self.enterContext(patch.object(pt.ecosystem, "git",
                                     side_effect=lambda _, cmd, *args: self.rev if cmd == "rev-parse" else ""))
@@ -175,6 +176,89 @@ class Playtest(unittest.TestCase):
         self.prepare()
         self.assertNotEqual(self.world, previous)
         self.assertTrue(previous.is_dir())
+
+    def next_delivery(self):
+        self.rev = "b" * 40
+        artifact = self.root / self.jar.name
+        shutil.copyfile(self.jar, artifact)
+        with ZipFile(artifact, "a") as jar:
+            jar.writestr("new-preview", "different bytes at the same mod version")
+        checksum = pt.sync_jar.digest(artifact)
+        cached = pt.queue.artifact_path(checksum)
+        cached.parent.mkdir()
+        shutil.copyfile(artifact, cached)
+        source = "f" * 32
+        spec = dict(mod=self.row["mod"], branch=self.row["branch"], revision=self.rev, dirty=None)
+        with pt.wb.database() as db:
+            detail = dict(kind="parity", spec=spec, artifacts={pt.TARGET: dict(name=self.jar.name, sha512=checksum)})
+            db.execute("INSERT INTO queue VALUES (?, 'PASS', ?)", (source, json.dumps(detail)))
+        self.enterContext(patch.object(pt, "register"))
+        self.enterContext(patch.object(pt.wb, "catalog", return_value=({self.row["mod"]: {}}, {})))
+
+        def dashboard():
+            feature = dict(pt.tracked(self.row["mod"], self.row["branch"]), revision=self.rev)
+            with pt.wb.database(readonly=True) as db:
+                pt.wb.annotate_playtests([feature], db)
+            page = self.root / "dashboard.html"
+            page.write_text(json.dumps(feature), encoding="utf-8")
+            return {"path": page}
+
+        self.dashboard = self.enterContext(patch.object(pt.wb, "dashboard", side_effect=dashboard))
+        archive = self.root / "updated.zip"
+        with ZipFile(self.archive) as old, ZipFile(archive, "w") as new:
+            for name in old.namelist():
+                new.writestr(name, old.read(name).replace(self.row["digest"].encode(), checksum.encode()))
+        return source, checksum, archive
+
+    def test_delivery_replaces_same_version_and_verifies_the_final_review(self):
+        self.prepare()
+        (self.world / "progress").touch()
+        source, checksum, archive = self.next_delivery()
+        uri, world = pt.deliver(source, "Test the updated wall", archive=archive)
+        self.assertEqual(pt.sync_jar.digest(self.jar), checksum)
+        self.assertEqual(pt.open_review(uri, launch=False), world)
+        self.assertNotEqual(world, self.world)
+        self.assertTrue((self.world / "progress").exists())
+        with self.assertRaisesRegex(pt.Refused, "expired"):
+            pt.open_review(self.uri, launch=False)
+        final = pt.tracked(self.row["mod"], self.row["branch"])
+        self.assertEqual((final["ask"], final["tip"]), ("Test the updated wall", self.rev))
+        self.launch.assert_not_called()
+
+    def test_delivery_rejects_stale_archive_before_replacing_jar_or_review(self):
+        self.prepare()
+        source, _, _ = self.next_delivery()
+        with self.assertRaisesRegex(pt.Refused, "Baseline mod JAR"):
+            pt.deliver(source, "Test the updated wall", archive=self.archive)
+        self.assertEqual(pt.sync_jar.digest(self.jar), self.row["digest"])
+        self.assertEqual(pt.current(self.row["mod"], self.row["branch"]), "event")
+        self.dashboard.assert_not_called()
+        self.launch.assert_not_called()
+
+    def test_delivery_requires_button_and_uses_protected_builder_for_installed_patch(self):
+        source, checksum, archive = self.next_delivery()
+        runtime = self.root / "standalone"
+        args = runtime / pt.world_recipe.neoforge_args("21.1.268")
+        args.parent.mkdir(parents=True)
+        args.touch()
+
+        def protected_build(command, *, check):
+            self.assertTrue(check)
+            self.assertEqual(Path(command[3]).name, "Build-WorkbenchPlaytestWorld.ps1")
+            options = dict(zip(command[4::2], command[5::2]))
+            self.assertEqual(options["-LoaderVersion"], "21.1.268")
+            self.assertEqual(pt.sync_jar.digest(Path(options["-Jar"])), checksum)
+            shutil.copyfile(archive, options["-Archive"])
+
+        self.dashboard.side_effect = None
+        page = self.root / "no-button.html"
+        page.touch()
+        self.dashboard.return_value = {"path": page}
+        with patch.object(pt.subprocess, "run", side_effect=protected_build) as run:
+            with self.assertRaisesRegex(pt.Refused, "button is missing"):
+                pt.deliver(source, "Test the updated wall", runtime=runtime)
+            run.assert_called_once()
+        self.launch.assert_not_called()
 
     def test_mismatched_recipe_missing_app_and_wrong_saved_version(self):
         wrong = self.archive.with_name("old.zip")

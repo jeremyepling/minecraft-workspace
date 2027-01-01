@@ -75,6 +75,10 @@ Each build uses a private loopback server. Its printed directory retains the log
 
 On this PC the 1.21.1 baseline is Base-1.21.1.zip in the directory above. After closing the client, run New-FieldDay.ps1 there for a fresh manual session. Launch-FieldDay.ps1 resumes the original session.
 
+### Build for a Workbench review
+
+For a gameplay review use [the Workbench handoff](dashboard.md#hand-off-a-gameplay-review). Supply a closed archive built with the exact parity artifact and installed NeoForge patch, or pass `--runtime` with a configured server for that patch. The template needs its NeoForge launch arguments and libraries, an accepted EULA and a `mods` directory containing just the selected first-party mod. Its jar can be an older build. The protected headless runner replaces it with the pinned jar in a private server copy and verifies the station before exporting a new archive under `.workbench/playtest-worlds`. Existing runtimes, archives and saves remain available.
+
 ## Standalone and combined saves
 
 For automatic selection, name the archive `Base-<game>-<loader>-<sorted IDs>.zip`, joining IDs with +. Keep it in manual-playtests/frenchies-field-day. That directory name is historical. Keep previous exports until the new baseline passes. Use a new output path if a file already exists.

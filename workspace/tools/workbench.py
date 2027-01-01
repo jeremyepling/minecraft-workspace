@@ -120,6 +120,7 @@ def append(con, kind, stamp, detail, key=None):
         key = hashlib.sha256((kind + stamp + payload).encode()).hexdigest()
     con.execute("INSERT INTO events VALUES (?,?,?,?) ON CONFLICT(id) DO NOTHING",
                 (key, kind, stamp, payload))
+    return key
 
 
 def rows(con, kind):
@@ -180,8 +181,9 @@ def feature_history(con):
         yield event
 
 
-def track(mod, branch, *, clear_tasks=False, resolved=False, thread=None, **fields):
-    entry = _track(mod, branch, clear_tasks=clear_tasks, resolved=resolved, thread=thread, **fields)
+def track(mod, branch, *, clear_tasks=False, resolved=False, thread=None, expected_event=None, **fields):
+    entry = _track(mod, branch, clear_tasks=clear_tasks, resolved=resolved, thread=thread,
+                   expected_event=expected_event, **fields)
     # The feature transaction is authoritative. Never roll it back or retry it for a sidecar.
     if (DATA / "context" / "enabled.json").is_file():
         import workbench_context
@@ -189,13 +191,15 @@ def track(mod, branch, *, clear_tasks=False, resolved=False, thread=None, **fiel
     return entry
 
 
-def _track(mod, branch, *, clear_tasks=False, resolved=False, thread=None, **fields):
+def _track(mod, branch, *, clear_tasks=False, resolved=False, thread=None, expected_event=None, **fields):
     projects, _ = catalog()
     if mod not in projects or not branch.strip():
         raise ValueError("Expected a registered project and branch")
     with database() as con:
         con.execute("BEGIN IMMEDIATE")
         old = next((r for r in feature_history(con) if (r["mod"], r["branch"]) == (mod, branch)), {})
+        if expected_event is not None and old.get("id") != expected_event:
+            raise ValueError("Feature changed during handoff. Confirm the current review before retrying.")
         if thread is not None:
             thread = thread_id(thread)
             if old and not (clear_tasks or resolved or any(v is not None for v in fields.values())):
@@ -228,8 +232,8 @@ def _track(mod, branch, *, clear_tasks=False, resolved=False, thread=None, **fie
         if fields.get("lane") is not None and entry["stage"] != "planned":
             raise ValueError("Use --stage planned for an idea, ready work or parked work")
         planning.validate(entry, projects, feature_history(con))
-        append(con, "feature", now(), entry)
-    return entry
+        key = append(con, "feature", now(), entry)
+    return dict(entry, id=key)
 
 
 def begin(checkout, scope, targets, queue_id=None):

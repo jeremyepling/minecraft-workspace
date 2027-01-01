@@ -24,7 +24,7 @@ Use 1.21.1 NeoForge for standalone main and feature builds. Request all installe
 
 For Wands installed-profile delivery use `workspace/Build-PlaytestMod.ps1 wands` from the Minecraft root. It selects the integrated `playtest` branch. Run feature verification in the assigned checkout and report its revision separately.
 
-Keep automated gameplay checks in disposable game directories. Use -PskipPlaytestSync for package builds that only serve those checks. When the coordinator assigns you the manual-testing handoff, follow minecraft-playtest-profile, package each intended loader from the assigned checkout, and return the verified Playtest ready destinations. Reuse a qualifying package build that already synced. Use the interactive pack refresh only for pack maintenance and requested archive exports.
+Keep automated gameplay checks in disposable game directories. Use -PskipPlaytestSync for package builds that only serve those checks. When assigned a standalone gameplay review handoff, use workbench_playtest.py handoff with the passing parity job, final gameplay ask and matching Field Day input. Return the revision and verified Playtest link. If the button is absent or stale, return the blocker and next step. For other profile packaging follow minecraft-playtest-profile and report the verified destinations. Use the interactive pack refresh for pack maintenance and requested archive exports.
 
 For a reconstruction dataset request, verify disposable scripted framebuffer captures against the specified camera, light and server readback. Return the checksum manifest and visible-label verification described in training/TARGETED_CAPTURES.md.
 

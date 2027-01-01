@@ -114,6 +114,22 @@ class FieldDayTests(unittest.TestCase):
             self.assertEqual(recipe["functions"], ["practice:kits"])
             self.assertEqual(list(recipe["checks"]), ["hammer"])
 
+    def test_neoforge_override_requires_and_records_the_configured_patch(self):
+        with patch.object(field_day, "inventory", return_value={"hammer": "hammer.jar"}), \
+                patch.object(field_day.world_recipe, "build") as build:
+            def generate():
+                field_day.build(self.root, self.root / "world.zip", "1.21.1", "neoforge", "java", None,
+                                selected=["hammer"], neoforge_version="21.1.268")
+
+            with self.assertRaisesRegex(ValueError, "configured NeoForge 21.1.268"):
+                generate()
+            build.assert_not_called()
+            args = self.root / field_day.world_recipe.neoforge_args("21.1.268")
+            args.parent.mkdir(parents=True)
+            args.touch()
+            generate()
+            self.assertEqual(build.call_args.args[0]["loaderVersion"], "21.1.268")
+
     def test_station_identity_is_checked_before_copy(self):
         archive, dest = self.root / "world.zip", self.root / "copy"
         mods = ["hammer", "frenchies"]

@@ -35,11 +35,14 @@ def server_properties(recipe):
         f"level-name={name}", "generator-settings=" + json.dumps(terrain, separators=(",", ":")), "",
     ])
 
-def run_server(server, java, recipe, setup, verify, *, observe=None):
-    version = recipe["loaderVersion"]
+def neoforge_args(version):
     args_name = "win_args.txt" if os.name == "nt" else "unix_args.txt"
-    args_file = f"libraries/net/neoforged/neoforge/{version}/{args_name}"
-    launch = ["-jar", "fabric-server-launch.jar"] if recipe["loader"] == "fabric" else ["@" + args_file]
+    return f"libraries/net/neoforged/neoforge/{version}/{args_name}"
+
+
+def run_server(server, java, recipe, setup, verify, *, observe=None):
+    launch = (["-jar", "fabric-server-launch.jar"] if recipe["loader"] == "fabric"
+              else ["@" + neoforge_args(recipe["loaderVersion"])])
     process = subprocess.Popen(
         [java, "-Xmx2G", *launch, "nogui"], cwd=server,
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,

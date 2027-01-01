@@ -16,20 +16,20 @@ On the Workbench PC, choose **Playtest** under Overview, Needs you or the review
 
 Close an active preview before retrying. If a link expires, refresh the page. If the preview, jar, save or helper is missing, use the linked feature conversation to request a refreshed handoff. A link on another device cannot remotely start the PC. The owner-only page sends no commands to a local web server.
 
-### Queue another review
+### Hand off a gameplay review
 
-Run these commands from the installed workspace. Register once per Windows account. This creates only the current user's `minecraft-workbench` URI handler and checks the command. The handler accepts one opaque review reference. Paths, Modrinth instance keys, jar hashes and the launch command stay on the PC.
+Run `handoff` from the installed workspace for an explicitly requested standalone gameplay preview. Use the passing parity queue ID for the clean feature checkout and supply the final player action and expected result. Run it again when a new revision is ready, even when the mod version and jar filename are unchanged.
 
 ```powershell
-python -B tools/workbench_playtest.py register
-python -B tools/workbench_playtest.py prepare $parityJob $closedArchive
-python -B tools/workbench_playtest.py check $playtestLink
+python -B tools/workbench_playtest.py handoff $parityJob --ask 'Place a wall and confirm the preview matches the result.' --archive $closedArchive
+python -B tools/workbench_playtest.py handoff $parityJob --ask 'Place a wall and confirm the preview matches the result.' --runtime $standaloneServer
 ```
 
-1. Put the feature in review with a concrete gameplay request in `--ask`. Give the player the gesture and expected result. Use the existing conversation and the clean feature worktree. A review alone does not enroll a launch.
-2. Use the passing parity queue ID with the verified 1.21.1 NeoForge artifact. Install the matching jar in the preview using the [profile workflow](../skills/minecraft-playtest-profile/SKILL.md). Supply a [closed standalone Field Day archive](test-worlds.md) built with that jar, the exact NeoForge patch shown in Modrinth and the matching station. The preview can contain companion mods. Additional Field Day providers require a separate integration test.
-3. Run `prepare` to verify the receipt, checkout, enabled jar by mod ID and SHA-512, launcher instance and recipe. It copies into an unused folder, records a private handoff and refreshes Workbench. Use `check` with the link copied from the dashboard for a dry run. Neither command starts Minecraft. Re-enrolling replaces the link and keeps the existing marked save for this build.
-4. A changed review, new enrollment or changed checkout invalidates the previous launch. The helper rechecks the installed build, profile activity, world identity, lock and game version at click time. It holds the reviewed jar open during startup for up to three minutes. If the save never locks, check Modrinth before retrying. It never selects another profile or world as a fallback.
+1. Use one world input. `--archive` takes a closed standalone Field Day archive with the exact parity jar and installed NeoForge patch. `--runtime` builds that archive through a protected headless check using a [configured standalone server](test-worlds.md#build-for-a-workbench-review). The preview can contain companion mods. Additional Field Day providers require a separate integration test.
+2. The command registers the current user's URI handler, installs the verified jar in the 1.21.1 NeoForge preview, records the final gameplay review, enrolls its matching save and refreshes Workbench. It checks the resulting button and dry-runs its target without opening a client. Ordinary `track` and `refresh` never run this workflow.
+3. Report the preview ready after `handoff` prints `Playtest ready` with the verified link. A missing or stale button blocks that report. Give the concrete blocker and next step if the handoff fails. If a later review edit expires the link, rerun the handoff with the final request. Use `python -B tools/workbench_playtest.py check $playtestLink` to dry-run an existing link again.
+
+A changed review, new enrollment or changed checkout expires the previous link. Re-enrolling the same build keeps its marked save. Quick Play rechecks the installed build, profile activity, world identity, lock and game version, and holds the jar open during startup for up to three minutes. If the save never locks, check Modrinth before retrying. The URI accepts one opaque reference. Paths, Modrinth instance keys, jar hashes and the launch command stay on the PC.
 
 ## Automatic delivery
 
