@@ -222,7 +222,11 @@ def upkeep(mod, targets, allow_build=False):
     require(not spec["dirty"] and ecosystem.git(Path(spec["checkout"]), "rev-parse", "origin/main")
             == spec["revision"], WAIT)
     job = jobs(mod, "main", spec["revision"])
-    if allow_build and not job:
+    # A clean Iterate build can cover the launcher but leave other configured servers without
+    # artifacts. Fill missing targets once. Never mask a failed or still-running attempt.
+    if allow_build and (not job or (job["state"] == "PASS" and any(
+            info["configured"] and target in spec["targets"] and target not in job["spec"]["targets"]
+            and not jobs(mod, "main", spec["revision"], target) for target, info in targets.items()))):
         queue.run(build=spec)
         job = jobs(mod, "main", spec["revision"])
     checked(job)

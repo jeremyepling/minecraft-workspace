@@ -41,8 +41,18 @@ def bindings(mod, stations, data):
             continue
         if f["stage"] == "done" and f.get("landed") != data["revisions"].get(mod):
             continue
-        hits = (matching(stations, f.get("ask", "")) or matching(stations, f.get("title", ""))
-                or matching(stations, f.get("acceptance", "")))
+        title, ask = f.get("title") or "", f.get("ask") or ""
+        # The dashboard adds a placeholder for every local branch. A bare branch name
+        # is not evidence of gameplay work. Keep other editions and release tasks separate.
+        if not ask and not f.get("acceptance") and title == f["branch"]:
+            continue
+        terms = words(title)
+        if any(t in terms for t in (" bedrock playtest ", " bedrock prototype ", " bedrock edition ")):
+            continue
+        if not ask and any(t in terms for t in (" release planning ", " release prep ", " marketing ", " showcase gallery ")):
+            continue
+        hits = (matching(stations, ask) or matching(stations, title)
+                or matching(stations, f.get("acceptance") or ""))
         yield f, {s["id"] for s in hits}
 
 
@@ -90,7 +100,9 @@ def plan(data, mod, ready, reports=()):
         asks = [f["ask"] for f in related if f.get("ask") and f["stage"] != "done"]
         changes = [f["title"] for f in related if f.get("title") and f["stage"] != "planned"]
         issues = [r for r in data.get("triage", []) + data.get("regressions", [])
-                  if r.get("mod") == mod and r.get("status", r.get("state")) == "FAIL"
+                  if r.get("mod") == mod and (r.get("status", r.get("state")) == "FAIL"
+                     or r.get("kind") in ("restart", "multiplayer", "report") and "case" in r
+                     and not r.get("status") and not r.get("state"))
                   and s in matching(stations, " ".join(str(r.get(k, "")) for k in
                                                       ("scenario", "title", "classification", "next", "case")))]
         known = regression_cases(mod, stations, s)
@@ -131,10 +143,13 @@ def draft(data, mod, branch):
     feature = next(f for f in data["features"] if f["mod"] == mod and f["branch"] == branch)
     template = json.loads(json.dumps(world["stations"][0]))
     slug = re.sub("[^a-z0-9-]", "-", branch.removeprefix("feature/").lower()).strip("-")
+    if slug and not slug[0].isalpha():
+        slug = "try-" + slug
+    slug = slug[:31].rstrip("-")
     if not slug or slug in {s["id"] for s in world["stations"]}:
         raise ValueError("Choose an unassigned exercise ID")
     template["origin"][0] = 20 * len(world["stations"])
-    template.update(id=slug, title=slug.replace("-", " ").title()[:14], keywords=[slug.replace("-", " ")],
+    template.update(id=slug, title=slug.replace("-", " ").title()[:13].strip(), keywords=[slug.replace("-", " ")],
                     variants=[dict(action=feature.get("ask") or feature["title"],
                                    expect=feature.get("acceptance") or "Describe the visible change"),
                               dict(action="Block the action and retry", expect="No unrelated change or cost")])

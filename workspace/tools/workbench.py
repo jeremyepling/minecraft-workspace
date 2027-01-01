@@ -677,7 +677,7 @@ def main():
     analysis.commands(sub)
     import workbench_evidence as evidence
     extra = evidence.commands(sub)
-    fixtures = sub.add_parser("fixtures", help="Check Field Day provenance without launching Minecraft")
+    fixtures = sub.add_parser("fixtures", help="Check Practice Worlds provenance without launching Minecraft")
     for option in ("mod", "target", "source"):
         fixtures.add_argument("--" + option)
     def inspect_fixtures(**options):

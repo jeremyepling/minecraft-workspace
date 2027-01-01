@@ -43,6 +43,50 @@ class PracticePlan(unittest.TestCase):
         stale = planner.plan(self.data, self.mod, self.world)["exercises"]
         self.assertFalse(any(s["checks"] for s in stale))
 
+    def test_planning_ignores_placeholders_and_release_admin_but_counts_real_failure_cases(self):
+        for title in ("feature/showcase-gallery", "Release planning", "Bedrock playtest"):
+            branch = title if title.startswith("feature/") else "feature/" + title.lower().replace(" ", "-")
+            self.data["features"].append(dict(mod=self.mod, title=title, branch=branch,
+                                             stage="planned", ask=None, acceptance=""))
+        self.data["triage"] = [dict(mod=self.mod, kind="report", id="history", case="Paintbrush"),
+                               dict(mod=self.mod, kind="parity", state="INTERRUPTED",
+                                    id="interrupted", case="Paintbrush")]
+        plan = planner.plan(self.data, self.mod, self.world)
+        self.assertEqual([g["branch"] for g in plan["gaps"]], ["feature/travel"])
+        studio = next(s for s in plan["exercises"] if s["station"] == "studio")
+        self.assertEqual(studio["failures"], ["history"])
+        self.assertIn("failure history", studio["reasons"])
+        self.assertFalse(studio["checks"])
+
+    def test_iterate_build_backfills_missing_configured_target_without_retrying_failures(self):
+        extra = "26.3-fabric"
+        targets = {t: dict(configured=True, version="test") for t in (planner.TARGET, extra)}
+        spec = dict(dirty=None, revision=self.revision, checkout=".", targets=list(targets))
+        self.enterContext(patch.object(worlds.queue, "build_spec", return_value=spec))
+        self.enterContext(patch.object(worlds.ecosystem, "git", return_value=self.revision))
+        self.enterContext(patch.object(worlds.builds, "trusted_adapter"))
+        self.enterContext(patch.object(worlds, "status"))
+        self.enterContext(patch.object(worlds, "prepare", return_value={"id": "ready"}))
+        def checked(job, *args):
+            if job["state"] != "PASS":
+                raise worlds.pt.Refused("Previous failure")
+            return job
+
+        self.enterContext(patch.object(worlds, "checked", side_effect=checked))
+        build = self.enterContext(patch.object(worlds.queue, "run"))
+        archive = self.enterContext(patch.object(worlds.builds, "archive"))
+        iterate = dict(state="PASS", spec=dict(spec, targets=[planner.TARGET]))
+        full = dict(state="PASS", spec=spec)
+        with patch.object(worlds, "jobs", side_effect=[iterate, None, full, full]):
+            worlds.upkeep(self.mod, targets, True)
+        build.assert_called_once_with(build=spec)
+        archive.assert_called_once()
+        build.reset_mock()
+        with patch.object(worlds, "jobs", side_effect=[iterate, dict(state="FAIL"), dict(state="FAIL")]):
+            worlds.upkeep(self.mod, targets, True)
+        build.assert_not_called()
+        archive.assert_called_once()
+
     def test_draft_is_inert_and_uses_next_lane(self):
         before = planner.practice.LAYOUT.read_bytes()
         draft = planner.draft(self.data, self.mod, "feature/travel")

@@ -98,7 +98,7 @@ def inspect(spec, source=None):
     mod, mod_id, target = spec["mod"], spec["modId"], spec["target"]
     manual = queue.baseline(dict(target=target, modId=mod_id))
     row = dict(mod=mod, target=target, archive=str(manual), status="MISSING", issues=[],
-               next=f"Build a separate {target} Field Day archive for --mods {mod_id}. Preserve existing saves.")
+               next=f"Build a separate {target} Practice Worlds archive for --mods {mod_id}. Preserve existing saves.")
     jar = None
     try:
         if source:
