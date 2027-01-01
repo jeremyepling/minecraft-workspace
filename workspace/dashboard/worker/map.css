@@ -4,9 +4,18 @@
 .network .bad{--tone:var(--red)}
 .network .warn{--tone:var(--warn)}
 .network .idle{--tone:var(--muted)}
-.netLegend{display:flex;flex-wrap:wrap;align-items:center;gap:6px 19px;color:var(--sub);font-size:12px;padding:14px 0}
-.netLegend span,.netState{display:flex;align-items:center;gap:7px}
-.netLegend span::before,.netState::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--tone);flex-shrink:0}
+.mapIntro,.mapEvidence{color:var(--sub);font-size:13px}
+.mapIntro{margin:12px 0 6px}
+.mapEvidence{margin:0 0 14px}
+.mapEvidence summary{color:var(--fg);cursor:pointer;width:fit-content;padding:4px 0}
+.mapEvidence summary:focus-visible,.mapRunLink:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.mapEvidence p{margin:8px 0}
+.mapEvidence dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:7px 14px;margin:8px 0 0}
+.mapEvidence dt{color:var(--fg);font-weight:600}
+.mapEvidence dd{margin:0}
+.mapRunLink{display:block;width:fit-content;margin:8px 0;color:var(--accent)}
+.netState{display:flex;align-items:center;gap:7px}
+.netState::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--tone);flex-shrink:0}
 .netCanvas{position:relative;display:grid;isolation:isolate;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:20px repeat(6,86px);gap:12px clamp(36px,7cqw,116px);padding:18px 35px 22px 20px;border-radius:12px;border:1px solid var(--line);background-color:var(--bg);background-image:radial-gradient(color-mix(in srgb,var(--sub) 16%,transparent) .9px,transparent 1px);background-size:16px 16px}
 .netCanvas>svg{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none;fill:none;stroke:color-mix(in srgb,var(--accent) 58%,transparent);stroke-width:1.6}
 .netCanvas path.lit{stroke:var(--accent);stroke-width:2.4}
@@ -30,4 +39,8 @@ button.netCard:hover,button.netCard.selected,button.netCard:focus-visible{outlin
  .netCanvas h3,.netCanvas>svg{display:none}
  .netCard{grid-area:auto!important;min-height:90px}
  .netCard.faint{display:none}
+}
+@container (max-width:440px){
+ .mapEvidence dl{display:block}
+ .mapEvidence dd{margin:3px 0 9px}
 }

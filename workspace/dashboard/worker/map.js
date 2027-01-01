@@ -52,38 +52,75 @@ function deliverySignal(n){
  if(!n.expected||!live) return ['UI unknown','idle'];
  return n.expected===live?['UI deployed','ok']:['UI behind','warn'];
 }
+const evidenceStates={PASS:'Passed',FAIL:'Failed',BLOCKED:'Blocked',INTERRUPTED:'Interrupted',
+ SUPERSEDED:'Inputs changed',INCOMPLETE:'Incomplete receipt',OPEN:'Unfinished',
+ QUEUED:'Queued',WAITING:'Waiting',RUNNING:'Running',UNKNOWN:'Unknown result'};
+const checkScope={Project:'Project checks',Full:'Full build',Iterate:'Focused build'};
+const currentWork=n=>(n.active||[]).find(j=>j.current!==false);
+function localProblem(n){
+ if(n.check?.state==='FAIL') return n.check;
+ if(n.focused?.latest && n.focused.state!=='PASS') return n.focused;
+ if(n.check && n.check.state!=='PASS') return n.check;
+}
 function signal(n){
- const busy=n.active||[];
- if(busy.length) return [busy.some(b=>b.state==='RUNNING')?'Running':'Queued','busy'];
+ if(!n.revision) return ['Checkout unavailable','warn'];
+ const problem=localProblem(n);
+ if(problem?.state==='FAIL') return [checkScope[problem.scope]+' failed','bad'];
  if(n.ci?.state==='Failed') return ['CI failed','bad'];
  if(n.mod==='minecraft-workspace') return deliverySignal(n);
  if(n.dirty) return ['Local edits','warn'];
- if(!n.revision) return ['Missing','warn'];
- const check=n.check;
- if(!check) return n.ci?['CI '+n.ci.state.toLowerCase(),n.ci.state==='Passed'?'ok':'idle']:['No check','idle'];
- if(check.state==='PASS') return [check.scope==='Project'?'Checked':'Built','ok'];
- return check.state==='FAIL'?['Failed','bad']:[check.state.toLowerCase(),'warn'];
+ const work=currentWork(n);
+ if(work) return [work.state==='OPEN'?'Check unfinished':'Check '+evidenceStates[work.state].toLowerCase(),
+   work.state==='OPEN'?'warn':'busy'];
+ if(problem) return [evidenceStates[problem.state],'warn'];
+ if(n.check?.state==='PASS') return [checkScope[n.check.scope]+' passed','ok'];
+ if(n.ci?.state==='Pending') return ['CI pending','busy'];
+ if(n.ci?.state==='Passed') return ['CI passed','ok'];
+ if(n.focused?.state==='PASS') return ['Focused build passed','ok'];
+ if(n.ci) return ['CI incomplete','warn'];
+ if(n.featureNote) return ['Feature note only','idle'];
+ return ['No recorded check','idle'];
 }
 function projectCaption(n){
  const pin=linksFor(n.mod).find(([from,to])=>from===n.mod && to==='riverside');
- if(n.active?.length) return n.active.length+' in queue · '+n.active[0].revision?.slice(0,7);
+ if(n.active?.some(j=>j.source!=='Direct')) return n.active.filter(j=>j.source!=='Direct').length+' in queue';
  if(n.mod==='riverside') return linksFor('riverside').length+' pinned inputs';
  if(pin) return 'Pack pin · '+pin[2];
  if(n.mod==='minecraft-toolkit') return linksFor(n.mod).length+' consumers';
  if(n.mod==='minecraft-workspace') return 'Private dashboard · '+((isHosted?siteBuild:n.hosted)||'unknown').slice(0,7);
  return n.branch+' · '+(n.revision?.slice(0,7)||'unknown');
 }
+function checkResult(check){
+ const units=check.scope==='Project'?'checks':'targets';
+ const coverage=check.target||(check.count?check.count+' '+units+(check.state==='PASS'?'':' planned'):null);
+ return [evidenceStates[check.state],coverage,
+   check.source==='Direct'?'Direct run':'Workbench queue',check.at&&date(check.at)].filter(Boolean).join(' · ');
+}
+function nextCheck(n){
+ if(!n.revision) return 'Restore the registered checkout and refresh Workbench.';
+ if(n.dirty) return 'Verify the intended changes from a clean commit.';
+ if(localProblem(n)?.state==='FAIL') return 'Review the local check output before retrying.';
+ if(n.ci?.state==='Failed') return 'Open the failed GitHub Actions run for its job results.';
+ const work=currentWork(n);
+ if(work) return work.state==='OPEN'?'Confirm the direct run finished, then review its receipt.':'Follow the current job in the Workbench queue.';
+ if(localProblem(n)) return 'Review the local attempt and rerun the intended scope when ready.';
+ if(n.mod!=='minecraft-workspace' && !n.check) return 'Run the complete Workbench check for this project to record local evidence.';
+}
 function showNode(n){
  const key=n.mod;
  openRecord={kind:'map',mod:key};
  openDetail('Repository map',labelFor(key));
- const check=n.check;
  const release=releaseFor(key);
  const rows=[['Branch',n.branch],['Local revision',n.revision?.slice(0,12)],['Working copy',n.dirty?'Local edits':n.revision?'Clean at snapshot':'Unavailable']];
- if(check){
-   rows.push(['Last check',check.state+' · '+check.count+' '+(check.scope==='Project'?'checks':'targets')+(n.dirty?' on committed files':'')],['Recorded',check.at && date(check.at)]);
- }else rows.push(['Last check','No Full queue receipt for this commit']);
- if(n.ci) rows.push(['GitHub CI',n.ci.state+' as of '+date(n.ci.observed*1000)]);
+ if(n.revision){
+   if(n.check) rows.push([checkScope[n.check.scope],checkResult(n.check)]);
+   else if(key!=='minecraft-workspace') rows.push(['Complete local check','No receipt for this commit']);
+   if(n.focused) rows.push(['Focused build',checkResult(n.focused)+(n.focused.latest?'':' · Earlier attempt')]);
+   rows.push(['GitHub CI',n.ci?n.ci.state+' as of '+date(n.ci.observed*1000):'No cached result for this commit']);
+   if(n.featureNote) rows.push(['Feature history','A completed feature note records work on this commit. Its results are self-reported.']);
+   if(n.dirty) rows.push(['Evidence applies to','The committed revision. Local edits need their own check.']);
+ }
+ rows.push(['Next step',nextCheck(n)]);
  if(release) rows.push(['Release',release.status+' · '+(release.version||'Version unknown')],['Blocked by',release.blocked.join(', ')],['Pending',release.pending.join(', ')]);
  if(['hammer','builders-workshop','frenchies','florafauna','brine'].includes(key)){
    rows.push(['1.21.1 NeoForge',n.profile==='Matches'?'Profile JAR matches tested bytes':n.profile==='Different'?'Profile JAR differs':'No verified profile match']);
@@ -98,9 +135,18 @@ function showNode(n){
    rows.push(['Dashboard',deliverySignal(n)[0]],['Hosted UI',isHosted?siteBuild:n.hosted||'Unknown'],
      ['Expected UI',n.expected||'Unknown'],['Audience','Owner only'],['Snapshot',date(data.asOf)]);
  }
- if(key==='riverside') rows.push(['Scope','Offline campaign and pack checks. Pins reflect the committed manifest, not a running instance.']);
+ if(key==='riverside') rows.push(['Scope','Offline campaign and pack checks. Pins reflect the committed manifest.']);
  if(key==='wands') rows.push(['Targets','26.1.2 Fabric and NeoForge on playtest']);
  properties(rows);
+ if(n.repository && n.revision){
+   const url='https://github.com/'+n.repository+'/actions';
+   const failed=n.ci?.failedRuns||[];
+   for(const id of failed.length?failed:[null]){
+     const link=text('a',id?'Open failed GitHub run '+id:'View GitHub runs for this commit','mapRunLink');
+     link.href=id?url+'/runs/'+id:url+'?query=sha%3A'+n.revision;
+     link.target='_blank';link.rel='noopener noreferrer';detail.append(link);
+   }
+ }
  if(key==='minecraft-workspace' && deliveries.length){
    detail.append(text('h3','Dashboard deployments'));
    let current=true;
@@ -113,7 +159,11 @@ function showNode(n){
      detail.append(line);
    }
  }
- for(const j of n.active||[]) detail.append(text('p',j.state+' · '+j.scope+' · '+(j.revision||'').slice(0,8)+' · '+date(j.at),'sub'));
+ if(n.active?.length) detail.append(text('h3','Pending local attempts'));
+ for(const j of n.active||[]){
+   const input=j.current===false?(j.revision===n.revision?'With local edits':'Different revision'):'This commit';
+   detail.append(text('p',checkScope[j.scope]+' · '+checkResult(j)+' · '+input+' '+(j.revision||'').slice(0,8),'sub'));
+ }
  const links=linksFor(key);
  if(links.length) detail.append(text('h3','Connections'));
  for(const [from,to,why] of links){
@@ -149,11 +199,22 @@ function renderMap(list,q){
     (!q||[labelFor(n.mod),n.mod,n.revision,signal(n)[0],projectCaption(n)].join(' ').toLowerCase().includes(q))).map(n=>n.mod));
  const nearby=new Set(graph.links.filter(([a,b])=>matches.has(a)||matches.has(b)).flatMap(([a,b])=>[a,b]));
  get('#count').textContent=matches.size+' of '+graph.nodes.length+' projects';
- const legend=text('div','','netLegend');
- for(const [label,cls] of [['Passed','ok'],['In progress','busy'],['Needs attention','warn'],['Failed','bad'],['Unknown','idle']]){
-   const l=text('span',label,cls);legend.append(l);
+ const guide=text('details','','mapEvidence');
+ guide.append(text('summary','What do these statuses mean?'),
+   text('p','Each card shows a status for the displayed commit. Open a project for its local checks, GitHub CI and delivery details.'));
+ const definitions=text('dl');
+ for(const [label,meaning] of [
+   ['Full build passed','The local build and unit tests passed across the recorded target matrix. A focused build covers only its selected targets.'],
+   ['Project checks passed','The registered Workbench checks for that project passed locally. The checks vary by project.'],
+   ['CI passed','The GitHub Actions runs Workbench observed for this commit passed. CI and local checks can report different results.'],
+   ['No recorded check','Workbench has no matching result. A failure means an attempt reported a failure. Pending work is still waiting for a result.'],
+   ['Feature note only','The feature history reports work on this commit. A receipt is needed to verify its scope and outcome.'],
+   ['Deployment and gameplay','A deployed UI or matching installed JAR describes delivery. In-game behavior requires its own gameplay evidence.'],
+ ]){
+   definitions.append(text('dt',label),text('dd',meaning));
  }
- root.append(legend);
+ guide.append(definitions);
+ root.append(text('p','Statuses follow the displayed commit. Select a project for the evidence behind its label.','mapIntro'),guide);
  if(!matches.size){root.append(text('p','No matching project. Clear the search or choose All projects.','empty'));list.append(root);return}
  for(const [i,label] of ['Shared tools','Minecraft mods','Pack & guides'].entries()){
    const heading=text('h3',label);heading.style.gridColumn=i+1;canvas.append(heading);
@@ -210,8 +271,8 @@ function renderMap(list,q){
    card.onmouseleave=card.onblur=()=>highlight(selected);
  }
  root.append(canvas);
- const tally=graph.nodes.reduce((sum,n)=>sum+(n.active?.length||0),0);
- root.append(text('p',tally+' active queue jobs · '+graph.links.length+' connections · Pack pins come from Riverside’s manifest. Build results and installation checks are separate.','netNote'));
+ const tally=graph.nodes.reduce((sum,n)=>sum+(n.active||[]).filter(j=>j.source!=='Direct').length,0);
+ root.append(text('p',tally+' active queue jobs · '+graph.links.length+' connections · Pack pins come from Riverside’s manifest.','netNote'));
  list.append(root);
  draw();
  if(typeof ResizeObserver!=='undefined'){mapObserver=new ResizeObserver(draw);mapObserver.observe(canvas)}

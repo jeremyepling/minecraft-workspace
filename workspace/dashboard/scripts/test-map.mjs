@@ -1,11 +1,26 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
+import {readFileSync} from 'node:fs';
 import worker from '../worker/index.js';
 const {JSDOM}=createRequire(import.meta.url)('jsdom');
 const keys=['minecraft-toolkit','minecraft-workspace','hammer','builders-workshop','frenchies','florafauna','brine','wands','riverside','quest-atlas','modpack-toolkit'];
 const links=[...keys.slice(2,6).map(k=>[keys[0],k,'Embeds Java']), ...[...keys.slice(2,7),...keys.slice(9)].map(k=>[k,'riverside','1.2.3'])];
 const nodes=keys.map((mod,i)=>({mod,revision:'abcdef0'.padEnd(40,'1'),branch:'main',dirty:i===4,check:i>1&&i!==7?{scope:'Full',state:i===3?'FAIL':'PASS',count:8}:null}));
-nodes[2].active=[{state:'RUNNING',scope:'Full',revision:'abc1234'}];
+const ci=state=>({state,observed:1820000000,failedRuns:state==='Failed'?[123]:[]});
+nodes[0].ci=ci('Passed');
+nodes[0].featureNote=true;
+nodes[2].check.source='Direct';
+nodes[2].active=[{state:'RUNNING',scope:'Full',count:8,revision:'b'.repeat(40),current:false}];
+nodes[3].ci=ci('Passed');
+nodes[4].focused={scope:'Iterate',state:'PASS',target:'1.21.1-neoforge',latest:true};
+nodes[5].focused={scope:'Iterate',state:'FAIL',target:'1.21.1-neoforge',latest:true};
+nodes[6].repository='jeremyepling/brine';
+nodes[6].ci=ci('Failed');
+nodes[8].check={scope:'Project',state:'PASS',count:3};
+nodes[9].check=null;
+nodes[9].active=[{state:'WAITING',scope:'Project',count:4,revision:nodes[9].revision,current:true}];
+nodes[10].check=null;
+nodes[10].ci=ci('Pending');
 nodes[2].promotion={development:{version:'0.1.4',revision:'a'.repeat(40)},preview:'0.1.3',riverside:'0.1.2',
  state:'blocked',diagnosis:'The candidate failed and the installed pack passed.',retryAfter:1820000000};
 nodes[3].promotion={development:{version:'0.2.0'},preview:'0.1.9',riverside:'0.1.8',state:'verifying'};
@@ -15,17 +30,54 @@ const history=['live','rollback','live'].map((state,i)=>({state,revision:String(
 const db={prepare(sql){return {bind(){return this},run:async()=>{},all:async()=>({results:history}),first:async()=>sql.includes('dashboard_releases')?null:({body:JSON.stringify(data),version:42})}}};
 const render=path=>worker.fetch(new Request('https://site.test'+path),{DB:db},{waitUntil(){}});
 nodes[1].expected=(await (await render('/version')).json()).build;
-const html=await (await render('/')).text();
-const dom=new JSDOM(html,{runScripts:'dangerously',url:'https://site.test/#7',pretendToBeVisual:true,beforeParse(w){
+nodes[1].hosted=nodes[1].expected;
+const localPath=process.argv.find(arg=>arg.startsWith('--local='))?.slice('--local='.length);
+const page=localPath?readFileSync(localPath,'utf8').replace('/*DATA*/',JSON.stringify({
+ ...Object.fromEntries(('jobs reports queue matrix benchmarks regressions coverage integrations explorations warnings '+
+   'workflows restarts multiplayer maintenance visuals triage sequenceCases timings knowledge baselines dependencies efficiency')
+   .split(' ').map(key=>[key,[]])),revisions:Object.fromEntries(nodes.map(n=>[n.mod,n.revision])),...data,
+ network:{...data.network,history:history.map(({state,created,revision})=>({state,at:created,revision}))}
+})):await (await render('/')).text();
+const dom=new JSDOM(page,{runScripts:'dangerously',url:'https://site.test/',pretendToBeVisual:true,beforeParse(w){
  w.HTMLDialogElement.prototype.showModal=function(){this.open=true};
  w.HTMLDialogElement.prototype.close=function(){this.open=false};
  Object.defineProperty(w.SVGElement.prototype,'clientWidth',{get:()=>960});
 }});
 const w=dom.window,d=w.document;
+const mapSelected=new Promise(resolve=>w.addEventListener('hashchange',resolve,{once:true}));
+[...d.querySelectorAll('button[data-view]')].find(button=>button.textContent.trim()==='Map').click();
+await mapSelected;
 assert.equal(d.querySelectorAll('.netCard').length,keys.length);
 assert.match(d.querySelector('[data-key="quest-atlas"]').textContent,/Quest Atlas/);
 assert.equal(d.querySelectorAll('.netCanvas>svg path').length,links.length);
-assert.equal(d.querySelector('.netCard.busy').dataset.key,'hammer');
+const label=key=>d.querySelector(`[data-key="${key}"] .netState`).textContent;
+const show=key=>{
+ d.querySelector(`[data-key="${key}"]`).click();
+ const words=d.querySelector('#detail').textContent;
+ d.querySelector('dialog').close();
+ return words;
+};
+assert.equal(d.querySelector('.mapEvidence summary').textContent,'What do these statuses mean?');
+d.querySelector('.mapEvidence summary').click();
+assert(d.querySelector('.mapEvidence').open);
+assert.match(d.querySelector('.mapEvidence').textContent,/In-game behavior requires its own gameplay evidence/);
+assert.equal(label('hammer'),'Full build passed');
+assert.equal(label('builders-workshop'),'Full build failed');
+assert.equal(label('frenchies'),'Local edits');
+assert.equal(label('florafauna'),'Focused build failed');
+assert.equal(label('brine'),'CI failed');
+assert.equal(label('riverside'),'Project checks passed');
+assert.equal(label('quest-atlas'),'Check waiting');
+assert.equal(label('modpack-toolkit'),'CI pending');
+assert.equal(label('minecraft-toolkit'),'CI passed');
+assert.equal(label('wands'),'No recorded check');
+assert.match(show('hammer'),/Passed · 8 targets · Direct run.*Different revision/);
+assert.match(show('minecraft-toolkit'),/No receipt for this commit.*GitHub CIPassed.*self-reported/);
+assert.match(show('builders-workshop'),/GitHub CIPassed.*Review the local check output/);
+assert.match(show('frenchies'),/Local edits need their own check/);
+assert.match(show('wands'),/No receipt for this commit.*No cached result for this commit/);
+assert.match(show('brine'),/Open failed GitHub run 123/);
+assert.equal(d.querySelector('.mapRunLink').href,'https://github.com/jeremyepling/brine/actions/runs/123');
 assert.equal(d.querySelector('[data-key="minecraft-workspace"] .netState').textContent,'UI deployed');
 assert.equal(d.querySelector('#deployment').textContent,'UI deployed');
 d.querySelector('#deployment').click();
@@ -57,7 +109,7 @@ d.querySelector('#search').oninput();
 assert.equal(d.querySelectorAll('.promotion').length,1);
 assert.match(d.querySelector('.promotion').textContent,/Hammer/);
 w.close();
-console.log('Map checks passed');
+console.log(`${localPath?'Local':'Hosted'} Map checks passed`);
 if(process.argv.includes('--preview')){
  const http=await import('node:http');
  const server=http.createServer(async(req,res)=>{
