@@ -143,6 +143,7 @@ class ChangeTests(unittest.TestCase):
     def test_powershell_preflight_passes_docs_but_stops_on_missing_companions(self):
         self.start("hammer")
         for source in [*ROOT.glob("tools/workbench*.py"), ROOT / "tools/ecosystem.py",
+                       ROOT / "tools/playtest/riverside_delivery.py", ROOT / "tools/playtest/sync_jar.py",
                        ROOT / "worlds/field-day.json", ROOT / "Invoke-SharedWheels.ps1", ROOT / "Invoke-WorkbenchIntegrations.ps1"]:
             dest = wb.HOME / source.relative_to(ROOT)
             dest.parent.mkdir(parents=True, exist_ok=True)

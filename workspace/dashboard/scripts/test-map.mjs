@@ -6,6 +6,10 @@ const keys=['minecraft-toolkit','minecraft-workspace','hammer','builders-worksho
 const links=[...keys.slice(2,6).map(k=>[keys[0],k,'Embeds Java']), ...[...keys.slice(2,7),...keys.slice(9)].map(k=>[k,'riverside','1.2.3'])];
 const nodes=keys.map((mod,i)=>({mod,revision:'abcdef0'.padEnd(40,'1'),branch:'main',dirty:i===4,check:i>1&&i!==7?{scope:'Full',state:i===3?'FAIL':'PASS',count:8}:null}));
 nodes[2].active=[{state:'RUNNING',scope:'Full',revision:'abc1234'}];
+nodes[2].promotion={development:{version:'0.1.4',revision:'a'.repeat(40)},preview:'0.1.3',riverside:'0.1.2',
+ state:'blocked',diagnosis:'The candidate failed and the installed pack passed.',retryAfter:1820000000};
+nodes[3].promotion={development:{version:'0.2.0'},preview:'0.1.9',riverside:'0.1.8',state:'verifying'};
+nodes[4].promotion={development:{version:'0.3.1'},preview:'0.3.1',riverside:'0.3.0',state:'current'};
 const data={asOf:new Date().toISOString(),version:42,features:[],branches:[],decisions:[],releases:[],network:{nodes,links}};
 const history=['live','rollback','live'].map((state,i)=>({state,revision:String(i).repeat(40),created:Date.now(),digest:'a'.repeat(16)}));
 const db={prepare(sql){return {bind(){return this},run:async()=>{},all:async()=>({results:history}),first:async()=>sql.includes('dashboard_releases')?null:({body:JSON.stringify(data),version:42})}}};
@@ -34,10 +38,24 @@ assert.equal(d.querySelectorAll('.netLink').length,7);
 d.querySelector('.netLink').click();
 assert.equal(d.querySelector('#detail h2').textContent,'Hammer');
 assert.match(d.querySelector('#detail').textContent,/1\.21\.1 NeoForge/);
+assert.match(d.querySelector('#detail').textContent,/Blocking failure.*The candidate failed/);
 d.querySelector('dialog').close();
 d.querySelector('#search').value='missing project';
 d.querySelector('#search').oninput();
 assert.equal(d.querySelectorAll('.netCard').length,0);
+d.querySelector('#search').value='';
+const navigated=new Promise(resolve=>w.addEventListener('hashchange',resolve,{once:true}));
+d.querySelector('[data-view="0"]').click();
+await navigated;
+const promotions=d.querySelector('[data-key="Riverside promotion"]');
+assert.equal(promotions.querySelectorAll('.promotion').length,3);
+assert.match(promotions.textContent,/HammerBlockedLatest development0\.1\.4 · aaaaaaaaInstalled preview0\.1\.3Installed Riverside0\.1\.2/);
+assert.match(promotions.textContent,/The candidate failed and the installed pack passed\..*Retry after/);
+assert.match(promotions.textContent,/FrenchiesVersion mismatch.*Riverside has 0\.3\.0 installed\. Latest development is 0\.3\.1\./);
+d.querySelector('#search').value='candidate failed';
+d.querySelector('#search').oninput();
+assert.equal(d.querySelectorAll('.promotion').length,1);
+assert.match(d.querySelector('.promotion').textContent,/Hammer/);
 w.close();
 console.log('Map checks passed');
 if(process.argv.includes('--preview')){

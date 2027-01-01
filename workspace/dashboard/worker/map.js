@@ -7,6 +7,43 @@ const places={
 const labelFor=key=>names[key]||key;
 const linksFor=key=>(data.network?.links||[]).filter(([a,b])=>a===key||b===key);
 const releaseFor=key=>data.releases.find(r=>r.mod===key);
+const promotionLabels={current:['Current','PASS'],queued:['Queued','OPEN'],verifying:['Verifying','RUNNING'],
+ waiting:['Waiting for Riverside','WAITING'],installed:['Installed','PASS'],paused:['Paused','OPEN'],
+ blocked:['Blocked','BLOCKED'],unknown:['Awaiting status','Unknown']};
+function promotionStatus(p){
+ const [label,tone]=promotionLabels[p.state]||promotionLabels.unknown;
+ if(['current','installed'].includes(p.state) && p.development?.version && p.riverside && p.development.version!==p.riverside){
+   return ['Version mismatch','CHANGED','Watcher reports '+label.toLowerCase()+'. Riverside has '+p.riverside+
+     ' installed. Latest development is '+p.development.version+'.'];
+ }
+ return [label,tone,p.diagnosis];
+}
+function promotionVersions(p){
+ return [['Latest development',[p.development?.version,p.development?.revision?.slice(0,8)].filter(Boolean).join(' · ')],
+   ['Installed preview',p.preview],['Installed Riverside',p.riverside]].map(([label,value])=>[label,value||'Unavailable']);
+}
+function promotionRows(q){
+ const rows=[];
+ for(const {mod,promotion:p} of data.network?.nodes||[]){
+   if(!p || (project.value && ![mod,'riverside'].includes(project.value))) continue;
+   const [status,tone,diagnosis]=promotionStatus(p);
+   const versions=promotionVersions(p);
+   if(q && ![labelFor(mod),status,diagnosis,...versions.flat()].join(' ').toLowerCase().includes(q)) continue;
+   const card=text('article','','promotion'), title=text('div','','promotion-title');
+   title.append(modIcon(mod),text('b',labelFor(mod)),badge(status,tone));
+   const list=text('dl');
+   for(const [label,value] of versions){
+     const item=text('div');
+     item.append(text('dt',label),text('dd',value));
+     list.append(item);
+   }
+   card.append(title,list);
+   if(diagnosis) card.append(text('p',diagnosis,'sub'));
+   if(p.retryAfter) card.append(text('p','Retry after '+date(p.retryAfter*1000),'sub'));
+   rows.push(card);
+ }
+ return rows;
+}
 function deliverySignal(n){
  if(n.delivery==='rollback') return ['UI rolled back','bad'];
  if(n.delivery==='failed') return ['UI check failed','warn'];
@@ -50,6 +87,12 @@ function showNode(n){
  if(release) rows.push(['Release',release.status+' · '+(release.version||'Version unknown')],['Blocked by',release.blocked.join(', ')],['Pending',release.pending.join(', ')]);
  if(['hammer','builders-workshop','frenchies','florafauna','brine'].includes(key)){
    rows.push(['1.21.1 NeoForge',n.profile==='Matches'?'Profile JAR matches tested bytes':n.profile==='Different'?'Profile JAR differs':'No verified profile match']);
+ }
+ if(n.promotion){
+   const p=n.promotion;
+   const [status,,diagnosis]=promotionStatus(p);
+   rows.push(...promotionVersions(p),['Riverside promotion',status],
+     [p.state==='blocked'?'Blocking failure':'Promotion detail',diagnosis],['Retry after',p.retryAfter&&date(p.retryAfter*1000)]);
  }
  if(key==='minecraft-workspace'){
    rows.push(['Dashboard',deliverySignal(n)[0]],['Hosted UI',isHosted?siteBuild:n.hosted||'Unknown'],

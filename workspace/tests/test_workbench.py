@@ -38,6 +38,7 @@ class WorkbenchTest(unittest.TestCase):
         for path in ["ecosystem.json", "dashboard/worker/view.html", "dashboard/worker/map.js", "dashboard/worker/map.css", "tools/workbench_dashboard.py", "tools/workbench_network.py", "tools/workbench.py", "tools/workbench_integrations.py",
                      "tools/workbench_private_checkouts.py", "tools/workbench_changes.py", "tools/workbench_storage.py", "tools/workbench_disk.py", "tools/workbench_archive.py",
                      "tools/workbench_java.py", "tools/workbench_survival.py",
+                     "tools/playtest/riverside_delivery.py", "tools/playtest/sync_jar.py",
                      "tools/workbench_mcp.py", "tools/workbench_analysis.py", "tools/workbench_ownership.py", "tools/workbench_projects.py", "tools/workbench_queue.py",
                      "tools/workbench_evidence.py", "tools/workbench_recovery.py", "tools/workbench_flow.py", "tools/workbench_regression.py",
                      "tools/workbench_maintenance.py", "tools/workbench_release.py", "tools/workbench_watch.py",

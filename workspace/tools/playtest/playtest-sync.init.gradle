@@ -1,3 +1,40 @@
+import javax.inject.Inject
+import org.gradle.api.flow.BuildWorkResult
+import org.gradle.api.flow.FlowAction
+import org.gradle.api.flow.FlowParameters
+import org.gradle.api.flow.FlowProviders
+import org.gradle.api.flow.FlowScope
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
+
+abstract class RiversideFlowServices {
+    @Inject abstract FlowScope getFlows()
+    @Inject abstract FlowProviders getResults()
+}
+
+abstract class NotifyRiversideAfterBuild implements FlowAction<NotifyRiversideAfterBuild.Parameters> {
+    interface Parameters extends FlowParameters {
+        @Input Property<BuildWorkResult> getResult()
+        @Input Property<String> getNotifier()
+        @Input Property<String> getCheckout()
+        @Input Property<String> getProjectKey()
+        @Input Property<String> getRevision()
+    }
+
+    void execute(Parameters parameters) {
+        if (parameters.result.get().failure.present) return
+        try {
+            new ProcessBuilder('pythonw.exe', '-E', '-s', '-B', parameters.notifier.get(),
+                    parameters.checkout.get(), parameters.projectKey.get(), parameters.revision.get())
+                .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                .redirectError(ProcessBuilder.Redirect.DISCARD)
+                .start().outputStream.close()
+        } catch (IOException | SecurityException ignored) {
+            // The scheduled check remains available if this PC cannot launch the helper.
+        }
+    }
+}
+
 // Installed in the user's Gradle init.d by Install-MinecraftWorkspace.ps1.
 def root = new File(System.getenv('MINECRAFT_WORKSPACE') ?: 'C:/code/minecraft').canonicalFile
 def scripts = new File(root, 'workspace/tools/playtest')
@@ -25,6 +62,7 @@ def singleMod = null
 def explicitRequest = gradle.startParameter.projectProperties['playtestRequestedAt']
 def requestedAt = explicitRequest ?: System.currentTimeMillis().toString()
 def wandsCheckout = false
+def riversideNotification = null
 gradle.settingsEvaluated { settings ->
     def dir = settings.settingsDir.canonicalFile
     wandsCheckout = settings.rootProject.name == 'wands' || dir.toPath().startsWith(new File(root, 'wands').toPath())
@@ -43,12 +81,41 @@ gradle.settingsEvaluated { settings ->
         commandLine 'git', 'rev-parse', '--abbrev-ref', 'HEAD'
     }.standardOutput.asText.get().trim()
     if (branch != matched.branch) return
+    // The wrapper packages 1.21.1 NeoForge with assemble. A direct root build is also a main handoff.
+    def names = gradle.startParameter.taskNames
+    def notify = names.any { it in ['build', ':build', ':1.21.1-neoforge:build'] } ||
+        (explicitRequest && names.any { it in [':1.21.1-neoforge:assemble', ':syncMainPlaytestProfiles'] })
+    def notifier = new File(scripts, 'riverside_build_wake.py')
+    if (notify && matched.kind == 'mod' && branch == 'main' && notifier.isFile() &&
+            System.getProperty('os.name').startsWith('Windows') && !gradle.startParameter.dryRun &&
+            gradle.startParameter.excludedTaskNames.empty) {
+        def status = settings.providers.exec {
+            workingDir dir
+            commandLine 'git', '--no-optional-locks', 'status', '--porcelain=v2', '--branch', '--untracked-files=normal'
+            ignoreExitValue = true
+        }.standardOutput.asText.get().readLines()
+        def oid = status.find { it ==~ /# branch\.oid [a-f0-9]{40}/ }
+        if (oid && status.contains('# branch.head main') && status.every { it.startsWith('# ') }) {
+            riversideNotification = [script: notifier.path, checkout: dir.path,
+                                     projectKey: matched.key, revision: oid.tokenize().last()]
+        }
+    }
     if (requested.contains('syncMainPlaytestProfiles') ||
             gradle.startParameter.taskNames.any { it in ['build', ':build'] }) mainMod = mod
 }
 
 gradle.projectsEvaluated {
     def project = gradle.rootProject
+    if (riversideNotification) {
+        def services = project.objects.newInstance(RiversideFlowServices)
+        services.flows.always(NotifyRiversideAfterBuild) {
+            parameters.result = services.results.buildWorkResult
+            parameters.notifier = riversideNotification.script
+            parameters.checkout = riversideNotification.checkout
+            parameters.projectKey = riversideNotification.projectKey
+            parameters.revision = riversideNotification.revision
+        }
+    }
     def allProfiles = requested.contains('syncMainPlaytestProfiles')
     def targets = allProfiles ? ['26.1.2-fabric', '26.1.2-neoforge'] : []
     if (allProfiles && fabric263) targets.add('26.3-fabric')

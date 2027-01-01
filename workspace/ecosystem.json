@@ -190,7 +190,7 @@
       "type": "pack",
       "projects": ["minecraft-workspace", "riverside", "hammer", "builders-workshop", "frenchies", "florafauna"],
       "scenario": "riverside-gameplay-updates",
-      "expect": "Published gameplay versions trigger a verified private Riverside pack. Only idle profiles receive the checked 1.21.1 NeoForge jars and matching repair history."
+      "expect": "Published gameplay versions trigger independent verification and retries after a build notification or scheduled check. Failed Survival trials are compared with the installed baseline. Only idle profiles receive the checked 1.21.1 NeoForge jars and matching repair history."
     },
     {
       "id": "riverside-guide",

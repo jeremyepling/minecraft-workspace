@@ -162,20 +162,136 @@ class UpdateTest(unittest.TestCase):
             self.assertEqual(u.watch(self.home, self.state)["state"], "paused")
             heads.assert_not_called()
             pause.unlink()
-            with self.assertRaisesRegex(ValueError, "No verified"):
-                u.watch(self.home, self.state)
+            self.assertEqual(u.watch(self.home, self.state)["state"], "blocked")
+            self.assertEqual([set(c.args[1]["updates"]) for c in agent.call_args_list],
+                             [{"hammer"}, {"block_and_brush"}])
+            self.assertEqual(u.watch(self.home, self.state)["state"], "retry scheduled")
+            self.assertEqual(agent.call_count, 2)
+            # Simulate a previous process dying between push and queue.
+            u.write(self.state / "attempt.json", {"request": u.plan("a"*40, self.versions)})
             manifest.side_effect = lambda base: json.dumps(self.before if base == "a"*40 else self.after).encode()
             heads.return_value = ("b"*40, self.versions)
-            self.assertEqual(u.watch(self.home, self.state)["state"], "retry scheduled")
-            agent.assert_called_once()
-            with patch.object(u.time, "time", return_value=10**11), self.assertRaises(ValueError):
-                u.watch(self.home, self.state)
-            self.assertEqual(agent.call_args.args[1]["base"], "a"*40)
-            self.assertEqual(agent.call_args.args[1]["currentRiverside"], "b"*40)
-            u.write(self.state / "pending.json", dict(revision="b"*40, changes=self.changes))
+            with patch.object(u.time, "time", return_value=10**11):
+                self.assertEqual(u.watch(self.home, self.state)["state"], "blocked")
+            request = agent.call_args.args[1]
+            self.assertEqual(request["base"], "a"*40)
+            self.assertEqual(request["currentRiverside"], "b"*40)
+            self.assertEqual(set(request["updates"]), set(self.changes))
+            u.write(self.state / "pending.json", dict(base="a"*40, revision="b"*40, changes=self.changes, sources=self.versions))
             with patch.object(u, "install", return_value=dict(state="waiting")):
                 self.assertEqual(u.watch(self.home, self.state)["state"], "waiting")
+            self.assertEqual(agent.call_count, 3)
+
+    def test_failed_mod_cannot_starve_another_or_reset_its_retry(self):
+        current = "a"*40
+        promoted = json.loads(json.dumps(self.before))
+        def attempt(state, request):
+            nonlocal current
+            if request["selected"] == ["hammer"]:
+                raise ValueError("Hammer broke")
+            self.assertEqual(set(request["updates"]), {"block_and_brush"})
+            current = "b"*40
+            for i, row in enumerate(promoted["mods"]):
+                if row["name"].startswith("block_and_brush-"):
+                    promoted["mods"][i] = self.after["mods"][i]
+            u.write(state / "pending.json", dict(base="a"*40, revision=current,
+                    changes={"block_and_brush": self.changes["block_and_brush"]}, sources=self.versions))
+        def install(home, state, head):
+            self.assertEqual(head, "b"*40)
+            (state / "pending.json").unlink()
+            (state / "attempt.json").unlink()
+            return dict(state="installed")
+        with patch.object(u, "heads", side_effect=lambda: (current, self.versions)), \
+                patch.object(u, "local_main"), patch.object(u, "agent", side_effect=attempt) as agent, \
+                patch.object(u, "install", side_effect=install), \
+                patch.object(u, "manifest", side_effect=lambda rev: json.dumps(
+                    self.before if rev == "a"*40 else promoted).encode()):
+            self.assertEqual(u.watch(self.home, self.state)["state"], "installed")
+            rows = u.read(self.state / "promotions.json")
+            self.assertEqual(rows["hammer"]["state"], "blocked")
+            self.assertEqual(rows["block_and_brush"]["state"], "current")
+            self.assertEqual(u.watch(self.home, self.state)["state"], "retry scheduled")
             self.assertEqual(agent.call_count, 2)
+            self.versions["hammer"]["revision"] = "d"*40
+            self.assertEqual(u.watch(self.home, self.state)["state"], "blocked")
+            self.assertEqual(agent.call_count, 3)
+
+    def test_busy_pack_can_be_extended_and_failed_extension_keeps_approval(self):
+        approved = dict(base="a"*40, revision="b"*40, changes=self.changes, sources={m: dict(self.versions[m]) for m in self.changes})
+        u.write(self.state / "pending.json", approved)
+        self.versions["frenchies"]["version"] = "0.0.10"
+        with patch.object(u, "heads", return_value=("b"*40, self.versions)), \
+                patch.object(u, "local_main"), patch.object(u, "agent") as agent, \
+                patch.object(u, "install", return_value=dict(state="waiting")), \
+                patch.object(u, "manifest", side_effect=lambda ref: json.dumps(
+                    self.before if ref == "a"*40 else self.after).encode()):
+            u.watch(self.home, self.state)
+            self.assertEqual(agent.call_args.args[1]["selected"], ["frenchies"])
+            self.assertEqual(set(agent.call_args.args[1]["updates"]), set(self.changes) | {"frenchies"})
+            self.assertEqual(u.read(self.state / "pending.json"), approved)
+            self.assertEqual(u.read(self.state / "promotions.json")["frenchies"]["state"], "blocked")
+
+    def test_pending_pins_survive_a_newer_version_and_missing_source(self):
+        approved = dict(base="a"*40, revision="b"*40, changes=self.changes,
+                        sources={mod: dict(revision="a"*40) for mod in self.changes})
+        u.write(self.state / "pending.json", approved)
+        self.versions["hammer"].update(version="0.0.12", revision="d"*40)
+        del self.versions["block_and_brush"]
+        self.versions["florafauna"]["version"] = "0.0.10"
+        with patch.object(u, "heads", return_value=("b"*40, self.versions)), \
+                patch.object(u, "local_main"), patch.object(u, "agent") as agent, \
+                patch.object(u, "install", return_value=dict(state="waiting")), \
+                patch.object(u, "manifest", side_effect=lambda ref: json.dumps(
+                    self.before if ref == "a"*40 else self.after).encode()):
+            u.watch(self.home, self.state)
+            request = agent.call_args.args[1]
+            self.assertEqual(request["selected"], ["florafauna"])
+            self.assertEqual(request["updates"]["hammer"]["version"], "0.0.11")
+            self.assertEqual(request["updates"]["hammer"]["revision"], "a"*40)
+            self.assertEqual(u.read(self.state / "pending.json"), approved)
+
+    def test_cannot_queue_an_unselected_pin_or_rewrite_approved_bytes(self):
+        active = dict(request=dict(base="a"*40, updates={"hammer": self.versions["hammer"]}),
+                      started=1, currentRiverside="b"*40)
+        u.write(self.state / "attempt.json", active)
+        with patch.object(u, "heads", return_value=("c"*40, self.versions)), \
+                patch.object(u, "local_main"), patch.object(u, "vetted", return_value=self.request):
+            with self.assertRaisesRegex(ValueError, "outside this attempt"):
+                u.enqueue(self.home, self.state, "a"*40, "c"*40, self.root)
+            prior = dict(base="a"*40, revision="b"*40, changes={"hammer": self.changes["hammer"]},
+                         sources={"hammer": self.versions["hammer"]})
+            u.write(self.state / "pending.json", prior)
+            self.request["changes"]["hammer"]["new"]["sha256"] = "1"*64
+            with self.assertRaisesRegex(ValueError, "Pending pin changed"):
+                u.enqueue(self.home, self.state, "a"*40, "c"*40, self.root)
+            self.assertNotEqual(u.read(self.state / "pending.json")["changes"]["hammer"]["new"]["sha256"], "1"*64)
+
+    def test_interrupted_agent_yields_next_turn_to_other_mod(self):
+        with patch.object(u, "heads", return_value=("a"*40, self.versions)), \
+                patch.object(u, "local_main"), patch.object(u, "agent") as agent, \
+                patch.object(u, "manifest", return_value=json.dumps(self.before).encode()):
+            request = u.plan("a"*40, self.versions)
+            request["updates"].pop("block_and_brush")
+            u.write(self.state / "attempt.json", dict(request=request, started=1))
+            u.write(self.state / "promotions.json", {"hammer": dict(self.versions["hammer"], state="verifying")})
+            u.watch(self.home, self.state)
+            agent.assert_called_once()
+            self.assertEqual(agent.call_args.args[1]["selected"], ["block_and_brush"])
+            hammer = u.read(self.state / "promotions.json")["hammer"]
+            self.assertEqual(hammer["diagnosis"], "needs-review")
+            self.assertGreater(hammer["retryAfter"], 1)
+
+    def test_missing_source_does_not_hide_healthy_head(self):
+        def remote(project):
+            if project["key"] == "riverside":
+                return "a"*40
+            if project["key"] == "hammer":
+                raise ValueError("bad version")
+            return self.versions[project["modId"]]
+        with patch.object(u, "published", side_effect=remote):
+            head, versions = u.heads()
+        self.assertEqual(head, "a"*40)
+        self.assertEqual(set(versions), set(d.IDS) - {"hammer"})
 
     def test_rollback_preserves_unrelated_collision(self):
         target = self.mods / self.changes["hammer"]["new"]["name"]
@@ -189,15 +305,16 @@ class UpdateTest(unittest.TestCase):
 
     def test_new_release_during_deferral_keeps_earlier_upgrades(self):
         self.versions["frenchies"]["version"] = "0.0.10"
-        u.write(self.state / "pending.json", dict(base="a"*40, revision="b"*40, changes=self.changes))
+        u.write(self.state / "pending.json", dict(base="a"*40, revision="b"*40, changes=self.changes, sources=self.versions))
         with patch.object(u, "heads", return_value=("c"*40, self.versions)), \
                 patch.object(u, "local_main"), patch.object(u, "agent") as agent, \
-                patch.object(u, "manifest", return_value=json.dumps(self.before).encode()), \
-                self.assertRaisesRegex(ValueError, "No verified"):
-            u.watch(self.home, self.state)
+                patch.object(u, "manifest", side_effect=lambda ref: json.dumps(
+                    self.before if ref == "a"*40 else self.after).encode()):
+            self.assertEqual(u.watch(self.home, self.state)["state"], "blocked")
         request = agent.call_args.args[1]
         self.assertEqual(request["base"], "a"*40)
-        self.assertEqual(set(request["updates"]), {"frenchies", "hammer", "block_and_brush"})
+        self.assertEqual(set(request["updates"]), {"hammer", "block_and_brush"})
+        self.assertEqual(u.read(self.state / "promotions.json")["frenchies"]["state"], "queued")
         self.assertTrue((self.state / "superseded.json").exists())
 
     def test_clean_current_and_unchanged_recheck(self):

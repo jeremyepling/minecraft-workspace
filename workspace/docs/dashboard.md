@@ -2,6 +2,8 @@
 
 Workbench owns both the local engineering dashboard and the owner-only hosted dashboard. Record UI work against `minecraft-workspace`. In Map, choose Workbench or the UI badge to compare the hosted build to the expected build and inspect recent deployments. The Live indicator refers to snapshot freshness.
 
+Overview shows Riverside promotion for each of the four gameplay mods. Latest development comes from the watcher's published main observation or the last fetched `origin/main`. Installed versions come from enabled JAR metadata in the 1.21.1 NeoForge preview and registered Riverside profiles. The promotion status and blocking diagnosis come from the Riverside watcher. A version mismatch appears when the watcher reports a current or installed promotion and the observed Riverside version differs. Only recognized states, versions, revisions, retry times and fixed diagnosis summaries go to the owner-only dashboard.
+
 ## Edit and test
 
 Edit the shared template and map in `workspace/dashboard/worker`. Keep PC-only controls inside the local sections of view.html. The compiler removes those sections before any upload. The private service accepts a reduced snapshot. Local reports and settings must never enter a UI template or the public Git tree.

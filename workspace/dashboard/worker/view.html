@@ -101,6 +101,13 @@ select{border:1px solid var(--line);padding:3px 7px;border-radius:6px;background
 #overview,.versions,.frames{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr));gap:14px}
 #overview:not(:empty),.versions,.frames{padding:16px 24px}
 #overview strong,.versions b{display:block}#overview strong{font-size:22px}
+.promotion{padding:11px 24px;border-bottom:1px solid var(--line)}
+.promotion-title{display:flex;align-items:center;gap:8px}
+.promotion-title svg{width:16px;height:16px}
+.promotion dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px 16px;margin:8px 0 0}
+.promotion dt{font-size:12px;color:var(--sub)}
+.promotion dd{margin:0;overflow-wrap:anywhere}
+.promotion p{margin:6px 0 0;overflow-wrap:anywhere}
 .meter{height:5px;background:var(--line);margin:6px 0}.meter span{display:block;height:100%;background:var(--accent)}
 figure{margin:0}img{max-width:100%}
 pre,code{font:12px/1.6 Consolas,monospace;overflow-wrap:anywhere;white-space:pre-wrap}
@@ -623,6 +630,7 @@ function showBoard(rows,q,label){
    group('In progress',active.filter(described).map(f=>workRow(f)),'active','active');
    group('Worktrees without goals',active.filter(f=>!described(f)).map(f=>workRow(f)),'Branches','sub',!!q||label==='Current');
    if(label==='Overview'){
+     group('Riverside promotion',promotionRows(q),'riverside','sub');
      group('Upcoming',planned.map(f=>workRow(f)),'Upcoming','sub',true,q?'No matching plans.':'No upcoming work recorded.');
      if(!q) group('Release readiness',data.releases.filter(r=>!project.value || project.value===r.mod).map(releaseRow),'Releases','sub');
    }
