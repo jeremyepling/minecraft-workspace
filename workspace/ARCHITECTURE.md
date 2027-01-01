@@ -36,7 +36,7 @@ Block & Brush uses the tagline “An artisan’s toolkit for Minecraft”. Its G
 
 ## [Version parity](docs/decisions/006-version-parity.md)
 
-The four standalone mods share gameplay, controls and regression cases across all supported versions and both loaders. Integrate on 26.3 Fabric, then verify every declared target with [Invoke-MinecraftParity](Invoke-MinecraftParity.ps1). Each mod owns its API adapters. The profile installed for manual testing is independent of the support matrix.
+The four standalone mods share gameplay, controls and regression cases across all supported versions and both loaders. Integrate on 1.21.1 NeoForge, then verify every declared target with [Invoke-MinecraftParity](Invoke-MinecraftParity.ps1). Each mod owns its API adapters. The profile installed for manual testing is independent of the support matrix.
 
 ## Shared versioning
 

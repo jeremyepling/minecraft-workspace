@@ -3,7 +3,7 @@ name: minecraft-release-maintenance
 description: Maintain FloraFauna, Hammer, Block & Brush and Frenchies across Minecraft Java feature releases, patches and snapshots. Use for scheduled main integration, release checks, version coverage audits, and Fabric or NeoForge ports.
 ---
 
-For the standalone mods, follow the [version parity scope](../minecraft-version-parity/SKILL.md). Keep previews on the feature branch for 26.3 Fabric. Before merging, verify all supported targets. Route unclear scope to the coordinator.
+For the standalone mods, follow the [version parity scope](../minecraft-version-parity/SKILL.md). Keep previews on the feature branch for 1.21.1 NeoForge. Before merging, verify all supported targets. Route unclear scope to the coordinator.
 
 For the four standalone mods, follow [Main patch and local builds](../../docs/release-management.md) before packaging.
 

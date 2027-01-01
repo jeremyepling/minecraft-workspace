@@ -237,7 +237,7 @@ def policy(spec, base):
                 for loader in ("fabric", "neoforge"):
                     available = [t for t in candidates if t.endswith("-" + loader)]
                     if available:
-                        preferred = "26.3-" + loader
+                        preferred = wb.ecosystem.ITERATION_GAME + "-" + loader
                         targets.add(preferred if preferred in available else available[0])
     versions = set()
     if production:

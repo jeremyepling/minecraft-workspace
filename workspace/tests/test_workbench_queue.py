@@ -39,9 +39,9 @@ class ProjectCommands(unittest.TestCase):
             (home/"gradlew.bat").write_text("@echo %* > tasks.txt\n")
             (home/"tools/workbench_queue.py").write_text(
                 "import json,os,sys\nif sys.argv[2]=='load': print(json.dumps(dict(kind='project',"
-                "mod=os.environ['TEST_PROJECT'],checkout=os.getcwd(),targets=['26.1.2-fabric','26.1.2-neoforge'])))\n")
+                "mod=os.environ['TEST_PROJECT'],checkout=os.getcwd(),targets=['1.21.1-neoforge','26.1.2-fabric','26.1.2-neoforge'])))\n")
             for mod, tasks in [("minecraft-toolkit", ["build"]),
-                               ("wands", [":26.1.2-fabric:build",":26.1.2-neoforge:build","--configure-on-demand"])]:
+                               ("wands", [":1.21.1-neoforge:build",":26.1.2-fabric:build",":26.1.2-neoforge:build","--configure-on-demand"])]:
                 subprocess.run(["pwsh","-NoProfile","-File","Invoke-WorkbenchJob.ps1","-Id",key],cwd=home,
                                env=dict(os.environ,TEST_PROJECT=mod),check=True,timeout=30)
                 self.assertEqual((home/"tasks.txt").read_text().split(),
@@ -158,8 +158,9 @@ class QueueTest(unittest.TestCase):
         self.assertEqual(self.step(second, other, isolated)[0], [visible])
 
     def test_superseded_before_dispatch_never_starts_a_worker(self):
-        key = self.put()
+        key = self.put(targets=["1.21.1-neoforge", TARGET])
         child = self.command("verify", key)
+        self.assertEqual(self.get(child)["spec"]["target"], "1.21.1-neoforge")
         with patch.object(queue, "assert_pinned", side_effect=queue.Superseded("changed")), \
                 patch.object(queue.subprocess, "Popen") as launch:
             self.assertEqual(queue.run(), {key: "SUPERSEDED", child: "BLOCKED"})
@@ -181,7 +182,7 @@ class QueueTest(unittest.TestCase):
 
     def test_failed_dependency_and_cancel_never_launch(self):
         parent = self.put()
-        child = self.command("verify", parent)
+        child = self.command("verify", parent, "--target", TARGET)
         cancelled = self.put()
         self.command("cancel", cancelled)
         self.assertEqual(self.step()[0], [parent])
@@ -324,7 +325,11 @@ class QueueTest(unittest.TestCase):
             self.assertTrue(all(c["sources"] for c in checks.values()))
             self.assertEqual(checks["SwimClient"]["targets"],
                              [v+"-neoforge" for v in wb.ecosystem.supported_games()])
-            self.assertTrue(any("SwimClient" in gap for gap in plan("Iterate")["gaps"]))
+            iteration = plan("Iterate")
+            self.assertEqual(iteration["targets"], ["1.21.1-neoforge"])
+            swim, = (case for case in iteration["checks"] if case["fixture"] == "SwimClient")
+            self.assertEqual(swim["targets"], ["1.21.1-neoforge"])
+            self.assertFalse(any("SwimClient" in gap for gap in iteration["gaps"]))
             (src / "AdventureSwimPlaytest.java").unlink()
             self.assertTrue(any("Locate or author AdventureSwimPlaytest" in gap for gap in plan()["gaps"]))
 
@@ -456,7 +461,7 @@ class QueueTest(unittest.TestCase):
         with wb.database() as con:
             queue.save(con, queue.lookup(con, parent), "PASS",
                        artifacts={TARGET: dict(name=jar.name, sha512=digest(jar))})
-        old = self.command("verify", parent)
+        old = self.command("verify", parent, "--target", TARGET)
         self.step()
         queue.worker(old, "start", 40)
         partial = queue.job_dir(old) / "game/mods"
@@ -470,6 +475,6 @@ class QueueTest(unittest.TestCase):
         self.assertEqual((partial / "partial").read_text(), "preserved")
         self.assertEqual(digest(Path(self.get(new)["gameDir"]) / "mods" / jar.name), digest(jar))
         cached.write_bytes(b"corrupt")
-        failure = self.command("verify", parent)
+        failure = self.command("verify", parent, "--target", TARGET)
         self.assertEqual(queue.run(), {failure: "FAIL"})
         self.assertIn("hash or mod ID mismatch", Path(self.get(failure)["log"]).read_text(errors="replace"))

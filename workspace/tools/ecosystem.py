@@ -18,6 +18,18 @@ def integration_policy():
     return json.loads((WORKSPACE / "ecosystem.json").read_text(encoding="utf-8-sig"))
 
 
+ITERATION_TARGET = integration_policy()["iterationTarget"]
+ITERATION_GAME, ITERATION_LOADER = ITERATION_TARGET.rsplit("-", 1)
+
+
+def scoped_targets(targets, scope):
+    if scope != "Iterate":
+        return targets
+    if ITERATION_TARGET not in targets:
+        raise ValueError(f"Missing iteration target {ITERATION_TARGET}")
+    return [ITERATION_TARGET]
+
+
 def supported_providers(policy, target):
     game, loader = target.rsplit("-", 1)
     if loader not in ("fabric", "neoforge"):
@@ -327,7 +339,7 @@ def check_layout(root, p, target):
 
 def installed(folder, projects, root, loader, target="26.1.2"):
     from playtest.sync_jar import digest, mod_ids
-    if target != "26.1.2" and (target, loader) != ("26.3", "fabric"):
+    if target != "26.1.2" and (target, loader) not in {("26.3", "fabric"), ("1.21.1", "neoforge")}:
         raise ValueError(f"No managed profile for {target} {loader}")
     profile = folder / (target + " " + ("Fabric" if loader == "fabric" else "NeoForge"))
     index = {jar: mod_ids(jar, loader) for jar in (profile / "mods").glob("*.jar")}
@@ -425,8 +437,8 @@ def main():
     parser.add_argument("--scope", choices=["Iterate", "Full"])
     parser.add_argument("--mod")
     parser.add_argument("--module")
-    parser.add_argument("--target", default="26.3")
-    parser.add_argument("--loader", choices=["fabric", "neoforge"], default="fabric")
+    parser.add_argument("--target", default=ITERATION_GAME)
+    parser.add_argument("--loader", choices=["fabric", "neoforge"], default=ITERATION_LOADER)
     parser.add_argument("--scenario")
     parser.add_argument("--before", type=Path)
     parser.add_argument("--status", choices=["PASS", "FAIL"])
@@ -457,10 +469,7 @@ def main():
         issues = parity_issues(args.checkout, targets, supported_games())
         if issues:
             parser.error(", ".join(issues))
-        if args.scope == "Iterate":
-            if "26.3-fabric" not in targets:
-                parser.error("Missing integration target 26.3-fabric")
-            targets = ["26.3-fabric"]
+        targets = scoped_targets(targets, args.scope)
         if args.verify_jars:
             version = metadata["mod_version"]
             for target in targets:

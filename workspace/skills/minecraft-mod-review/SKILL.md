@@ -26,4 +26,4 @@ Report concrete findings first, grouped by feature in the requested order. Give 
 
 Hand findings to the publishing owner under the GitHub publishing in `C:/code/minecraft/AGENTS.md`.
 
-Follow the [version parity scope](../minecraft-version-parity/SKILL.md) for standalone mods. Keep experiments on 26.3 Fabric. Send scope questions to the coordinator. For a full pass, trace the shared implementation and regression case across every declared target. Check loader registration, target overlays and generated resources for omissions.
+Follow the [version parity scope](../minecraft-version-parity/SKILL.md) for standalone mods. Keep experiments on 1.21.1 NeoForge. Send scope questions to the coordinator. For a full pass, trace the shared implementation and regression case across every declared target. Check loader registration, target overlays and generated resources for omissions.

@@ -2,8 +2,8 @@
 [CmdletBinding()]
 param(
     [switch]$RequireMouseCapture,
-    [ValidatePattern('^\d+\.\d+(?:\.\d+)?$')][string]$Target = '26.3',
-    [ValidateSet('neoforge','fabric')][string]$Loader = 'fabric',
+    [ValidatePattern('^\d+\.\d+(?:\.\d+)?$')][string]$Target = '1.21.1',
+    [ValidateSet('neoforge','fabric')][string]$Loader = 'neoforge',
     [Parameter(Mandatory)][ValidateSet('assembleDevMods','runGameTestServer','runClient','testIntegrations')][string]$Task,
     [string]$CoreDir,
     [string]$HammerDir,

@@ -6,13 +6,13 @@ Use the [queue](workbench.md#scheduling-checks) to overlap independent builds, c
 
 Use [Field Day](test-worlds.md) to rebuild and copy version-specific manual and scripted playtest worlds from the shared recipe.
 
-Use **26.3 Fabric** for fast integration. Run a focused test or use `./Invoke-MinecraftParity.ps1 -Checkout <feature-checkout> -Scope Iterate` for a single-target build. Every standalone mod feature, control, UI change and fix must ship on every supported Minecraft version and both loaders. Keep behavior and regression cases shared. Isolate API, data format and optional provider differences in adapters. Before merging a feature, run `./Invoke-MinecraftParity.ps1 -Checkout <feature-checkout> -Scope Full` from the workspace for each affected mod. Use the [risk-based merge checks](verified-delivery.md) to select gameplay targets and report optional fixture gaps. A successful build alone does not verify gameplay. Never wait for GitHub Actions, including Main patch, before merging, packaging, starting another change or reporting completion. Verify pushes by remote commit. Report CI failures with the repository, commit, failed job and run link, then leave fixes for Jeremy to request.
+Use **1.21.1 NeoForge** for fast integration. Run a focused test or use `./Invoke-MinecraftParity.ps1 -Checkout <feature-checkout> -Scope Iterate` for a single-target build. Every standalone mod feature, control, UI change and fix must ship on every supported Minecraft version and both loaders. Keep behavior and regression cases shared. Isolate API, data format and optional provider differences in adapters. Before merging a feature, run `./Invoke-MinecraftParity.ps1 -Checkout <feature-checkout> -Scope Full` from the workspace for each affected mod. Use the [risk-based merge checks](verified-delivery.md) to select gameplay targets and report optional fixture gaps. A successful build alone does not verify gameplay. Never wait for GitHub Actions, including Main patch, before merging, packaging, starting another change or reporting completion. Verify pushes by remote commit. Report CI failures with the repository, commit, failed job and run link, then leave fixes for Jeremy to request.
 
 ### Choosing a check
 
 - **Iterate** when Jeremy asks to try an idea, tune it or show a preview. Keep the feature worktree and use a focused scenario or the single-target build. For a requested manual build use `Build-PlaytestMod.ps1 -Checkout <feature-checkout>`. Leave main and its version untouched.
 - **Full** when preparing a completed feature for main or when a wide pass is requested. Port the shared behavior and regression, adapt compatibility code, check every target and exercise the changed gameplay. For verification alone, report findings without publishing. For delivery, follow [release management](release-management.md).
-- Keep the agreed scope on follow-ups. If unclear, the coordinator asks whether to keep iterating on 26.3 Fabric or prepare the full cross-version release. Workers send uncertainty to the coordinator.
+- Keep the agreed scope on follow-ups. If unclear, the coordinator asks whether to keep iterating on 1.21.1 NeoForge or prepare the full cross-version release. Workers send uncertainty to the coordinator.
 
 ```powershell
 $checkout = '../builders-workshop/worktrees/my-feature'
@@ -30,12 +30,12 @@ Run these commands in the installed workspace with PowerShell 7, Python 3.11+ an
 
 ```powershell
 ./Get-MinecraftImpact.ps1 -Mod builders-workshop
-./Test-MinecraftEcosystem.ps1 -Target 26.3 -Loader fabric
-./Invoke-ModSet.ps1 -Task assembleDevMods -Loader fabric -SkipPlaytestSync
-./Get-MinecraftHealth.ps1 -Loader fabric -Profiles
+./Test-MinecraftEcosystem.ps1 -Target 1.21.1 -Loader neoforge
+./Invoke-ModSet.ps1 -Task assembleDevMods -Loader neoforge -SkipPlaytestSync
+./Get-MinecraftHealth.ps1 -Loader neoforge -Profiles
 ```
 
-Test-MinecraftEcosystem validates registry structure, checkout layout, mod IDs, targets, guides and pinned sources. Add -CheckJars after packaging every consumer target. -Profiles checks the matching installed profile (26.1.2 on either loader or 26.3 Fabric) by declared identity and SHA-512 against build and receipt. -RequireEvidence rejects stale and untested checks. A health row describes only its named check.
+Test-MinecraftEcosystem validates registry structure, checkout layout, mod IDs, targets, guides and pinned sources. Add -CheckJars after packaging every consumer target. -Profiles checks the matching installed profile (1.21.1 NeoForge, 26.1.2 on either loader or 26.3 Fabric) by declared identity and SHA-512 against build and receipt. -RequireEvidence rejects stale and untested checks. A health row describes only its named check.
 
 ## Interrupted actions
 
@@ -50,7 +50,7 @@ Wrap an existing self-checking command. A failing command must throw or exit non
 ```powershell
 ./Invoke-EcosystemCheck.ps1 -Scenario build-hammer -Loader neoforge -Run {
     ./Invoke-MinecraftCheck.ps1 -Checkout ../hammer/main -Kind Build -Run {
-        ./gradlew.bat :26.3-fabric:test :26.3-fabric:assemble -PskipPlaytestSync
+        ./gradlew.bat :1.21.1-neoforge:test :1.21.1-neoforge:assemble -PskipPlaytestSync
     }
 }
 ```

@@ -30,7 +30,7 @@ class FlowTest(unittest.TestCase):
             return subprocess.check_output(["git","-C",str(self.root),*args],text=True).strip()
         git("init","-q","-b","main")
         git("-c","user.name=Test","-c","user.email=test@example.invalid","commit","--allow-empty","--no-gpg-sign","-qm","test")
-        self.spec = dict(kind="parity",mod="hammer",branch="main",scope="Full",offline=False,targets=["26.3-fabric"],
+        self.spec = dict(kind="parity",mod="hammer",branch="main",scope="Full",offline=False,targets=["1.21.1-neoforge"],
                          revision=git("rev-parse","HEAD"),dirty=None,checkout=str(self.root),resources=[])
         self.enterContext(patch.object(queue,"build_spec",return_value=self.spec))
         self.enterContext(patch.object(flow.analysis,"regress",return_value={"checks":["control"]}))
@@ -126,7 +126,7 @@ class FlowTest(unittest.TestCase):
             for key,changes in (("old",dict(revision="b"*40)),("dirty",dict(dirty=True)),("scope",dict(scope="Iterate")),
                                 ("other",dict(mod="frenchies")),("match",{})):
                 wb.append(con,"parity",wb.now(),dict(self.spec, **changes),key)
-                wb.append(con,"finish",wb.now(),dict(outcome="PASS",counts={"26.3-fabric":4}),"end-"+key)
+                wb.append(con,"finish",wb.now(),dict(outcome="PASS",counts={"1.21.1-neoforge":4}),"end-"+key)
         for bad in ("old","dirty","scope","other","absent"):
             with self.assertRaises(ValueError):
                 self.inline(self.key,bad)
@@ -158,7 +158,7 @@ class FlowTest(unittest.TestCase):
         def record(key, outcome):
             with wb.database() as con:
                 wb.append(con,"parity",wb.now(),self.spec,key)
-                wb.append(con,"finish",wb.now(),dict(outcome=outcome,counts={"26.3-fabric":4}),"end-"+key)
+                wb.append(con,"finish",wb.now(),dict(outcome=outcome,counts={"1.21.1-neoforge":4}),"end-"+key)
         record("clean", "PASS")
         self.assertEqual(self.inline(self.key)["parityId"], "clean")
         record("later", "FAIL")

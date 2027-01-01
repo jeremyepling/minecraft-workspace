@@ -3,7 +3,7 @@ name: minecraft-model-iteration
 description: Create, refine or review Minecraft models and textures for blocks, entities, outfits, carriers, equipment and tools. Choose vanilla-style shapes, fit and pixel details, compare in-game views, and apply saved Blockbench edits.
 ---
 
-For the standalone mods, follow the [version parity scope](../minecraft-version-parity/SKILL.md). Keep previews on the feature branch for 26.3 Fabric. Before merging, verify all supported targets. Route unclear scope to the coordinator.
+For the standalone mods, follow the [version parity scope](../minecraft-version-parity/SKILL.md). Keep previews on the feature branch for 1.21.1 NeoForge. Before merging, verify all supported targets. Route unclear scope to the coordinator.
 
 For save-based Field Day captures use fresh matching copies and keep station, lighting and camera consistent across revisions. Follow [the Field Day workflow](C:/code/minecraft/workspace/docs/test-worlds.md).
 

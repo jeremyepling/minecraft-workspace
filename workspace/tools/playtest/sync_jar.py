@@ -280,6 +280,20 @@ def sync(loader, source, profile, *, required_id=None, allow_first_install=False
 
 def replace_enrolled(loader, source, profile, ids, *, required_id=None, allow_first_install=False,
                      minecraft="26.1.2", scheduled_retry=False):
+    if profile.name == "1.21.1 NeoForge":
+        if ((profile / "mods").resolve() != profile.parent.resolve() / profile.name / "mods"
+                or repair_directory(profile)):
+            raise ValueError("The iteration profile must be separate from the Riverside installation")
+        if not ids <= LOCAL_MODS | {"wands"}:
+            print(f"Skipping {source.name}: only playtest mods sync to {profile.name}")
+            return
+        minecraft = "1.21.1"
+        with ZipFile(source) as jar:
+            # Wands has no Minecraft version range in its legacy NeoForge manifest.
+            if (loader != "neoforge" or len(ids) != 1 or
+                    (ids == {"wands"} and not source.name.endswith("_neoforge_1.21.1.jar")) or
+                    (ids != {"wands"} and not targets_game(jar, next(iter(ids)), minecraft, loader))):
+                raise ValueError(f"Expected a {profile.name} build in {source}")
     if profile.name == "26.3 Fabric":
         if not ids <= LOCAL_MODS:
             print(f"Skipping {source.name}: only local mods sync to {profile.name}")
@@ -306,6 +320,11 @@ def replace_enrolled(loader, source, profile, ids, *, required_id=None, allow_fi
         accepted = BRINE_IDENTITIES
         if any(accepted & mod_ids(jar, loader) for jar in mods.glob("*.jar.disabled")):
             raise ValueError(f"Review the disabled brine build in {mods} before updating")
+    elif profile.name == "1.21.1 NeoForge" and required_id and ids == {required_id}:
+        # Only an explicit handoff can seed a new profile. Preserve disabled mods.
+        if any(ids & mod_ids(j, loader) for j in mods.glob("*.jar.disabled")):
+            raise ValueError(f"Review the disabled {required_id} build in {profile.name}")
+        allow_first_install = True
     matches = [(jar, installed_ids) for jar in mods.glob("*.jar")
                if accepted & (installed_ids := mod_ids(jar, loader))]
     dest = None
@@ -374,9 +393,11 @@ def replace_enrolled(loader, source, profile, ids, *, required_id=None, allow_fi
     print(f"Playtest ready: {source.name} -> {target}")
 
 
-def sync_main_profiles(mod, profiles, fabric, neoforge, fabric_263=None, *, requested=None):
+def sync_main_profiles(mod, profiles, fabric, neoforge, fabric_263=None, *, neo_1211=None, requested=None):
     sync("fabric", fabric, profiles / "26.1.2 Fabric", required_id=mod, requested=requested)
     sync("neoforge", neoforge, profiles / "26.1.2 NeoForge", required_id=mod, requested=requested)
+    if neo_1211 is not None:
+        sync("neoforge", neo_1211, profiles / "1.21.1 NeoForge", required_id=mod, requested=requested)
     if mod in LOCAL_MODS and fabric_263 is not None:
         sync("fabric", fabric_263, profiles / "26.3 Fabric", required_id=mod, requested=requested)
 
@@ -386,6 +407,8 @@ def sync_brine(loader, source, profile):
     allowed = {f"26.1.2 {profile_name}": "26.1.2"}
     if loader == "fabric":
         allowed["26.3 Fabric"] = "26.3"
+    else:
+        allowed["1.21.1 NeoForge"] = "1.21.1"
     if profile.name not in allowed:
         raise ValueError(f"No brine update target for {profile.name} with {loader}")
     validate_brine_jar(source, allowed[profile.name], loader)
@@ -421,7 +444,11 @@ if __name__ == "__main__":
         finish_pending(Path(profile), mod, loader, Path(profile) / "mods" / filename)
         sys.exit(0)
     if sys.argv[1] == "--main-profiles":
-        sync_main_profiles(sys.argv[2], *map(Path, sys.argv[3:]), requested=requested)
+        neo_1211 = None
+        if sys.argv[4] == "--neo1211":
+            neo_1211 = Path(sys.argv[5])
+            del sys.argv[4:6]
+        sync_main_profiles(sys.argv[2], *map(Path, sys.argv[3:]), neo_1211=neo_1211, requested=requested)
         sys.exit(0)
     source = Path(sys.argv[2])
     artifacts = sorted(source.glob("*.jar")) if source.is_dir() else [source]

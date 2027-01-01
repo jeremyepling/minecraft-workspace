@@ -457,7 +457,7 @@ function branchFor(f){
 }
 const featureFor=b=>data.features.find(f=>b.mod===f.mod && b.branch===f.branch);
 const statusOf=f=>({active:'In progress',planned:'Planned',decision:'Decision',review:'Review',done:'Done'}[f.stage]);
-const scopeOf=f=>f.scope==='Iterate'?'26.3 Fabric':f.scope==='Full'?'All targets':null;
+const scopeOf=f=>f.scope==='Iterate'?'1.21.1 NeoForge':f.scope==='Full'?'All targets':null;
 const requestFor=f=>f.ask || (f.stage==='decision'?f.note:'') ||
    (f.stage==='review'?'Review the preview and give feedback.':'Decision requested');
 const badge=(value,style=value)=>text('span',value,'badge '+style);

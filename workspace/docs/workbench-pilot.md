@@ -4,13 +4,13 @@ Run `python -B tools/workbench.py queue projects` from the installed workspace, 
 
 | Project | Parallel checks | Separate evidence |
 | --- | --- | --- |
-| Block & Brush, Hammer, Frenchies, FloraFauna | 26.3 Fabric first, all targets, affected integrations | Changed gameplay scenarios and release approval |
-| Brine | Node tests and pack-client parity, 26.3 Fabric first, then all targets | Private host, lab, client behavior and synchronization |
+| Block & Brush, Hammer, Frenchies, FloraFauna | 1.21.1 NeoForge first, all targets, affected integrations | Changed gameplay scenarios and release approval |
+| Brine | Node tests and pack-client parity, 1.21.1 NeoForge first, then all targets | Private host, lab, client behavior and synchronization |
 | Riverside | Pack, quest book and guide navigation against the committed manifest and local guide revision | Actual Modrinth installation, world load, dedicated join and restart |
 | Modpack Toolkit | Python campaign, FTB, starter and pack tests against an isolated export | Mod availability, world load and deployment |
 | Quest Atlas | Relay unit tests, in-memory server tests, example compilation and navigation | Hosted UI, private deployment and actual game progress |
 | Minecraft Toolkit | Guarded offline library build | Consumer pins, downstream parity and gameplay |
-| Building Wands | Guarded offline 26.1.2 Fabric and NeoForge builds | Upstream checks, gameplay, playtest integration and delivery |
+| Building Wands | Guarded offline 1.21.1 NeoForge and 26.1.2 Fabric and NeoForge builds | Upstream checks, gameplay, playtest integration and delivery |
 | Workbench | Tracked tooling, build checks and shared dashboard | Installation, [UI delivery](dashboard.md) and snapshot freshness |
 
 Develop each change in a registered feature checkout. Clean primary checkouts can verify already-landed work. For Riverside, Quest Atlas, Modpack Toolkit and Minecraft Toolkit, main or a clean feature checkout works. Wands also supports playtest. Each of these five uses one project job, even if it runs several ordered checks. These jobs always use parallel submission and never produce standalone parity records. Fork branches retained for upstream work appear in branch inventory. Explicit tracking controls the active feature list.
@@ -60,7 +60,7 @@ python -B tools/workbench.py queue pilot $brush.id $dogs.id
 python -B tools/workbench.py queue pilot $brush.id $dogs.id --run
 ~~~
 
-Standalone submission pins the revision, checkout, target matrix, Java versions and JDK release files, Toolkit modules and revision, shared scripts, registry, Field Day recipe, affected integration keys, providers and planned assertions. It queues a 26.3 Fabric Iterate check before Full. A failed or interrupted first job blocks its dependent. Matching active pilot builds join. Only builds with matching recorded inputs qualify for pilot reuse. A fresh request cannot replace another active Full build.
+Standalone submission pins the revision, checkout, target matrix, Java versions and JDK release files, Toolkit modules and revision, shared scripts, registry, Field Day recipe, affected integration keys, providers and planned assertions. It queues a 1.21.1 NeoForge Iterate check before Full. A failed or interrupted first job blocks its dependent. Matching active pilot builds join. Only builds with matching recorded inputs qualify for pilot reuse. A fresh request cannot replace another active Full build.
 
 Only the named submissions dispatch. Earlier conflicting work keeps its place. Independent repositories can run in parallel. Full parity preserves every target. An unscoped `queue run` also finishes pending parallel submissions after their builds pass, including affected integrations. Inspect the whole queue before using it. Use scoped dispatch for retries or when another feature is active. A changed runner, base, provider, source or failed newer build prevents handoff. The queue keeps its [writer and recovery locks](decisions/007-workbench-scheduler.md). Checks retain the guarded launcher, private outputs, mouse protection and pack-only memory reservations.
 

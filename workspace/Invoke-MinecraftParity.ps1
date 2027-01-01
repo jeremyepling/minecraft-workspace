@@ -3,7 +3,7 @@
 .SYNOPSIS
 Validate registered mod target metadata and check one integration target or the full matrix.
 .PARAMETER Scope
-Iterate runs only 26.3 Fabric. Full (the default) checks every declared version and loader.
+Iterate runs only 1.21.1 NeoForge. Full (the default) checks every declared version and loader.
 Both run JUnit and assemble without changing profiles. brine also checks Node. Gameplay mods compile scripted clients.
 .PARAMETER Plan
 Return the planned checks for the selected scope without launching Gradle.

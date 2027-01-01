@@ -131,11 +131,11 @@ def applies(path, target, suite, mod, props):
 
 def feature_cases(spec, suite, changed, properties):
     """One representative runtime per affected boundary, respecting loader-specific sources."""
-    preferred = suite["featureTarget"]
+    preferred = ecosystem.ITERATION_TARGET
 
     def priority(target):
         game, loader = target.rsplit("-", 1)
-        return target != preferred, game != preferred.rsplit("-", 1)[0], loader != "fabric", target
+        return target != preferred, game != ecosystem.ITERATION_GAME, loader != ecosystem.ITERATION_LOADER, target
 
     targets = sorted(spec["targets"], key=priority)
     cases = {}

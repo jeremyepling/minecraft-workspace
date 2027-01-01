@@ -1,5 +1,6 @@
 {
   "schemaVersion": 1,
+  "iterationTarget": "1.21.1-neoforge",
   "testWorld": "worlds/field-day.json",
   "officialProviders": {
     "sodium": ["maven.modrinth:AANobbMI"],
@@ -41,7 +42,6 @@
     "mining-light-sodium": {"owner": "frenchies", "kind": "lights", "renderer": "sodium"},
     "companions": {
       "owner": "florafauna", "kind": "combined", "scenarios": ["companions", "shared-wheels"],
-      "featureTarget": "26.3-fabric",
       "featurePaths": {
         "shared-wheels": {
           "hammer": ["*Wheel*.java", "HammerKey.java", "KeyInputEvents.java", "*KeyMapping*.java", "*Keybind*.java", "test_hammer.ps1"],

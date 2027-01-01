@@ -27,8 +27,8 @@ a feature branch. Without it, the inventory looks for the latest attempt at
 the clean main revision for each target.
 
 ```powershell
-python -B tools/workbench_fixtures.py --mod builders-workshop --target 26.3-fabric
-python -B tools/workbench_fixtures.py --source $job --target 26.3-fabric --strict
+python -B tools/workbench_fixtures.py --mod builders-workshop --target 1.21.1-neoforge
+python -B tools/workbench_fixtures.py --source $job --target 1.21.1-neoforge --strict
 ```
 
 The inventory never launches Java, writes to history, extracts an archive

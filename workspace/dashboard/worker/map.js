@@ -49,7 +49,7 @@ function showNode(n){
  if(n.ci) rows.push(['GitHub CI',n.ci.state+' as of '+date(n.ci.observed*1000)]);
  if(release) rows.push(['Release',release.status+' · '+(release.version||'Version unknown')],['Blocked by',release.blocked.join(', ')],['Pending',release.pending.join(', ')]);
  if(['hammer','builders-workshop','frenchies','florafauna','brine'].includes(key)){
-   rows.push(['26.3 Fabric',n.profile==='Matches'?'Profile JAR matches tested bytes':n.profile==='Different'?'Profile JAR differs':'No verified profile match']);
+   rows.push(['1.21.1 NeoForge',n.profile==='Matches'?'Profile JAR matches tested bytes':n.profile==='Different'?'Profile JAR differs':'No verified profile match']);
  }
  if(key==='minecraft-workspace'){
    rows.push(['Dashboard',deliverySignal(n)[0]],['Hosted UI',isHosted?siteBuild:n.hosted||'Unknown'],

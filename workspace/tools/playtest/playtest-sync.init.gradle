@@ -19,6 +19,7 @@ def releaseFile = { p ->
 // Tying the handoff to the requested build tasks keeps a failed build out of the profiles.
 def profiles = System.getenv('PLAYTEST_PROFILES_DIR') ?: new File(System.getenv('APPDATA'), 'ModrinthApp/profiles').path
 def fabric263 = false
+def neo1211 = false
 def mainMod = null
 def singleMod = null
 def explicitRequest = gradle.startParameter.projectProperties['playtestRequestedAt']
@@ -33,6 +34,7 @@ gradle.settingsEvaluated { settings ->
     def owned = projects.find { it.kind == 'mod' && it.profiles &&
             dir.toPath().startsWith(new File(root, it.checkout).canonicalFile.parentFile.toPath()) }
     fabric263 = owned && new File(profiles, '26.3 Fabric/mods').isDirectory()
+    neo1211 = (owned || wandsCheckout) && new File(profiles, '1.21.1 NeoForge/mods').isDirectory()
     singleMod = wandsCheckout ? 'wands' : owned?.modId
     def mod = matched?.modId
     if (!mod) return
@@ -46,14 +48,16 @@ gradle.settingsEvaluated { settings ->
 }
 
 gradle.projectsEvaluated {
-    if (!mainMod) return
     def project = gradle.rootProject
-    def targets = ['26.1.2-fabric', '26.1.2-neoforge']
-    if (fabric263) targets.add('26.3-fabric')
-    if (mainMod == 'florafauna') {
+    def allProfiles = requested.contains('syncMainPlaytestProfiles')
+    def targets = allProfiles ? ['26.1.2-fabric', '26.1.2-neoforge'] : []
+    if (allProfiles && fabric263) targets.add('26.3-fabric')
+    if (neo1211) targets.add('1.21.1-neoforge')
+    if (singleMod == 'florafauna') {
         // NeoForge's data generator needs classes and initial resources to launch.
         // Reapply the project's own resource rules after it writes its generated assets.
-        targets.findAll { it.endsWith('-neoforge') }.each { target ->
+        targets.findAll { target -> target.endsWith('-neoforge') && (mainMod ||
+                gradle.startParameter.taskNames.any { it.startsWith(":${target}:") }) }.each { target ->
             def p = project.project(":$target")
             def resources = p.tasks.named('processResources').get()
             def original = resources.destinationDir.toPath()
@@ -69,6 +73,7 @@ gradle.projectsEvaluated {
             }
         }
     }
+    if (!mainMod || targets.empty) return
     def jars = targets.collect { target ->
         releaseFile(project.project(":$target"))
     }
@@ -84,8 +89,15 @@ gradle.projectsEvaluated {
         dependsOn builds
         project.allprojects.each { p -> mustRunAfter(p.tasks.matching { it.name == 'syncInstalledPlaytestModSet' }) }
         inputs.files(jars)
-        commandLine(['python', '-B', new File(scripts, 'sync_jar.py'), '--requested', requestedAt, '--main-profiles', mainMod, profiles] +
-                jars.collect { it.get().asFile })
+        def args = ['python', '-B', new File(scripts, 'sync_jar.py'), '--requested', requestedAt]
+        if (allProfiles) {
+            args += ['--main-profiles', mainMod, profiles]
+            if (neo1211) args += ['--neo1211', jars.last().get().asFile]
+            args += jars.take(neo1211 ? jars.size() - 1 : jars.size()).collect { it.get().asFile }
+        } else {
+            args += ['--single', mainMod, 'neoforge', jars.first().get().asFile, new File(profiles, '1.21.1 NeoForge')]
+        }
+        commandLine(args)
     }
     builds.each { it.finalizedBy(handoff) }
 }
@@ -95,7 +107,7 @@ gradle.afterProject { p, state ->
     if (wandsCheckout && !gradle.startParameter.projectProperties.containsKey('explicitWandsPlaytest')) return
     if (mainMod && !('assembleDevMods' in requested)) return
     def loader
-    if (p.name in ['26.1.2-fabric', '26.1.2-neoforge'] || (fabric263 && p.name == '26.3-fabric')) {
+    if ((singleMod && p.name == '1.21.1-neoforge') || p.name in ['26.1.2-fabric', '26.1.2-neoforge'] || (fabric263 && p.name == '26.3-fabric')) {
         loader = p.name.tokenize('-').last()
     } else if (p.findProperty('minecraft_version') == '26.1.2') {
         if (p.plugins.hasPlugin('net.neoforged.moddev')) loader = 'neoforge'
@@ -107,7 +119,8 @@ gradle.afterProject { p, state ->
     def artifactFile = releaseFile(p)
     def triggers = ['assemble', 'build', 'jar', artifact.name]
     if (p.plugins.hasPlugin('dev.isxander.modstitch.publishing')) triggers += 'shadowJar'
-    def profile = p.name == '26.3-fabric' ? '26.3 Fabric' : (loader == 'fabric' ? '26.1.2 Fabric' : '26.1.2 NeoForge')
+    def game = p.name in ['1.21.1-neoforge', '26.3-fabric'] ? p.name.tokenize('-').first() : '26.1.2'
+    def profile = game + (loader == 'fabric' ? ' Fabric' : ' NeoForge')
     def dest = new File(profiles, profile)
     def script = new File(scripts, 'sync_jar.py')
     def collection = p.tasks.findByName('assembleDevMods')

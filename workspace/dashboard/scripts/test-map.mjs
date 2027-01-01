@@ -33,6 +33,7 @@ d.querySelector('[data-key="riverside"]').click();
 assert.equal(d.querySelectorAll('.netLink').length,7);
 d.querySelector('.netLink').click();
 assert.equal(d.querySelector('#detail h2').textContent,'Hammer');
+assert.match(d.querySelector('#detail').textContent,/1\.21\.1 NeoForge/);
 d.querySelector('dialog').close();
 d.querySelector('#search').value='missing project';
 d.querySelector('#search').oninput();

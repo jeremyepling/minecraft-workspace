@@ -15,7 +15,7 @@ CHECKS = {
     "modpack-toolkit": ["campaign", "book", "items", "modrinth"],
     "riverside": ["pack", "knowledge", "guide-navigation"],
     "quest-atlas": ["relay", "server", "example", "navigation"],
-    "wands": ["26.1.2-fabric", "26.1.2-neoforge"],
+    "wands": [wb.ecosystem.ITERATION_TARGET, "26.1.2-fabric", "26.1.2-neoforge"],
     "minecraft-toolkit": ["library-build"],
 }
 GRADLE = {"wands", "minecraft-toolkit"}

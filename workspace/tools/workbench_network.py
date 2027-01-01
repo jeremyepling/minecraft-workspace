@@ -66,11 +66,11 @@ def github(workspace, repo, revision):
 
 def deployed(jar):
     name = jar.get("name", "")
-    if not re.fullmatch(r"[a-z0-9_.-]+-26\.3-fabric-[a-zA-Z0-9.+-]+\.jar", name):
+    if not re.fullmatch(r"[a-z0-9_.-]+-1\.21\.1-neoforge-[a-zA-Z0-9.+-]+\.jar", name):
         return None
     if not os.environ.get("APPDATA"):
         return None
-    file = Path(os.environ["APPDATA"]) / "ModrinthApp/profiles/26.3 Fabric/mods" / name
+    file = Path(os.environ["APPDATA"]) / "ModrinthApp/profiles/1.21.1 NeoForge/mods" / name
     try:
         with file.open("rb") as f:
             return "Matches" if hashlib.file_digest(f, "sha512").hexdigest() == jar["sha512"] else "Different"
@@ -162,7 +162,7 @@ def network(data, home):
         if checked:
             node["check"] = summary(checked)
             if checked["state"] == "PASS" and not dirty:
-                jar = checked.get("artifacts", {}).get("26.3-fabric")
+                jar = checked.get("artifacts", {}).get("1.21.1-neoforge")
                 if jar:
                     node["profile"] = deployed(jar)
     # A finished feature job leaves the active list even if it never matched main.

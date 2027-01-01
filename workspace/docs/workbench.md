@@ -189,7 +189,7 @@ When investigating a failure, check the referenced trace and compare nearby time
 
 For a modpack launch, both available RAM and free Windows commit must cover the reviewed reservation. While the pack runs, other checks respect that reservation without any extra margin. Workbench holds the full reservation until exit, even after the JVM allocates memory. Waiting jobs release checkout and desktop locks between attempts. A memory wait expires after 30 minutes by default. Use `-MemoryWaitSeconds` to change the timeout.
 
-Run from the installed workspace in PowerShell 7 with Python 3.11+, Git and JDK 25. Use the appropriate branch from `git worktree list`. The default is main and Iterate (26.3 Fabric). This example queues two independent builds. The Block & Brush world and Frenchies jar check start as soon as their respective builds pass. The world requires a matching closed standalone Field Day archive.
+Run from the installed workspace in PowerShell 7 with Python 3.11+, Git and JDK 25. Use the appropriate branch from `git worktree list`. The default is main and Iterate (1.21.1 NeoForge). This example queues two independent builds. The Block & Brush world and Frenchies jar check start as soon as their respective builds pass. The world requires a matching closed standalone Field Day archive.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -320,7 +320,7 @@ python -B tools/workbench.py integration-change frenchies --branch feature/examp
 
 The first command previews the diff against local main. The second runs that selection, retrying incomplete checks and reusing matching passes. Start with a clean, committed feature containing the latest main. Changes confined to documentation or the patch number skip integrations. Standalone parity, provider and lighting checks keep their own selection rules.
 
-For a feature, the [registry](../ecosystem.json) maps shared controls and integration files to the relevant scenario. Workbench prefers 26.3 Fabric for common inputs and chooses a matching runtime for loader or version adapters. Add a matching rule when introducing a new cross-mod boundary.
+For a feature, the [registry](../ecosystem.json) maps shared controls and integration files to the relevant scenario. Workbench prefers 1.21.1 NeoForge for common inputs and chooses a matching runtime for loader or version adapters. Add a matching rule when introducing a new cross-mod boundary.
 
 * A wheel input change tests Hammer and Block & Brush alone. The runner uses a verified two-mod [Field Day baseline](test-worlds.md) named `Base-<target>-<loader>-block_and_brush+hammer.zip`. Prepare that baseline if it is missing.
 * A change to the registered reload or compatibility paths checks the four mods together through save and rejoin. Explicitly paired features exercise both scenarios.
@@ -367,7 +367,7 @@ For Block & Brush, `python -B tools/workbench.py survival 26.3-neoforge --case b
 
 The read-only `minecraft_regression_planner` role follows [the planning skill](../skills/minecraft-regression-planning/SKILL.md). `regress` accepts a registered standalone mod and local branch. A feature compares with its merge base against local main. Clean main compares with its first parent. When a patch commit names its parent in `Minecraft-Patch-For`, the comparison includes that parent's change too. Dirty main compares with HEAD. Pass `--base <full-commit-sha>` for a direct comparison against another local commit. Include uncommitted and untracked changes when interpreting the result.
 
-Path rules suggest candidate fixtures, source files, assertions and gaps. Inspect unmapped changes, registry contracts and target-specific conditions before choosing checks. Iterate covers 26.3 Fabric. Full lists declared targets. A class on disk does not prove that it runs on every target. Use isolated GameTests for controlled setup, standalone [worlds](test-worlds.md) for saved scenarios and the minimum needed stations for an integration. Neither the planner nor the triage reader runs tests.
+Path rules suggest candidate fixtures, source files, assertions and gaps. Inspect unmapped changes, registry contracts and target-specific conditions before choosing checks. Iterate covers 1.21.1 NeoForge. Full lists declared targets. A class on disk does not prove that it runs on every target. Use isolated GameTests for controlled setup, standalone [worlds](test-worlds.md) for saved scenarios and the minimum needed stations for an integration. Neither the planner nor the triage reader runs tests.
 
 ### Sequence exploration
 

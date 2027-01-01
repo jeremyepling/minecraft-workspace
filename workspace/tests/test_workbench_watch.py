@@ -21,7 +21,7 @@ class WatchTest(unittest.TestCase):
         self.enterContext(patch.multiple(wb, HOME=home, DATA=data, DB=data / "history.sqlite3"))
         path = root / "hammer/main"
         path.mkdir(parents=True)
-        self.spec = dict(mod="hammer", checkout=str(path), revision="a"*40, targets=["26.3-fabric"],
+        self.spec = dict(mod="hammer", checkout=str(path), revision="a"*40, targets=["1.21.1-neoforge"],
                          kind="parity", resources=["checkout:hammer"], branch="main", dirty=None, scope="Full",
                          offline=False)
         self.build = self.enterContext(patch.object(queue, "build_spec",
@@ -56,6 +56,7 @@ class WatchTest(unittest.TestCase):
         self.assertEqual(self.diff.call_args.kwargs["base"], "b"*40)
         self.assertEqual(self.execute.call_count, len(watch.STEPS)+2)
         self.assertEqual(self.run_watch()["planned"], ["iterate","explore"])
+        self.assertEqual(self.run_watch()["targets"], ["1.21.1-neoforge"])
         self.assertEqual(self.run_watch(full=True)["completed"], watch.STEPS)
         self.assertEqual(self.execute.call_count, 2*len(watch.STEPS)+2)
 
@@ -63,7 +64,7 @@ class WatchTest(unittest.TestCase):
         for mod, path, expected in [
                 ("hammer","src/main/resources/assets/hammer/textures/item/hammer.png", ["iterate"]),
                 ("frenchies","src/main/java/Courier.java", ["iterate","endurance"]),
-                ("florafauna","src/main/java/StorageAnchor.java", ["iterate","explore","station","two-player"]),
+                ("florafauna","src/main/java/StorageAnchor.java", ["full","explore","station","two-player"]),
                 ("builders-workshop","src/main/java/UndoJournal.java", ["iterate","multiplayer"]),
                 ("hammer","versions/26.4.1-neoforge/gradle.properties", watch.STEPS),
                 ("frenchies","gradle/providers.json", watch.FRENCHIES)]:
@@ -128,7 +129,7 @@ class WatchTest(unittest.TestCase):
         tested = git("rev-parse", "HEAD")
         with wb.database() as con:
             wb.append(con, "parity", wb.now(), dict(self.spec, revision=tested), "test")
-            wb.append(con, "finish", wb.now(), dict(outcome="PASS", counts={"26.3-fabric":5}), "end-test")
+            wb.append(con, "finish", wb.now(), dict(outcome="PASS", counts={"1.21.1-neoforge":5}), "end-test")
         def commit(name):
             (root / name).write_text("change")
             git("add", ".")
@@ -151,6 +152,7 @@ class WatchTest(unittest.TestCase):
     def test_restart_needs_intact_cached_jar_even_when_revision_matches(self):
         import hashlib
         self.spec["modId"] = "hammer"
+        self.spec["targets"].append("26.3-fabric")
         (Path(self.spec["checkout"]) / "gradle.properties").write_text("mod_version=1.2.3")
         checksum = hashlib.sha512(b"jar").hexdigest()
         file = queue.artifact_path(checksum)
@@ -161,7 +163,7 @@ class WatchTest(unittest.TestCase):
             queue.save(con, queue.lookup(con, key), "PASS", artifacts={"26.3-fabric":
                        dict(name="hammer-26.3-fabric-1.2.3.jar", sha512=checksum)})
             wb.append(con, "parity", wb.now(), dict(self.spec, queueId=key), "test")
-            wb.append(con, "finish", wb.now(), dict(outcome="PASS", counts={"26.3-fabric":1}), "end-test")
+            wb.append(con, "finish", wb.now(), dict(outcome="PASS", counts={"1.21.1-neoforge":1, "26.3-fabric":1}), "end-test")
         self.assertEqual(watch.plan(self.spec, False)["reuse"]["id"], key)
         file.write_bytes(b"bad")
         self.assertNotIn("reuse", watch.plan(self.spec, False))

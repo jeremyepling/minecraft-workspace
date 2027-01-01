@@ -38,7 +38,7 @@ git clone https://github.com/jeremyepling/minecraft-workspace.git workspace-conf
 
 ## Iteration and release checks
 
-Use [the scope guide](workspace/docs/testing.md#choosing-a-check) to keep design iterations on 26.3 Fabric and complete a full port before merging. The [parity runner](workspace/Invoke-MinecraftParity.ps1) accepts `-Scope Iterate` or `-Scope Full` and defaults to Full. Add `-Plan` to list the tasks without starting Gradle.
+Use [the scope guide](workspace/docs/testing.md#choosing-a-check) to keep design iterations on 1.21.1 NeoForge and complete a full port before merging. The [parity runner](workspace/Invoke-MinecraftParity.ps1) accepts `-Scope Iterate` or `-Scope Full` and defaults to Full. Add `-Plan` to list the tasks without starting Gradle.
 
 ## Shared Java modules
 
@@ -60,7 +60,7 @@ Run `./workspace/tests/Test-PlaytestInput.ps1` in the configuration checkout to 
 
 Follow [Main patch and local builds](workspace/docs/release-management.md) to verify automatic version commits before packaging and to refresh local exports.
 
-Sync the four standalone mod main builds to **26.1.2 Fabric**, **26.1.2 NeoForge** and **26.3 Fabric** when installed. Wands and feature checkout handoffs stay on 26.1.2. Match enabled jars by mod ID. Use `<modid>-<minecraft>-<loader>-<version>.jar` for Hammer, Frenchies, Block & Brush and FloraFauna in profiles and exports. Keep the exact upstream build filename for Building Wands. Verify one enabled jar per ID and check its SHA-512 against the build.
+Use **1.21.1 NeoForge** for everyday testing, including Wands and the Brine pack client. Use a separate Modrinth instance named `1.21.1 NeoForge` with the same loader as Riverside. Only the verified pack updater delivers gameplay changes to Riverside. Use `-AllProfiles` to include the other installed targets. Match enabled jars by mod ID. Use `<modid>-<minecraft>-<loader>-<version>.jar` for Hammer, Frenchies, Block & Brush and FloraFauna in profiles and exports. Keep the exact upstream build filename for Building Wands. Verify one enabled jar per ID and check its SHA-512 against the build.
 
 ## Where to edit
 
@@ -105,7 +105,7 @@ The installer manages tracked paths and leaves other local files alone. Global p
 | [Release readiness](workspace/skills/minecraft-release-readiness/SKILL.md) | Inspect a pinned standalone release and its open checks. |
 | [Release marketing](workspace/skills/minecraft-release-marketing/SKILL.md) | Prepare README, release copy, gameplay clips and guide updates. |
 | [Model iteration](workspace/skills/minecraft-model-iteration/SKILL.md) | Fit Minecraft models, choose painted or raised details, apply Blockbench edits and compare gameplay views. |
-| [Playtest profile](workspace/skills/minecraft-playtest-profile/SKILL.md) | Package and verify local builds in the installed 26.1.2 Fabric and NeoForge profiles. Manage settings and refresh versioned pack exports. |
+| [Playtest profile](workspace/skills/minecraft-playtest-profile/SKILL.md) | Package and verify local builds in the 1.21.1 NeoForge test profile and other installed profiles. Manage settings and refresh versioned pack exports. |
 | [Release maintenance](workspace/skills/minecraft-release-maintenance/SKILL.md) | Verify version coverage and releases for the four standalone mods. |
 | [State lifecycle](workspace/skills/minecraft-state-lifecycle/SKILL.md) | Test a retained action across travel, interruption, owner changes and reloads. |
 | [Scenario authoring](workspace/skills/minecraft-scenario-authoring/SKILL.md) | Build or repair a repeatable GameTest, multiplayer, or scripted client fixture. |
@@ -141,6 +141,6 @@ Frenchies pins the [reusable build workflow](.github/workflows/ci.yml) by commit
 
 ## Private dashboard
 
-The [owner-only dashboard](workspace/docs/dashboard.md) built from this repository shows project connections in Map. Workbench reads the committed Riverside pins, queue results and available GitHub check records. Installation evidence compares the 26.3 Fabric jar to the checked artifact when both are available. A passing build alone does not prove deployment or gameplay.
+The [owner-only dashboard](workspace/docs/dashboard.md) built from this repository shows project connections in Map. Workbench reads the committed Riverside pins, queue results and available GitHub check records. Installation evidence compares the 1.21.1 NeoForge jar to the checked artifact when both are available. A passing build alone does not prove deployment or gameplay.
 
 From the installed workspace run `python -B tools/workbench_site.py --status` to compare both the hosted snapshot and the deployed dashboard build with this PC. The scheduled sync watches queue changes and rechecks deployment every five minutes. Keep credentials in Windows Credential Manager and the site restricted to its owner.

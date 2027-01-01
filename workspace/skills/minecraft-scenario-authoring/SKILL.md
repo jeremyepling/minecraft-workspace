@@ -35,6 +35,6 @@ Commit completed fixture changes. Follow the GitHub publishing in `C:/code/minec
 
 For a cross-mod change use [minecraft-ecosystem](../minecraft-ecosystem/SKILL.md) to check consumers and scenario coverage. The full FloraFauna development set includes Hammer, Frenchies and Block & Brush.
 
-Follow the [version parity scope](../minecraft-version-parity/SKILL.md) for standalone mods. Keep experiments on 26.3 Fabric. Send scope questions to the coordinator. For a full pass, trace the shared implementation and regression case across every declared target. Check loader registration, target overlays and generated resources for omissions.
+Follow the [version parity scope](../minecraft-version-parity/SKILL.md) for standalone mods. Keep experiments on 1.21.1 NeoForge. Send scope questions to the coordinator. For a full pass, trace the shared implementation and regression case across every declared target. Check loader registration, target overlays and generated resources for omissions.
 
 Give each scenario an unambiguous terminal marker tied to its assertion. Document a negative control that fails when the behavior is absent. See [merge and gameplay evidence](../../docs/verified-delivery.md).

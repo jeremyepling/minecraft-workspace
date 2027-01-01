@@ -5,7 +5,7 @@
 | Change | Evidence before merging |
 | --- | --- |
 | Routine | Run the relevant unit or project checks. Documentation needs no game launch. Shipped standalone changes still compile and run JUnit on every supported target. Translations need no gameplay trial. A pure helper listed in `workbench_policy.PURE` requires its named suite on every target. |
-| Substantial | Add focused gameplay and the affected provider or companion checks. Shared gameplay starts with 26.3 on both supported loaders. Loader-specific code and version adapters cover the runtimes they affect. Sensitive standalone changes require an independent review and gameplay across affected targets. |
+| Substantial | Add focused gameplay and the affected provider or companion checks. Shared gameplay starts with 1.21.1 on both supported loaders. Loader-specific code and version adapters cover the runtimes they affect. Sensitive standalone changes require an independent review and gameplay across affected targets. |
 | Release | Use the [release checks](release-readiness.md), including the full compatibility matrix, exact candidate, archived packages and independent review. A development merge cannot authorize a release. |
 
 Review changes involving save migrations, transfers, payment, networking, irreversible world edits or broad ports. Workbench flags known operations and broad production changes. Exercise judgment about any missed by the planner. An ownership suggestion is advisory. Document a useful decision when appropriate. A recorded blocker must be resolved.
@@ -40,7 +40,7 @@ and companion mods.
 ```powershell
 python -B tools/workbench.py gameplay preview hammer --branch feature/example
 python -B tools/workbench.py integration-change hammer --branch feature/example
-python -B tools/workbench.py fixtures --mod hammer --target 26.3-fabric
+python -B tools/workbench.py fixtures --mod hammer --target 1.21.1-neoforge
 ```
 
 For each applicable target, start a check on the committed tip before launching
@@ -49,7 +49,7 @@ launcher for the test itself. If a scenario fails, record the failure even when
 a previous attempt passed. Use the same scenario name on a retry.
 
 ```powershell
-$case = python -B tools/workbench.py gameplay begin hammer --branch feature/example --target 26.3-fabric --scenario cross-dimension --owner minecraft_playtester | ConvertFrom-Json
+$case = python -B tools/workbench.py gameplay begin hammer --branch feature/example --target 1.21.1-neoforge --scenario cross-dimension --owner minecraft_playtester | ConvertFrom-Json
 # Run the approved case in its private world via Invoke-MinecraftCheck.ps1.
 # Check the process exit, loaded versions, assertion and final result first.
 python -B tools/workbench.py gameplay finish $case.id pass --evidence $freshLog --marker $exactSuccessLine

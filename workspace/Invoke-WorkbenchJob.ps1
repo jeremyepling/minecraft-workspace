@@ -18,7 +18,8 @@ try {
                 & "$PSScriptRoot/Invoke-MinecraftCheck.ps1" -JobId $Id -Kind Build -Checkout $spec.checkout -GradleTarget $javaTargets -Run {
                     & python -B $entry $Id start $workbenchLockMilliseconds
                     [string[]]$tasks = if ($spec.mod -eq 'wands') {
-                        ':26.1.2-fabric:build', ':26.1.2-neoforge:build', '--configure-on-demand'
+                        foreach ($target in $spec.targets) { ":${target}:build" }
+                        '--configure-on-demand'
                     } else { 'build' }
                     & ./gradlew.bat @tasks --offline --console=plain -PskipPlaytestSync
                     if ($LASTEXITCODE) { throw 'Project build failed' }

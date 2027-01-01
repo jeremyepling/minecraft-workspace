@@ -6,7 +6,7 @@ param(
     [Parameter(ParameterSetName = 'Mod')][ValidatePattern('^feature/[^ ]+$')][string]$MergeFrom,
     [Parameter(Mandatory, ParameterSetName = 'Checkout')][string]$Checkout,
     [ValidateSet('both', 'fabric', 'neoforge')][string]$Loader,
-    [ValidateSet('26.3', '26.1.2')][string]$Target,
+    [ValidateSet('1.21.1', '26.3', '26.1.2')][string]$Target,
     [switch]$AllProfiles,
     [switch]$RegisteredOnly,
     [Parameter(ParameterSetName = 'Mod')][hashtable]$Deployment,
@@ -24,13 +24,13 @@ if ($RegisteredOnly -and ($Mod -ne 'brine' -or $Loader -or $Target -or $AllProfi
 }
 if ($AllProfiles -and ($Loader -or $Target)) { throw 'Use -AllProfiles alone or specify a target and loader.' }
 if ($MergeFrom -and ($Mod -eq 'all' -or $Mod -eq 'wands' -or $AllProfiles -or $Target -or $Loader)) {
-    throw 'Use -MergeFrom with a single standalone mod and the default 26.3 Fabric target.'
+    throw 'Use -MergeFrom with a single standalone mod and the default 1.21.1 NeoForge target.'
 }
 if ($Mod -eq 'all') {
     $options = @{} + $PSBoundParameters
     $options.Remove('Mod')
     foreach ($name in $enrolled.key) {
-        if ($name -eq 'wands' -and !$AllProfiles -and (!$Target -or $Target -eq '26.3') -and (!$Loader -or $Loader -eq 'fabric')) { continue }
+        if ($name -eq 'wands' -and !$AllProfiles -and ($Target -eq '26.3' -or (!$Target -and $Loader -eq 'fabric'))) { continue }
         & $PSCommandPath $name @options
     }
     return
@@ -45,6 +45,13 @@ $project = $enrolled | Where-Object { $Checkout -eq [IO.Path]::GetFullPath((Join
 if ($project -and (git -C $Checkout branch --show-current) -ne $project.branch) {
     throw "Profile checkout $Checkout must be on $($project.branch)."
 }
+if ($AllProfiles -and !$project) { throw 'Use the registered main or playtest checkout for -AllProfiles.' }
+# Match Riverside's version in an independent Modrinth instance. Never resolve by game version alone.
+if (!$AllProfiles -and !$RegisteredOnly) {
+    if (!$Target) { $Target = if ($Loader -eq 'fabric') { '26.3' } elseif ($Loader -eq 'both') { '26.1.2' } else { '1.21.1' } }
+    if (!$Loader) { $Loader = if ($Target -eq '1.21.1') { 'neoforge' } else { 'fabric' } }
+    if ($Target -eq '1.21.1' -and $Loader -ne 'neoforge') { throw 'The managed 1.21.1 playtest profile uses NeoForge.' }
+}
 if ($project.kind -eq 'client' -or (!$project -and (Test-Path -LiteralPath "$Checkout/scripts/Build-PackClient.ps1" -PathType Leaf))) {
     if ($MergeFrom) { throw 'Merge the verified brine revision separately before updating its profiles.' }
     $targets = if ($RegisteredOnly) {
@@ -57,8 +64,6 @@ if ($project.kind -eq 'client' -or (!$project -and (Test-Path -LiteralPath "$Che
             @{ Game = '26.3'; Loader = 'neoforge'; Export = '26.3 NeoForge' }
         }
     } else {
-        if (!$Loader) { $Loader = 'fabric' }
-        if (!$Target) { $Target = if ($Loader -eq 'fabric') { '26.3' } else { '26.1.2' } }
         $loaders = if ($Loader -eq 'both') { 'fabric', 'neoforge' } else { $Loader }
         foreach ($platform in $loaders) {
             if ($Target -eq '26.3' -and $platform -eq 'neoforge') { throw 'No managed 26.3 NeoForge profile.' }
@@ -184,11 +189,9 @@ if ($project.kind -eq 'client' -or (!$project -and (Test-Path -LiteralPath "$Che
     return
 }
 $wands = $Checkout.StartsWith((Join-Path $root 'wands') + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)
-if ($AllProfiles -and !$project) { throw 'Use the registered main or playtest checkout for -AllProfiles.' }
-if (!$Loader) { $Loader = if ($wands) { 'both' } else { 'fabric' } }
-if (!$Target) { $Target = if ($wands -or $Loader -ne 'fabric') { '26.1.2' } else { '26.3' } }
+if ($AllProfiles) { $Target = '1.21.1' }
 if ($Target -eq '26.3' -and ($wands -or $Loader -ne 'fabric')) { throw '26.3 handoff supports Fabric for standalone mods only.' }
-[string[]]$tasks = if ($AllProfiles -or ($wands -and $project -and $Loader -eq 'both')) {
+[string[]]$tasks = if ($AllProfiles) {
     ':syncMainPlaytestProfiles'
 } else {
     $loaders = if ($Loader -eq 'both') { 'fabric', 'neoforge' } else { $Loader }
@@ -199,7 +202,7 @@ if ($Target -eq '26.3' -and ($wands -or $Loader -ne 'fabric')) { throw '26.3 han
         }
         ":${version}:assemble"
     }
-    if ($wands) { '-PexplicitWandsPlaytest' }
+    if ($wands) { '-PexplicitWandsPlaytest'; '--configure-on-demand' }
 }
 Write-Host "Building $Checkout $tasks"
 if ($DryRun) { return }

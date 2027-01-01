@@ -6,8 +6,8 @@ Record a revision-specific result around an existing guarded, self-checking comm
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Scenario,
-    [string]$Target='26.3',
-    [ValidateSet('fabric','neoforge')][string]$Loader='fabric',
+    [string]$Target='1.21.1',
+    [ValidateSet('fabric','neoforge')][string]$Loader='neoforge',
     [Parameter(Mandatory)][scriptblock]$Run
 )
 $ErrorActionPreference='Stop'

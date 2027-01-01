@@ -90,7 +90,7 @@ class EcosystemTest(unittest.TestCase):
             full = [f":{target}:{task}" for target in targets for task in tasks]
             self.assertCountEqual(plan(), full)
             self.assertCountEqual(plan("-Scope", "Full"), full)
-            self.assertCountEqual(plan("-Scope", "Iterate"), [f":26.3-fabric:{task}" for task in tasks])
+            self.assertCountEqual(plan("-Scope", "Iterate"), [f":1.21.1-neoforge:{task}" for task in tasks])
 
     def test_parity_checks_both_loaders_and_independent_manifests(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -117,6 +117,7 @@ class EcosystemTest(unittest.TestCase):
                 return {row["check"] for row in ecosystem.installed(
                     Path(folder), self.projects, Path(folder), loader, target)}
             owned = {"installed/" + p["modId"] for p in self.projects.values() if p["kind"] in {"mod", "client"}}
+            self.assertEqual(checks("1.21.1", "neoforge"), owned | {"installed/wands"})
             self.assertEqual(checks("26.3", "fabric"), owned)
             self.assertEqual(checks("26.1.2", "neoforge"), owned | {"installed/wands"})
             with self.assertRaises(ValueError):

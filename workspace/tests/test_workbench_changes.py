@@ -192,7 +192,7 @@ class ChangeTests(unittest.TestCase):
         write(self.feature, "versions/26.3-neoforge/target/main/java/HammerKey.java")
         self.assertEqual(self.select(), {("companions", "26.3-neoforge")})
         write(self.feature, "src/fabric/java/WheelContent.java")
-        self.assertEqual(self.select(), {("companions", "26.3-fabric"), ("companions", "26.3-neoforge")})
+        self.assertEqual(self.select(), {("companions", "1.21.1-fabric"), ("companions", "26.3-neoforge")})
         write(self.feature, "src/main/java/Tool.java")
         self.assertEqual(len(self.select()), 2)
 
@@ -205,7 +205,7 @@ class ChangeTests(unittest.TestCase):
         _, specs, _, rows = changes.plan(self.mod, self.branch)
         self.assertEqual(set(specs), {"hammer", "builders-workshop"})
         self.assertEqual([(r["target"], r["required"]) for r in rows],
-                         [("26.3-fabric", ["shared-wheels"])])
+                         [("1.21.1-neoforge", ["shared-wheels"])])
         self.assertEqual(set(rows[0]["loaded"]), {"hammer", "block_and_brush"})
         command = checks.command(rows[0], {m:Path(s["checkout"]) for m,s in specs.items()},
                                  self.root / "result.json", False)
@@ -515,7 +515,7 @@ class ChangeTests(unittest.TestCase):
         write(self.feature, "src/main/java/Tool.java")
         commit(self.feature)
         plan = gate.preview("hammer", self.branch)
-        self.assertEqual(plan["gameplayTargets"], ["26.3-fabric", "26.3-neoforge"])
+        self.assertEqual(plan["gameplayTargets"], ["1.21.1-fabric", "1.21.1-neoforge"])
         self.assertEqual(plan["review"], [])
         write(self.feature, "src/main/java/Tool.java", "stack.shrink(1);")
         commit(self.feature)

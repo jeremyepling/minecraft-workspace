@@ -145,7 +145,11 @@ def select_steps(mod, paths):
             steps.append("multiplayer")
         if persistent or station:
             steps.extend(["station","two-player"])
-    return steps, "26.3 Fabric plus matching headless cases"
+    if "station" in steps:
+        # The restart adapters consume a pinned 26.3 Fabric jar from this very job.
+        steps[0] = "full"
+        return steps, "Station restarts require a separate 26.3 Fabric runtime in the Full build"
+    return steps, f"{wb.ecosystem.ITERATION_TARGET} plus matching headless cases"
 
 
 def plan(spec, retry, full=False):
@@ -198,7 +202,7 @@ def plan(spec, retry, full=False):
     if needs_cases and "explore" not in item["planned"]:
         item["planned"].insert(1, "explore")
     if item["planned"][0] == "iterate":
-        item["targets"] = ["26.3-fabric"]
+        item["targets"] = wb.ecosystem.scoped_targets(spec["targets"], "Iterate")
     if not full and not retry and not previous:
         reuse_build(item, spec)
     item["gaps"] = list(diff["gaps"])

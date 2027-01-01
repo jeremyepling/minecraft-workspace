@@ -1,7 +1,7 @@
 #Requires -Version 7
 param(
-    [string]$Target = '26.3',
-    [ValidateSet('fabric','neoforge')][string]$Loader = 'fabric',
+    [string]$Target = '1.21.1',
+    [ValidateSet('fabric','neoforge')][string]$Loader = 'neoforge',
     [switch]$Profiles
 )
 $ErrorActionPreference = 'Stop'

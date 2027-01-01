@@ -142,7 +142,7 @@ def suggestions(data, projects=None):
             yield issue(0, "Inspect failed parity", "Review the latest attempt before retrying.",
                         CLI+"triage --mod "+mod, jobs[0]["id"] if jobs else None)
         elif missing or not source:
-            scope = "Full" if missing or full_archive else "Iterate"
+            scope = "Full" if missing or full_archive or TARGET != wb.ecosystem.ITERATION_TARGET else "Iterate"
             yield issue(2, "Prepare a pinned build", f"{len(missing)} targets lack a pass." if missing
                         else "Full archive verification failed." if full_archive else "No pinned 26.3 Fabric artifact.",
                         CLI+f"queue add {mod} --scope {scope}")

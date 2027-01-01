@@ -103,8 +103,7 @@ def parity_spec(project, mod, branch, scope, offline, path):
     issues = ecosystem.parity_issues(path, targets, ecosystem.supported_games())
     if issues:
         raise ValueError(", ".join(issues))
-    if scope == "Iterate":
-        targets = ["26.3-fabric"]
+    targets = ecosystem.scoped_targets(targets, scope)
     revision = ecosystem.git(path, "rev-parse", "HEAD")
     # Include local iteration edits without retaining their contents in the queue.
     dirty = None
@@ -666,7 +665,7 @@ def main(argv):
         action = sub.add_parser(name)
         action.add_argument("id")
         if name in ("verify", "prepare"):
-            action.add_argument("--target", default="26.3-fabric")
+            action.add_argument("--target", default=ecosystem.ITERATION_TARGET)
         if name == "retry":
             action.add_argument("--source", help="Replacement build ID for a blocked consumer")
     for name in ("list", "run", "recover"):

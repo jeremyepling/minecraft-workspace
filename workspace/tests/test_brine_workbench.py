@@ -68,7 +68,7 @@ if (Test-BrineClients $enrolled.Keys) { throw 'changed auto client' }
         with patch.object(wb, "HOME", self.checkout.parent / "workspace"), patch.object(wb, "catalog",
                 return_value=({"brine": dict(key="brine", kind="client", modId="brine", profiles=True,
                                              targets=targets, checkout="brine")}, [])), patch("workbench_ownership.review"):
-            self.assertEqual(wb.plan("brine", "Iterate")["targets"], ["26.3-fabric"])
+            self.assertEqual(wb.plan("brine", "Iterate")["targets"], ["1.21.1-neoforge"])
             tasks = wb.plan("brine", "Full")["tasks"]
             self.assertEqual(sum("Build-PackClient" in task for task in tasks), len(targets))
             self.assertEqual(sum("node " in task for task in tasks), 1)

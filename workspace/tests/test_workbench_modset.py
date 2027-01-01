@@ -44,6 +44,7 @@ class Staging(unittest.TestCase):
             mod_id = "block_and_brush" if name == "builders-workshop" else name
             write(path, "gradle.properties", f"mod_id={mod_id}\nmod_version=1\n")
             write(path, "versions/26.3-fabric/gradle.properties", "minecraft_version=26.3\n")
+            write(path, "versions/1.21.1-neoforge/gradle.properties", "minecraft_version=1.21.1\n")
 
     def test_direct_script_keeps_dirty_inputs_and_archives_private_logs(self):
         write(self.core, ".gitignore", "*.log\n")
@@ -87,7 +88,7 @@ Set-Content "$PSScriptRoot/guard.out" $GradleTarget
 """)
         subprocess.run(["pwsh", "-NoProfile", "-File", str(self.home / "Invoke-ModSet.ps1"),
                         "-Task", "rungametestserver", "-Offline", "-GameTestFilter", "sample"], check=True)
-        self.assertEqual((self.home / "guard.out").read_text().strip(), "26.3-fabric")
+        self.assertEqual((self.home / "guard.out").read_text().strip(), "1.21.1-neoforge")
         self.assertFalse(list(self.root.glob("*/worktrees/wb-*")))
 
     def test_cached_wheel_requires_latest_matching_clean_pass(self):

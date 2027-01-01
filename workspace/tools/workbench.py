@@ -151,7 +151,7 @@ def plan(mod, scope):
     if issues:
         raise ValueError(", ".join(issues))
     impact = ecosystem.impact(projects, contracts, mod, None)
-    targets = ["26.3-fabric"] if scope == "Iterate" else info["targets"]
+    targets = ecosystem.scoped_targets(info["targets"], scope)
     import workbench_java
     return dict(mod=mod, scope=scope, targets=targets, partners=impact["partners"],
                 gradleJava=workbench_java.GRADLE, gameJava=workbench_java.requirements(targets),

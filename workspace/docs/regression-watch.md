@@ -19,7 +19,7 @@ The first run establishes a baseline for each standalone mod. Later runs compare
 
 The automatic watch looks for the latest clean passing parity run covering the requested targets. It compares Git trees with renames disabled, including deletions. Only root Markdown and reStructuredText, supported documentation and media under docs, and YAML directly in .github/workflows may differ between a parity receipt and the requested tree. Changed Gradle properties prevent cross-revision parity reuse. A newer failure, interrupted attempt, missing JUnit counts or conflicting pending job prevents reuse. The preview's `reuse` field names the source parity ID and commit. No new parity pass or release artifact is recorded.
 
-A restart also requires a matching main queue job with the exact build specification and intact 26.3 Fabric jar. Other gameplay steps still run. Explicit `--full` and `--retry` requests bypass automatic parity selection when scheduling a new attempt. The existing rule for a completed full watch on the same commit still applies.
+A restart selects Full parity because its private server needs the 26.3 Fabric build. It also requires a matching main queue job with the exact build specification and intact 26.3 Fabric jar. Other gameplay steps still run. Explicit `--full` and `--retry` requests bypass automatic parity selection when scheduling a new attempt. The existing rule for a completed full watch on the same commit still applies.
 
 Installing a new [permanent regression](regression-cases.md) schedules its mod's exploration even on unchanged main. When only the cases changed, the watch reuses previous coverage and runs exploration alone. A case failure stops that mod before random inputs run. Its receipt is separate from seeded results.
 
@@ -31,7 +31,7 @@ The headless watch checks committed local main revisions when explicitly invoked
 | --- | --- |
 | Same revision | Return the prior attempt. Failed or interrupted attempts need inspection and explicit retry. |
 | Only documentation, guide media, workflow YAML or a mod version increment | Record inheritance without a Gradle launch. No new release evidence is created. |
-| Ordinary source, texture or resource change | 26.3 Fabric JUnit, assembly and fixture compilation. Flag unmatched paths and unexecuted client cases for review. |
+| Ordinary source, texture or resource change | 1.21.1 NeoForge JUnit, assembly and fixture compilation. Flag unmatched paths and unexecuted client cases for review. |
 | Controls, pickup, brush or transfer behavior | Add the matching generated-action check where registered. |
 | Ownership, saves, tool modes, storage or deliveries | Add applicable live multiplayer, station and two-player restarts, or Frenchies endurance. |
 | Initial baseline, Gradle, target, provider or NeoForge-specific inputs, or explicit `--full` | Use the full suite below. A completed full attempt at the same revision is reused. |

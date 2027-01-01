@@ -32,7 +32,7 @@ A running personal profile stays untouched. The next scheduled check rereads enr
 
 ## Profile boundaries
 
-`./Build-PlaytestMod.ps1 brine` updates 26.3 Fabric. `-AllProfiles` also updates 26.1.2 Fabric and NeoForge, registered profiles including Riverside, and matching existing test exports. A [separate watcher](decisions/015-riverside-updates.md) promotes verified releases of the four gameplay mods into Riverside. The [repair handoff](decisions/014-riverside-repair.md) keeps a profile-specific copy of each installed local build.
+`./Build-PlaytestMod.ps1 brine` updates 1.21.1 NeoForge. `-AllProfiles` also updates 26.3 Fabric, 26.1.2 Fabric and NeoForge, registered profiles including Riverside, and matching existing test exports. A [separate watcher](decisions/015-riverside-updates.md) promotes verified releases of the four gameplay mods into Riverside. The [repair handoff](decisions/014-riverside-repair.md) keeps a profile-specific copy of each installed local build.
 
 The deployment helper snapshots the Windows speech, item and Codex scripts privately. Only the jar goes into client overrides. Local settings stay in the Brine checkout under `local/pack-voice`. An export on another PC requires a separately configured host. A pack with no matching host cannot execute repository operations. The voice host uses a foreground Java process and a fresh in-world session. A request to give items is checked again by the integrated server.
 
@@ -48,7 +48,7 @@ From the installed workspace use the same commands as the gameplay mods.
     python -B tools/workbench.py regress brine --branch feature/example --scope Full
     ./Invoke-MinecraftParity.ps1 -Checkout ../brine-worktrees/example -Scope Full
 
-Use the normal track, workflow, queue, notes and metrics commands with the key brine. The main checkout lives at ../brine. Workbench discovers targets from pack-client/shared.gradle, checks the shared version contract and invokes the mod's own build script. A Full check runs the Node tests once, then verifies JUnit, package manifests, entry points and version metadata on eight targets. Iterate uses 26.3 Fabric. The queue pins revisions and caches verified jars. Client checks need a separate receipt. The context fixture in scripts/check-pack-context.py targets 1.21.1 NeoForge. Report other gameplay targets as unverified unless exercised.
+Use the normal track, workflow, queue, notes and metrics commands with the key brine. The main checkout lives at ../brine. Workbench discovers targets from pack-client/shared.gradle, checks the shared version contract and invokes the mod's own build script. A Full check runs the Node tests once, then verifies JUnit, package manifests, entry points and version metadata on eight targets. Iterate uses 1.21.1 NeoForge. The queue pins revisions and caches verified jars. Client checks need a separate receipt. The context fixture in scripts/check-pack-context.py targets 1.21.1 NeoForge. Report other gameplay targets as unverified unless exercised.
 
 Old feature receipts remain searchable. Close Minecraft before switching Brine hosts. Preserve local/ and the per-user .brine journal. Install the renamed tasks after the published checkout is in place. Check the new host and profile receipts before retiring old tasks. The backup jars must stay outside mods folders.
 

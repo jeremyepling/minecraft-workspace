@@ -9,4 +9,4 @@ For retained actions, use [minecraft-state-lifecycle](../minecraft-state-lifecyc
 
 Keep the target matrix and owning station adapters aligned when a provider boundary changes. Follow the [Field Day workflow](C:/code/minecraft/workspace/docs/test-worlds.md).
 
-Follow the [version parity scope](../minecraft-version-parity/SKILL.md) for standalone mods. Keep experiments on 26.3 Fabric. Send scope questions to the coordinator. For a full pass, trace the shared implementation and regression case across every declared target. Check loader registration, target overlays and generated resources for omissions.
+Follow the [version parity scope](../minecraft-version-parity/SKILL.md) for standalone mods. Keep experiments on 1.21.1 NeoForge. Send scope questions to the coordinator. For a full pass, trace the shared implementation and regression case across every declared target. Check loader registration, target overlays and generated resources for omissions.

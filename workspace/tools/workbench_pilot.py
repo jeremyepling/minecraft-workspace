@@ -16,7 +16,7 @@ from workbench_evidence import lookup
 
 
 MODS = frozenset(analysis.RULES)
-FAST = "26.3-fabric"
+FAST = wb.ecosystem.ITERATION_TARGET
 
 
 def identity(inputs):
