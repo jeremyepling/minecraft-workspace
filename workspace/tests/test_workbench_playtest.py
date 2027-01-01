@@ -261,7 +261,21 @@ class Playtest(unittest.TestCase):
         with closing(sqlite3.connect(self.db)) as db:
             titles = dict(db.execute("SELECT path,name FROM instances"))
         self.assertEqual(titles[self.profile.name], "Integration Preview")
-        self.assertTrue(titles[world.parent.parent.name].startswith("Feature Playtest"))
+        folder = world.parent.parent.name
+        self.assertTrue(titles[folder].startswith("Feature Playtest"))
+        old_title = "Block & Brush Workshop · Review " + folder.split("-")[-1][:8]
+        with closing(sqlite3.connect(self.db)) as db, db:
+            db.execute("UPDATE instances SET name=? WHERE path=?", (old_title, folder))
+        self.busy.side_effect = lambda profile: profile == world.parent.parent
+        self.assertIn("busy", preview.migrate_titles(True))
+        with closing(sqlite3.connect(self.db)) as db:
+            self.assertEqual(db.execute("SELECT name FROM instances WHERE path=?", (folder,)).fetchone()[0], old_title)
+        self.busy.side_effect = None
+        self.assertIsNone(preview.migrate_titles(False))
+        self.assertFalse((pt.wb.DATA / "integration-preview-rename.pending").exists())
+        with closing(sqlite3.connect(self.db)) as db:
+            self.assertEqual(db.execute("SELECT name FROM instances WHERE path=?", (folder,)).fetchone()[0], titles[folder])
+        self.assertEqual(pt.open_review(uri, launch=False), world)
         self.assertEqual(titles["Riverside"], "Riverside Industrial Company")
 
     def test_launch_checkpoint_and_repair_preserve_user_choices_and_world(self):

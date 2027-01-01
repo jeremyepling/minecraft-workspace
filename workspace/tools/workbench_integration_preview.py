@@ -82,7 +82,7 @@ def latest(project, revision):
                     return None  # Direct checks without a sealed archive need one queued verification.
                 require(set(spec["counts"]) == set(spec["targets"]), "Unexpected test receipt")
                 job["spec"] = dict(spec, kind="parity", modId=project["modId"], dirty=None)
-            if key == "wands" and job["state"] == "PASS" and "artifacts" not in job:
+            if key == "wands" and job["state"] == "PASS" and not job.get("artifacts"):
                 # Older project checks only attested task completion.
                 return None
             return job
@@ -289,6 +289,22 @@ def rename_isolated():
                                 (title, key, profile.name, old)).rowcount == 1, profiles.UNSAFE)
 
 
+def migrate_titles(requested):
+    # An interrupted one-time rename should not strand a running Feature Playtest
+    # or block verified updates to the independent shared instance.
+    pending = wb.DATA / "integration-preview-rename.pending"
+    if requested:
+        jars.write_marker(pending, "1")
+    if not pending.exists():
+        return
+    try:
+        rename()
+        rename_isolated()
+        pending.unlink()
+    except ERRORS as exc:
+        return str(exc)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
@@ -297,15 +313,13 @@ def main():
     mode.add_argument("--rename", action="store_true")
     parser.add_argument("--mod", choices=PROJECTS)
     args = parser.parse_args()
-    if args.rename:
-        rename()
-        rename_isolated()
     apply = args.apply or args.scheduled
     results = {}
     with queue.exclusive(wb.DATA / "integration-preview.lock") as owner:
         if not owner:
             print("Integration Preview upkeep already running")
             return
+        waiting = migrate_titles(args.rename) if args.rename or args.scheduled else None
         try:
             _, title, loader = idle()
         except ERRORS as exc:
@@ -321,11 +335,14 @@ def main():
                 results[key] = reconcile(key, apply=apply, verify=verify)
             except ERRORS as exc:
                 results[key] = dict(result="deferred", reason=str(exc))
-        text = json.dumps(dict(profile=title, loader=loader, projects=results), indent=2)
+        report = dict(profile=title, loader=loader, projects=results)
+        if waiting:
+            report["renameDeferred"] = waiting
+        text = json.dumps(report, indent=2)
         print(text)
         if args.scheduled:
             jars.write_marker(wb.DATA / "integration-preview.json", text)
-    if any(row["result"] == "deferred" for row in results.values()):
+    if waiting or any(row["result"] == "deferred" for row in results.values()):
         raise SystemExit(75)
 
 

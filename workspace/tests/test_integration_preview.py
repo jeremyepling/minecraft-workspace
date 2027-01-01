@@ -82,6 +82,35 @@ class IntegrationPreview(unittest.TestCase):
             read.side_effect = None
             self.assertEqual(preview.reconcile("hammer", apply=True)["result"], "updated")
 
+    def test_locked_jar_gets_no_detached_worker_and_next_run_reselects(self):
+        with patch.object(preview, "candidate", return_value=self.build) as selected:
+            with patch.object(jars, "install", side_effect=PermissionError("locked")):
+                with self.assertRaises(PermissionError):
+                    preview.reconcile("hammer", apply=True)
+            self.assertEqual(self.old.read_bytes(), self.before)
+            self.assertFalse(list(self.receipts.glob("*.pending.*")))
+            self.jar(self.source, extra="superseding build")
+            selected.return_value = replace(self.build, digest=jars.digest(self.source))
+            self.assertEqual(preview.reconcile("hammer", apply=True)["result"], "updated")
+            self.assertEqual(self.old.read_bytes(), self.source.read_bytes())
+
+    def test_dirty_changed_branch_and_unpublished_checkout_refused(self):
+        project = preview.PROJECTS["hammer"]
+        root = self.root / project["checkout"]
+        root.mkdir(parents=True)
+        origin = f"https://github.com/{project['repository']}.git".encode()
+        oid = b"a"*40
+        status = b"# branch.oid " + oid + b"\n# branch.head main"
+        with patch.object(preview.wb, "HOME", self.root / "workspace"), \
+                patch.object(preview.subprocess, "check_output") as git:
+            for bad in (status + b"\n? dirty", status.replace(b"main", b"feature/x"),
+                        status.replace(oid, b"b"*40)):
+                git.side_effect = [oid, origin, bad]
+                with self.assertRaisesRegex(ValueError, "clean published"):
+                    preview.head(project)
+            git.side_effect = [oid, origin, status]
+            self.assertEqual(preview.head(project), (root, oid.decode()))
+
     def test_wrong_id_target_loader_and_hash(self):
         for mod, game in (("other", "1.21.1"), ("hammer", "26.3"), ("hammer", "1.21.1")):
             self.jar(self.source, mod, game)

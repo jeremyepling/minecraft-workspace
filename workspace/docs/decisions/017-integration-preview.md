@@ -4,7 +4,7 @@
 
 ## Setup and operation
 
-From the installed workspace, close the game and run the following commands. The one-time rename checks launcher identity and updates only generated display names. It keeps paths, IDs, launcher preferences, worlds and settings.
+From the installed workspace, close the game and run the following commands. The one-time rename checks launcher identity and updates only generated display names. It keeps paths, IDs, launcher preferences, worlds and settings. If a managed instance is busy, scheduled upkeep retries the pending rename when idle.
 
 ```powershell
 python -B tools/workbench_integration_preview.py --rename
