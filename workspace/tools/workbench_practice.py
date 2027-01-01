@@ -69,6 +69,7 @@ def visit(row, *, launch=False, archive=None):
     mod_id = context(row)
     with profiles.db() as con:
         profile, key = profiles.instance(con, row)
+        profiles.check_options(con, key)
     with sync_jar.profile_lock(profile), ExitStack() as held:
         pending = profiles.idle(profile)
         profiles.check_jars(profile, {row["jar"]: row["digest"]}, "sha512", held)

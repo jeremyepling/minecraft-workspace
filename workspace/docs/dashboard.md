@@ -38,6 +38,8 @@ python -B tools/workbench_playtest.py check $playtestLink
 
 Report ready only after the command prints `Playtest ready` with the verified link. A changed review or worktree expires the previous link. If the profile is busy, close it and retry. For a stale or missing save, inspect the [enrollment rules](decisions/016-practice-worlds.md) and rerun preparation. Never replace an unmarked save. Ordinary dashboard refresh and browser links cannot prepare worlds.
 
+If a check reports missing game options registration, repeat the handoff for the same build, exercise and request. For a main world, use `workbench_practice.py refresh --mod` with its mod key. Preparation adds missing Modrinth sync preferences from the launcher's defaults without replacing the world or resetting existing choices.
+
 ## Automatic delivery
 
 The existing Windows task **Minecraft Workbench Site Sync** runs while signed in. Its publisher checks local main and the GitHub tracking ref every 15 seconds and periodically checks GitHub main, normally within five minutes. A push that follows the local merge may take until the next poll. The PC needs network access, Git, Python, Node 24, jsdom 26.1.0 in workspace/.tools/project-checks/node_modules and the existing owner service credential in Windows Credential Manager. The process catches up after a restart. Keep snapshot Git reads windowless. For refresh and tests the pythonw task launches python.exe with CREATE_NO_WINDOW so nested Git calls inherit an invisible console. When the task cannot find Node on PATH it uses the current Codex runtime selected on this PC. No GitHub secret, public artifact or model job is required.

@@ -1,4 +1,4 @@
-"""Local Modrinth practice instances. No changes to installed instances or launch settings."""
+"""Register isolated Modrinth practice instances without changing personal profiles."""
 from contextlib import closing
 import hashlib
 import os
@@ -17,6 +17,7 @@ from playtest import profile_activity, sync_jar
 require = pt.require
 UNSAFE = "Practice instance changed. Check Modrinth and prepare a clean instance."
 SCHEMA = "Unsupported Modrinth installation. Check the local launcher schema before preparing practice."
+MISSING_OPTIONS = "Missing Modrinth game options registration. Refresh this Practice World in Workbench."
 
 
 def app():
@@ -60,14 +61,45 @@ def directory(row):
     return pt.PROFILE.parent / ("Workbench-" + row["mod"] + "-" + identity(row)[:16])
 
 
+def preference_schema(con):
+    for table, columns in (("sync_feature_settings", "feature globally_enabled new_instance_default"),
+                           ("instance_sync_preferences", "instance_id feature enabled")):
+        require([c[1] for c in con.execute(f"PRAGMA table_info({table})")] == columns.split()
+                and not con.execute("SELECT 1 FROM sqlite_master WHERE type='trigger' AND tbl_name=?",
+                                    (table,)).fetchone(), SCHEMA)
+
+
+def check_options(con, key):
+    # Even when settings sync is disabled, Modrinth records launcher overrides
+    # against this parent row before it can start Minecraft.
+    preference_schema(con)
+    require(con.execute("SELECT 1 FROM instance_sync_preferences WHERE instance_id=? "
+                        "AND feature='game_options'", (key,)).fetchone(), MISSING_OPTIONS)
+
+
+def seed_preferences(con, key):
+    """Match Modrinth's new instance defaults. Never overwrite an existing choice."""
+    preference_schema(con)
+    con.execute("""INSERT INTO instance_sync_preferences (instance_id, feature, enabled)
+                   SELECT ?, feature, new_instance_default FROM sync_feature_settings
+                   WHERE NOT EXISTS (SELECT 1 FROM instance_sync_preferences p
+                                     WHERE p.instance_id=? AND p.feature=sync_feature_settings.feature)""",
+                (key, key))
+    check_options(con, key)
+
+
 def register(row, jar, title):
-    """Append only. Refuse unknown schemas, path aliases, stale folders and modified templates."""
+    """Append only. Existing owned instances can receive missing preference rows."""
     profile = directory(row)
     marker = ".workbench-instance"
     if profile.exists():
         require(safe(safe(profile) / marker).read_text("ascii") == identity(row), UNSAFE)
-        with db() as con:
-            return instance(con, row)[1]
+        with db("rw") as con, con:
+            con.execute("PRAGMA foreign_keys=ON")
+            con.execute("BEGIN IMMEDIATE")
+            key = instance(con, row)[1]
+            seed_preferences(con, key)
+            return key
     key, content = "local:" + str(uuid.uuid4()), "content-set:" + str(uuid.uuid4())
     with tempfile.TemporaryDirectory(dir=pt.PROFILE.parent) as folder:
         stage = Path(folder) / profile.name
@@ -96,6 +128,7 @@ def register(row, jar, title):
             con.execute("""INSERT INTO instances
                 (id,path,applied_content_set_id,install_stage,launcher_feature_version,name,created,modified)
                 VALUES (?,?,?,'installed',?,?,?,?)""", (key, profile.name, content, extra[3], title, stamp, stamp))
+            seed_preferences(con, key)
             con.execute("""INSERT INTO instance_content_sets
                 (id,instance_id,name,source_kind,status,game_version,protocol_version,loader,loader_version,created,modified)
                 VALUES (?,?,'Default','local','available',?,767,?,?,?,?)""",

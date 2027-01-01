@@ -37,6 +37,14 @@ class Playtest(unittest.TestCase):
                     last_played,submitted_time_played,recent_time_played);
                 CREATE TABLE instance_content_sets (id PRIMARY KEY,instance_id,name,source_kind,status,
                     game_version,protocol_version,loader,loader_version,created,modified);
+                CREATE TABLE sync_feature_settings (feature TEXT PRIMARY KEY,globally_enabled,new_instance_default);
+                INSERT INTO sync_feature_settings VALUES ('game_options',1,0),('creative_hotbars',0,1);
+                CREATE TABLE instance_sync_preferences (
+                    instance_id TEXT REFERENCES instances(id),feature TEXT REFERENCES sync_feature_settings(feature),
+                    enabled INTEGER NOT NULL, PRIMARY KEY(instance_id,feature));
+                CREATE TABLE instance_sync_checkpoints (instance_id TEXT,feature TEXT,variant TEXT,
+                    PRIMARY KEY(instance_id,feature,variant),
+                    FOREIGN KEY(instance_id,feature) REFERENCES instance_sync_preferences(instance_id,feature));
                 INSERT INTO instances(id,path,applied_content_set_id,install_stage,launcher_feature_version,name)
                 VALUES ('local:preview','1.21.1 NeoForge',1,'installed','migrated_launch_hooks','1.21.1 NeoForge'),
                 ('other','Riverside',2,'installed','migrated_launch_hooks','Riverside Industrial Company');
@@ -235,6 +243,58 @@ class Playtest(unittest.TestCase):
         final = pt.tracked(self.row["mod"], self.row["branch"])
         self.assertEqual((final["ask"], final["tip"]), ("Test the updated wall", self.rev))
         self.launch.assert_not_called()
+
+    def test_launch_checkpoint_and_repair_preserve_user_choices_and_world(self):
+        source, _, archive = self.next_delivery()
+        uri, world = pt.deliver(source, "Test the updated wall", archive=archive)
+        key = pw.lookup(uri.split("/")[-1])["instance"]
+        saved = world / "progress"
+        saved.touch()
+        checkpoint = "INSERT INTO instance_sync_checkpoints VALUES (?,'game_options','default')"
+
+        def preferences(db):
+            return sorted(db.execute("SELECT instance_id,feature,enabled FROM instance_sync_preferences"))
+
+        with closing(sqlite3.connect(self.db)) as db, db:
+            db.execute("PRAGMA foreign_keys=ON")
+            self.assertEqual(preferences(db), [(key, "creative_hotbars", 1), (key, "game_options", 0)])
+            db.execute(checkpoint, (key,))
+            db.execute("DELETE FROM instance_sync_checkpoints")
+            db.execute("UPDATE instance_sync_preferences SET enabled=0 WHERE feature='creative_hotbars'")
+            db.execute("DELETE FROM instance_sync_preferences WHERE feature='game_options'")
+            with self.assertRaisesRegex(sqlite3.IntegrityError, "FOREIGN KEY"):
+                db.execute(checkpoint, (key,))
+
+        with self.assertRaisesRegex(pt.Refused, "game options"):
+            pt.open_review(uri, launch=False)
+        self.assertEqual(pt.deliver(source, "Test the updated wall", archive=archive), (uri, world))
+        with closing(sqlite3.connect(self.db)) as db, db:
+            db.execute("PRAGMA foreign_keys=ON")
+            self.assertEqual(preferences(db), [(key, "creative_hotbars", 0), (key, "game_options", 0)])
+            db.execute(checkpoint, (key,))
+        self.assertTrue(saved.exists())
+        self.launch.assert_not_called()
+
+    def test_unsupported_sync_schema_refuses_check_and_launch(self):
+        source, _, archive = self.next_delivery()
+        uri, _ = pt.deliver(source, "Try the wall", archive=archive)
+        with closing(sqlite3.connect(self.db)) as db, db:
+            db.execute("DROP TABLE instance_sync_preferences")
+        for launch in (False, True):
+            with self.assertRaisesRegex(pt.Refused, "Unsupported Modrinth"):
+                pt.open_review(uri, launch=launch)
+        self.launch.assert_not_called()
+
+    def test_missing_options_default_rolls_back_registration(self):
+        source, _, archive = self.next_delivery()
+        with closing(sqlite3.connect(self.db)) as db, db:
+            db.execute("DELETE FROM sync_feature_settings WHERE feature='game_options'")
+        with self.assertRaisesRegex(pt.Refused, "game options"):
+            pt.deliver(source, "Try the wall", archive=archive)
+        with closing(sqlite3.connect(self.db)) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM instances").fetchone(), (2,))
+            self.assertEqual(db.execute("SELECT count(*) FROM instance_sync_preferences").fetchone(), (0,))
+        self.assertEqual(list(self.profile.parent.glob("Workbench-*")), [])
 
     def test_delivery_rejects_stale_archive_before_replacing_jar_or_review(self):
         self.prepare()
