@@ -180,6 +180,15 @@ def feature_history(con):
 
 
 def track(mod, branch, *, clear_tasks=False, resolved=False, thread=None, **fields):
+    entry = _track(mod, branch, clear_tasks=clear_tasks, resolved=resolved, thread=thread, **fields)
+    # The feature transaction is authoritative. Never roll it back or retry it for a sidecar.
+    if (DATA / "context" / "enabled.json").is_file():
+        import workbench_context
+        workbench_context.checkpoint(mod, branch)
+    return entry
+
+
+def _track(mod, branch, *, clear_tasks=False, resolved=False, thread=None, **fields):
     projects, _ = catalog()
     if mod not in projects or not branch.strip():
         raise ValueError("Expected a registered project and branch")
@@ -594,6 +603,9 @@ def dashboard():
 
 
 def main():
+    if sys.argv[1:2] == ["context"]:
+        import workbench_context
+        return workbench_context.main(sys.argv[2:])
     if sys.argv[1:2] == ["library"]:
         import workbench_library
         return workbench_library.main(sys.argv[2:])

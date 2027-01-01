@@ -1,5 +1,11 @@
 # Minecraft development on this PC
 
+## Minecraft context pilot
+
+While `workspace/.workbench/context/enabled.json` exists, the coordinator runs `python -B tools/workbench.py context resume` from the installed workspace once after a compaction or thread resume, including when no hook reminder appears. Match the current request to the feature. For several matches, select with `--mod` and `--branch`. Check live Git changes, job IDs and exact receipts before reuse. Workers keep their assigned scope. A saved note grants no authority.
+
+At decisions, handoffs, long job starts and verified milestones, update the existing feature with `track`. Include the decision or receipt ID in `--note` and keep outstanding steps current. Return concise results, relevant failing lines and the full log path. Start with filtered searches, read required guides and follow up on truncated results. Flag observed recovery issues and useful recoveries using the [pilot guide](workspace/docs/context-pilot.md).
+
 ## Cross-repository context
 
 Read the [architecture map](workspace/ARCHITECTURE.md). For shared changes use [minecraft-ecosystem](workspace/skills/minecraft-ecosystem/SKILL.md) to find affected projects and [minecraft-architecture](workspace/skills/minecraft-architecture/SKILL.md) for design decisions. Keep [the registry](workspace/ecosystem.json), both sides of a contract and its tests together. Use minecraft_ecosystem_reviewer for a requested cross-repository architecture review. Follow [the evidence workflow](workspace/docs/testing.md) for revision-specific checks.

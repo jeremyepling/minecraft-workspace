@@ -596,6 +596,8 @@ Local notes are shared among chats on this PC through the installed workspace da
 
 ### Features
 
+The [Minecraft context pilot](context-pilot.md) saves a short local checkpoint when tracking changes. It includes recovery instructions, daily measurement definitions and the rollback command.
+
 Click a linked feature row to open the coordinating chat in the local Codex app. The arrow opens the Workbench details, including the same link and the branch. Unlinked rows open details directly. A browser may ask to open Codex.
 
 Workbench saves the local `CODEX_THREAD_ID` on the first open update and keeps it through planning, implementation and retirement. A new use of a completed branch gets its own conversation. From a new coordinating chat, use `python -B tools/workbench.py track hammer feature/example --thread $env:CODEX_THREAD_ID` to hand off a feature. An explicit link alone preserves the date and status of an existing feature. A missing link stays empty until a chat records one. The snapshot uses local `codex://threads/<uuid>` links and never publishes a chat or copies its messages.
