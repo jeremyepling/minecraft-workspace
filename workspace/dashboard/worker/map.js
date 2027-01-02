@@ -57,7 +57,7 @@ function profileFacts(label,version,c={}){
    if(m.branch!=='main' && !branches.some(b=>b.branch===m.branch) && m.revision!==main?.revision)
      notes.push('Recorded match · '+m.branch+' · '+m.revision.slice(0,8));
  }
- for(const b of branches) evidence.push([label+' · '+b.branch,[buildLabel(b),branchStates[b.state],...(b.hashes||[]).map(h=>h.slice(0,12))].join(' · ')]);
+ for(const b of branches) evidence.push([label+' · '+b.branch,[buildLabel(b),branchStates[b.state],...(b.hashes||[])].join(' · ')]);
  for(const m of matches) evidence.push([label+' match',m.branch+' · '+m.revision.slice(0,12)+' · '+m.source]);
  return {label,answer,installed,notes,evidence,state:c.state};
 }
@@ -78,46 +78,9 @@ function promotionFacts(p){
    const state=r.state==='match'?'Matches '+r.branch:r.state==='stale'?'Outdated':r.state==='different'?'Different build':'Unverified';
    const detail=state+' · '+buildLabel(r);
    notes.push('Feature Playtest · '+detail);
-   evidence.push(['Feature Playtest',detail+(r.sha512?' · SHA-512 '+r.sha512.slice(0,12):'')]);
+   evidence.push(['Feature Playtest',detail+(r.sha512?' · SHA-512 '+r.sha512:'')]);
  }
  return {preview,pack,mainRow,notes,evidence};
-}
-function promotionRows(q){
- const rows=[];
- for(const node of data.network?.nodes||[]){
-   const {mod,promotion:p}=node;
-   if(!p || (project.value && ![mod,'riverside'].includes(project.value))) continue;
-   const [status,tone,diagnosis]=promotionStatus(p);
-   const {preview,pack,mainRow,notes,evidence}=promotionFacts(p);
-   const terms=[preview,pack].flatMap(f=>[f.label,f.answer,f.installed]);
-   if(q && ![labelFor(mod),status,diagnosis,...terms,...notes,...evidence.flat()].join(' ').toLowerCase().includes(q)) continue;
-   const card=text('article','','promotion'), title=text('div','','promotion-title');
-   title.append(modIcon(mod),text('b',labelFor(mod)));
-   const list=text('dl');
-   function column(label,value,signal){
-     const item=text('div'), dd=text('dd');
-     if(signal) dd.append(signal);
-     if(value) dd.append(text('span',value));
-     item.append(text('dt',label),dd);
-     list.append(item);
-   }
-   function comparison({label,answer,state,installed}){
-     const button=text('button',answer,'preview-answer '+(state==='match'?'PASS':'CHANGED'));
-     button.setAttribute('aria-label',labelFor(mod)+' '+label+' · '+answer+' · View build evidence');
-     button.onclick=()=>showNode(node);
-     column(label,installed,button);
-   }
-   comparison(preview);
-   column(...mainRow);
-   comparison(pack);
-   column('Promotion',null,badge(status,tone));
-   card.append(title,list);
-   for(const note of notes) card.append(text('p',note,'sub'));
-   if(diagnosis) card.append(text('p',diagnosis,'sub'));
-   if(p.retryAfter) card.append(text('p','Retry after '+date(p.retryAfter*1000),'sub'));
-   rows.push(card);
- }
- return rows;
 }
 function deliverySignal(n){
  if(n.delivery==='rollback') return ['UI rolled back','bad'];
@@ -206,15 +169,20 @@ function showNode(n){
    const {preview,pack,evidence}=promotionFacts(p);
    rows.unshift(...[preview,pack].map(f=>[f.label+' · 1.21.1 NeoForge',[f.answer,f.installed].filter(Boolean).join(' · ')]),
      ['Riverside promotion',status],[p.state==='blocked'?'Blocking failure':'Promotion detail',diagnosis],
-     ['Retry after',p.retryAfter&&date(p.retryAfter*1000)],['Compared at',date(data.asOf)],...evidence);
+     ['Retry after',p.retryAfter&&date(p.retryAfter*1000)],['Compared at',date(data.asOf)],...evidence,...deliveryEvidence(n));
  }
  if(key==='minecraft-workspace'){
    rows.push(['Dashboard',deliverySignal(n)[0]],['Hosted UI',isHosted?siteBuild:n.hosted||'Unknown'],
      ['Expected UI',n.expected||'Unknown'],['Audience','Owner only'],['Snapshot',date(data.asOf)]);
  }
- if(key==='riverside') rows.push(['Scope','Offline campaign and pack checks. Pins reflect the committed manifest.']);
+ if(key==='riverside') rows.push(['Nightly',nightLabel(n)+(n.night?.at?' · '+date(n.night.at):'')],['Scope','Offline campaign and pack checks. Pins reflect the committed manifest.']);
  if(key==='wands') rows.push(['Targets','26.1.2 Fabric and NeoForge on playtest']);
  properties(rows);
+ if(n.repository && n.promotion){
+   const link=text('a','View official GitHub releases','releaseLink');
+   link.href='https://github.com/'+n.repository+'/releases';
+   link.target='_blank';link.rel='noopener noreferrer';detail.append(link);
+ }
  if(n.repository && n.revision){
    const url='https://github.com/'+n.repository+'/actions';
    const failed=n.ci?.failedRuns||[];
@@ -359,4 +327,261 @@ function renderMap(list,q){
  list.append(root);
  draw();
  if(typeof ResizeObserver!=='undefined'){mapObserver=new ResizeObserver(draw);mapObserver.observe(canvas)}
+}
+
+// Delivery is a second view of the same comparisons and receipts used in Map.
+const elapsedLabel=s=>Number.isInteger(s)&&s>=0?
+ [s>=3600?Math.floor(s/3600)+'h':'',s>=60?Math.floor(s/60)%60+'m':'',s%60+'s'].filter(Boolean).join(' '):'Unknown';
+const nightStates={pass:'Passed',review:'Review gaps',blocked:'Blocked',superseded:'Superseded',
+ outside:'Outside suite',unknown:'Unknown'};
+function nightLabel(n){
+ return n?.mod==='brine'?'Outside suite':nightStates[n?.night?.state]||'No report';
+}
+function deliveryFacts(node){
+ const {mod,promotion:p,pipeline:f={}}=node;
+ const facts=promotionFacts(p), [status,tone,diagnosis]=promotionStatus(p);
+ const main=p.comparison?.main||{}, times=f.times||{}, pub=f.publication||{};
+ const check=node.check, running=node.active?.find(r=>r.current && r.scope==='Full');
+ const full=main.revision && check?.revision===main.revision && check?.scope==='Full'?check?.state:null;
+ const verified=full==='PASS' && Number.isInteger(times.full);
+ const latestFailure=node.focused?.latest && node.focused.revision===main.revision && node.focused.state!=='PASS';
+ const mainState=node.dirty?'Local edits':f.ambiguous?'Multiple builds':running?'Checking':
+   latestFailure?'Check focused build':verified?'Verified':full==='SUPERSEDED'?'Superseded':full==='FAIL'?'Failed':full && full!=='PASS'?'Incomplete':
+   Number.isInteger(times.playable)?'Playable only':'Unverified';
+ const publication=pub.tag?'Published '+pub.tag:pub.observed?'None observed':'Unknown';
+ const releaseInfo=pub.tag?(pub.revision===main.revision?'This revision':pub.revision.slice(0,8)):
+   pub.observed?'GitHub · '+new Date(pub.observed).toLocaleDateString():'No observation';
+ const pin=f.pinState==='match'?'Matches pin':f.pinState==='different'?'Differs from pin':'Pin unchecked';
+ const approval=f.superseded?'Superseded · '+f.approved:f.approved?'Pack '+f.approved:'Unknown';
+ const features=openWork.filter(a=>a.mod===mod && a.stage!=='planned');
+ const tests=features.map(feature=>{
+   const review=p.comparison?.reviews?.find(r=>r.branch===feature.branch && r.revision===feature.revision);
+   const branch=p.comparison?.branches?.find(b=>b.branch===feature.branch && b.revision===feature.revision);
+   const link=review?.state==='match' && playtest(feature)?.querySelector('a');
+   const label=isHosted?'Check on PC':feature.playtest?.stale||review?.state==='stale'?'Link expired':
+     link?'Current link':review?.state==='match'?'JAR matches only':review?'JAR '+review.state:'No playtest link';
+   return {feature,link,label,playable:branch?.playable};
+ });
+ const issues=[];
+ if(diagnosis) issues.push(diagnosis);
+ if(f.unmatched) issues.push('Check the unmatched pending pack receipt.');
+ else if(f.superseded) issues.push('Recheck the approved batch against Riverside main.');
+ else if(f.pending) issues.push('Await idle installation of the approved pack.');
+ else if(f.pinState==='different') issues.push('Check the installed JAR against the approved pin.');
+ else if(!f.approved) issues.push('Check the pack approval receipt.');
+ if(mainState!=='Verified') issues.push(running?'Wait for Full checks.':'Inspect main build evidence.');
+ else if(p.development?.revision!==main.revision) issues.push('Check published main before promotion.');
+ if(facts.preview.state!=='match') issues.push('Inspect Integration Preview.');
+ if(facts.pack.state!=='match' && !f.pending) issues.push('Compare Riverside with main.');
+ if(tests.some(t=>t.label==='Link expired')) issues.push('Request a fresh playtest link.');
+ if(node.night?.state==='blocked') issues.push('Review nightly failures.');
+ if(p.retryAfter) issues.push('Retry after '+date(p.retryAfter*1000));
+ if(!issues.length) issues.push(({queued:'Await verification.',verifying:'Wait for pack checks.',
+   paused:'Check the watcher pause.',blocked:'Review the local watcher report.',unknown:'Check watcher status.',
+   waiting:'Wait for Riverside to close.'})[p.state]||'No install action.');
+ return {...facts,node,tests,status,tone,issues,times,mainState,main:buildLabel(main),approval,pin,
+   publication,releaseInfo,night:nightLabel(node)};
+}
+function deliveryEvidence(n){
+ const d=deliveryFacts(n), f=n.pipeline||{}, pub=f.publication||{};
+ return [['Delivery next step',d.issues.join(' ')],['Verified main',d.mainState],
+   ['Riverside approval',d.approval+(f.pin?' · Pin '+f.pin:'')],['Approved revision',f.approvedRevision],
+   ['Approved SHA-256',f.pinHash],['Installed SHA-256',f.jarHash],['Pin comparison',d.pin],
+   ['Last pack install',f.lastInstall],['Official release',d.publication+' · '+d.releaseInfo],
+   ['GitHub observation',pub.observed&&date(pub.observed)],['Release published',pub.published&&date(pub.published)],
+   ['Nightly',d.night+(n.night?.at?' · '+date(n.night.at):'')+(n.night?.reused?' · Reused':'')],
+   ['Unavailable checks',n.night?.unavailable||null],['Main checks started',f.start&&date(f.start)],
+   ['First playable',elapsedLabel(d.times.playable)],['First Full pass',elapsedLabel(d.times.full)],
+   ['Riverside install',elapsedLabel(d.times.installed)],['Install receipt',f.written&&date(f.written)],
+   ...d.notes.map(note=>['Build match',note])];
+}
+const deliveryColumns={work:'Current features',test:'Feature Playtest',main:'Verified main',preview:'Integration Preview',
+ approval:'Riverside approved',pack:'Riverside installed',release:'Official release',night:'Nightly'};
+function deliveryStages(d){
+ const n=d.node, f=n.pipeline||{};
+ const stages={};
+ function stage(id,title,info,tone='',more=''){
+   const button=text('button','','deliveryValue'+(['preview','pack'].includes(id)?' preview-answer':''));
+   button.append(text('b',title,tone));
+   for(const value of [info,more]) if(value) button.append(text('small',value));
+   button.setAttribute('aria-label',[labelFor(n.mod)+' '+deliveryColumns[id],title,info,more,'View evidence'].filter(Boolean).join(' · '));
+   button.onclick=()=>showNode(n);
+   stages[id]=button;
+ }
+ const work=stages.work=text('div','','featureList'), tests=stages.test=text('div','','featureList');
+ for(const {feature,link,label,playable} of d.tests){
+   const action=text('button',titleOf(feature));
+   action.onclick=()=>showFeature(feature);
+   action.title=feature.branch;
+   work.append(action);
+   const test=text('div');
+   if(link){
+     link.textContent='▶ Feature Playtest';
+     test.append(link);
+   }
+   if(d.tests.length>1)test.append(text('span',titleOf(feature),'testName'));
+   test.append(text('small',label+(Number.isInteger(playable)?' · Build '+elapsedLabel(playable):'')));
+   tests.append(test);
+ }
+ if(!d.tests.length){
+   work.append(text('small','No current features'));
+   tests.append(text('small','No active review'));
+ }
+ stage('main',d.mainState,d.main,d.mainState==='Verified'?'PASS':d.mainState==='Failed'?'FAIL':'CHANGED');
+ for(const [id,item] of [['preview',d.preview],['pack',d.pack]])
+   stage(id,item.answer,item.installed,item.state==='match'?'PASS':'CHANGED',id==='pack'?[d.pin,f.lastInstall?'Last install '+f.lastInstall:''].filter(Boolean).join(' · '):'');
+ stage('approval',d.approval,f.pin?'Pin '+f.pin:'No receipt',f.superseded?'CHANGED':'',f.pending?'Install pending':'');
+ stage('release',d.publication,d.releaseInfo,f.publication?.tag?'PASS':'');
+ stage('night',d.night,n.night?.at?new Date(n.night.at).toLocaleDateString():n.mod==='brine'?'Pack client':'',
+   ({pass:'PASS',review:'CHANGED',blocked:'FAIL',superseded:'STALE'})[n.night?.state]);
+ return stages;
+}
+function modHeading(d){
+ const b=text('button','','deliveryMod');
+ b.append(modIcon(d.node.mod),text('b',labelFor(d.node.mod)),icon('arrow','chevron'));
+ b.onclick=()=>showNode(d.node);
+ return b;
+}
+function deliverySummary(d){
+ const summary=text('div','','deliverySummary');
+ summary.append(badge('Watcher · '+d.status,d.tone),text('span',d.issues.join(' ')));
+ const times=text('div','','deliveryTimes');
+ times.setAttribute('role','group');
+ for(const [label,key] of [['Playable','playable'],['Full','full'],['Install time','installed']]){
+   const value=text('span',label+' ');
+   value.append(text('b',elapsedLabel(d.times[key])));
+   times.append(value);
+ }
+ times.setAttribute('aria-label','Elapsed time from the first main check');
+ summary.append(times);
+ return summary;
+}
+function deliveryTable(rows){
+ const table=text('table','','deliveryTable');
+ table.setAttribute('aria-label','Delivery by mod');
+ const head=table.createTHead().insertRow();
+ const columns=['work','main','preview','approval','pack','release','night'];
+ for(const id of columns){
+   const th=text('th',id==='work'?'Mod & features':deliveryColumns[id]);
+   th.scope='col';head.append(th);
+ }
+ for(const d of rows){
+   const body=table.createTBody(), row=body.insertRow(), stages=deliveryStages(d);
+   body.className='promotion';
+   const projectCell=text('th');
+   projectCell.scope='row';
+   projectCell.append(modHeading(d));
+   projectCell.append(text('small',d.tests.length?d.tests.length+' current feature'+(d.tests.length===1?'':'s'):'No current features'));
+   row.append(projectCell);
+   for(const id of columns.slice(1)){
+     const cell=row.insertCell();
+     cell.append(text('span',deliveryColumns[id],'stageLabel'),stages[id]);
+   }
+   if(d.tests.length){
+     const strip=body.insertRow().insertCell();
+     strip.colSpan=columns.length;
+     strip.className='featureStrip';
+     for(let i=0;i<d.tests.length;i++){
+       const pair=text('div','','featurePair');
+       pair.append(stages.work.firstChild,stages.test.firstChild);
+       strip.append(pair);
+     }
+   }
+   const bottom=body.insertRow().insertCell();
+   bottom.colSpan=columns.length;
+   bottom.append(deliverySummary(d));
+ }
+ return table;
+}
+
+const dependencies={work:null,test:'work',main:'work',preview:'main',approval:'main',pack:'approval',release:'main',night:'main'};
+function drawDelivery(graph){
+ const box=graph.getBoundingClientRect(), svg=graph.querySelector('svg');
+ if(!box.width)return;
+ svg.replaceChildren();
+ const vertical=getComputedStyle(graph).getPropertyValue('--stack').trim()==='1';
+ const rect=id=>graph.querySelector('[data-stage="'+id+'"]').getBoundingClientRect();
+ for(const [id,parent] of Object.entries(dependencies)){
+   if(!parent) continue;
+   const from=rect(parent), to=rect(id);
+   const path=document.createElementNS(svg.namespaceURI,'path');
+   const bottom=from.bottom-box.top, middle=(from.left+from.right)/2-box.left;
+   const x=to.left-box.left, y=(to.top+to.bottom)/2-box.top;
+   let line;
+   if(vertical){
+     line='M'+(x-12)+' '+bottom+' V'+y+' H'+(x-3)+' m-4 -4 l4 4 -4 4';
+   }else if(to.top===from.top){
+     line='M'+(from.right-box.left)+' '+y+' H'+(x-3)+' m-4 -4 l4 4 -4 4';
+   }else{
+     const end=(to.left+to.right)/2-box.left;
+     line='M'+middle+' '+bottom+' V'+((bottom+to.top-box.top)/2)+' H'+end+' V'+(to.top-box.top-3)+' m-4 -4 l4 4 4 -4';
+   }
+   path.setAttribute('d',line);
+   svg.append(path);
+ }
+}
+const deliveryObserver=typeof ResizeObserver==='undefined'?null:
+ new ResizeObserver(entries=>entries.forEach(e=>drawDelivery(e.target)));
+function deliveryGraph(d){
+ const group=text('article','','deliveryGraph promotion');
+ group.setAttribute('aria-label',labelFor(d.node.mod)+' delivery dependencies');
+ const graph=text('div','','stageGraph'), stages=deliveryStages(d);
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ svg.setAttribute('aria-hidden','true');graph.append(svg);
+ for(const [id,parent] of Object.entries(dependencies)){
+   const item=text('section','','stage');
+   item.dataset.stage=id;
+   item.setAttribute('aria-label',deliveryColumns[id]+(parent?' · From '+deliveryColumns[parent]:''));
+   item.append(text('span',deliveryColumns[id],'stageLabel'),stages[id]);
+   graph.append(item);
+ }
+ group.append(modHeading(d),graph,deliverySummary(d));
+ deliveryObserver?.observe(graph);
+ return group;
+}
+function renderDelivery(list,q){
+ const nodes=data.network?.nodes||[];
+ const rows=nodes.filter(n=>n.promotion && (!project.value||[n.mod,'riverside'].includes(project.value)))
+   .map(deliveryFacts).filter(d=>!q||[labelFor(d.node.mod),...Object.values(deliveryColumns),
+     ...d.tests.flatMap(t=>[titleOf(t.feature),t.feature.branch,t.label]),d.status,...d.issues,...d.notes,
+     d.preview.answer,d.preview.installed,d.pack.answer,d.pack.installed,...d.evidence.flat(),
+     ...deliveryEvidence(d.node).flat()].join(' ').toLowerCase().includes(q));
+ get('#count').textContent=rows.length+' mod'+(rows.length===1?'':'s');
+ const page=text('section','','deliveryPage'), bar=text('div','','deliveryBar');
+ const packNode=nodes.find(n=>n.mod==='riverside');
+ const context=text('div','','deliveryContext');
+ context.append(text('b','1.21.1 NeoForge'));
+ if(packNode){
+   const pack=text('button','Riverside nightly · '+nightLabel(packNode));
+   pack.onclick=()=>showNode(packNode);context.append(pack);
+ }
+ const toggle=text('div','','deliveryToggle');
+ toggle.setAttribute('role','group');toggle.setAttribute('aria-label','Delivery view');
+ for(const name of ['Table','Graph']){
+   const b=text('button',name);
+   b.prepend(icon(name));
+   b.setAttribute('aria-pressed',String(graphMode===(name==='Graph')));
+   b.onclick=()=>{
+     graphMode=name==='Graph';
+     render();
+     get('.deliveryToggle [aria-pressed=true]').focus({preventScroll:true});
+   };
+   toggle.append(b);
+ }
+ bar.append(context,toggle);page.append(bar);list.append(page);
+ if(!rows.length){
+   page.append(text('div',q?'No matching delivery records.':'No delivery evidence for this selection.','empty'));return;
+ }
+ if(graphMode){
+   page.append(text('p','Arrows show the routes a change can take. Feature Playtest is optional. Preview, nightly checks and official publication proceed independently of Riverside.','graphKey'));
+   for(const d of rows)page.append(deliveryGraph(d));
+ }else page.append(deliveryTable(rows));
+ const help=text('details','','mapEvidence deliveryHelp');
+ const summary=text('summary','How to read delivery evidence');
+ summary.prepend(icon('arrow','chevron'));
+ help.append(summary,
+   text('p','Open a mod or result for checks and evidence. The watcher tracks published main versions. Installed JARs are compared by hash with local main and the approved Riverside pin. A version alone cannot establish a match.'),
+   text('p','Elapsed times start with the first recorded queue entry or direct check for this clean main revision. Playable requires a passing 1.21.1 NeoForge artifact. Full is the first complete parity pass. Installed uses the write time of the matching Riverside installation receipt for that changed input. Unknown means there is no unambiguous measurement.'),
+   text('p','Feature timings use their own branch and revision. A matching isolated JAR alone cannot authorize a launch. Official releases use the last explicit GitHub observation. Nightly shows the latest completed report against its recorded inputs.'));
+ page.append(help);markComparisonAge();
 }

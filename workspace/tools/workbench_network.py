@@ -110,6 +110,8 @@ def installed(profile):
                         row = dict(version=version_field(mod.get("version")))
                         stream.seek(0)
                         row["sha512"] = hashlib.file_digest(stream, "sha512").hexdigest()
+                        stream.seek(0)
+                        row["sha256"] = hashlib.file_digest(stream, "sha256").hexdigest()
                         matches[key].append(row)
                         latest = max(latest, before.st_mtime_ns)
                 after = path.stat()
@@ -169,13 +171,13 @@ def live_checks(db, data):
                 (("queue", []), ("jobs", []), ("directJars", {}))}
     if not db.is_file():
         return fallback
-    from workbench import parity_data
+    from workbench import parity_data, rows
 
     try:
         with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, timeout=.2)) as con:
             con.row_factory = sqlite3.Row
             con.execute("BEGIN")
-            return parity_data(con)
+            return dict(parity_data(con), nightly=next(rows(con, "nightly"), {}))
     except (sqlite3.Error, ValueError):
         return fallback
 
@@ -465,6 +467,8 @@ def network(data, home, *, local=False):
         if any(f.get("mod") == mod and f.get("stage") == "done" and f.get("landed") == revision and f.get("note")
                for f in data.get("features", [])):
             node["featureNote"] = True
+    import workbench_delivery
+    workbench_delivery.enrich(home, projects, nodes, riverside, evidence, local)
     # A finished feature job leaves the active list even if it never matched main.
     # Advance the snapshot for that transition so a stale running card cannot persist.
     latest = max((int(t.timestamp() * 1_000_000) for job in (*jobs, *runs) if (t := stamp(job))), default=0)

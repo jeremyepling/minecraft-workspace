@@ -171,7 +171,8 @@ def watch():
                 continue
             data = snapshot()
             # A checkout can advance or become dirty without changing any dashboard or JAR timestamp.
-            promotions = [n["promotion"] for n in data["network"]["nodes"] if "promotion" in n]
+            promotions = [(n.get("promotion"), n.get("pipeline"), n.get("night"))
+                          for n in data["network"]["nodes"]]
             if last_version is not None and data["version"] <= last_version:
                 data["version"] = last_version
                 if promotions != last_promotions:

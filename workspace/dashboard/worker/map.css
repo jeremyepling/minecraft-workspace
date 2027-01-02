@@ -13,7 +13,7 @@
 .mapEvidence dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 18px;margin:12px 0 20px;max-width:930px}
 .mapEvidence dt{color:var(--fg);font-weight:600}
 .mapEvidence dd{margin:0}
-.mapRunLink{display:block;width:fit-content;margin:8px 0;color:var(--accent)}
+.mapRunLink,.releaseLink{display:block;width:fit-content;margin:8px 0;color:var(--accent)}
 .netCanvas{
  position:relative;display:grid;isolation:isolate;grid-template-columns:repeat(3,minmax(0,1fr));
  grid-template-rows:20px repeat(6,minmax(82px,auto));gap:10px clamp(40px,7cqw,112px);
@@ -63,4 +63,90 @@ button.netCard:hover,button.netCard.selected,button.netCard:focus-visible{border
 @container (max-width:440px){
  .mapEvidence dl{display:block}
  .mapEvidence dd{margin:3px 0 9px}
+}
+
+/* Delivery shares the main scroll pane and keeps the same stage controls in both views. */
+.deliveryPage{padding-inline:var(--inset);font-size:13px;font-variant-numeric:tabular-nums}
+.deliveryBar,.deliveryContext,.deliveryToggle,.deliverySummary,.deliveryTimes{display:flex;align-items:center;gap:10px}
+.deliveryBar{justify-content:space-between;padding-block:13px}
+.deliveryContext,.deliverySummary{flex-wrap:wrap;gap:4px 12px}
+.deliveryContext button{color:var(--sub);font-size:12px}
+.deliveryToggle{gap:2px;padding:3px;border-radius:8px;background:var(--bg);border:1px solid var(--line)}
+.deliveryToggle button{gap:6px;color:var(--sub);font-weight:500;padding:5px 11px}
+.deliveryToggle [aria-pressed=true]{background:var(--select);color:var(--fg)}
+.deliveryToggle [aria-pressed=true] svg{color:var(--accent)}
+.deliveryTable{width:100%;min-width:0;table-layout:fixed}
+.deliveryTable th,.deliveryTable td{background:none;border:0;text-align:left;vertical-align:top;padding:12px 4px 0;font-weight:400}
+.deliveryTable thead th{color:var(--sub);font-size:12px;padding:9px 10px;background:var(--raised);font-weight:500;vertical-align:middle}
+.deliveryTable thead th:first-child{width:20%}
+.deliveryTable thead th:nth-child(3),.deliveryTable thead th:nth-child(5){width:15%}
+.deliveryTable thead th:last-child{width:10%}
+.deliveryTable tbody tr:last-child td{padding:6px 10px 12px}
+.deliveryTable tbody,.deliveryGraph{border-bottom:1px solid var(--line)}
+.deliveryMod{gap:7px;font-size:14px;padding:4px 6px}
+.deliveryMod .chevron{width:13px;height:13px}
+.deliveryMod:hover .chevron{color:var(--accent)}
+.deliveryValue{display:block;width:100%;padding:5px 6px;line-height:1.45;overflow-wrap:anywhere}
+.deliveryValue small,.featureList small,.featurePair small,.deliveryTable th>small{display:block;margin-top:2px;color:var(--sub)}
+.deliveryTable th>small{padding-left:6px}
+.deliverySummary{font-size:12px;color:var(--sub)}
+.deliveryTimes{margin-left:auto;flex-wrap:wrap;gap:4px 14px;color:var(--muted)}
+.deliveryTimes b{color:var(--sub);font-weight:500}
+.deliveryTable .featureStrip{padding:3px 4px}
+.featurePair,.featureList{font-size:12px}
+.featurePair,.featurePair>div{display:inline-flex;align-items:center;flex-wrap:wrap}
+.featurePair{margin-right:16px}
+.featurePair .testName{display:none}
+.featurePair small{color:var(--muted)}
+.featurePair a{margin-right:8px}
+.featureList .testName{display:block;color:var(--sub);margin-top:3px}
+.featurePair button{font-weight:500}
+.featurePair button:hover,.featureList button:hover{color:var(--accent)}
+.featurePair button,.featureList button{color:var(--sub);padding:3px 6px;overflow-wrap:anywhere}
+.featurePair>div,.featureList>div{padding:0 6px 2px}
+.featurePair a,.featureList a{display:inline-block;color:var(--green);padding-block:4px;text-decoration:none}
+.featurePair a:hover,.featureList a:hover{text-decoration:underline}
+.deliveryHelp{margin-top:16px}
+.graphKey{color:var(--sub);margin:0 0 6px;text-wrap:pretty}
+.deliveryGraph{padding:12px 0 18px}
+.stageGraph{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:30px 36px;margin:10px 0 14px;
+ grid-template-areas:"work main approval pack" "test night preview release"}
+.stageGraph>svg{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:var(--muted);stroke-width:1.4;pointer-events:none}
+.stage{border:1px solid var(--outline);border-radius:8px;min-width:0;padding:8px;background:var(--bg)}
+.stageLabel{display:block;color:var(--muted);font-size:12px;padding:0 6px}
+.deliveryTable .stageLabel{display:none}
+.stage .featureList{padding-top:4px}
+.stage .featureList>small{padding-left:6px}
+.stage[data-stage=main]{grid-area:main}
+.stage[data-stage=preview]{grid-area:preview}
+.stage[data-stage=approval]{grid-area:approval}
+.stage[data-stage=pack]{grid-area:pack}
+.stage[data-stage=test]{grid-area:test}
+.stage[data-stage=release]{grid-area:release}
+.stage[data-stage=night]{grid-area:night}
+.stage[data-stage=work]{grid-area:work}
+@container (max-width:1050px){
+ .deliveryTable,.deliveryTable tbody,.deliveryTable th,.deliveryTable td{display:block}
+ .deliveryTable thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ .deliveryTable tr:first-child{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+ .deliveryTable tr:last-child,.deliveryTable .stageLabel{display:block}
+ .deliveryTable tbody th{grid-column:1/-1}
+ .deliveryTable tbody{padding-bottom:6px}
+ .deliveryTable .featurePair{display:flex}
+ .deliveryTimes{margin-left:0}
+}
+@container (max-width:780px){
+ .stageGraph{--stack:1;display:flex;flex-direction:column;gap:14px}
+ .stage{margin-left:44px}
+ .stage[data-stage=work]{margin-left:0}
+ .stage[data-stage=test],.stage[data-stage=main]{margin-left:22px}
+ .stage[data-stage=pack]{margin-left:66px}
+ .deliveryBar{align-items:flex-start;flex-wrap:wrap}
+ .deliveryContext button{padding-inline:0}
+ .deliveryTable tr:first-child{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .deliveryTimes{margin-top:6px}
+}
+@media(pointer:coarse){
+ .deliveryPage button,.deliveryPage a{min-height:44px}
+ .deliveryPage a{display:inline-flex;align-items:center}
 }

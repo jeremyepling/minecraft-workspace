@@ -11,6 +11,10 @@ const review={mod:'builders-workshop',stage:'review',branch:'feature/example',ti
   playtest:{key,loader:'21.1.268',barrel:0}};
 const keys='baselines benchmarks branches coverage decisions dependencies efficiency explorations integrations jobs knowledge maintenance matrix multiplayer queue receipts regressions releases reports restarts sequenceCases timings triage visuals warnings workflows';
 const data={...Object.fromEntries(keys.split(' ').map(k=>[k,[]])),version:1,asOf:new Date().toISOString(),revisions:{},
+  network:{nodes:[{mod:review.mod,promotion:{state:'unknown',comparison:{reviews:[
+    {branch:review.branch,revision:review.revision,state:'match'},
+    {branch:'feature/ordinary',revision:review.revision,state:'match'},
+    {branch:'feature/unsafe',revision:review.revision,state:'match'}]}}}]},
   practice:[{mod:'hammer',name:'Hammer Proving Grounds',revision:review.revision,gaps:[],
     ready:{key,revision:review.revision,loader:'21.1.268',state:'Ready',targets:{}},
     exercises:[{title:'Quarry',station:'quarry',origin:[0,64,-8],kit:['hammer:hammer'],priority:9,asks:[],
@@ -35,9 +39,26 @@ for(const [name,html] of [['local',local],['hosted',hosted]]) for(const touch of
   }});
   try{
     const w=dom.window,d=w.document;
+    async function delivery(){
+      const changed=new Promise(resolve=>w.addEventListener('hashchange',resolve,{once:true}));
+      [...d.querySelectorAll('nav button')].find(b=>b.textContent==='Delivery').click();
+      await changed;
+      for(const selector of ['.deliveryTable','.deliveryGraph']){
+        const view=d.querySelector(selector);
+        const links=view.querySelectorAll('a');
+        assert.equal(links.length,name==='hosted'?0:1);
+        if(name==='local'){
+          assert.equal(links[0].href,'minecraft-workbench://playtest/'+key);
+          assert.match(view.textContent,/Link expired/);
+          assert.match(view.textContent,/JAR matches only/);
+        }else assert.match(view.textContent,/Check on PC/);
+        d.querySelector('.deliveryToggle button:last-child').click();
+      }
+    }
     if(name==='hosted'){
       assert.equal(d.querySelectorAll('.playtest a,.practice,.launch').length,0);
       assert.ok(![...d.scripts].some(s=>s.textContent.includes('minecraft-workbench://')));
+      await delivery();
       continue;
     }
     assert.equal(d.querySelectorAll('.practice a').length,1);
@@ -68,6 +89,7 @@ for(const [name,html] of [['local',local],['hosted',hosted]]) for(const touch of
     if(!touch) assert.equal(row.href,'codex://threads/'+thread);
     (touch?row:row.nextElementSibling).click();
     check('#detail');
+    await delivery();
     console.log(name,touch?'touch':'desktop','Overview, Needs you, detail and fallback passed');
   }finally{dom.window.close()}
 }

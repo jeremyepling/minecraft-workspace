@@ -55,7 +55,6 @@ aside summary{display:flex;align-items:center;border-radius:6px}
 aside details>div{padding-left:14px}
 aside details{margin-top:12px;padding-top:9px;border-top:1px solid var(--line)}
 aside footer{margin-top:auto;padding:22px 10px 0;color:var(--muted);font-size:12px}
-/* Contain the visually hidden promotion labels inside the scrolling pane. */
 main{position:relative;flex:1;min-width:0;container-type:inline-size;background:var(--panel);border-left:1px solid var(--line);scroll-padding-top:56px}
 main>*{--inset:max(var(--gutter),(100cqw - 1280px)/2)}
 header,.controls{padding:0 var(--inset);border-bottom:1px solid var(--line);background:var(--panel)}
@@ -148,28 +147,9 @@ select:hover{background:var(--hover)}
 #detail .playtest{padding:0;border:0;margin-block:16px}
 #detail .playtest>div{padding:0;border:0}
 
-/* Promotion comparison */
-.promotion{display:grid;grid-template-columns:145px minmax(0,1fr);gap:5px 16px;align-items:start;padding:11px var(--inset);font-size:13px}
-.promotion-title{display:flex;align-items:center;gap:10px}
-.promotion dl{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,1.6fr) minmax(0,.7fr);gap:12px;margin:0}
-.promotion dt{font-size:12px;color:var(--muted);margin-bottom:6px}
-.promotion dd{display:flex;align-items:baseline;gap:2px 10px;flex-wrap:wrap;margin:0;overflow-wrap:anywhere}
-.promotion dd span{min-width:0}
-.promotion dd:has(.preview-answer){flex-direction:column}
-.promotion .preview-answer{padding:0;text-align:inherit;font-weight:600;font-size:13px;overflow-wrap:anywhere}
 .preview-answer.past::before{content:"At last update";font-weight:400;color:var(--muted)}
 .preview-answer.past{flex-wrap:wrap;gap:4px}
 .preview-answer:hover,.preview-answer:focus-visible{text-decoration:underline;text-underline-offset:3px}
-@container (min-width:850px){
- .heading+.promotion .promotion-title{margin-top:calc(6px + 1.4 * 12px)}
- .promotion dt{line-height:1.4}
-}
-.promotion p{grid-column:1/-1;margin:0 0 0 var(--indent);overflow-wrap:anywhere}
-@container (min-width:850px){
- .promotion p{margin-left:161px}
- .promotion+.promotion dt{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
-}
-
 /* Reports */
 #items>details{padding:0 var(--inset);border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 #items>details:first-child{border-top:1px solid var(--line)}
@@ -233,9 +213,6 @@ main>footer{flex-wrap:wrap;padding:20px var(--inset);gap:4px;color:var(--muted);
  #live{margin-left:auto}
  .issue:not(.release){grid-template-columns:16px minmax(0,1fr) 138px 104px}
  .issue time{display:none}
- .promotion{grid-template-columns:1fr;gap:8px}
- .promotion dl{margin-left:var(--indent)}
- .promotion dt{margin-bottom:2px}
 }
 @container (max-width:680px){
  .controls label{flex:1 1 130px}
@@ -249,7 +226,6 @@ main>footer{flex-wrap:wrap;padding:20px var(--inset);gap:4px;color:var(--muted);
  .release{grid-template-columns:16px minmax(0,1fr) 16px;row-gap:4px}
  .release .badge{grid-area:2 / 2;justify-self:start}
  .release>svg:last-child{grid-area:1 / 3}
- .promotion dl{margin-left:0}
  .playtest{flex-direction:column;align-items:flex-start;gap:10px}
  .playtest>div{padding:0;border:0}
  select{flex:0 1 136px}
@@ -262,11 +238,6 @@ main>footer{flex-wrap:wrap;padding:20px var(--inset);gap:4px;color:var(--muted);
  .controls{gap:6px}
  .controls label{flex-basis:120px}
  #deployment{max-width:88px;padding-inline:6px;justify-content:center;text-align:center}
- .promotion dl>div{display:flex;justify-content:space-between;gap:6px}
- .promotion dl{grid-template-columns:1fr;gap:3px;margin-left:var(--indent)}
- .promotion dt{flex:none;margin:0}
- .promotion dd{text-align:right;justify-content:flex-end}
- .promotion dd:has(.preview-answer){align-items:flex-end}
  #board>.line{gap:4px 8px}
  #board>.line .sub{order:1;flex-basis:100%}
 }
@@ -557,9 +528,15 @@ const views=[
 /*@end*/
 views.push(['Map','Repository map','',[]]);
 const mapIndex=views.length-1;
-let view=Number(location.hash.slice(1));
+views.push(['Delivery','Delivery','',[]]);
+const deliveryIndex=views.length-1;
+const pageIndex=()=>location.hash==='#delivery'?deliveryIndex:Number(location.hash.slice(1));
+let view=pageIndex(), graphMode=false;
 if(!Number.isInteger(view)||!views[view]) view=0;
 const paths={
+ Delivery:'M4 5h10v13H4z M14 9h4l3 4v5h-7 M4 18H2 M6 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0 M16 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0',
+ Table:'M3 4h18v16H3z M3 9h18 M3 14h18 M10 4v16',
+ Graph:'M3 9h6v6H3z M15 3h6v6h-6z M15 15h6v6h-6z M9 12h3V6h3 M12 12v6h3',
  Map:'M4 4h6v6H4z M15 14h6v6h-6z M10 7h8v7 M7 10v7h8',
  chat:'M4 4h16v12H9l-5 4z M8 9h8 M8 12h5',
  Overview:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
@@ -926,8 +903,6 @@ function showBoard(rows,q,label){
 /*@end*/
    group('Worktrees without goals',active.filter(f=>!described(f)).map(f=>workRow(f)),'Branches','sub',!!q||label==='Current');
    if(label==='Overview'){
-     group('Riverside promotion',promotionRows(q),'riverside','sub');
-     markComparisonAge();
 /*@local*/
      if(plan && planned.length)planningGroups(plan,planned);
      else
@@ -983,6 +958,8 @@ function render(){
 /*@end*/
  const list=get('#items');
  list.replaceChildren();
+ deliveryObserver?.disconnect();
+ if(label==='Delivery'){renderDelivery(list,q);return}
  if(label==='Map'){renderMap(list,q);return}
  const matches=[];
  for(const [name,status,info,record] of records){
@@ -1146,9 +1123,9 @@ function navigate(i){
  document.body.classList.remove('mobileNav');
  get('main').scrollTop=0;
  if(view===i) render();
- else location.hash=String(i);
+ else location.hash=i===deliveryIndex?'delivery':String(i);
 }
-const primary=['Overview','Map','Needs you','Current','Upcoming','Branches','History','Releases'];
+const primary=['Overview','Delivery','Map','Needs you','Current','Upcoming','Branches','History','Releases'];
 function addView(label,container){
  const i=views.findIndex(v=>v[0]===label);
  const b=text('button',label);
@@ -1164,7 +1141,7 @@ for(const [key,label] of Object.entries(names)){
  const button=text('button',label);
  button.dataset.mod=key;
  button.prepend(modIcon(key));
- button.onclick=()=>{project.value=project.value===key?'':key;navigate(view===mapIndex?mapIndex:0)};
+ button.onclick=()=>{project.value=project.value===key?'':key;navigate([mapIndex,deliveryIndex].includes(view)?view:0)};
  get('#teams').append(button);
 }
 for(const id of ['menu','theme']) get('#'+id).append(icon(id));
@@ -1190,7 +1167,7 @@ window.onkeydown=e=>{
  if(e.key==='/' && document.activeElement!==search){e.preventDefault();search.focus()}
 };
 window.onhashchange=()=>{
- const id=Number(location.hash.slice(1));
+ const id=pageIndex();
  if(views[id]){dialog.close();view=id;render()}
 };
 project.onchange=search.oninput=get('#mergeFilter').onchange=render;
@@ -1198,7 +1175,7 @@ project.onchange=search.oninput=get('#mergeFilter').onchange=render;
 // Keep the current tab's context only for the reload we initiate.
 function saveView(){
  const groups=Array.from(document.querySelectorAll('main details[data-key]'),el=>[el.dataset.key,el.open]);
- const state={view,mod:project.value,query:search.value,merge:get('#mergeFilter').value,
+ const state={view,graphMode,mod:project.value,query:search.value,merge:get('#mergeFilter').value,
    groups,scroll:get('main').scrollTop,sidebar:get('aside').scrollTop,classes:document.body.className,
    engineering:get('#engineering').open,detail:dialog.open?openRecord:null,offset:dialog.scrollTop,
    focus:document.activeElement===search?[search.selectionStart,search.selectionEnd]:null,
@@ -1209,6 +1186,7 @@ function restoreView(){
  const state=history.state?.workbench;
  if(!state || state.view!==view){render();return}
  history.replaceState(null,'');
+ graphMode=!!state.graphMode;
  project.value=state.mod;
  search.value=state.query;
  get('#mergeFilter').value=state.merge;
@@ -1224,7 +1202,7 @@ function restoreView(){
    if(!previous.has(row.dataset.feature)) row.classList.add('changed');
  }
  const item=state.detail;
- if(item?.kind==='map' && view===mapIndex && data.network?.nodes?.some(n=>n.mod===item.mod)){
+ if(item?.kind==='map' && [mapIndex,deliveryIndex].includes(view) && data.network?.nodes?.some(n=>n.mod===item.mod)){
    showNode(data.network.nodes.find(n=>n.mod===item.mod));
  }else if(item){
    const branch=item.kind==='branch';
