@@ -154,6 +154,24 @@ class ReceiptTest(unittest.TestCase):
         self.run["counts"][r.TARGET] = 0
         self.assertEqual(self.latest()["state"], "INVALID")
 
+    def test_approved_retry_must_clear_latest_failure_with_the_same_artifact(self):
+        item = self.job["artifacts"][r.TARGET]
+        item["name"] = "block_and_brush-1.21.1-neoforge-0.0.94.jar"
+        failed = dict(self.job, id="failed", state="FAIL", completed="2")
+        retry = dict(self.job, id="retry", artifacts={r.TARGET: dict(item)})
+        self.data["queue"] = [retry, failed, self.job]
+        self.data["jobs"].insert(0, dict(self.run, id="retry-attempt", queueId="retry", stamp="3"))
+        def approved():
+            return r.latest(self.data, "block_and_brush", self.tip, "target")
+        self.assertEqual(approved()["id"], "target")
+        for change in (dict(sha512="2"*128), dict(name="other.jar")):
+            with self.subTest(change=change), patch.dict(retry["artifacts"][r.TARGET], change):
+                self.assertEqual(approved()["state"], "FAIL")
+        with patch.dict(self.data["jobs"][0], counts={r.TARGET: 0}):
+            self.assertEqual(approved()["state"], "INVALID")
+        self.data["queue"].insert(0, dict(failed, id="later", completed="4"))
+        self.assertEqual(approved()["id"], "later")
+
     def test_approved_job_survives_supersession_but_not_actual_failure_or_missing_proof(self):
         recent = dict(self.job, state="SUPERSEDED", id="retry", queued="2")
         self.data["queue"] = [recent, self.job]

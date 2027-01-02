@@ -37,34 +37,60 @@ def history(db):
         return wb.parity_data(con)
 
 
-def latest(data, mod, revision, approved=None):
-    """Pending work and newer failures outrank an older pass on the same target."""
+def _validated(data, mod, job):
     project = PROJECTS[mod]
-    attempts = queue.parity_attempts(data, project["key"], revision)
-    for job in attempts:
-        spec = job["spec"]
-        if spec["branch"] != "main" or TARGET not in spec["targets"]:
-            continue
-        # A queued approval pins its original passing proof. Superseded attempts
-        # and later builds cannot change its bytes. Actual failures still stop delivery.
-        if approved and job["id"] != approved and job["state"] not in ("FAIL", "INVALID"):
-            continue
-        require(spec["scope"] in ("Iterate", "Full") and
-                Path(spec["checkout"]) == wb.HOME.parent / project["checkout"], "Wrong build inputs")
-        if not job.get("direct"):
-            require(spec["kind"] == "parity" and spec["mod"] == project["key"]
-                    and spec["modId"] == mod and spec["dirty"] is None, "Wrong project receipt")
-        if job["state"] != "PASS":
-            return job
-        run = next(r for r in data["jobs"] if r["id"] == job["attempt"])
-        require(not run["dirty"] and not run["local"]
-                and all(run[k] == spec[k] for k in ("branch", "checkout", "revision", "scope", "targets"))
-                and set(run["counts"]) == set(spec["targets"]), "Wrong parity receipt")
-        if job.get("direct") and not job["artifacts"]:
-            return None  # A direct check without sealed bytes needs a queued target build.
-        require(set(job["artifacts"]) == set(spec["targets"]), "Incomplete archived targets")
+    spec = job["spec"]
+    require(spec["scope"] in ("Iterate", "Full") and
+            Path(spec["checkout"]) == wb.HOME.parent / project["checkout"], "Wrong build inputs")
+    if not job.get("direct"):
+        require(spec["kind"] == "parity" and spec["mod"] == project["key"]
+                and spec["modId"] == mod and spec["dirty"] is None, "Wrong project receipt")
+    if job["state"] != "PASS":
         return job
-    require(not approved, "Missing approved receipt for " + mod)
+    run = next(r for r in data["jobs"] if r["id"] == job["attempt"])
+    require(not run["dirty"] and not run["local"]
+            and all(run[k] == spec[k] for k in ("branch", "checkout", "revision", "scope", "targets"))
+            and set(run["counts"]) == set(spec["targets"]), "Wrong parity receipt")
+    if job.get("direct") and not job["artifacts"]:
+        return None  # A direct check without sealed bytes needs a queued target build.
+    require(set(job["artifacts"]) == set(spec["targets"]), "Incomplete archived targets")
+    return job
+
+
+def latest(data, mod, revision, approved=None):
+    """Keep an approval pinned. A newer failure needs a clean same-byte recovery."""
+    attempts = queue.parity_attempts(data, PROJECTS[mod]["key"], revision)
+    applicable = [job for job in attempts if job["spec"]["branch"] == "main"
+                  and TARGET in job["spec"]["targets"]]
+    if not approved:
+        return _validated(data, mod, applicable[0]) if applicable else None
+
+    # Attempts are newest first. Never replace an approved receipt with a
+    # different job. Only a validated retry after the most recent failure
+    # can clear that failure, and only for the exact approved archive.
+    retry = failure = None
+    for job in applicable:
+        if job["id"] == approved:
+            pinned = _validated(data, mod, job)
+            if not failure:
+                return pinned
+            if not pinned or pinned["state"] != "PASS" or retry is None:
+                return failure
+            recovered = _validated(data, mod, retry)
+            if not recovered:
+                return failure
+            original, replacement = (j["artifacts"][TARGET] for j in (pinned, recovered))
+            if original["sha512"] != replacement["sha512"] or original["name"] != replacement["name"]:
+                return failure
+            return pinned
+        if not failure:
+            if job["state"] in ("FAIL", "INVALID"):
+                failure = job
+            elif job["state"] == "PASS" and not retry:
+                retry = job
+    if failure:
+        return failure
+    raise ValueError("Missing approved receipt for " + mod)
 
 
 def finishing(job):
