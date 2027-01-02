@@ -707,6 +707,11 @@ def dashboard():
     del data["isolatedReviews"]
     template = workbench_dashboard.local(HOME / "dashboard")
     data["features"] = [dashboard_feature(f) for f in data["features"]]
+    # General has a separate local register, outside Minecraft tracking, reports and sync.
+    import workbench_general
+    personal = workbench_general.snapshot()
+    if personal is not None:
+        data["general"] = personal
     output = publish_dashboard(template, data)
     return dict(path=str(output), warnings=issues, **{k: len(data[k]) for k in
                 ("features", "jobs", "queue", "reports", "receipts", "matrix", "triage", "explorations",

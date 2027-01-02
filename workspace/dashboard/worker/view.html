@@ -264,6 +264,21 @@ main>footer{flex-wrap:wrap;padding:20px var(--inset);gap:4px;color:var(--muted);
 .library+small{padding:0 10px 0 36px}
 /*@end*/
 
+/*@local*/
+.areas{display:flex;padding:3px;gap:2px;background:var(--panel);border:1px solid var(--line);border-radius:8px;margin:0 0 13px}
+.areas button{font-size:12px;justify-content:center;min-height:28px;width:auto;flex:1;padding:4px 6px;margin:0}
+.areas button[aria-pressed=true]{background:var(--select);color:var(--accent)}
+.projectTiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(246px,100%),1fr));gap:12px;padding:16px var(--inset);border-bottom:1px solid var(--line)}
+.projectTile{min-width:0;padding:12px 14px;border:1px solid var(--line);border-radius:9px;background:var(--bg);display:grid;gap:8px}
+.projectTile .line{justify-content:space-between}
+.projectTile .line button{font-weight:600;gap:6px}
+.projectTile .line svg{color:var(--accent)}
+.projectTile button{padding:2px 4px;margin-left:-4px;overflow-wrap:anywhere}
+.projectTile a{font-size:12px}
+.projectInfo{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--sub);font-size:12px}
+.projectInfo button{font-family:ui-monospace,monospace}
+.projectTile .meta{font-size:12px;padding:0}
+/*@end*/
 /*MAPCSS*/
 </style>
 <aside>
@@ -320,7 +335,58 @@ get('#stamp').textContent=date(data.asOf);
 const project=get('#project'), search=get('#search');
 const names={'builders-workshop':'Block & Brush',hammer:'Hammer',frenchies:'Frenchies',florafauna:'FloraFauna',brine:'Brine',riverside:'Riverside','quest-atlas':'Quest Atlas','modpack-toolkit':'Modpack Toolkit','minecraft-toolkit':'Minecraft Toolkit',wands:'Building Wands','minecraft-workspace':'Workbench'};
 /*@local*/
-const mods = new Set([...Object.keys(names), ...Object.keys(data.revisions), ...data.features.map(x=>x.mod), ...data.reports.map(x=>x.mod)]);
+// The private register joins the display only in this browser. Never mix its rows into history.sqlite3.
+const register=data.general;
+const areas=['all','general','minecraft'];
+const areaKey='workbench-area';
+let chosen=new URLSearchParams(location.search).get('area');
+try{if(!areas.includes(chosen))chosen=localStorage.getItem(areaKey)}catch{}
+const area=!register?'minecraft':areas.includes(chosen)?chosen:'all';
+const personal=area!=='minecraft' && register?.projects ? register : null;
+const generalOnly=area==='general';
+const personalMods=new Set();
+const sharedViews=['Overview','Needs your input','Current','Upcoming','Branches','History'];
+const planGroups=['ready','waiting','ideas','parked'];
+if(register){
+ document.title='Workbench · '+(area==='all'?'All projects':generalOnly?'General':'Minecraft');
+ get('.brand b').textContent='Workbench';
+ const tabs=text('div','','areas');
+ tabs.setAttribute('role','group');
+ tabs.setAttribute('aria-label','Workspace');
+ for(const key of areas){
+   const tab=text('button',key[0].toUpperCase()+key.slice(1));
+   tab.dataset.area=key;
+   tab.setAttribute('aria-pressed',key===area);
+   tab.onclick=()=>{
+     try{localStorage.setItem(areaKey,key)}catch{}
+     if(key===area)return;
+     const url=new URL(location.href);
+     url.searchParams.set('area',key);
+     url.hash=sharedViews.includes(views[view][0])?String(view):'0';
+     location.assign(url.href);
+   };
+   tabs.append(tab);
+ }
+ get('.brand').after(tabs);
+ if(generalOnly){
+   for(const key of Object.keys(names))delete names[key];
+   for(const key of ['features','decisions','branches','releases','practice'])data[key]=[];
+   data.coordinator=null;
+   data.network=null;
+   get('.library').hidden=get('.library + small').hidden=get('#engineering').hidden=true;
+ }
+ if(personal){
+   for(const p of personal.projects){names[p.mod]=p.name;personalMods.add(p.mod)}
+   data.features=[...personal.features,...data.features];
+   data.decisions=[...personal.features.filter(f=>f.stage==='done'),...data.decisions]
+     .sort((a,b)=>(b.stamp||'').localeCompare(a.stamp||''));
+   data.branches=[...personal.branches,...data.branches];
+   const combined={...data.coordinator};
+   for(const k of planGroups)combined[k]=[...(personal.coordinator[k]||[]),...(data.coordinator?.[k]||[])];
+   data.coordinator=combined;
+ }
+}
+const mods=generalOnly ? new Set(Object.keys(names)) : new Set([...Object.keys(names), ...Object.keys(data.revisions), ...data.features.map(x=>x.mod), ...data.reports.map(x=>x.mod)]);
 /*@hosted*/
 const mods = new Set([...Object.keys(names), ...data.features.map(f=>f.mod), ...data.branches.map(b=>b.mod)]);
 /*@end*/
@@ -427,7 +493,7 @@ const storage=disk ? [
   ...disk.projects.map(r=>[names[r.project]||r.project,'ARCHIVE',
     [gib(r.removedBytes)+' removed',r.scanned+' scanned',r.protected+' skipped'].join(' · '),{...r,mod:r.project}])
 ] : [];
-for(const b of data.branches.filter(b=>b.checkout && b.status==='Merged' && b.dirty===false && b.branch.startsWith('feature/'))){
+for(const b of data.branches.filter(b=>!personalMods.has(b.mod) && b.checkout && b.status==='Merged' && b.dirty===false && b.branch.startsWith('feature/'))){
   storage.push([b.branch,'REVIEW',names[b.mod]+' · Clean and merged locally. Confirm handoff before retirement.',b]);
 }
 for(const item of data.diskReview?.items||[]){
@@ -591,13 +657,65 @@ function modIcon(mod){
  svg.style.color=colors[mod]||'var(--sub)';
  return svg;
 }
+/*@local*/
+function personalProject(p){
+ const box=text('article','','projectTile');
+ const head=text('div','','line');
+ const link=text('button',p.name);
+ link.prepend(icon('Branches'));
+ link.title='Filter by '+p.name;
+ link.onclick=()=>{project.value=project.value===p.mod?'':p.mod;navigate(0)};
+ head.append(link);
+ const chat=conversation({...p,title:p.name},p.historyOnly?'Earlier chat':'Open chat');
+ if(chat && p.historyOnly)chat.title=chat.ariaLabel='Earlier discussion only. Start new work in '+p.name;
+ if(chat){chat.prepend(icon('chat'));head.append(chat)}
+ box.append(head);
+ const refs=personal.branches.filter(b=>b.mod===p.mod);
+ const main=refs.find(b=>b.checkout && b.branch===p.base)||refs.find(b=>b.checkout)||refs[0];
+ const count=openWork.filter(f=>f.mod===p.mod).length;
+ const line=text('div','','projectInfo');
+ if(main){
+   const button=text('button',main.branch+' · '+main.tip.slice(0,7));
+   button.title='Inspect '+p.name+' branches';
+   button.onclick=()=>{project.value=p.mod;navigate(views.findIndex(v=>v[0]==='Branches'))};
+   line.append(button);
+   const dirty=refs.filter(b=>b.dirty).length;
+   if(dirty)line.append(badge(dirty===1?'Local edits':dirty+' edited trees','review'));
+   else if(main.dirty===false)line.append(badge('Clean','done'));
+ }else line.append(text('span',p.unavailable?'Checkout unavailable':p.root?'No local refs':'Conversation only','sub'));
+ box.append(line);
+ const info=[count+' open'];
+ if(p.root)box.title=p.root;
+ if(refs.length)info.push(refs.length+(refs.length===1?' branch':' branches'));
+ box.append(text('span',info.join(' · '),'meta'));
+ return box;
+}
+function localProjects(q){
+ if(register?.error && area!=='minecraft')get('#board').append(text('p',register.error,'empty'));
+ if(!personal)return;
+ const grid=text('div','','projectTiles');
+ for(const p of personal.projects){
+   if(project.value && p.mod!==project.value)continue;
+   if(q && !p.name.toLowerCase().includes(q))continue;
+   grid.append(personalProject(p));
+ }
+ if(grid.children.length)get('#board').append(grid);
+}
+/*@end*/
 function branchFor(f){
+/*@local*/
+ if(f.general)return personal.branches.find(b=>b.mod===f.mod && b.branch===f.ref);
+/*@end*/
  const b=data.branches.find(b=>b.mod===f.mod && b.branch===f.branch);
  // An earlier delivery must not inherit the merge status of a reused branch name.
  if(f.stage==='done' && b && featureFor(b)?.id!==f.id) return null;
  return b;
 }
+/*@local*/
+const featureFor=b=>personalMods.has(b.mod)?null:data.features.find(f=>b.mod===f.mod && b.branch===f.branch);
+/*@hosted*/
 const featureFor=b=>data.features.find(f=>b.mod===f.mod && b.branch===f.branch);
+/*@end*/
 const statusOf=f=>({active:'In progress',planned:'Planned',decision:'Decision',review:'Review',playtest:'Ready to playtest',done:'Done'}[f.stage]);
 const scopeOf=f=>f.scope==='Iterate'?'1.21.1 NeoForge':f.scope==='Full'?'All targets':null;
 const requestFor=f=>f.ask || (f.stage==='decision'?f.note:'') ||
@@ -635,6 +753,14 @@ function showBranch(b){
    ['Retired tip',!b.local && !b.origin && b.tip],['Landed as',b.landed],['Fast-forward',b.recovered],
 /*@end*/
    ['Working tree',b.dirty==null?null:b.dirty?'Uncommitted changes':'Clean']]);
+/*@local*/
+ if(personalMods.has(b.mod)){
+    for(const item of personal.features.filter(f=>f.mod===b.mod && f.ref===b.branch)){
+       const link=text('button',titleOf(item));link.onclick=()=>showFeature(item);detail.append(link);
+    }
+    return;
+ }
+/*@end*/
  const f=featureFor(b);
  if(f){
    const link=conversation(f,titleOf(f)) || text('button',titleOf(f));
@@ -698,6 +824,21 @@ function showFeature(f){
  }
  if(f.note && f.note!==requestFor(f)) detail.append(text('h3','Latest update'),text('p',f.note));
  properties([['Owner',f.owner],['Scope',scopeOf(f)],['Updated',f.stamp && date(f.stamp)]]);
+/*@local*/
+ if(f.general){
+   const p=personal.projects.find(p=>p.mod===f.mod);
+   properties([['Folder',p.root],['Work item',f.branch]]);
+   const ref=branchFor(f);
+   if(ref){
+     const button=text('button',ref.branch);
+     button.prepend(icon('Branches'));button.append(badge(ref.status));
+     button.onclick=()=>showBranch(ref);detail.append(button);
+   }else if(f.ref) detail.append(text('p',f.ref+' · No current ref'));
+   const manage=conversation({title:'General Coordinator',thread:personal.coordinator.thread},'Discuss with General Coordinator');
+   if(manage){manage.prepend(icon('chat'));detail.append(manage)}
+   return;
+ }
+/*@end*/
  const b=branchFor(f);
  if(b){
    const link=text('button',b.branch);
@@ -747,6 +888,12 @@ function workRow(f,asking=false){
  const branch=text('span',f.branch,'branch');branch.prepend(icon('Branches'),' ');
  branch.title=f.branch;
  row.querySelector('.identity').append(branch);
+/*@local*/
+ if(f.general){
+   if(!f.ref)branch.remove();
+   else{branch.replaceChildren(icon('Branches'),' '+f.ref);branch.title=f.ref}
+ }
+/*@end*/
  if(b && (f.stage==='done' || b.tip)) row.append(badge(b.status));
  else if(f.tasks?.length) row.append(badge(f.tasks.length+' left'));
  else if(scopeOf(f)) row.append(badge(scopeOf(f)));
@@ -865,6 +1012,10 @@ function practiceRows(q){
 }
 function planningHeader(plan){
  const strip=text('div','','line');
+ if(personal){
+   const manage=conversation({...personal.coordinator,title:'General Coordinator'},'General Coordinator');
+   if(manage){manage.prepend(icon('chat'));strip.append(manage)}
+ }
  const chat=conversation({...plan,title:'Minecraft Coordinator'},'Minecraft Coordinator');
  if(chat){chat.prepend(icon('chat'));strip.append(chat)}
  strip.append(badge(plan.ready.length+' ready to start'));
@@ -880,11 +1031,12 @@ function planningGroups(plan,rows){
 function showBoard(rows,q,label){
 /*@local*/
  const plan=data.coordinator;
+ if(label==='Overview')localProjects(q);
  if(plan && ['Overview','Upcoming'].includes(label) && !q && !project.value)planningHeader(plan);
  if(plan && label==='Upcoming'){
    planningGroups(plan,rows);
    group('Needs your input',rows.filter(needsYou).map(f=>workRow(f,true)),'Needs your input','accent');
-   if(!rows.length)get('#board').append(text('div',q?'No matching plans.':'Tell Minecraft Coordinator an idea to save it here.','empty'));
+   if(!rows.length)get('#board').append(text('div',q?'No matching plans.':'Tell your coordinator an idea to save it here.','empty'));
    return;
  }
 /*@end*/
@@ -897,7 +1049,13 @@ function showBoard(rows,q,label){
 /*@end*/
  const planned=rows.filter(f=>f.stage==='planned' && !needsYou(f));
  if(label==='Branches'){
+/*@local*/
+   const working=b=>b.local && (personalMods.has(b.mod)
+     ? b.checkout || openWork.some(f=>f.mod===b.mod && f.ref===b.branch)
+     : openWork.some(f=>f.mod===b.mod && f.branch===b.branch));
+/*@hosted*/
    const working=b=>b.local && openWork.some(f=>f.mod===b.mod && f.branch===b.branch);
+/*@end*/
    for(const [name,predicate] of [
      ['Current work',working],['Other local branches',b=>b.local && !working(b)],['Remote tracking',b=>!b.local && b.origin],
      ['Earlier and planned branches',b=>!b.local && !b.origin]]){
@@ -910,7 +1068,7 @@ function showBoard(rows,q,label){
    group('Ready to playtest',rows.filter(playable).map(f=>workRow(f)),'Ready to playtest','active',true,
      label==='Ready to playtest'?'No current invitations.':'');
 /*@local*/
-   if(label==='Overview')group('Practice Worlds',practiceRows(q),'cube','sub');
+   if(label==='Overview' && !generalOnly)group('Practice Worlds',practiceRows(q),'cube','sub');
 /*@end*/
    group('In progress',active.filter(described).map(f=>workRow(f)),'active','active');
 /*@local*/
@@ -937,6 +1095,14 @@ const deliveries=/*DELIVERY*/;
 /*@end*/
 /*MAP*/
 function render(){
+/*@local*/
+ const areaTabs=get('.areas');
+ if(areaTabs){
+   const links=get('#project');
+   for(const option of links.options)option.hidden=personalMods.has(option.value) && !sharedViews.includes(views[view][0]);
+   if(links.selectedOptions[0]?.hidden)links.value='';
+ }
+/*@end*/
  const [label,title,hint,records]=views[view];
  get('h1').textContent=title;
  get('#hint').textContent=hint;
@@ -958,6 +1124,7 @@ function render(){
  const overview=get('#overview');
  overview.replaceChildren();
 /*@local*/
+ if(register && generalOnly && label==='Overview')get('#hint').textContent='Local projects and conversations · Git status at the last refresh';
  if(views[view][0]==='Efficiency' && !q){
    const rows=data.efficiency.filter(r=>!project.value||project.value===r.mod);
    const sum=key=>rows.reduce((s,r)=>s+r[key],0);
@@ -1137,11 +1304,20 @@ function navigate(i){
  dialog.close();
  document.body.classList.remove('mobileNav');
  get('main').scrollTop=0;
+/*@local*/
+ if(generalOnly && !sharedViews.includes(views[i]?.[0]))return;
+/*@end*/
  if(view===i) render();
  else location.hash=i===deliveryIndex?'delivery':String(i);
 }
+/*@local*/
+if(generalOnly && !sharedViews.includes(views[view][0]))view=0;
+/*@end*/
 const primary=['Overview','Delivery','Map','Needs your input','Ready to playtest','Current','Upcoming','Branches','History','Releases'];
 function addView(label,container){
+/*@local*/
+ if(generalOnly && !sharedViews.includes(label))return;
+/*@end*/
  const i=views.findIndex(v=>v[0]===label);
  const b=text('button',label);
  b.dataset.view=i;
@@ -1154,9 +1330,15 @@ for(const label of primary) addView(label,'nav');
 for(const [label] of views) if(!primary.includes(label)) addView(label,'#engineering div');
 for(const [key,label] of Object.entries(names)){
  const button=text('button',label);
+/*@local*/
+ if(personalMods.has(key) && key===personal.projects[0].mod && !generalOnly)get('#teams').append(text('div','General','section'));
+/*@end*/
  button.dataset.mod=key;
  button.prepend(modIcon(key));
  button.onclick=()=>{project.value=project.value===key?'':key;navigate([mapIndex,deliveryIndex].includes(view)?view:0)};
+/*@local*/
+ if(personalMods.has(key))button.onclick=()=>{project.value=project.value===key?'':key;navigate(0)};
+/*@end*/
  get('#teams').append(button);
 }
 for(const id of ['menu','theme']) get('#'+id).append(icon(id));
@@ -1183,6 +1365,9 @@ window.onkeydown=e=>{
 };
 window.onhashchange=()=>{
  const id=pageIndex();
+/*@local*/
+ if(generalOnly && !sharedViews.includes(views[id]?.[0])){dialog.close();view=0;render();return}
+/*@end*/
  if(views[id]){dialog.close();view=id;render()}
 };
 project.onchange=search.oninput=get('#mergeFilter').onchange=render;

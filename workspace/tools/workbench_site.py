@@ -50,6 +50,7 @@ def snapshot():
     page = (HOME / "index.html").read_text(encoding="utf-8")
     data, _ = json.JSONDecoder().raw_decode(page.split("const data = ", 1)[1])
     from workbench_network import network
+    data.pop("general", None)  # Exclude local projects before constructing either hosted payload.
     result = project(data)
     result["network"] = network(data, HOME)
     # Keep the dashboard timestamp intact. Later queue transitions advance the hosted version.

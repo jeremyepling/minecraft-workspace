@@ -2,6 +2,8 @@
 
 Workbench owns both the local engineering dashboard and the owner-only hosted dashboard. Record UI work against `minecraft-workspace`. In Map, choose Workbench or the UI badge to compare the hosted build to the expected build and inspect recent deployments. The Live indicator refers to snapshot freshness.
 
+For the optional **All**, **General** and **Minecraft** filters on the PC, see [Local projects](general-projects.md).
+
 ## Which build is installed?
 
 Open **Delivery** in the sidebar or follow the `#delivery` link. Read **Integration Preview** and **Riverside installed** in the table. Both compare the installed 1.21.1 NeoForge JAR for each mod against the same clean local main build. The [automatic updater](decisions/017-integration-preview.md) keeps Integration Preview on verified primary builds. Workbench reads Riverside from its registered Modrinth instance and leaves the installation unchanged. Select **Matches main**, **Differs from main** or the reason a comparison is unavailable to see the same evidence as Map. Workbench reads each enabled JAR by mod ID and compares its full SHA-512. The version and short Git revision help identify the build. Several revisions can produce identical bytes.
