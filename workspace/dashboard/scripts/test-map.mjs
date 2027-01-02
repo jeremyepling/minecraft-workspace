@@ -16,6 +16,8 @@ nodes[4].focused={scope:'Iterate',state:'PASS',target:'1.21.1-neoforge',latest:t
 nodes[5].focused={scope:'Iterate',state:'FAIL',target:'1.21.1-neoforge',latest:true};
 nodes[6].repository='jeremyepling/brine';
 nodes[6].ci=ci('Failed');
+nodes[6].promotion={development:{version:'0.1.14'},preview:'0.1.14',riverside:'0.1.14',state:'current',
+ comparison:{state:'match',main:{version:'0.1.14'}},riversideComparison:{state:'match',main:{version:'0.1.14'}}};
 nodes[8].check={scope:'Project',state:'PASS',count:3};
 nodes[9].check=null;
 nodes[9].active=[{state:'WAITING',scope:'Project',count:4,revision:nodes[9].revision,current:true}];
@@ -91,7 +93,10 @@ assert.match(show('minecraft-toolkit'),/No receipt for this commit.*GitHub CIPas
 assert.match(show('builders-workshop'),/GitHub CIPassed.*Review the local check output/);
 assert.match(show('frenchies'),/Local edits need their own check/);
 assert.match(show('wands'),/No receipt for this commit.*No cached result for this commit/);
-assert.match(show('brine'),/Open failed GitHub run 123/);
+const brineDetails=show('brine');
+assert.match(brineDetails,/Open failed GitHub run 123/);
+assert.match(brineDetails,/Riverside promotionCurrent/);
+assert.doesNotMatch(brineDetails,/No verified profile match/);
 assert.equal(d.querySelector('.mapRunLink').href,'https://github.com/jeremyepling/brine/actions/runs/123');
 assert.equal(d.querySelector('[data-key="minecraft-workspace"] .netState').textContent,'UI deployed');
 assert.equal(d.querySelector('#deployment').textContent,'UI deployed');
@@ -115,7 +120,7 @@ const navigated=new Promise(resolve=>w.addEventListener('hashchange',resolve,{on
 d.querySelector('[data-view="0"]').click();
 await navigated;
 const promotions=d.querySelector('[data-key="Riverside promotion"]');
-assert.equal(promotions.querySelectorAll('.promotion').length,3);
+assert.equal(promotions.querySelectorAll('.promotion').length,4);
 assert.match(promotions.textContent,/HammerIntegration PreviewDiffers from main0\.1\.3.*Local main0\.1\.4 · aaaaaaaaRiversideMatches main0\.1\.4PromotionBlocked/);
 assert.match(promotions.textContent,/The candidate failed and the installed pack passed\..*Retry after/);
 assert.match(promotions.textContent,/Frenchies.*Version mismatch.*Riverside has 0\.3\.0 installed\. Published main is 0\.3\.1\./);
@@ -138,7 +143,7 @@ if(localPath){
 d.querySelector('dialog').close();
 w.Date.now=()=>Date.parse(data.asOf)+60*60*1000;
 w.markComparisonAge();
-assert.equal(promotions.querySelectorAll('.preview-answer.past').length,6);
+assert.equal(promotions.querySelectorAll('.preview-answer.past').length,8);
 d.querySelector('#search').value='candidate failed';
 d.querySelector('#search').oninput();
 assert.equal(d.querySelectorAll('.promotion').length,1);

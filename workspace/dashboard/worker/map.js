@@ -197,7 +197,7 @@ function showNode(n){
  }
  rows.push(['Next step',nextCheck(n)]);
  if(release) rows.push(['Release',release.status+' · '+(release.version||'Version unknown')],['Blocked by',release.blocked.join(', ')],['Pending',release.pending.join(', ')]);
- if(key==='brine'){
+ if(key==='brine' && !n.promotion){
    rows.push(['1.21.1 NeoForge',n.profile==='Matches'?'Profile JAR matches tested bytes':n.profile==='Different'?'Profile JAR differs':'No verified profile match']);
  }
  if(n.promotion){
