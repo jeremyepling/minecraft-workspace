@@ -43,7 +43,15 @@ def checked(job, target=TARGET):
     if spec["branch"] == "main":
         root = Path(spec["checkout"])
         require(ecosystem.git(root, "rev-parse", "origin/main") == spec["revision"], WAIT)
-    require((jobs(spec["mod"], spec["branch"], spec["revision"], target) or {}).get("id") == job["id"], WAIT)
+    if target == TARGET and spec["branch"].startswith("feature/"):
+        if job.get("buildPin"):
+            import workbench_pilot as pilot
+            require(pilot.identity(pilot.pins(spec)) == job["buildPin"], WAIT)
+        with wb.database(True) as con:
+            row = dict(spec, source=job["id"], digest=job["artifacts"][target]["sha512"])
+            require(plans.newest(wb.queue_rows(con), row) == job["id"], WAIT)
+    else:
+        require((jobs(spec["mod"], spec["branch"], spec["revision"], target) or {}).get("id") == job["id"], WAIT)
     return job
 
 

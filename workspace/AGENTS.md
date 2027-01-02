@@ -8,6 +8,10 @@ Ownership hints are advisory. Use minecraft_ecosystem_reviewer for actual cross-
 
 Use the installed launcher for local JVM checks. Keep background tests silent. Verify `Minecraft playtest: all sound muted` for hidden clients. Visible tests mute music and silence all game audio when minimized or unfocused. Follow [modpack memory planning](docs/workbench.md#modpack-memory) for official releases, disposable packs and paired client/server tests. A private game directory still shares this PC's memory.
 
+## Fast delivery
+
+For standalone mod features use the [fast delivery workflow](C:/code/minecraft/workspace/docs/verified-delivery.md). Offer an isolated Feature Playtest from the clean 1.21.1 NeoForge build before Full completes. Reuse verified inputs. Keep all-target compilation and JUnit, affected gameplay, named regressions, relevant provider controls and high-risk review blocking at merge. Leave broad regression to the separate incremental local night run. Never include a third-party pack without Jeremy’s explicit request, even for release work. Preserve official release requirements.
+
 ## Cross-repository context
 
 For standalone release preparation use [release readiness](skills/minecraft-release-readiness/SKILL.md) and [release marketing](skills/minecraft-release-marketing/SKILL.md). Inspect scheduled results before dispatching overlapping checks. The installed CLI provides the same reports if the current chat has an older MCP tool list.
@@ -38,7 +42,7 @@ For the four standalone mods, carry the agreed scope across follow-ups and inclu
 
 After the full version checks for a standalone mod, run `./Build-PlaytestMod.ps1 builders-workshop -MergeFrom feature/example` from the installed workspace with the actual mod and branch. This fast-forwards clean main, increments the patch locally for shipped changes and builds 1.21.1 NeoForge. Integration Preview reconciles the verified archive after publication. Push main with the patch in the same push, then verify the remote. For a retry after the merge, omit `-MergeFrom`. Relay an optional wider-test reminder once when printed. That reminder covers additional gameplay suites beyond the checks required for the changed feature. After a successful requested multi-version gameplay pass, run `python -B ../../workspace/tools/versioning/bump_patch.py --record-wide-check` from the mod's main checkout.
 
-Never wait for GitHub Actions, including Main patch, before merging, packaging, starting another change or reporting completion. Verify pushes by remote commit. Report CI failures with the repository, commit, failed job and run link, then leave fixes for Jeremy to request. See [main builds and exports](docs/release-management.md).
+Keep GitHub Actions enabled. Use local checks for daytime delivery and verify the pushed SHA on the remote. Leave hosted CI polling, investigation and alerts to the existing 3 AM read-only review. Never wait on Actions. Report local failures immediately. See [main builds and exports](docs/release-management.md).
 
 Keep playtests headless by default. For a check that requires the visible Minecraft 26.3 NeoForge client, use the [playtest profile workflow](skills/minecraft-playtest-profile/SKILL.md) when the saved settings and add-ons are relevant. Apply the profile before launching and save updated preferences after the player's instance writes them to disk.
 

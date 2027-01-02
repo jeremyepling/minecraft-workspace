@@ -183,6 +183,16 @@ class ChangeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unrecognized distribution"):
             self.select()
 
+    def test_providers_follow_shared_boundary_and_sensitive_edits(self):
+        self.start("frenchies")
+        write(self.feature, "src/main/java/Animation.java", "pose();")
+        self.assertEqual(self.select(), set())
+        write(self.feature, "src/main/java/Animation.java", "DogBackpack.visible();")
+        self.assertEqual(self.select(), {("frenchies-providers", "1.21.1-" + loader)
+                                         for loader in ("fabric", "neoforge")})
+        write(self.feature, "src/main/java/Animation.java", "stack.shrink(1);")
+        self.assertEqual(len(self.select()), 3 * len(self.targets))
+
     def test_loader_and_shared_adapters(self):
         self.start("hammer")
         write(self.feature, "versions/26.4.1-neoforge/gradle.properties",
@@ -399,7 +409,7 @@ class ChangeTests(unittest.TestCase):
         commit(self.feature)
         plan = gate.preview(self.mod, self.branch)
         self.assertEqual(plan["versionTargets"], ["26.1.2-fabric", "26.1.2-neoforge", "26.4.1-neoforge"])
-        self.assertEqual(len(plan["gameplayTargets"]), 5)
+        self.assertEqual(len(plan["gameplayTargets"]), 4)
         git(self.feature, "commit", "--allow-empty", "-qm", "Typo\n\nMinecraft-Targets: 1.21.1-forge")
         with self.assertRaisesRegex(ValueError, "Invalid Minecraft-Targets"):
             gate.preview(self.mod, self.branch)
@@ -619,12 +629,12 @@ class ChangeTests(unittest.TestCase):
         units, _ = regressions.requirements("builders-workshop", ["BrushPackets.java"], self.targets, self.targets)
         self.assertIn("net.j40climb.mallet.BrushPacketsTest#airTargetsAcceptOnlyPinnedCircleAdjustments", units)
 
-    def test_shared_gameplay_samples_loaders_and_transfer_requires_review(self):
+    def test_shared_gameplay_starts_fast_and_transfer_requires_every_target(self):
         self.start("hammer")
         write(self.feature, "src/main/java/Tool.java")
         commit(self.feature)
         plan = gate.preview("hammer", self.branch)
-        self.assertEqual(plan["gameplayTargets"], ["1.21.1-fabric", "1.21.1-neoforge"])
+        self.assertEqual(plan["gameplayTargets"], ["1.21.1-neoforge"])
         self.assertEqual(plan["review"], [])
         write(self.feature, "src/main/java/Tool.java", "stack.shrink(1);")
         commit(self.feature)

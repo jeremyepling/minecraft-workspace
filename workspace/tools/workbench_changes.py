@@ -165,6 +165,22 @@ MULTIPLAYER_SCRIPTS = {
 }
 
 
+def immediate(suite, paths, lines, sensitive):
+    """Keep unknown wiring and sensitive operations conservative. Sample only shared code."""
+    for path in paths:
+        if path.startswith("src/main/resources/assets/") and "/lang/" in path:
+            continue
+        if sensitive or not path.startswith("src/") or not path.endswith((".java", ".kt")):
+            return True
+        if path.startswith(("src/fabric/", "src/neoforge/")):
+            return True
+        terms = suite.get("featureTerms", ["mininglight", "mining_light", "sodium", "lighting"])
+        wiring = ("mixin", "registration", "registries", "integration", "platform", "entrypoint")
+        if any(term in path.lower() or term in lines for term in (*terms, *wiring)):
+            return True
+    return False
+
+
 def affected(spec, base, contracts, focused=None, comparison=None):
     path = Path(spec["checkout"])
     head, mod = spec["revision"], spec["mod"]
@@ -172,6 +188,7 @@ def affected(spec, base, contracts, focused=None, comparison=None):
     changed = set(raw.decode("utf8").split("\0")) - {""}
     if "gradle.properties" in changed and version_only(spec, base):
         changed.remove("gradle.properties")
+    registry = checks.read(wb.HOME / "ecosystem.json")
     matrix = "gradle/providers.json"
     pins = None
     if matrix in changed:
@@ -180,15 +197,18 @@ def affected(spec, base, contracts, focused=None, comparison=None):
             return json.loads(ecosystem.git(path, "show", ref + ":" + matrix).lstrip("\ufeff"))
         # Removing or corrupting the matrix must never silently drop required checks.
         after = manifest(head)
-        policy = checks.read(wb.HOME / "ecosystem.json")
         for target in spec["targets"]:
             game, loader = target.rsplit("-", 1)
             rows = after["versions"][after["aliases"].get(game, game)]
             for name, row in rows.items():
                 for pin in row.get(loader) or row.get("both") or ():
-                    ecosystem.validate_runtime_pin(policy, target, name, pin)
+                    ecosystem.validate_runtime_pin(registry, target, name, pin)
         before = manifest(base) if ecosystem.git(path, "ls-tree", base, "--", matrix) else None
         pins = before, after
+    import workbench_policy as policy
+    lines = policy.changed_lines(policy.source_diff(path, base, head))
+    sensitive = bool(policy.review_reasons(path, base, head, changed, lines))
+    text = "\n".join(lines).lower()
     selected = set()
     script = MULTIPLAYER_SCRIPTS.get(mod)
     compare = comparison is not None and script in changed
@@ -205,17 +225,27 @@ def affected(spec, base, contracts, focused=None, comparison=None):
                 if focused is not None:
                     focused[name, target] = [s for s in suite["scenarios"] if s in names]
             continue
-        for target in spec["targets"]:
+        sampled = set()
+        for target in sorted(spec["targets"], key=lambda t: (not t.startswith(ecosystem.ITERATION_GAME + "-"), t)):
             def relevant(p):
                 return applies(p, target, suite, mod, properties.get(target, {}))
-            if any(map(relevant, changed)):
+            relevant_paths = [p for p in changed if relevant(p)]
+            pin_changed = (pins and suite["owner"] == mod and ("providers" in suite or "renderer" in suite)
+                           and (pins[0] is None or runtime(pins[0], target, suite) != runtime(pins[1], target, suite)))
+            if pin_changed:
+                selected.add((name, target))
+            if immediate(suite, relevant_paths, text, sensitive):
+                loader = target.rsplit("-", 1)[1]
+                if not sensitive and all(p.startswith("src/main/") for p in relevant_paths):
+                    if loader in sampled:
+                        continue
+                    if suite["kind"] == "providers" and not ecosystem.expected_providers(registry, suite, target):
+                        continue
+                    sampled.add(loader)
                 selected.add((name, target))
                 if (compare and not pins and suite["kind"] == "providers"
                         and not any(map(relevant, changed - {script}))):
                     comparison["proposedExclusions"].add((name, target))
-            elif (pins and suite["owner"] == mod and ("providers" in suite or "renderer" in suite)
-                  and (pins[0] is None or runtime(pins[0], target, suite) != runtime(pins[1], target, suite))):
-                selected.add((name, target))
     return selected
 
 
@@ -263,11 +293,18 @@ def plan(mod, branch, offline=False, comparison=None):
         projects[key].update(checkout=participant["checkout"], targets=participant["targets"])
         states[key] = participant["revision"]
     history = []
-    if selected and wb.DB.exists():
+    if wb.DB.exists():
         with wb.database(readonly=True) as con:
             history = list(wb.rows(con, "integration"))
-    rows = [row for row in checks.report(states, projects, contracts, history, focused)
-            if (row["suite"], row["target"]) in selected] if selected else []
+    rows = []
+    # A failed optional target for these same inputs is an actual blocker.
+    if selected or history:
+        for row in checks.report(states, projects, contracts, history, focused, development=True):
+            pair = row["suite"], row["target"]
+            if (row.get("id") and row.get("mod") == mod and row["status"] in LAUNCH_STATES):
+                selected.add(pair)
+            if pair in selected:
+                rows.append(row)
     if {(r["suite"], r["target"]) for r in rows} != selected:
         raise ValueError("Incomplete integration plan")
     return base, specs, contracts, rows

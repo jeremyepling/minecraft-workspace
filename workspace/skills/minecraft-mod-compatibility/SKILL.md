@@ -3,6 +3,8 @@ name: minecraft-mod-compatibility
 description: Reproduce and verify gameplay interactions between Minecraft mods on specific game, loader, and provider releases. Use for optional integrations, cross-mod bug reports, or a requested compatibility matrix.
 ---
 
+Never run a third-party modpack test unless Jeremy explicitly requests it, including during release preparation. Only then use -ThirdPartyPackRequested with the guarded launcher.
+
 For the four standalone mods follow [Workbench integration checks](C:/code/minecraft/workspace/docs/workbench.md#integration-checks). Keep the standalone build installable on every target. Use only compatible official distributions. Skip unavailable integrations and hide their features. When an official provider is available, confirm its features are absent before installation and appear on the next launch with the same standalone build. Keep recovery available for player items.
 
 For third-party test packs, follow [test pack retention](C:/code/minecraft/workspace/docs/workbench.md#third-party-test-packs). Use a disposable copy of the exact cached version without downloads or updates. Report missing files and skip that check. Preserve every baseline. Only check for newer releases during release prep.

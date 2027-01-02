@@ -115,7 +115,7 @@ function Get-WorkbenchMemory {
 param($Name, $Mode, $Kind)
 $ErrorActionPreference = 'Stop'
 $memory = @{}
-if ($Mode -eq 'server') { $memory = @{ Modpack = 'manifest.json'; PackMode = 'server' } }
+if ($Mode -eq 'server') { $memory = @{ Modpack = 'manifest.json'; PackMode = 'server'; ThirdPartyPackRequested = $true } }
 ./Invoke-MinecraftCheck.ps1 -Kind $Kind -IsolatedRun:($Kind -ne 'Build') -Checkout . @memory -Run {
     Set-Content "$Name.started" $workbenchLockMilliseconds
     while (!(Test-Path "$Name.done")) { Start-Sleep -Milliseconds 50 }
@@ -373,17 +373,25 @@ if (!$probe.Samples -or $probe.Recorded) { throw 'sample failure broke summary' 
             self.assertEqual(proc.wait(timeout=5), 0)
             self.assertGreater(int((self.root / (name + ".started")).read_text()), 1000)
 
+    def test_pack_without_explicit_request_stops_before_reservation(self):
+        result = subprocess.run(["pwsh", "-NoProfile", "-Command", """
+./Invoke-MinecraftCheck.ps1 -Kind Headless -Checkout . -Modpack manifest.json -PackMode server -Run { throw 'unsafe' }
+"""], cwd=self.root, capture_output=True, text=True, timeout=15)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("explicit request", result.stderr)
+        self.assertFalse(list(self.traces()))
+
     def test_pack_launch_uses_plan_and_restores_environment(self):
         self.available(12, 12)
         result = subprocess.run(["pwsh", "-NoProfile", "-Command", """
 $ErrorActionPreference = 'Stop'
 $env:_JAVA_OPTIONS = '-Xmx1G'
-./Invoke-MinecraftCheck.ps1 -Kind Headless -IsolatedRun -Checkout . -Modpack manifest.json -PackMode server -Run {
+./Invoke-MinecraftCheck.ps1 -Kind Headless -IsolatedRun -Checkout . -ThirdPartyPackRequested -Modpack manifest.json -PackMode server -Run {
     if ($env:_JAVA_OPTIONS -ne '-Xmx1G -Xmx8G' -or $requestGiB -ne 12) { throw 'wrong server budget' }
 }
 if ($env:_JAVA_OPTIONS -ne '-Xmx1G') { throw 'leaked heap' }
 try {
-    ./Invoke-MinecraftCheck.ps1 -Kind ScriptedClient -IsolatedRun -Checkout . -Modpack manifest.json -PackMode pair -MemoryWaitSeconds 1 -Run { throw 'unsafe' }
+    ./Invoke-MinecraftCheck.ps1 -Kind ScriptedClient -IsolatedRun -Checkout . -ThirdPartyPackRequested -Modpack manifest.json -PackMode pair -MemoryWaitSeconds 1 -Run { throw 'unsafe' }
     throw 'unexpected success'
 } catch {
     if ($_.Exception.Message -notlike '*memory wait expired*26 GiB requested*') { throw }

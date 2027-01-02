@@ -583,7 +583,7 @@ def admit(con, owned, recover_only=False, only=None):
     return launch, interrupted, blocked
 
 
-def run(recover_only=False, *, build=None, selected=None):
+def run(recover_only=False, *, build=None, selected=None, pinned=False):
     wb.DATA.mkdir(exist_ok=True)
     only = selected
     if selected is not None:
@@ -605,8 +605,12 @@ def run(recover_only=False, *, build=None, selected=None):
         if recover_only or not builds or any(b["dirty"] or not (b["branch"] == "main" or
                 (b["mod"], b["branch"], b["kind"]) == ("wands", "playtest", "project")) for b in builds):
             raise ValueError("Expected a clean main build or Wands playtest project")
+        pins = {}
         for spec in builds:
             assert_pinned(spec)
+            if pinned:
+                import workbench_pilot as pilot
+                pins[spec["mod"]] = pilot.identity(pilot.pins(spec))
         with wb.receipt_write() as con:
             con.execute("BEGIN IMMEDIATE")
             only = []
@@ -615,13 +619,16 @@ def run(recover_only=False, *, build=None, selected=None):
                 # Join an identical running build. A scoped request must not
                 # dispatch another user's queued work or jump its place.
                 same = next((j for j in pending if j["state"] in ACTIVE and j["spec"] == spec), None)
+                pin = pins.get(spec["mod"])
                 if same:
+                    if pin and same.get("buildPin") != pin:
+                        raise ValueError("Active job has different runner inputs")
                     only.append(same["id"])
                 elif any(j["state"] == "QUEUED" and set(spec["resources"]).intersection(j["spec"]["resources"])
                          for j in pending):
                     raise ValueError("Another job is scheduled for this checkout")
                 else:
-                    only.append(insert(con, spec))
+                    only.append(insert(con, spec, build_pin=pin))
     processes, watched, guards = {}, set(), {}
     with contextlib.ExitStack() as leases:
         while True:

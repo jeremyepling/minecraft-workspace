@@ -160,6 +160,7 @@
       "basis": "Round up from the manifest with extra space. Allow 8 GiB over the 4G server variables.txt default."
     },
     {
+      "personal": true,
       "pack": "Personal 26.1.2 Fabric 2026-12-29",
       "minecraft": "26.1.2",
       "loader": "fabric-0.20.1",
@@ -175,6 +176,7 @@
       "basis": "Local test client with 28 JARs and Complementary Reimagined. Use the configured 6 GiB client heap for singleplayer. No distributed server or author guidance exists. The 4 GiB server value is a local estimate only."
     },
     {
+      "personal": true,
       "pack": "Personal 26.1.2 NeoForge 2026-12-29",
       "minecraft": "26.1.2",
       "loader": "neoforge-26.1.2.130",

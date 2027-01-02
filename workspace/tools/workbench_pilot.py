@@ -122,6 +122,34 @@ def reusable(con, graph, receipt):
             and previous.get("buildPin") == identity(dict(fields, build=old)))
 
 
+def intact(job, target):
+    from playtest.sync_jar import digest
+    try:
+        checksum = job["artifacts"][target]["sha512"]
+        return job["state"] == "PASS" and digest(queue.artifact_path(checksum)) == checksum
+    except (KeyError, OSError, ValueError):
+        return False
+
+
+def early_build(key):
+    """Dispatch only the pinned Iterate dependency. Leave Full and integrations queued."""
+    row = current(key)
+    pilot = row["pilot"]
+    spec = pilot["inputs"]["build"]
+    first = pilot["first"]
+    if not first or spec["mod"] == "brine" or not spec["branch"].startswith("feature/"):
+        raise ValueError("Expected a standalone feature submission with an Iterate job")
+    if queue.run(selected=[first]).get(first) != "PASS":
+        raise ValueError("Fast build failed. Inspect its log before resubmission.")
+    current(key)
+    with wb.database(True) as con:
+        job = queue.lookup(con, first)
+        if (job["spec"] != dict(spec, scope="Iterate", targets=[FAST])
+                or job.get("buildPin") != pilot["firstPin"] or not intact(job, FAST)):
+            raise ValueError("Fast build inputs or archived jar changed")
+    return first
+
+
 def enqueue(con, spec, graph, parity, fresh):
     """Run inside the submission's IMMEDIATE transaction. Never add a fast job behind a Full job."""
     if parity:
@@ -143,6 +171,14 @@ def enqueue(con, spec, graph, parity, fresh):
         return dict(graph, first=None, full=queue.insert(con, spec, build_pin=graph["buildPin"]))
     quick = dict(spec, targets=[FAST], scope="Iterate")
     existing = same(quick, graph["firstPin"])
+    if not existing and not fresh:
+        # Reuse an exact Iterate result only with a live parity receipt and intact archive.
+        latest = queue.reusable_parity(con, quick)
+        if latest and latest.get("queueId"):
+            candidate = queue.lookup(con, latest["queueId"])
+            if candidate["spec"] == quick and candidate.get("buildPin") == graph["firstPin"]:
+                if intact(candidate, FAST):
+                    existing = candidate
     if existing:
         first = existing["id"]
     else:

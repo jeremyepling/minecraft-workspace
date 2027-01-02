@@ -228,6 +228,22 @@ class Playtest(unittest.TestCase):
                 new.writestr(name, old.read(name).replace(self.row["digest"].encode(), checksum.encode()))
         return source, checksum, archive
 
+    def test_early_handoff_while_full_queued_and_failure_revokes_it(self):
+        self.prepare()
+        source, checksum, archive = self.next_delivery()
+        with pt.wb.database() as con:
+            quick = pt.queue.lookup(con, source)
+            full = pt.queue.insert(con, dict(quick["spec"], scope="Full"), after=source)
+        uri, world = pt.deliver(source, "Test the updated wall", archive=archive)
+        self.assertEqual(pt.open_review(uri, launch=False), world)
+        self.assertEqual(pt.sync_jar.digest(world.parent.parent / "mods" / self.jar.name), checksum)
+        self.assertEqual(pt.sync_jar.digest(self.jar), self.row["digest"])
+        with pt.wb.database() as con:
+            pt.queue.complete(con, pt.queue.lookup(con, full), "FAIL")
+        with self.assertRaises(pt.Refused):
+            pt.open_review(uri, launch=False)
+        self.launch.assert_not_called()
+
     def test_delivery_isolates_same_version_and_verifies_the_final_review(self):
         self.prepare()
         (self.world / "progress").touch()

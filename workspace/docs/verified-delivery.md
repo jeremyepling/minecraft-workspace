@@ -2,18 +2,26 @@
 
 ## Hosted checks
 
-At each bounded background poll, run `python -B tools/workbench.py observe-ci <mod> <full-pushed-sha>`
-from the installed workspace. It uses the registered GitHub repository and the signed-in CLI.
-A cached failure blocks release readiness for that SHA and lists the failed run links.
-An empty or failed lookup preserves earlier evidence. A newer successful observation
-clears the warning. Local merge checks remain independent of network access and CI timing.
+Keep Actions enabled. Use local checks for daytime decisions, verify remote SHAs after publication and report local failures immediately. Leave CI polling, investigation and alerts to the existing 3 AM read-only review. Never start a per-push watcher. Retain hosted failure evidence for release checks. A cached failure still blocks its candidate until superseded by a successful observation.
+
+## Early Feature Playtest
+
+Submit a clean Full workflow. For a manual gameplay review, give its submission ID to the handoff before dispatching Full. The handoff runs only the protected 1.21.1 NeoForge dependency, verifies the archive and isolated Field Day link, and records the action and expected result. The explicit queue ID form still works for a clean Iterate run.
+
+```powershell
+$submission = python -B tools/workbench.py workflow submit $flow.id | ConvertFrom-Json
+python -B tools/workbench_playtest.py handoff $submission.id --exercise hut --ask 'Place the roof and check the outline.'
+python -B tools/workbench.py queue parallel $submission.id --run
+```
+
+Use the matching exercise and ask. If Full was already reused, use its exact clean queue ID when available. Keep the review on its feature branch. A queued or running dependent Full build leaves the preview usable. A failure or different JAR expires it. Handoff alone grants no merge or release approval. Recheck the final link when the feature changes.
 
 ## Choose checks by risk
 
 | Change | Evidence before merging |
 | --- | --- |
 | Routine | Run the relevant unit or project checks. Documentation needs no game launch. Shipped standalone changes still compile and run JUnit on every supported target. Translations need no gameplay trial. A pure helper listed in `workbench_policy.PURE` requires its named suite on every target. |
-| Substantial | Add focused gameplay and the affected provider or companion checks. Shared gameplay starts with 1.21.1 on both supported loaders. Loader-specific code and version adapters cover the runtimes they affect. Sensitive standalone changes require an independent review and gameplay across affected targets. |
+| Substantial | Add focused gameplay and the affected provider or companion checks. Ordinary shared gameplay starts on 1.21.1 NeoForge. Registered regressions retain their named coverage on both legacy loaders and any additional affected targets. Loader-specific code and version adapters cover the runtimes they affect. Sensitive standalone changes require an independent review and gameplay across affected targets. |
 | Release | Use the [release checks](release-readiness.md), including the full compatibility matrix, exact candidate, archived packages and independent review. A development merge cannot authorize a release. |
 
 Review changes involving save migrations, transfers, payment, networking, irreversible world edits or broad ports. Workbench flags known operations and broad production changes. Exercise judgment about any missed by the planner. An ownership suggestion is advisory. Document a useful decision when appropriate. A recorded blocker must be resolved.
@@ -38,7 +46,7 @@ Use a clean committed feature. Publishing the feature ref is optional. A Full su
 
 The helper checks affected integrations and the latest clean Full results, including verified package names and SHA-512 records. Keep archived JARs for reuse where available. A missing archived copy does not block an ordinary merge with verified hashes. Damaged copies block the check. Release and package consumers still require actual files.
 
-Standalone builds and gameplay can reuse evidence across documentation-only edits on recent first-parent history. Parallel builds still compare pinned toolchain and runner inputs. Recheck integrations and reevaluate against the new base. A newer failed or unfinished check cannot be hidden by an older pass.
+Standalone builds, gameplay and development integrations can reuse evidence across documentation, guide media and workflow YAML edits on recent first-parent history. Development integration reuse checks each participant, runner, provider and scenario, verifies archived evidence, and retains the original revisions. The release matrix still requires exact revisions. A clean workflow Iterate job with matching build inputs and intact archive can supply the first Full dependency. Parallel builds still compare pinned toolchain and runner inputs. Recheck integrations and reevaluate against the new base. A newer failed or unfinished check cannot be hidden by an older pass.
 
 ## Before a feature check
 

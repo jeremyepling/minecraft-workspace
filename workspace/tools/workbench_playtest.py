@@ -230,6 +230,9 @@ def open_review(uri, launch=True):
 
 def deliver(source, ask, archive=None, runtime=None, exercise=None):
     from workbench_practice import handoff as isolated_handoff
+    if source.startswith("submission-"):
+        from workbench_pilot import early_build
+        source = early_build(source)
     return isolated_handoff(source, ask, archive, runtime, exercise)
 
 
@@ -266,7 +269,7 @@ def main(args):
     commands = cli.add_subparsers(dest="action", required=True)
     commands.add_parser("register")
     delivery = commands.add_parser("handoff", help="Install, enroll and verify a gameplay review")
-    delivery.add_argument("source", help="Passing, clean parity queue ID for this feature")
+    delivery.add_argument("source", help="Passing parity queue ID or Full submission ID to run only its Iterate build")
     delivery.add_argument("--ask", required=True, help="Gameplay action and expected result for the final review")
     delivery.add_argument("--exercise", help="Start equipped at this station ID")
     world = delivery.add_mutually_exclusive_group()

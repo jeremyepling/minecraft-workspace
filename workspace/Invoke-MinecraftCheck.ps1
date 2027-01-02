@@ -8,6 +8,7 @@ param(
     [string[]]$GradleTarget,
     [string]$MinecraftVersion,
     [ValidateNotNullOrEmpty()][string]$Modpack,
+    [switch]$ThirdPartyPackRequested,
     [ValidateSet('client','server','pair')][string]$PackMode,
     [ValidateRange(1,86400)][int]$MemoryWaitSeconds = 1800,
     [switch]$RequireMouseCapture,
@@ -30,6 +31,9 @@ if ($Modpack -or $PackMode) {
     $packJson = & python -B "$PSScriptRoot/tools/workbench_packs.py" $Modpack $PackMode
     if ($LASTEXITCODE) { throw 'Modpack memory review required before launch.' }
     $packPlan = $packJson | ConvertFrom-Json
+    if ($packPlan.thirdParty -ne $false -and !$ThirdPartyPackRequested) {
+        throw 'Third-party modpack tests require an explicit request from Jeremy. Only then supply -ThirdPartyPackRequested.'
+    }
     $requestGiB = [int]$packPlan.reserveGiB
     if ($requestGiB -le 0) { throw 'Invalid modpack memory reservation.' }
     Write-Host "Workbench modpack $packJson"

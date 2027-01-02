@@ -35,12 +35,14 @@
   "integrations": {
     "workshop-storage": {
       "owner": "builders-workshop", "kind": "providers",
+      "featureTerms": ["storage", "network", "inventory", "material", "provider", "backpack", "sophisticated", "curios", "compat", "withdraw", "links", "ae2", "refined", "payment", "credit", "exchange", "survival", "chisel", "malletplanner", "engine.java"],
       "providers": ["ae2", "refinedstorage", "sophisticatedbackpacks", "curios"],
       "requiresProvider": {"curios": "sophisticatedbackpacks"},
       "standaloneTests": ["survival_material_freedom"]
     },
     "frenchies-providers": {
       "owner": "frenchies", "kind": "providers",
+      "featureTerms": ["waystone", "curios", "create", "cargo", "backpack", "sophisticated", "farmers", "delight", "trinket", "bauble", "provider", "treat", "compat", "equipment", "death", "unavailable", "frenchieentity", "courier", "delivery", "mailbox", "parcel"],
       "providers": ["waystones", "curios", "create", "sophisticatedbackpacks", "farmersdelight", "baubles", "trinkets"],
       "standaloneTests": ["provider_runtime", "dog_treat_registration", "frenchie_unavailable_death"]
     },
