@@ -394,6 +394,7 @@ function deliveryEvidence(n){
    ['Last pack install',f.lastInstall],['Official release',d.publication+' · '+d.releaseInfo],
    ['GitHub observation',pub.observed&&date(pub.observed)],['Release published',pub.published&&date(pub.published)],
    ['Nightly',d.night+(n.night?.at?' · '+date(n.night.at):'')+(n.night?.reused?' · Reused':'')],
+   ['Nightly detail',releaseFor(n.mod)?.gates?.watch?.reason],
    ['Unavailable checks',n.night?.unavailable||null],['Main checks started',f.start&&date(f.start)],
    ['First playable',elapsedLabel(d.times.playable)],['First Full pass',elapsedLabel(d.times.full)],
    ['Riverside install',elapsedLabel(d.times.installed)],['Install receipt',f.written&&date(f.written)],
@@ -563,6 +564,87 @@ function deliveryTotals(rows,releases){
  metric('Ready for release',releases,r=>r.status==='READY');
  return strip;
 }
+function deliveryStep(d){
+ const n=d.node,p=n.promotion,f=n.pipeline||{},main=p.comparison?.main;
+ if(p.state==='blocked')return ['Blocked',p.diagnosis?'Review the block. '+p.diagnosis:'Inspect the failed Riverside check.','problem'];
+ if(f.unmatched || f.superseded)return ['Check approval',f.unmatched?'Reconcile the pending pack receipt.':'Recheck the batch against Riverside main.','problem'];
+ if(d.mainState==='Checking')return ['Checking main','Wait for the current checks.'];
+ if(d.mainState!=='Verified')return [d.mainState,'Check the main build before promotion.','problem'];
+ if(!main?.revision || p.development?.revision!==main.revision)return ['Check main','Confirm the published revision before promotion.','problem'];
+ if(p.state==='paused')return ['Paused','Check why Riverside updates are paused.','problem'];
+ if(p.state==='verifying' || p.state==='queued')return [d.status,'Wait for the combined pack check.'];
+ if(f.pending || p.state==='waiting')return ['Install pending','The approved update installs when Riverside closes.'];
+ if(f.pinState==='different')return ['Pin mismatch','Compare the installed mod with the approved pack.','problem'];
+ if(d.status==='Version mismatch')return [d.status,'Check the installed Riverside version.','problem'];
+ if(d.pack.state==='different')return ['Riverside differs','Compare the installed build with main.','problem'];
+ if(d.preview.state==='different')return ['Preview differs','Check the Integration Preview build.','problem'];
+ if(d.pack.state!=='match' || d.preview.state!=='match'){
+   const profile=d.pack.state!=='match'?'Riverside':'Integration Preview';
+   return ['Unconfirmed','Verify the '+profile+' installation.','problem'];
+ }
+ if(!f.approved || f.pinState!=='match')return ['Unconfirmed','Check the approved pack and installation receipt.','problem'];
+ if(!['current','installed'].includes(p.state))return ['Unconfirmed','Check the Riverside watcher status.','problem'];
+ if(['blocked','review'].includes(n.night?.state) && releaseFor(n.mod)?.gates?.watch?.reason==='Nightly suite inputs changed')
+   return ['Up to date','Recheck changed inputs on the next nightly run.','night'];
+ if(n.night?.state==='blocked')return ['Up to date','Review the blocked nightly check.','night'];
+ if(n.night?.state==='review')return ['Up to date','Review nightly coverage gaps.','night'];
+ if(d.tests.some(t=>t.label==='Link expired'))return ['Up to date','Refresh the expired Feature Playtest link.'];
+ return ['Up to date','No delivery action needed.','idle'];
+}
+function deliveryOverview(rows){
+ const area=text('section','','deliveryOverview');
+ const items=rows.map(d=>({d,step:deliveryStep(d)}));
+ const synced=items.filter(x=>x.step[0]==='Up to date').length;
+ const headline=text('div','','deliveryHeadline');
+ const blocked=rows.filter(d=>d.node.night?.state==='blocked').length;
+ const unknown=items.filter(x=>x.step[0]==='Unconfirmed').length;
+ const known=items.length-unknown;
+ const title=text('strong',known?synced+' of '+known+' up to date'+(unknown?' · '+unknown+' unconfirmed':''):
+   unknown+(unknown===1?' installation unconfirmed':' installations unconfirmed'));
+ headline.append(title);
+ if(blocked){
+   const link=text('button',blocked+' nightly check'+(blocked===1?'':'s')+' blocked','nightAlert');
+   link.prepend(text('span','','nightDot'));
+   link.onclick=()=>{deliveryMode='Table';render();get('.deliveryToggle [aria-pressed=true]').focus({preventScroll:true})};
+   headline.append(link);
+ }
+ headline.append(text('span','Delivery compares verified main with Integration Preview and Riverside. Nightly checks run separately.','sub'));
+ area.append(headline);
+ const table=text('table','','overviewTable');
+ table.setAttribute('aria-label','Delivery status and next steps');
+ const header=table.createTHead().insertRow();
+ for(const label of ['Mod','Delivery','Next step','Official release']){
+   const th=text('th',label);th.scope='col';header.append(th);
+ }
+ const body=table.createTBody();
+ for(const {d,step:[state,next,tone]} of items.sort((a,b)=>Number(b.step[2]==='problem')-Number(a.step[2]==='problem'))){
+   const row=body.insertRow(), n=d.node;
+   const mod=text('th','');mod.scope='row';
+   const heading=modHeading(d);
+   heading.append(text('small',n.promotion.comparison?.main?.version||''));
+   mod.append(heading);
+   for(const t of d.tests)if(t.link)mod.append(t.link);
+   row.append(mod);
+   const status=text('button',state,'deliveryState'+(tone==='problem'?' problem':''));
+   status.onclick=()=>showNode(n);
+   status.setAttribute('aria-label',labelFor(n.mod)+' · '+state+' · Delivery evidence');
+   row.insertCell().append(status);
+   const action=text('button',next,'deliveryNext');
+   action.onclick=()=>showNode(n);
+   action.setAttribute('aria-label',labelFor(n.mod)+' · '+next+' View evidence');
+   const nextCell=row.insertCell();
+   if(tone==='idle')nextCell.append(text('span',next,'noAction'));
+   else nextCell.append(action);
+   const pub=n.pipeline?.publication;
+   const release=text('button',pub?.tag||(pub?.observed?'None observed':'Unknown'),'official');
+   release.setAttribute('aria-label',labelFor(n.mod)+' official release and readiness');
+   release.append(icon('arrow','chevron'));
+   release.onclick=()=>showRelease(n.mod);
+   row.insertCell().append(release);
+ }
+ area.append(table);
+ return area;
+}
 function renderDelivery(list,q){
  const nodes=data.network?.nodes||[];
  const candidates=data.releases.filter(r=>!project.value||[r.mod,'riverside'].includes(project.value));
@@ -572,7 +654,7 @@ function renderDelivery(list,q){
    .map(deliveryFacts).filter(d=>!q||candidates.some(r=>r.mod===d.node.mod && matchesRelease(r))||[labelFor(d.node.mod),...Object.values(deliveryColumns),
      ...d.tests.flatMap(t=>[titleOf(t.feature),t.feature.branch,t.label]),d.status,...d.issues,...d.notes,
      d.preview.answer,d.preview.installed,d.pack.answer,d.pack.installed,...d.evidence.flat(),
-     ...deliveryEvidence(d.node).flat()].join(' ').toLowerCase().includes(q));
+     ...deliveryStep(d).slice(0,2),...deliveryEvidence(d.node).flat()].join(' ').toLowerCase().includes(q));
  const releases=candidates.filter(r=>!q||rows.some(d=>d.node.mod===r.mod)||matchesRelease(r));
  const count=new Set([...rows.map(d=>d.node.mod),...releases.map(r=>r.mod)]).size;
  get('#count').textContent=count+' mod'+(count===1?'':'s');
@@ -586,12 +668,12 @@ function renderDelivery(list,q){
  }
  const toggle=text('div','','deliveryToggle');
  toggle.setAttribute('role','group');toggle.setAttribute('aria-label','Delivery view');
- for(const name of ['Table','Graph']){
+ for(const name of ['Summary','Table','Graph']){
    const b=text('button',name);
    b.prepend(icon(name));
-   b.setAttribute('aria-pressed',String(graphMode===(name==='Graph')));
+   b.setAttribute('aria-pressed',String(deliveryMode===name));
    b.onclick=()=>{
-     graphMode=name==='Graph';
+     deliveryMode=name;
      render();
      get('.deliveryToggle [aria-pressed=true]').focus({preventScroll:true});
    };
@@ -601,14 +683,23 @@ function renderDelivery(list,q){
  if(!count){
    page.append(text('div',q?'No matching delivery records.':'No delivery evidence for this selection.','empty'));return;
  }
- page.append(deliveryTotals(rows,releases));
- if(graphMode && rows.length){
+ if(deliveryMode!=='Summary')page.append(deliveryTotals(rows,releases));
+ if(deliveryMode==='Summary' && rows.length)page.append(deliveryOverview(rows));
+ else if(deliveryMode==='Graph' && rows.length){
    page.append(text('p','Arrows show the routes a change can take. Feature Playtest is optional. Preview, nightly checks and official publication proceed independently of Riverside.','graphKey'));
    for(const d of rows)page.append(deliveryGraph(d));
  }else if(rows.length)page.append(deliveryTable(rows));
  if(releases.length){
-   const section=text('section','','readiness');
-   section.append(text('h3','Release readiness'),...releases.map(releaseRow));
+   const fold=deliveryMode==='Summary' && rows.length;
+   const section=text(fold?'details':'section','','readiness');
+   const title=text(fold?'summary':'h3','Release readiness');
+   if(fold){
+     title.prepend(icon('arrow','chevron'));
+     title.append(text('small',releases.filter(r=>r.status==='READY').length+' of '+releases.length+' ready'));
+     section.open=!!q;
+     section.dataset.key='Release readiness';
+   }
+   section.append(title,...releases.map(releaseRow));
    page.append(section);
  }
  const help=text('details','','mapEvidence deliveryHelp');

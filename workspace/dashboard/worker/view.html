@@ -187,7 +187,7 @@ th{background:var(--raised)}
 #crumbs button:hover{color:var(--fg);background:none;text-decoration:underline}
 #crumbs h1{flex:1 1 auto}
 #crumbs .separator{flex:none}
-main.reading>:is(.controls,#board,#items,#overview,#hint){display:none}
+main.reading>:is(#filters,.controls,#board,#items,#overview,#hint){display:none}
 #detail{padding:26px var(--inset);overflow-wrap:anywhere}
 #detail>*{max-width:950px}
 #detail .eyebrow{display:block;color:var(--muted);font-weight:500;font-size:13px;margin-bottom:8px}
@@ -296,6 +296,43 @@ main>footer{flex-wrap:wrap;padding:20px var(--inset);gap:4px;color:var(--muted);
 .projectInfo button{font-family:ui-monospace,monospace}
 .projectTile .meta{font-size:12px;padding:0}
 /*@end*/
+/* Overview */
+#filters{display:flex;align-items:center;gap:3px;flex-wrap:wrap;padding:10px var(--inset) 0}
+#filters button{color:var(--sub);font-weight:500;gap:6px;font-size:13px;padding:7px 11px}
+#filters button[aria-pressed=true]{background:var(--select);color:var(--fg)}
+#filters small{color:var(--muted);font-size:12px}
+#statusFilter{display:none}
+#filters button[data-view] small{color:var(--sub)}
+#filters small:empty{display:none}
+#board.concise .heading{background:none;padding-block:13px;min-height:48px;font-size:14px}
+#board.concise .heading small{font-weight:400;color:var(--muted);font-size:12px}
+#board.concise .attention .heading{font-size:17px;letter-spacing:-.3px;min-height:58px}
+#board.concise .attention .heading small{letter-spacing:0}
+#board.concise .heading:hover{background:var(--hover)}
+#board.concise .issue{grid-template-columns:minmax(0,1fr) clamp(145px,18cqw,220px) 112px;align-items:center;gap:16px;padding-block:14px}
+#board.concise .issue>svg{display:none}
+#board.concise .issue .identity{grid-area:1 / 2}
+#board.concise .issue .badge{grid-area:1 / 3;justify-self:start;font-size:12px}
+#board.concise .issue .badge::before{display:none}
+#board.concise .request{color:var(--accent)}
+#board.concise .issue b svg,.concise .mod svg{color:var(--muted)}
+#board.concise .linked button{align-items:center;padding-top:0}
+#board.concise .attention .sub{white-space:normal;line-height:1.5;overflow-wrap:anywhere}
+#board.concise .group:not(.attention) .identity{grid-column:2/-1}
+#board.concise>.line{border:0;padding-block:18px}
+#board.concise>.line .chat{color:var(--muted)}
+#board.concise>.line .chat:hover{color:var(--fg)}
+#deployment.ok{color:var(--sub);border-color:var(--line)}
+@container (max-width:730px){
+ #filters button{display:none}
+ #filters #statusFilter{display:block;flex:1}
+ #board.concise .attention .heading{font-size:15px;flex-wrap:wrap;gap:6px}
+ #board.concise .issue{grid-template-columns:minmax(0,1fr) auto;gap:6px 12px}
+ #board.concise .issue>div{grid-column:1/-1}
+ #board.concise .issue .identity,#board.concise .group:not(.attention) .identity{grid-area:2 / 1}
+ #board.concise .issue .badge{grid-area:2 / 2;justify-self:end}
+ #board.concise .issue b span,#board.concise .issue .sub{white-space:normal;overflow-wrap:anywhere}
+}
 /*MAPCSS*/
 </style>
 <aside>
@@ -315,6 +352,7 @@ main>footer{flex-wrap:wrap;padding:20px var(--inset);gap:4px;color:var(--muted);
 <main>
 <header><button id="menu" aria-label="Toggle sidebar"></button><div id="crumbs" role="navigation" aria-label="Breadcrumb"><h1></h1></div>
 <span id="asof"></span><span id="live" role="status">Checking</span><button id="deployment" hidden></button><button id="theme" aria-label="Switch theme"></button></header>
+<div id="filters" role="group" aria-label="Overview filters" hidden><select id="statusFilter" aria-label="Filter overview"></select></div>
 <div class="controls">
 <label id="find"><input id="search" type="search" aria-label="Search records" placeholder="Search this view"></label>
 <span id="count" aria-live="polite"></span>
@@ -419,7 +457,20 @@ const parked=openWork.filter(f=>f.stage==='planned' && f.parked);
 const upcoming=openWork.filter(f=>f.stage==='planned' && !parked.includes(f));
 // Only the dashboard projection carries the playtest stage. A missing link
 // never turns an invitation into a decision.
-const needsYou=f=>!['done','playtest'].includes(f.stage) && (f.ask || ['decision','review'].includes(f.stage));
+const missingGoal=f=>f.stage==='active' && !f.monitoring && !f.ask &&
+ (!f.title || f.title===f.branch) && !f.acceptance && !f.tasks?.length;
+const needsYou=f=>!['done','playtest'].includes(f.stage) && (f.ask || ['decision','review'].includes(f.stage) || missingGoal(f));
+const inPlan=(group,f)=>group?.some(item=>item.mod===f.mod && item.branch===f.branch);
+/*@local*/
+const suggested=f=>f.stage==='planned' && !needsYou(f) && inPlan(data.coordinator?.ready,f);
+const waiting=f=>inPlan(data.coordinator?.waiting,f);
+/*@hosted*/
+const suggested=f=>f.stage==='planned' && !needsYou(f) && f.suggested;
+const waiting=f=>f.waiting;
+/*@end*/
+const attention=f=>needsYou(f) || suggested(f);
+const goalRequest=f=>missingGoal(f) || (f.stage==='decision' && !f.acceptance && !f.tasks?.length && !!branchFor(f)?.tip);
+const attentionRank=f=>(f.priority==='high'?0:f.priority==='low'?4:2)+(goalRequest(f)?1:0);
 /*@local*/
 const validLink=f=>!f.playtest?.stale && /^[a-f0-9]{32}$/.test(f.playtest?.key) &&
  /^21\.1\.\d+$/.test(f.playtest?.loader) && /^[a-f0-9]{40}$/.test(f.revision);
@@ -597,7 +648,7 @@ const views=[
 ];
 // Append new views to preserve bookmarked report numbers.
 views.push(
- ['Needs your input','Needs your input','',openWork.filter(needsYou).map(feature)],
+ ['Needs your input','Needs your input','',openWork.filter(attention).map(feature)],
  ['Branches','', '',[]],
  ['Upcoming','Upcoming work','Planned goals from conversations. Work can be recorded before a branch exists.',upcoming.map(feature)],
  ['History','Completed work','Latest completions first. Open a feature for the decisions that led to it.',completed.map(feature)],
@@ -609,7 +660,7 @@ const views=[
  ['Overview','Overview','',openWork.filter(f=>!parked.includes(f)).map(feature)],
  ['Current','Current work','Goals, remaining tasks and reviews for work in progress.',current.map(feature)],
  ['Releases','', '',[]],
- ['Needs your input','Needs your input','',openWork.filter(needsYou).map(feature)],
+ ['Needs your input','Needs your input','',openWork.filter(attention).map(feature)],
  ['Branches','', '',[]],
  ['Upcoming','Upcoming work','Planned goals from conversations. Work can be recorded before a branch exists.',upcoming.map(feature)],
  ['History','Completed work','Latest completions first. Open a feature for the decisions that led to it.',completed.map(feature)],
@@ -633,11 +684,12 @@ function pageIndex(){
  if(i<0 || views[i][0]==='Branches')return 0;
  return views[i][0]==='Releases'?deliveryIndex:i;
 }
-let view=pageIndex(), graphMode=false;
+let view=pageIndex(), deliveryMode='Summary';
 const paths={
  Parked:'M4 5h16v4H4z M6 9v10h12V9 M10 13h4',
  'Practice Worlds':'M12 3l9 5v9l-9 5-9-5V8z M3 8l9 5 9-5 M12 13v9',
  Delivery:'M4 5h10v13H4z M14 9h4l3 4v5h-7 M4 18H2 M6 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0 M16 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0',
+ Summary:'M4 5h16M4 12h16M4 19h16',
  Table:'M3 4h18v16H3z M3 9h18 M3 14h18 M10 4v16',
  Graph:'M3 9h6v6H3z M15 3h6v6h-6z M15 15h6v6h-6z M9 12h3V6h3 M12 12v6h3',
  Map:'M4 4h6v6H4z M15 14h6v6h-6z M10 7h8v7 M7 10v7h8',
@@ -718,7 +770,7 @@ function personalProject(p){
 }
 function localProjects(q){
  if(register?.error && area!=='minecraft')get('#board').append(text('p',register.error,'empty'));
- if(!personal)return;
+ if(!personal || !project.value)return;
  const grid=text('div','','projectTiles');
  for(const p of personal.projects){
    if(project.value && p.mod!==project.value)continue;
@@ -744,14 +796,14 @@ const featureFor=b=>data.features.find(f=>b.mod===f.mod && b.branch===f.branch);
 /*@end*/
 const statusOf=f=>({active:'In progress',planned:'Planned',decision:'Decision',review:'Review',playtest:'Ready to playtest',done:'Done'}[f.stage]);
 const scopeOf=f=>f.scope==='Iterate'?'1.21.1 NeoForge':f.scope==='Full'?'All targets':null;
-const requestFor=f=>f.ask || (f.stage==='decision'?f.note:'') ||
+const requestFor=f=>f.ask || (missingGoal(f)?'What should happen to this worktree? Set a goal, park it or retire it.':'') || (f.stage==='decision'?f.note:'') ||
    (f.stage==='review'?'Try the feature and give feedback.':'Decision requested');
 const badge=(value,style=value)=>text('span',value,'badge '+style);
 const detail=get('#detail');
 let openRecord, trail=[], listScroll=0, restoring=false;
 function crumbs(){
  const bar=get('#crumbs');
- const labels=[views[view][1],...trail.map(t=>t.title)];
+ const labels=[overviewFilters.includes(views[view][0])?'Overview':views[view][1],...trail.map(t=>t.title)];
  const title=labels.pop();
  document.title=title+' · Workbench';
  bar.replaceChildren();
@@ -899,6 +951,8 @@ function showFeature(f){
  const chat=conversation(f,'Open in the Codex app');
  if(chat){chat.prepend(icon('chat'));detail.append(chat)}
  else detail.append(text('p','No Codex conversation linked.'));
+ if(missingGoal(f))detail.append(text('p','Workbench found a checkout with no recorded goal or next task. A conversation may already be linked.'));
+ if(suggested(f))detail.append(text('p','Suggested next · This plan is ready to start. It is not waiting for a decision.'));
  if(needsYou(f)) detail.append(text('h3','Needs your input'),text('p',requestFor(f),'ask'));
  if(playable(f)) detail.append(text('h3','Optional playtest · 1.21.1 NeoForge'),text('p',f.playtestGoal||f.ask));
  const test=playtest(f);
@@ -961,17 +1015,21 @@ function issue(record,title,info,symbol,style,open){
  return row;
 }
 function workRow(f,asking=false){
+ const concise=views[view][0]!=='History';
+ const goal=goalRequest(f);
+ const type=suggested(f)?'Suggested next':goal?'Set a goal':f.stage==='review'?'Review':'Decision';
  const b=branchFor(f);
- const summary=playable(f)?(f.playtestGoal||f.ask):asking?requestFor(f):f.stage==='done'?f.note||f.acceptance:f.acceptance||f.tasks?.[0];
+ const summary=playable(f)?(f.playtestGoal||f.ask):asking?requestFor(f):f.stage==='done'?f.note||f.acceptance:
+   f.stage==='active' && f.tasks?.length?'Next · '+f.tasks[0]:f.acceptance||f.tasks?.[0];
  const row=issue(f,titleOf(f),summary,playable(f)?'Ready to playtest':f.stage==='decision'?'review':f.stage,playable(f)?'active':f.stage,()=>showFeature(f));
  if(f.id) row.dataset.feature=f.id;
 /*@local*/
- if(f.stage==='planned'){
+ if(waiting(f)){
    const reason=data.coordinator?.waiting.find(i=>i.mod===f.mod && i.branch===f.branch)?.reason;
-   row.querySelector('div').append(text('span',[f.priority||'normal', f.lane||'idea',reason].filter(Boolean).join(' / '),'sub'));
+   if(reason)row.querySelector('div').append(text('span',reason,'sub'));
  }
 /*@end*/
- if(!playable(f) && f.tasks?.length && f.tasks[0]!==summary) row.querySelector('div').append(text('span','Next · '+f.tasks[0],'sub'));
+ if(!concise && !playable(f) && f.tasks?.length && f.tasks[0]!==summary) row.querySelector('div').append(text('span','Next · '+f.tasks[0],'sub'));
  const branch=text('span',f.branch,'branch');branch.prepend(icon('Branches'),' ');
  branch.title=f.branch;
  row.querySelector('.identity').append(branch);
@@ -981,10 +1039,13 @@ function workRow(f,asking=false){
    else{branch.replaceChildren(icon('Branches'),' '+f.ref);branch.title=f.ref}
  }
 /*@end*/
- if(b && (f.stage==='done' || b.tip)) row.append(badge(b.status));
+ if(concise){
+   if(!missingGoal(f))branch.remove();
+   if(asking || suggested(f))row.append(badge(type,suggested(f)?'suggestion':'request'));
+ }else if(b && (f.stage==='done' || b.tip)) row.append(badge(b.status));
  else if(f.tasks?.length) row.append(badge(f.tasks.length+' left'));
  else if(scopeOf(f)) row.append(badge(scopeOf(f)));
- if(f.stamp) row.append(text('time',new Date(f.stamp).toLocaleDateString(undefined,{month:'short',day:'numeric'})));
+ if(!concise && f.stamp) row.append(text('time',new Date(f.stamp).toLocaleDateString(undefined,{month:'short',day:'numeric'})));
  const chat=matchMedia('(pointer:coarse)').matches?null:conversation(f,'');
  const test=(asking || playable(f)) && playtest(f);
  function withTest(content){
@@ -1234,50 +1295,48 @@ function planningHeader(plan){
  }
  const chat=conversation({...plan,title:'Minecraft Coordinator'},'Minecraft Coordinator');
  if(chat){chat.prepend(icon('chat'));strip.append(chat)}
- strip.append(badge(plan.ready.length+' ready to start'));
- get('#board').append(strip);
-}
-function planningGroups(plan,rows){
- for(const [key,label] of [['ready','Suggested next'],['waiting','Waiting'],['ideas','Ideas']]){
-   const matches=plan[key].map(i=>rows.find(f=>f.mod===i.mod && f.branch===i.branch)).filter(Boolean);
-   group(label,matches.map(f=>workRow(f)),'Upcoming',key==='ready'?'accent':'sub');
- }
+ if(strip.childElementCount)get('#board').append(strip);
 }
 /*@end*/
 function showBoard(rows,q,label){
-/*@local*/
- const plan=data.coordinator;
- if(label==='Overview')localProjects(q);
- if(plan && ['Overview','Upcoming'].includes(label) && !q && !project.value)planningHeader(plan);
- if(plan && label==='Upcoming'){
-   planningGroups(plan,rows);
-   group('Needs your input',rows.filter(needsYou).map(f=>workRow(f,true)),'Needs your input','accent');
-   if(!rows.length)get('#board').append(text('div',q?'No matching plans.':'Tell your coordinator an idea to save it here.','empty'));
-   return;
- }
-/*@end*/
- const requests=rows.filter(needsYou);
- const described=f=>f.title!==f.branch || f.acceptance || f.tasks?.length;
+ const board=get('#board');
+ board.classList.toggle('concise',label!=='History');
+ const requests=rows.filter(needsYou).sort((a,b)=>attentionRank(a)-attentionRank(b)), next=rows.filter(suggested);
+ const plans=rows.filter(f=>f.stage==='planned' && !attention(f));
  const active=rows.filter(f=>f.stage==='active' && !needsYou(f) && !f.monitoring);
- const planned=rows.filter(f=>f.stage==='planned' && !needsYou(f));
- if(['History','Upcoming','Parked'].includes(label)){
-   group(label,rows.map(f=>workRow(f)),label,'',true,label==='Parked'?'No parked work for this selection.':'');
- }else{
-   group('Needs your input',requests.map(f=>workRow(f,true)),'Needs your input','accent',true,label==='Needs your input'?'No pending requests.':'');
-   group('Ready to playtest',rows.filter(playable).map(f=>workRow(f)),'Ready to playtest','active',true,
-     label==='Ready to playtest'?'No current invitations.':'');
-   group('In progress',active.filter(described).map(f=>workRow(f)),'active','active');
-   if(label==='Current')group('Monitoring',rows.filter(f=>f.stage==='active' && f.monitoring && !needsYou(f)).map(f=>workRow(f)),'Current','sub');
-   group('Worktrees without goals',active.filter(f=>!described(f)).map(f=>workRow(f)),'Branches','sub',!!q||label==='Current');
-   if(label==='Overview'){
-/*@local*/
-     if(plan && planned.length)planningGroups(plan,planned);
-     else
-/*@end*/
-     group('Upcoming',planned.map(f=>workRow(f)),'Upcoming','sub',true,q?'No matching plans.':'No upcoming work recorded.');
+ const home=label==='Overview';
+ if(home || label==='Needs your input' || label==='Current' || label==='Upcoming'){
+   const decisions=requests.map(f=>workRow(f,true));
+   const proposals=next.map(f=>workRow(f));
+   const empty=home || label==='Needs your input'?'No decisions or reviews waiting for you.':'';
+   group('Needs your input',[...decisions,...proposals],'Needs your input',requests.length?'accent':'sub',true,empty);
+   const queue=board.querySelector('[data-key="Needs your input"]');
+   if(queue){
+     queue.classList.add('attention');
+     const count=queue.querySelector('small');
+     count.textContent=requests.length+' required'+(next.length?' · '+next.length+' suggested':'');
+     if(!requests.length && !next.length)count.remove();
    }
  }
- if(!get('#board').childElementCount) get('#board').append(text('div',q?'No matches.':'No records in this view.','empty'));
+ if(['History','Parked'].includes(label)){
+   group(label,rows.map(f=>workRow(f)),label,'',true,label==='Parked'?'No parked work for this selection.':'');
+ }else{
+   group('Ready to playtest',rows.filter(playable).map(f=>workRow(f)),'Ready to playtest','sub',true,
+     label==='Ready to playtest'?'No current invitations.':'');
+   group('In progress',active.map(f=>workRow(f)),'active','sub');
+   if(label==='Current')group('Monitoring',rows.filter(f=>f.monitoring && !needsYou(f)).map(f=>workRow(f)),'Current','sub');
+   if(home || label==='Upcoming'){
+     group('Ideas',plans.filter(f=>!waiting(f)).map(f=>workRow(f)),'Upcoming','sub');
+     group('Waiting',plans.filter(waiting).map(f=>workRow(f)),'Upcoming','sub',!home||!!q);
+   }
+ }
+/*@local*/
+ if(home){
+   localProjects(q);
+   if(data.coordinator && !q && !project.value)planningHeader(data.coordinator);
+ }
+/*@end*/
+ if(!board.childElementCount)board.append(text('div',q?'No matches.':'No records in this view.','empty'));
 }
 const siteBuild='/*BUILD*/';
 const isHosted = !!get('#stamp');
@@ -1299,14 +1358,22 @@ function render(){
  const [label,title,hint,records]=views[view];
  closePage();
  get('#hint').textContent=hint;
+ get('#filters').hidden=!overviewFilters.includes(label);
+ get('#statusFilter').value=String(view);
  const q=search.value.toLowerCase().trim();
  const matchesFilter=row=>(!project.value || row[3].mod===project.value || row[3].mods?.includes(project.value)) &&
    (!q || JSON.stringify(row).toLowerCase().includes(q));
  for(const b of document.querySelectorAll('[data-view]')){
    const i=Number(b.dataset.view);
-   b.setAttribute('aria-pressed',i===view);
+   const home=i===0 && b.closest('nav')!==null && overviewFilters.includes(label);
+   b.setAttribute('aria-pressed',i===view || home);
    const counter=b.querySelector('small');
-   if(counter) counter.textContent=views[i][3].filter(matchesFilter).length;
+   if(counter){
+     const count=views[i][3].filter(matchesFilter).length;
+     counter.textContent=count;
+     const option=get('#statusFilter').querySelector('option[value="'+i+'"]');
+     if(option)option.textContent=views[i][0]+' ('+count+')';
+   }
  }
  for(const b of document.querySelectorAll('[data-mod]')) b.setAttribute('aria-pressed',b.dataset.mod===project.value);
  if(!primary.includes(label)) get('#engineering').open=true;
@@ -1315,7 +1382,6 @@ function render(){
  const overview=get('#overview');
  overview.replaceChildren();
 /*@local*/
- if(register && generalOnly && label==='Overview')get('#hint').textContent='Local projects and conversations · Git status at the last refresh';
  if(views[view][0]==='Efficiency' && !q){
    const rows=data.efficiency.filter(r=>!project.value||project.value===r.mod);
    const sum=key=>rows.reduce((s,r)=>s+r[key],0);
@@ -1387,9 +1453,9 @@ function render(){
  get('#count').textContent=list.children.length+' of '+records.length;
  if(!list.children.length) list.append(text('div',records.length?'No matching records.':'No records yet.','empty'));
 }
-function navigate(i){
+function navigate(i,keepSearch=false){
  saveView();
- search.value='';
+ if(!keepSearch)search.value='';
  document.body.classList.remove('mobileNav');
  get('main').scrollTop=0;
 /*@local*/
@@ -1401,21 +1467,27 @@ function navigate(i){
 /*@local*/
 if(generalOnly && !sharedViews.includes(views[view][0]))view=0;
 /*@end*/
-const primary=['Overview','Delivery','Map','Needs your input','Ready to playtest','Practice Worlds','Current','Upcoming','Parked','History'];
+const overviewFilters=['Overview','Needs your input','Ready to playtest','Current','Upcoming','Parked','History'];
+const core=['Overview','Delivery','Map','Practice Worlds'];
+const primary=[...core,...overviewFilters.slice(1)];
 function addView(label,container){
 /*@local*/
  if(generalOnly && !sharedViews.includes(label))return;
 /*@end*/
  const i=indexFor(label);
  if(i<0)return;
- const b=text('button',label);
+ const filter=container==='#filters';
+ const b=text('button',filter && i===0?'All':label);
  b.dataset.view=i;
- b.prepend(icon(primary.includes(label)?label:'report'));
- if(['Needs your input','Ready to playtest','Upcoming','Current'].includes(label)) b.append(text('small',''));
- b.onclick=()=>navigate(i);
+ if(filter)get('#statusFilter').add(new Option(b.textContent,i));
+ else b.prepend(icon(primary.includes(label)?label:'report'));
+ if(['Needs your input','Ready to playtest'].includes(label)) b.append(text('small',''));
+ b.onclick=()=>navigate(i,filter);
  get(container).append(b);
 }
-for(const label of primary) addView(label,'nav');
+get('#statusFilter').onchange=e=>navigate(Number(e.target.value),true);
+for(const label of core)addView(label,'nav');
+for(const label of overviewFilters)addView(label,'#filters');
 for(const [label,title] of views) if(title && !primary.includes(label)) addView(label,'#engineering div');
 const teams=new Map();
 function projectGroup(name){
@@ -1476,7 +1548,7 @@ project.onchange=search.oninput=render;
 // Save list context before drilling down, changing views or refreshing.
 function saveView(){
  const groups=Array.from(document.querySelectorAll('main details[data-key]'),el=>[el.dataset.key,el.open]);
- const state={view,graphMode,mod:project.value,query:search.value,trail,listScroll,
+ const state={view,deliveryMode,mod:project.value,query:search.value,trail,listScroll,
    groups,scroll:get('main').scrollTop,sidebar:get('aside').scrollTop,classes:document.body.className,
    engineering:get('#engineering').open,
    focus:document.activeElement===search?[search.selectionStart,search.selectionEnd]:null,
@@ -1487,7 +1559,7 @@ function restoreView(){
  const state=history.state?.workbench;
  const saved=state?.view===view;
  if(saved){
-   graphMode=!!state.graphMode;
+   deliveryMode=state.deliveryMode||(state.graphMode?'Graph':'Summary');
    project.value=state.mod;
    search.value=state.query;
    document.body.className=state.classes;

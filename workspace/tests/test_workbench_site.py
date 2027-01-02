@@ -186,6 +186,14 @@ class SiteTests(unittest.TestCase):
         self.assertEqual(git.call_args_list[0].args[0][-1], "refs/remotes/origin/main")
         self.assertEqual(git.call_args_list[1].args[0][-1], revision + ":gradle.properties")
 
+    def test_suggestions_share_only_the_status(self):
+        items = [dict(mod="hammer", branch=name, stage="planned") for name in ("first", "second", "third")]
+        snapshot = site.project(dict(asOf="time", version=1, features=items, branches=[], releases=[],
+            decisions=[], coordinator=dict(ready=[dict(items[0], reason="private")], waiting=[items[1]])))
+        self.assertEqual(snapshot["features"], [dict(items[0], suggested=True), dict(items[1], waiting=True), items[2]])
+        self.assertNotIn("coordinator", snapshot)
+        self.assertNotIn("private", str(snapshot))
+
     def test_private_fields_stay_on_pc(self):
         item = dict(mod="hammer", branch="feature/test", title="Test", thread="chat", monitoring=True, lane="parked",
                     checkout=r"C:\code\test", note=r"File C:\Users\me\log",

@@ -1,6 +1,6 @@
 # Local projects
 
-Open `.workbench/index.html` on the PC. **All** combines work that needs attention, upcoming plans, current items, history and branches. **Minecraft** keeps the original dashboard. **General** shows local project cards and the shared planning views. The switch remembers your choice in the browser when local storage is available. Append `?area=minecraft`, `?area=general` or `?area=all` to bookmark a view.
+Open `.workbench/index.html` on the PC. **All** combines decisions, reviews and suggested work across projects. **Minecraft** and **General** limit the scope. In Overview, select a specific General project to see its branch and conversation card below its work. The switch remembers your choice in the browser when local storage is available. Append `?area=minecraft`, `?area=general` or `?area=all` to bookmark a view.
 
 Select a project name to filter, its branch to inspect a checkout, or its conversation to open Codex. “Earlier chat” marks a historical discussion. Give new tasks their own conversation in that project. Links open chats without sending messages. Use either coordinator for its own priorities. Keep evidence, files and detailed decisions with the project that owns the work.
 

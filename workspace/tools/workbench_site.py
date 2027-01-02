@@ -39,7 +39,15 @@ def project(data):
     for name, fields in (("features", FEATURE), ("decisions", FEATURE), ("branches", BRANCH)):
         result[name] = [pick(row, fields) for row in data[name]]
     # Share only display flags. Planning metadata and the register stay on this PC.
+    plan = data.get("coordinator") or {}
+    groups = {name: {(f["mod"], f["branch"]) for f in plan.get(name, [])}
+              for name in ("ready", "waiting")}
     for source, row in zip(data["features"], result["features"]):
+        key = (source.get("mod"), source.get("branch"))
+        if key in groups["ready"]:
+            row["suggested"] = True
+        elif key in groups["waiting"]:
+            row["waiting"] = True
         if source.get("monitoring") is True:
             row["monitoring"] = True
         if source.get("lane") == "parked":

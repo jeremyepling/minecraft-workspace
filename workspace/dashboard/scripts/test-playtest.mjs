@@ -49,8 +49,10 @@ for(const [name,html] of [['local',local],['hosted',hosted]]) for(const touch of
     const w=dom.window,d=w.document;
     async function delivery(){
       const changed=new Promise(resolve=>w.addEventListener('hashchange',resolve,{once:true}));
-      [...d.querySelectorAll('nav button')].find(b=>b.textContent==='Delivery').click();
+      [...d.querySelectorAll('nav button,#filters button')].find(b=>b.textContent==='Delivery').click();
       await changed;
+      assert.equal(d.querySelectorAll('.overviewTable a').length,name==='hosted'?0:1);
+      d.querySelector('.deliveryToggle button:nth-child(2)').click();
       for(const selector of ['.deliveryTable','.deliveryGraph']){
         const view=d.querySelector(selector);
         const links=view.querySelectorAll('a');
@@ -63,7 +65,7 @@ for(const [name,html] of [['local',local],['hosted',hosted]]) for(const touch of
         d.querySelector('.deliveryToggle button:last-child').click();
       }
     }
-    const nav=label=>[...d.querySelectorAll('nav button')].find(b=>b.textContent.startsWith(label));
+    const nav=label=>[...d.querySelectorAll('nav button,#filters button')].find(b=>b.textContent.startsWith(label));
     const count=label=>Number(nav(label).querySelector('small').textContent);
     const go=async label=>{
       const changed=new Promise(resolve=>w.addEventListener('hashchange',resolve,{once:true}));
@@ -99,6 +101,8 @@ for(const [name,html] of [['local',local],['hosted',hosted]]) for(const touch of
       else assert.equal(link,null);
     }
     await go(needs);
+    assert.equal(search.value,'hillside');
+    search.value='';search.oninput();
     assert.equal(d.querySelector('#board [data-feature="early"]'),null);
     assert.equal(d.querySelectorAll('#board [data-feature]').length,5);
     console.log(name,touch?'touch':'desktop','optional preview, requests, filters and details passed');

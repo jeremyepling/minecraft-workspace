@@ -38,16 +38,18 @@ for(const area of ['all','minecraft','general']){
    groups[0].querySelector('summary').click();
    if(area==='minecraft')continue;
    assert.ok(b.querySelector('a[href="codex://threads/'+thread+'"]'));
+   assert.equal(b.querySelector('.projectTiles'),null);
+   assert.equal(b.firstElementChild.dataset.key,'Needs your input');
+   d.querySelector('[data-mod="general-example"]').click();
    b.querySelector('.projectInfo button').click();
    assert.match(w.location.hash,/\/branch\/general-example\//);
    d.querySelector('#crumbs .parent').click();
    b.querySelector('.linked button').click();
    assert.match(d.querySelector('#detail').textContent,/Does it pivot/);
    d.querySelector('#crumbs .parent').click();
-   d.querySelector('[data-mod="general-example"]').click();
    assert.doesNotMatch(b.textContent,/Sample mining|Practice Worlds/);
    for(const [label,word] of [['History','Sample finished'],['Needs your input','Sample fit test']]){
-     const nav=[...d.querySelectorAll('nav button')].find(el=>el.textContent.startsWith(label));
+     const nav=[...d.querySelectorAll('nav button,#filters button')].find(el=>el.textContent.startsWith(label));
      w.location.hash=nav.dataset.view;w.onhashchange();
      assert.ok(b.textContent.includes(word),label+' '+b.textContent);
    }
