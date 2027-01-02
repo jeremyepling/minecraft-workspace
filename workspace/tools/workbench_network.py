@@ -48,8 +48,11 @@ def development(path, branch):
         revision = git("rev-parse", "--verify", "refs/remotes/origin/" + branch).decode().strip()
         if not SHORT.fullmatch(revision):
             return {}
-        properties = git("show", revision + ":gradle.properties").decode()
-        versions = re.findall(r"(?m)^mod_version[ \t]*=[ \t]*([^\s]+)[ \t]*\r?$", properties)
+        if path.name == "brine":
+            versions = [git("show", revision + ":pack-client/version.txt").decode().strip()]
+        else:
+            properties = git("show", revision + ":gradle.properties").decode()
+            versions = re.findall(r"(?m)^mod_version[ \t]*=[ \t]*([^\s]+)[ \t]*\r?$", properties)
         if len(versions) == 1 and (version := version_field(versions[0])):
             return dict(version=version, revision=revision)
     except (OSError, ValueError, subprocess.SubprocessError):
@@ -390,7 +393,7 @@ def network(data, home, *, local=False):
     evidence = live_checks(home/"history.sqlite3", data)
     jobs, runs = evidence["queue"], evidence["jobs"]
     records, preview, riverside, promotion_update = ({}, {}, {}, 0)
-    if any(p["kind"] == "mod" and p.get("modId") in GAMEPLAY_IDS for p in projects):
+    if any(p.get("modId") in GAMEPLAY_IDS for p in projects):
         records, preview, riverside, promotion_update = promotion_inputs()
     nodes, links, history = [], [], []
     delivery_update = 0
@@ -404,7 +407,7 @@ def network(data, home, *, local=False):
         node = dict(mod=mod, revision=revision, dirty=dirty, branch=project["branch"])
         nodes.append(node)
         mod_id = project.get("modId")
-        if project["kind"] == "mod" and mod_id in GAMEPLAY_IDS:
+        if mod_id in GAMEPLAY_IDS:
             jar = preview.get(mod_id, dict(issue="unavailable"))
             pack_jar = riverside.get(mod_id, dict(issue="unavailable"))
             node["promotion"] = promotion(records.get(mod_id), jar.get("version"),

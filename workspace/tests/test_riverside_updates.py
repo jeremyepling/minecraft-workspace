@@ -7,7 +7,7 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
-from zipfile import ZipFile
+from zipfile import ZipFile, ZipInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tools.playtest import riverside_delivery as d, riverside_updates as u
@@ -55,7 +55,7 @@ class UpdateTest(unittest.TestCase):
     def jar(self, directory, mod, version):
         path = directory / f"{mod}-1.21.1-neoforge-{version}.jar"
         with ZipFile(path, "w") as jar:
-            jar.writestr("META-INF/neoforge.mods.toml", f'[[mods]]\nmodId="{mod}"\nversion="{version}"\n'
+            jar.writestr(ZipInfo("META-INF/neoforge.mods.toml"), f'[[mods]]\nmodId="{mod}"\nversion="{version}"\n'
                          f'[[dependencies.{mod}]]\nmodId="minecraft"\nversionRange="[1.21.1]"')
         return dict(local=True, name=path.name, sha256=d.checksum(path))
 
@@ -63,9 +63,25 @@ class UpdateTest(unittest.TestCase):
         with patch.object(u, "manifest", return_value=json.dumps(self.before).encode()):
             request = u.plan("a"*40, self.versions)
             self.assertEqual(set(request["updates"]), {"hammer", "block_and_brush"})
-            self.assertNotIn("brine", d.IDS)
+            self.assertIn("brine", d.IDS)
         with patch.object(u, "manifest", return_value=json.dumps(self.after).encode()):
             self.assertFalse(u.plan("b"*40, self.versions)["updates"])
+
+    def test_only_approved_brine_bytes_reach_cache_and_profile(self):
+        new = self.jar(self.files, "brine", "0.0.10")
+        old = d.pins(self.before)["brine"]
+        changes = {"brine": dict(old=old, new=dict(new, version="0.0.10"))}
+        source = self.files / new["name"]
+        previous = source.read_bytes()
+        with ZipFile(source, "a") as jar:
+            jar.writestr("extra", "changed")
+        with self.assertRaisesRegex(ValueError, "pin changed"):
+            d.apply(self.profile, self.cache, changes, self.files, lambda: True)
+        self.assertTrue((self.mods / old["name"]).exists())
+        source.write_bytes(previous)
+        self.assertEqual(d.apply(self.profile, self.cache, changes, self.files, lambda: True), "installed")
+        self.assertEqual((self.cache / "brine.jar").read_bytes(), previous)
+        self.assertEqual((self.mods / new["name"]).read_bytes(), previous)
 
     def test_reject_downgrades_and_wider_change(self):
         with self.assertRaisesRegex(ValueError, "Not an upgrade"):
@@ -121,7 +137,7 @@ class UpdateTest(unittest.TestCase):
                 raise OSError("simulated write failure")
         with patch.object(d.sync, "write_receipt", side_effect=fail), self.assertRaisesRegex(OSError, "simulated"):
             d.apply(self.profile, self.cache, self.changes, self.files, lambda: True)
-        self.assertEqual(len(list(self.mods.iterdir())), 4)
+        self.assertEqual(len(list(self.mods.iterdir())), len(d.IDS))
         for entry in self.before["mods"]:
             self.assertEqual(d.checksum(self.mods / entry["name"]), entry["sha256"])
         self.assertEqual(d.sync.digest(source), (self.receipts / "hammer.sha512").read_text())

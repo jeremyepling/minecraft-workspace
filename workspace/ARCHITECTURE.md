@@ -61,7 +61,7 @@ The registry applies to this mod family and the Wands testing fork. Other upstre
 
 ## brine
 
-The [Brine profile handoff](docs/brine.md) links a versioned client-only pack jar with private local scripts for each published main revision. The [ownership decision](docs/decisions/011-brine.md) keeps pack distribution separate from the dedicated creative lab.
+The [Brine profile handoff](docs/brine.md) links a versioned client-only pack jar with private local scripts for each published main revision. The shared [Riverside promotion](docs/decisions/015-riverside-updates.md) controls all five local pins. Other enrolled packs advance with verified main. A single listener selects the matching Windows scripts by client hash. The [ownership decision](docs/decisions/011-brine.md) keeps pack distribution separate from the dedicated creative lab.
 
 ## Personal projects and deployment
 

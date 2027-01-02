@@ -75,6 +75,8 @@ def latest(project, revision):
             spec = job["spec"]
             if spec["branch"] != project["branch"] or TARGET not in spec["targets"]:
                 continue
+            if key == "brine" and spec["scope"] != "Full":
+                continue
             if job.get("direct") and job["state"] == "PASS":
                 require(Path(spec["checkout"]) == wb.HOME.parent / project["checkout"], "Wrong direct checkout")
                 require(spec["dirty"] is False and spec["scope"] in ("Full", "Iterate"), "Invalid direct build")
@@ -93,7 +95,7 @@ def candidate(key, *, verify=False, deploying=None):
     root, revision = head(project)
     job = latest(project, revision)
     if job is None and verify:
-        spec = queue.request(key, project["branch"], "Full" if key == "wands" else "Iterate", True)
+        spec = queue.request(key, project["branch"], "Full" if key in ("wands", "brine") else "Iterate", True)
         require(not spec["dirty"] and spec["revision"] == revision and Path(spec["checkout"]) == root
                 and head(project) == (root, revision), "Build inputs changed")
         queue.run(build=spec)

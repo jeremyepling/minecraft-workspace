@@ -15,7 +15,9 @@ if ($Status) {
     if ($previous -match '^[a-f0-9]{40}$') {
         $scriptPath = (Join-Path $base $previous 'scripts/pack-voice.mjs').Replace('/', '\')
         $listeners = @(Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object {
-            $_.CommandLine -and $_.CommandLine.Replace('/', '\').Contains($scriptPath, [StringComparison]::OrdinalIgnoreCase)
+            $_.CommandLine -and ($_.CommandLine.Replace('/', '\').Contains($scriptPath, [StringComparison]::OrdinalIgnoreCase) -or
+                ($_.CommandLine.Contains('brine_listener.mjs') -and $_.CommandLine.Replace('/', '\').Contains(
+                    (Join-Path $base $previous 'profiles.json').Replace('/', '\'), [StringComparison]::OrdinalIgnoreCase)))
         })
         Write-Output "Brine listeners on installed revision: $($listeners.Count)"
         if ($listeners.Count -ne 1) { Write-Warning 'Expected one Brine listener. Check the pack voice task and voice-error.txt.' }
@@ -32,7 +34,13 @@ if ($Listen) {
     # During the ID migration, the old host may still serve an open game until the profile handoff.
     # It uses a different revision signal. Never start a second copy that cannot stop on upgrade.
     if (!(Test-Path -LiteralPath "$hostDir/scripts/brine-voice.mjs" -PathType Leaf)) { return }
-    & node "$hostDir/scripts/pack-voice.mjs" "$hostDir/profiles.json"
+    if (!(Test-Path -LiteralPath "$hostDir/release.json")) {
+        # Preserve the previous single-host installation until its one-time migration.
+        if (!(Test-Path -LiteralPath "$base/registered.json")) { return }
+        & node "$hostDir/scripts/pack-voice.mjs" "$hostDir/profiles.json"
+        exit $LASTEXITCODE
+    }
+    & node "$PSScriptRoot/tools/playtest/brine_listener.mjs" "$hostDir/profiles.json"
     exit $LASTEXITCODE
 }
 if ($InstallTasks) {
@@ -95,6 +103,17 @@ try {
     foreach ($entry in ($extras | ConvertFrom-Json)) { $enrolled[$entry.key] = $entry.path }
     $registry = Join-Path $base 'registered.json'
     $version = (Get-Content -Raw -LiteralPath "$brine/pack-client/version.txt").Trim()
+    $hostDir = Join-Path $base $head
+    $migrate = !(Test-Path -LiteralPath "$hostDir/release.json")
+    if ($Force -or $head -ne $previous -or $migrate) {
+        $env:GIT_TERMINAL_PROMPT = '0'
+        $env:GCM_INTERACTIVE = 'never'
+        $remote = git -C $brine ls-remote --heads origin refs/heads/main
+        if ($LASTEXITCODE -ne 0 -or !$remote -or ($remote -split '\s+')[0] -ne $head) { throw 'Brine main has not been verified at origin.' }
+    }
+    $proof = & python -B "$PSScriptRoot/tools/brine_release.py" prepare $head
+    if ($LASTEXITCODE -or !$proof) { throw 'Brine needs a passing Full main build.' }
+    $verified = ($proof | Select-Object -Last 1) | ConvertFrom-Json -AsHashtable
     function Test-BrineClients($keys) {
         foreach ($key in $keys) {
             $path = $enrolled[$key]
@@ -107,15 +126,19 @@ try {
                     "$($entry.game)-$($entry.loader)"
                 }
             }
+            if ($key -notin @('fabric-2612','neoforge-2612','fabric-263') -and $entry.hostOnly) { continue }
+            $expected = $verified["brine-$target-$version.jar"]
+            if (!$expected) { return $false }
             if ($key -notin @('fabric-2612','neoforge-2612','fabric-263') -and $entry.automatic) {
                 $file = Join-Path $path "mods/$($entry.file)"
-                if ($entry.version -ne $version -or !(Test-Path -LiteralPath $file -PathType Leaf) -or
+                if ($entry.version -ne $version -or $entry.sha512 -ne $expected -or !(Test-Path -LiteralPath $file -PathType Leaf) -or
                     (Get-FileHash -LiteralPath $file -Algorithm SHA512).Hash -ne $entry.sha512) { return $false }
                 continue
             }
             $jar = Join-Path $path "mods/brine-$target-$version.jar"
             $receipt = Join-Path $path '.playtest-builds/brine.sha512'
             if (!(Test-Path -LiteralPath $jar -PathType Leaf) -or
+                (Get-FileHash -LiteralPath $jar -Algorithm SHA512).Hash -ne $expected -or
                 !(Test-Path -LiteralPath $receipt -PathType Leaf) -or
                 (Test-Path -LiteralPath "$path/.playtest-builds/brine.pending.jar") -or
                 (Get-FileHash -LiteralPath $jar -Algorithm SHA512).Hash -ne [IO.File]::ReadAllText($receipt).Trim()) {
@@ -124,32 +147,18 @@ try {
         }
         return $true
     }
-    $hostDir = Join-Path $base $head
     $map = $enrolled | ConvertTo-Json
     $defaultsReady = Test-BrineClients @('fabric-2612','neoforge-2612','fabric-263')
     $clientsReady = $defaultsReady -and (Test-BrineClients (($extras | ConvertFrom-Json) | ForEach-Object key))
-    $changed = !(Test-Path -LiteralPath "$hostDir/profiles.json") -or
+    $changed = $migrate -or !(Test-Path -LiteralPath "$hostDir/profiles.json") -or
         ([IO.File]::ReadAllText("$hostDir/profiles.json").Trim() -cne $map.Trim()) -or !(Test-Path -LiteralPath $registry) -or ([IO.File]::ReadAllText($registry) -cne $extras)
     if (!$Force -and $clientsReady -and !$changed -and $head -eq $previous) {
         if ($InstallTasks) { Start-ScheduledTask -TaskName $voiceTask }
         return
     }
-    # Local profile changes can reuse the previously published host, even offline.
-    $hostFiles = @('pack-voice.mjs','brine-voice.mjs','brine-supplies.mjs','codex-runtime.mjs','voice/WindowsVoiceHost.cs','voice/WindowsAudio.cs')
-    $missing = $hostFiles | Where-Object { !(Test-Path -LiteralPath "$hostDir/scripts/$_" -PathType Leaf) }
-    if ($Force -or !$clientsReady -or $head -ne $previous -or $missing) {
-        $env:GIT_TERMINAL_PROMPT = '0'
-        $env:GCM_INTERACTIVE = 'never'
-        $remote = git -C $brine ls-remote --heads origin refs/heads/main
-        if ($LASTEXITCODE -ne 0 -or !$remote -or ($remote -split '\s+')[0] -ne $head) { throw 'Brine main has not been verified at origin.' }
-        $null = New-Item -ItemType Directory -Path "$hostDir/scripts/voice" -Force
-        foreach ($file in $hostFiles) {
-            Copy-Item -LiteralPath "$brine/scripts/$file" -Destination "$hostDir/scripts/$file"
-        }
-    }
     if ($Force -or !$clientsReady -or $head -ne $previous) {
         $buildOptions = if ($head -eq $previous -and !$Force -and $defaultsReady) { @{RegisteredOnly=$true} } else { @{AllProfiles=$true} }
-        $deployment = @{Revision=$head; Pending=[Collections.Generic.List[string]]::new()}
+        $deployment = @{Revision=$head; Verified=$verified; Pending=[Collections.Generic.List[string]]::new()}
         & "$PSScriptRoot/Build-PlaytestMod.ps1" brine @buildOptions -Deployment $deployment *>&1 | Tee-Object -FilePath "$base/latest.log"
         if ($deployment.Pending.Count) {
             "Queued $head until profiles are available: $($deployment.Pending -join ', ')" | Tee-Object -FilePath "$base/latest.log" -Append
@@ -191,6 +200,9 @@ try {
     }
     [IO.File]::WriteAllText("$registry.tmp",$extras)
     [IO.File]::Move("$registry.tmp",$registry,$true)
+    if ($head -ne $previous) {
+        & python -B "$PSScriptRoot/tools/playtest/riverside_build_wake.py" $brine brine $head
+    }
     Write-Output "Installed brine $head"
 } catch {
     [IO.File]::WriteAllText("$base/last-error.txt", (Get-Date -Format o) + ' ' + $_.Exception.Message)

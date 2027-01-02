@@ -37,6 +37,23 @@ class PatchTest(unittest.TestCase):
         before = patch.git("rev-parse", "HEAD").decode().strip()
         return dict(before=before, after=self.commit(name), ref="refs/heads/main")
 
+    def test_brine_versions_client_and_host_together(self):
+        path = Path(patch.CLIENT_VERSION)
+        path.parent.mkdir()
+        path.write_bytes(b"0.1.14\r\n")
+        self.commit("initial client")
+        Path("scripts").mkdir()
+        Path("scripts/pack-voice.mjs").write_text("export {}")
+        self.assertTrue(patch.eligible(self.event("voice update"), patch.BRINE))
+        self.assertTrue(patch.shipped("pack-client/src/legacy/Commands.java", patch.BRINE))
+        self.assertFalse(patch.shipped("pack-client/src/test/Commands.java", patch.BRINE))
+        Path("README.md").write_text("text")
+        self.assertFalse(patch.eligible(self.event("docs"), patch.BRINE))
+        self.assertEqual(patch.patched(path.read_bytes(), patch.CLIENT_VERSION), ("0.1.15", b"0.1.15\r\n"))
+        path.write_bytes(b"0.2.0\n")
+        Path("scripts/pack-voice.mjs").write_text("export { }")
+        self.assertFalse(patch.eligible(self.event("explicit release"), patch.BRINE))
+
     def test_only_shipped_changes(self):
         for path in ["src/main/foo", "src/neoforge/foo", "src/generated/resources/a",
                      "gradle/toolkit/toolkit.properties", "fabric.gradle", "versions/26.3-fabric/target/x"]:

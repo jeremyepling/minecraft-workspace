@@ -144,7 +144,8 @@
       "checkout": "brine",
       "branch": "main",
       "modId": "brine",
-      "owns": "brine client and local voice assistant",
+      "owns": "Brine client, Windows companion and pack-client/version.txt",
+      "riversidePromotion": true,
       "profiles": true,
       "exports": true,
       "clientOnly": true

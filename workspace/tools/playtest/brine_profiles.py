@@ -14,12 +14,12 @@ from zipfile import BadZipFile, ZipFile
 if __package__:
     from ..ecosystem import supported_games
     from .sync_jar import (BRINE_IDENTITIES, BRINE_MOD_ID, ProfilePending, digest, mod_ids, pack_filename,
-                           profile_lock, replace_enrolled, targets_game, validate_brine_jar)
+                           profile_lock, replace_enrolled, riverside_profile, targets_game, validate_brine_jar)
 else:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from ecosystem import supported_games
     from sync_jar import (BRINE_IDENTITIES, BRINE_MOD_ID, ProfilePending, digest, mod_ids, pack_filename,
-                          profile_lock, replace_enrolled, targets_game, validate_brine_jar)
+                          profile_lock, replace_enrolled, riverside_profile, targets_game, validate_brine_jar)
 
 CONFIG = Path.home() / ".brine/profiles.json"
 DEFAULT_KEYS = {"fabric-2612", "neoforge-2612", "fabric-263"}
@@ -104,13 +104,16 @@ def known_builds():
             for (detail,) in con.execute("""SELECT detail FROM queue WHERE state='PASS'
                     AND json_extract(detail, '$.mod')='brine'"""):
                 job = json.loads(detail)
-                if job["spec"].get("dirty") is None and job["spec"]["kind"] == "parity":
+                if (job["spec"].get("dirty") is None and job["spec"]["kind"] == "parity"
+                        and job["spec"].get("branch") == "main"):
                     for item in job.get("artifacts", {}).values():
                         known[item["sha512"].lower()] = item["name"]
     return known
 
 
 def auto_profile(path, known):
+    if (path / ".workbench-instance").exists():
+        return
     # Do not follow an instance redirect, a shared mods folder or an external mailbox.
     # A launcher may relocate its entire profiles directory via a junction.
     if path.resolve() != path.parent.resolve() / path.name or path.name in DEFAULT_NAMES:
@@ -180,7 +183,11 @@ def enrolled(paths, excluded):
             except (OSError, ValueError, KeyError, TypeError, RuntimeError, BadZipFile, sqlite3.Error):
                 # A profile mid-install must not interrupt working hosts in other games.
                 continue
-    return entries
+    for entry in entries:
+        path = Path(entry["path"])
+        if entry["key"] == "riverside" or riverside_profile(path):
+            entry["hostOnly"] = True
+    return [entry for entry in entries if not (Path(entry["path"]) / ".workbench-instance").exists()]
 
 
 def write_json(path, data):
@@ -201,6 +208,8 @@ def busy(profile):
 def install(entry, source):
     path = Path(entry["path"])
     game, loader = entry["game"], entry["loader"]
+    if entry.get("hostOnly") or entry.get("key") == "riverside" or riverside_profile(path):
+        raise ValueError("Brine in Riverside requires verified Riverside promotion")
     validate_brine_jar(source, game, loader)
     with ZipFile(source) as jar:
         props = dict(line.split("=", 1) for line in jar.read("brine.properties").decode().splitlines() if "=" in line)

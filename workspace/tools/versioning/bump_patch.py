@@ -10,6 +10,11 @@ import time
 
 PROPERTIES = "gradle.properties"
 VERSION = re.compile(rb"(?m)^mod_version[ \t]*=[ \t]*(\d+\.\d+\.\d+)(?=[ \t]*\r?$)")
+BRINE = "jeremyepling/brine"
+CLIENT_VERSION = "pack-client/version.txt"
+CLIENT_PATTERN = re.compile(rb"\A(\d+\.\d+\.\d+)(?:\r?\n)?\Z")
+HOST_FILES = ("pack-voice.mjs", "brine-voice.mjs", "brine-supplies.mjs", "codex-runtime.mjs",
+              "voice/WindowsVoiceHost.cs", "voice/WindowsAudio.cs")
 REGISTRY = Path(__file__).resolve().parents[2] / "ecosystem.json"
 
 
@@ -17,14 +22,26 @@ def git(*args):
     return subprocess.check_output(["git", *args])
 
 
-def version(data):
-    matches = VERSION.findall(data)
+def version_file(repository):
+    return CLIENT_VERSION if repository == BRINE else PROPERTIES
+
+
+def pattern(path):
+    return CLIENT_PATTERN if path == CLIENT_VERSION else VERSION
+
+
+def version(data, path=PROPERTIES):
+    matches = pattern(path).findall(data)
     if len(matches) != 1:
-        raise ValueError("Expected one numeric mod_version in gradle.properties")
+        raise ValueError("Expected one numeric version in " + path)
     return tuple(map(int, matches[0].split(b".")))
 
 
-def shipped(path):
+def shipped(path, repository=None):
+    if repository == BRINE:
+        return ((path.startswith("pack-client/src/") and not path.startswith("pack-client/src/test/"))
+                or (path.startswith("pack-client/") and path.endswith((".gradle", ".properties", ".gradle.kts")))
+                or path in {"scripts/" + f for f in HOST_FILES})
     parts = path.split("/")
     if parts[0] == "src":
         return parts[1] in {"main", "fabric", "neoforge", "generated", "transfer"}
@@ -38,31 +55,32 @@ def eligible(event, repository):
     if event.get("forced"):
         raise ValueError("Review rewritten main history manually")
     projects = json.loads(REGISTRY.read_text(encoding="utf8"))["projects"]
-    project = next(p for p in projects if p["repository"] == repository and p["kind"] == "mod")
+    project = next(p for p in projects if p["repository"] == repository and (p["kind"] == "mod" or repository == BRINE))
     before, after = event["before"], event["after"]
     if not all(re.fullmatch("[a-f0-9]{40}", rev) for rev in (before, after)):
         raise ValueError("Invalid push range")
-    old, new = [git("show", rev + ":" + PROPERTIES) for rev in (before, after)]
-    if b"mod_id=" + project["modId"].encode() not in new.splitlines():
+    path = version_file(repository)
+    old, new = [git("show", rev + ":" + path) for rev in (before, after)]
+    if repository != BRINE and b"mod_id=" + project["modId"].encode() not in new.splitlines():
         raise ValueError("Unexpected mod ID for " + repository)
-    if version(new) < version(old):
+    if version(new, path) < version(old, path):
         raise ValueError("Refusing a version downgrade")
-    if version(old) != version(new):
+    if version(old, path) != version(new, path):
         return False  # An intentional release number takes precedence.
     paths = git("diff", "--no-renames", "--name-only", "-z", before, after).decode().split("\0")
-    return any(map(shipped, paths))
+    return any(shipped(file, repository) for file in paths)
 
 
-def patched(content):
-    major, minor, patch = version(content)
+def patched(content, path=PROPERTIES):
+    major, minor, patch = version(content, path)
     updated = f"{major}.{minor}.{patch + 1}"
-    start, end = VERSION.search(content).span(1)
+    start, end = pattern(path).search(content).span(1)
     return updated, content[:start] + updated.encode() + content[end:]
 
 
-def increment(content):
-    updated, data = patched(content)
-    Path(PROPERTIES).write_bytes(data)
+def increment(content, path=PROPERTIES):
+    updated, data = patched(content, path)
+    Path(path).write_bytes(data)
     return updated
 
 
@@ -111,21 +129,22 @@ def merge_local(repository, branch):
     after = git("rev-parse", "--verify", "refs/heads/" + branch).decode().strip()
     git("merge-base", "--is-ancestor", before, after)
     bump = eligible(dict(before=before, after=after, ref="refs/heads/main"), repository)
+    filename = version_file(repository)
     with verified_merge(repository, branch, before, after):
         if git("status", "--porcelain") or git("rev-parse", "HEAD").decode().strip() != before:
             raise ValueError("Main changed during the integration check")
         git("merge", "--ff-only", after)
         if bump:
-            updated = increment(Path(PROPERTIES).read_bytes())
+            updated = increment(Path(filename).read_bytes(), filename)
             git("commit", "-m", "Bump patch to " + updated, "-m", "Minecraft-Patch-For: " + after,
-                "--", PROPERTIES)
-    if bump:
+                "--", filename)
+    if bump and repository != BRINE:
         try:
             wide_check()
         except (ValueError, subprocess.CalledProcessError) as error:
             print("Skipped optional testing reminder:", error)
     print("Local main", git("rev-parse", "HEAD").decode().strip(),
-          "version", ".".join(map(str, version(Path(PROPERTIES).read_bytes()))))
+          "version", ".".join(map(str, version(Path(filename).read_bytes(), filename))))
 
 
 def publish(event, repository):
@@ -144,16 +163,16 @@ def publish(event, repository):
             print("Already bumped for", after)
             return
         git("checkout", "--detach", tip)
-        path = Path(PROPERTIES)
-        content = path.read_bytes()
-        major, minor, patch = version(content)
-        if (major, minor) != version(git("show", after + ":" + PROPERTIES))[:2]:
+        filename = version_file(repository)
+        content = Path(filename).read_bytes()
+        major, minor, patch = version(content, filename)
+        if (major, minor) != version(git("show", after + ":" + filename), filename)[:2]:
             print("A later major or minor release already covers this change.")
             return
-        updated = increment(content)
+        updated = increment(content, filename)
         git("-c", "user.name=github-actions[bot]",
             "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com",
-            "commit", "-m", f"Bump patch to {updated}", "-m", marker, "--", PROPERTIES)
+            "commit", "-m", f"Bump patch to {updated}", "-m", marker, "--", filename)
         result = subprocess.run(["git", "push", "origin", "HEAD:refs/heads/main"])
         if result.returncode == 0:
             print(repository, updated)

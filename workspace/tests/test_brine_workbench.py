@@ -19,11 +19,12 @@ class BrineWorkbench(unittest.TestCase):
     @unittest.skipUnless(shutil.which("pwsh"), "PowerShell 7 required")
     def test_deployment_needs_matching_clients_even_when_revision_unchanged(self):
         script = (HOME / "Sync-Brine.ps1").read_text(encoding="utf8")
-        guard = script[script.index("    function Test-BrineClients"):script.index("    $hostDir =", script.index("    function Test-BrineClients"))]
+        guard = script[script.index("    function Test-BrineClients"):script.index("    $map =", script.index("    function Test-BrineClients"))]
         probe = self.checkout / "check.ps1"
         probe.write_text(guard + """
 $ErrorActionPreference = 'Stop'
 $version = '0.1.8'
+$verified = @{}
 $enrolled = @{riverside=$PSScriptRoot}
 $extras = '[{"key":"riverside","game":"1.21.1","loader":"neoforge"}]'
 $jar = "$PSScriptRoot/mods/brine-1.21.1-neoforge-0.1.8.jar"
@@ -31,6 +32,7 @@ $state = "$PSScriptRoot/.playtest-builds"
 $null = New-Item -ItemType Directory -Path "$PSScriptRoot/mods",$state
 if (Test-BrineClients $enrolled.Keys) { throw 'missing jar' }
 Set-Content $jar 'build'
+$verified[(Split-Path $jar -Leaf)] = (Get-FileHash $jar -Algorithm SHA512).Hash
 (Get-FileHash $jar -Algorithm SHA512).Hash | Set-Content "$state/brine.sha512"
 if (!(Test-BrineClients $enrolled.Keys)) { throw 'valid client' }
 Set-Content "$state/brine.pending.jar" 'pending'
@@ -41,6 +43,8 @@ if (Test-BrineClients $enrolled.Keys) { throw 'wrong digest' }
 $extras = @(@{key="riverside";game="1.21.1";loader="neoforge";automatic=$true;file=(Split-Path $jar -Leaf);
     sha512=(Get-FileHash $jar -Algorithm SHA512).Hash;version=$version}) | ConvertTo-Json
 Remove-Item -LiteralPath "$state/brine.sha512"
+if (Test-BrineClients $enrolled.Keys) { throw 'self-reported automatic hash' }
+$verified[(Split-Path $jar -Leaf)] = (Get-FileHash $jar -Algorithm SHA512).Hash
 if (!(Test-BrineClients $enrolled.Keys)) { throw 'verified automatic client should not require a receipt' }
 Set-Content $jar 'modified'
 if (Test-BrineClients $enrolled.Keys) { throw 'changed auto client' }

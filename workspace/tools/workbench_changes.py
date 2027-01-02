@@ -375,7 +375,7 @@ def assessment(mod, branch, base, specs, rows, superseded=()):
 def verified_merge(repository, branch, before, after):
     """Re-read receipts inside the serialized merge, without launching a client under a build lock."""
     projects, _ = wb.catalog()
-    mod = next((m for m,p in projects.items() if p["kind"] == "mod" and p["repository"] == repository), None)
+    mod = next((m for m,p in projects.items() if (p["kind"] == "mod" or m == "brine") and p["repository"] == repository), None)
     if not mod or (wb.HOME.parent / projects[mod]["checkout"]).resolve() != Path.cwd().resolve():
         raise ValueError("Merge must use the registered main checkout")
     wb.DATA.mkdir(exist_ok=True)
@@ -383,6 +383,21 @@ def verified_merge(repository, branch, before, after):
     # after our turn arrives, since the prior merge can change companion pins.
     with queue.turn(wb.DATA / "integration-merge.lock"):
         import workbench_flow as flow
+        if mod == "brine":
+            from brine_release import full
+            spec = queue.build_spec(mod, branch, "Full", True)
+            if spec["dirty"] or spec["revision"] != after:
+                raise ValueError("Expected the clean Brine feature tip")
+            job = full(spec)
+            with wb.database(True) as con:
+                if not any(row["branch"] == branch and row["status"] == "HANDOFF"
+                           and row.get("revision") == after and row.get("scope") == "Full"
+                           and any(step.get("queueId") == job["id"] and step["id"] == row["submission"]
+                                   for step in row["history"]) for row in flow.workflows(con, mod)):
+                    raise ValueError("Brine requires the matching Full workflow handoff")
+            queue.assert_pinned(spec)
+            yield
+            return
         from versioning.bump_patch import verified_landing
         base, specs, _, rows = plan(mod, branch, False)
         result = assessment(mod, branch, base, specs, rows)

@@ -36,7 +36,7 @@ def built_main(checkout, key, revision):
         return None
     projects = json.loads((WORKSPACE / 'ecosystem.json').read_bytes())['projects']
     project = next((item for item in projects if item['key'] == key), None)
-    if not project or project['kind'] != 'mod' or not project['profiles'] or project['branch'] != 'main':
+    if not project or (project['kind'] != 'mod' and not project.get('riversidePromotion')) or not project['profiles'] or project['branch'] != 'main':
         return None
     if checkout.resolve() != (WORKSPACE.parent / project['checkout']).resolve():
         return None

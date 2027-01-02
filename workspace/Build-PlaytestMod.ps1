@@ -62,7 +62,18 @@ function Update-IntegrationPreview {
         Write-Warning 'Integration Preview deferred. Scheduled upkeep retries after publication and when the game is idle.'
     } elseif ($LASTEXITCODE) { throw 'Integration Preview check failed.' }
 }
-if ($project.kind -eq 'client' -and $MergeFrom) { throw 'Merge the verified brine revision separately before updating its profiles.' }
+if ($project.kind -eq 'client' -and $MergeFrom) {
+    if ($DryRun) { Write-Host "Verify Brine Full handoff and merge $MergeFrom"; return }
+    Push-Location $Checkout
+    try {
+        & python -B "$PSScriptRoot/tools/versioning/bump_patch.py" --merge-local $project.repository $MergeFrom
+        if ($LASTEXITCODE) { throw 'Brine merge failed.' }
+        & python -B "$PSScriptRoot/tools/brine_release.py" check (git rev-parse HEAD)
+        if ($LASTEXITCODE) { throw 'Brine main verification failed. Do not push.' }
+        Write-Host 'Push verified main. Sync-Brine will update the companion, Integration Preview and other enrolled packs.'
+    } finally { Pop-Location }
+    return
+}
 if ($project.kind -eq 'client' -and $Target -eq '1.21.1') {
     if ($DryRun) { Write-Host 'Verify published Brine deployment -> Integration Preview' }
     else { Update-IntegrationPreview }
@@ -92,6 +103,7 @@ if ($project.kind -eq 'client') {
         $extra = & python -B "$PSScriptRoot/tools/playtest/brine_profiles.py" list
         if ($LASTEXITCODE) { throw 'Check the local brine profile registry.' }
         foreach ($profile in ($extra | ConvertFrom-Json)) {
+            if ($profile.hostOnly) { continue }
             $targets += @{ Game = $profile.game; Loader = $profile.loader; Registered = $profile.key; Path = $profile.path }
         }
     }
@@ -169,32 +181,13 @@ if ($project.kind -eq 'client') {
                 }
                 continue
             }
-            # Sync-Brine owns the deployment lock and the published revision. Only
-            # Gradle and the private snapshot need to reserve the Brine checkout.
+            # Sync-Brine stages immutable Full job bytes before resolving any profile.
             Assert-BrineSource
-            $cache = Join-Path $Checkout "local/pack-deploy/$($Deployment.Revision)/artifacts"
-            $artifact = Join-Path $cache $name
-            $checksum = if (Test-Path -LiteralPath "$artifact.sha512" -PathType Leaf) { [IO.File]::ReadAllText("$artifact.sha512") }
-            if (!$checksum -or !(Test-Path -LiteralPath $artifact -PathType Leaf) -or
-                (Get-FileHash -LiteralPath $artifact -Algorithm SHA512).Hash -ne $checksum) {
-                Write-Host "Building brine $modVersion for $game $platform -> $destination"
-                & "$PSScriptRoot/Invoke-MinecraftCheck.ps1" -MinecraftVersion $game -Kind Build -Checkout $Checkout -Run {
-                    Assert-BrineSource
-                    & .\scripts\Build-PackClient.ps1 -Target $game -Loader $platform -Version $modVersion
-                    Assert-BrineSource
-                    python -B "$bridge/sync_jar.py" --validate-brine $game $platform $built
-                    $null = New-Item -ItemType Directory -Force -Path $cache
-                    Copy-Item -LiteralPath $built -Destination "$artifact.tmp" -Force
-                    $hash = (Get-FileHash -LiteralPath $built -Algorithm SHA512).Hash
-                    if ((Get-FileHash -LiteralPath "$artifact.tmp" -Algorithm SHA512).Hash -ne $hash) {
-                        throw 'Brine snapshot changed while copying'
-                    }
-                    [IO.File]::Move("$artifact.tmp",$artifact,$true)
-                    [IO.File]::WriteAllText("$artifact.sha512",$hash)
-                }
-                $checksum = [IO.File]::ReadAllText("$artifact.sha512")
-            } else { Write-Output "Reusing verified $name for $destination" }
-            Assert-BrineSource
+            $artifact = Join-Path $Checkout "local/pack-deploy/$($Deployment.Revision)/artifacts/$name"
+            $checksum = $Deployment.Verified[$name]
+            if (!$checksum -or (Get-FileHash -LiteralPath $artifact -Algorithm SHA512).Hash -ne $Deployment.Verified[$name]) {
+                throw "Missing or changed Full Brine artifact $name"
+            }
             Install-BrineTarget $artifact
         } catch {
             $failures += "brine $destination failed. $($_.Exception.Message)"

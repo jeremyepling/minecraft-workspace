@@ -48,15 +48,18 @@ def published(project):
         git(repo, "fetch", "--no-write-fetch-head", "--no-tags", "--no-auto-maintenance", url, tip)
     if project["key"] == "riverside":
         return tip
-    props = git(repo, "show", tip + ":gradle.properties").decode()
-    value, = re.findall(r"(?m)^mod_version[ \t]*=[ \t]*([^\s]+)[ \t]*\r?$", props)
+    if project["key"] == "brine":
+        value = git(repo, "show", tip + ":pack-client/version.txt").decode().strip()
+    else:
+        props = git(repo, "show", tip + ":gradle.properties").decode()
+        value, = re.findall(r"(?m)^mod_version[ \t]*=[ \t]*([^\s]+)[ \t]*\r?$", props)
     delivery.version(value)
     return dict(project=project["key"], revision=tip, version=value)
 
 
 def heads():
     selected = [p for p in PROJECTS if p["key"] == "riverside" or
-                (p["kind"] == "mod" and p.get("modId") in delivery.IDS)]
+                (p.get("modId") in delivery.IDS and (p["kind"] == "mod" or p.get("riversidePromotion")))]
     with ThreadPoolExecutor(max_workers=5) as pool:
         jobs = {p.get("modId", p["key"]): pool.submit(published, p) for p in selected}
         base = jobs.pop("riverside").result()

@@ -171,6 +171,18 @@ def repair_directory(profile):
     return root
 
 
+def riverside_profile(profile):
+    # Recognize the enrollment even through a junction or after a launcher rename.
+    return (repair_directory(profile) is not None or
+            any(re.fullmatch(r"riverside(?: industrial company|-[0-9.]+)?", p.name, re.I)
+                for p in (profile, profile.resolve())))
+
+
+def guard_brine(profile, ids, promotion=None):
+    if ids & BRINE_IDENTITIES and riverside_profile(profile) and not promotion:
+        raise ValueError("Brine in Riverside requires verified Riverside promotion")
+
+
 def repair_game(profile, loader, source, ids, minecraft):
     if not ids & LOCAL_MODS or repair_directory(profile) is None:
         return minecraft
@@ -181,12 +193,13 @@ def repair_game(profile, loader, source, ids, minecraft):
     return "1.21.1"
 
 
-def cache_repair_build(profile, mod, target, checksum):
+def cache_repair_build(profile, mod, target, checksum, *, promotion=None):
     """Only the enrolled Riverside profile consumes these local build receipts.
 
     Called under sync.lock after installation, including deferred Windows
     installs. The normal .sha512 receipt commits the new bytes to repair.
     """
+    guard_brine(profile, {mod}, promotion)
     if mod not in LOCAL_MODS:
         return
     root = repair_directory(profile)
@@ -212,13 +225,14 @@ def cache_repair_build(profile, mod, target, checksum):
         stage.unlink(missing_ok=True)
 
 
-def write_receipt(receipts, mod, checksum, *, installed=None):
+def write_receipt(receipts, mod, checksum, *, installed=None, promotion=None):
     if installed is not None:
-        cache_repair_build(receipts.parent, mod, installed, checksum)
+        cache_repair_build(receipts.parent, mod, installed, checksum, promotion=promotion)
     write_marker(receipts / (mod + ".sha512"), checksum)
 
 
 def finish_pending(profile, mod, loader, dest):
+    guard_brine(profile, {mod})
     guard_destination(profile)
     receipts = profile / ".playtest-builds"
     pending = receipts / (mod + ".pending.jar")
@@ -230,6 +244,7 @@ def finish_pending(profile, mod, loader, dest):
         while True:
             with profile_lock(profile):
                 guard_destination(profile)
+                guard_brine(profile, {mod})
                 if not claimed:
                     worker.seek(0)
                     try:
@@ -339,8 +354,12 @@ def sync(loader, source, profile, *, required_id=None, allow_first_install=False
 
 
 def replace_enrolled(loader, source, profile, ids, *, required_id=None, allow_first_install=False,
-                     minecraft="26.1.2", scheduled_retry=False):
+                     minecraft="26.1.2", scheduled_retry=False, promotion=None):
     guard_destination(profile)
+    guard_brine(profile, ids, promotion)
+    if promotion and (not scheduled_retry or not repair_directory(profile) or ids != {BRINE_MOD_ID}
+                      or loader != "neoforge" or minecraft != "1.21.1"):
+        raise ValueError("Invalid Riverside handoff")
     if profile.name == "26.3 Fabric":
         if not ids <= LOCAL_MODS:
             print(f"Skipping {source.name}: only local mods sync to {profile.name}")
@@ -396,6 +415,8 @@ def replace_enrolled(loader, source, profile, ids, *, required_id=None, allow_fi
         staged = Path(staging) / "artifact"
         shutil.copyfile(source, staged)
         checksum = digest(staged)
+        if promotion and hashlib.sha256(staged.read_bytes()).hexdigest() != promotion:
+            raise ValueError("Riverside pin changed while staging")
         if dest is not None and installed_ids == {LEGACY_BRINE_MOD_ID}:
             # The normal deferred updater expects the same mod ID on both sides.
             # Leave a locked legacy file in place so deployment can retry after Minecraft closes.
@@ -428,7 +449,7 @@ def replace_enrolled(loader, source, profile, ids, *, required_id=None, allow_fi
                 print(f"Queued {source.name} -> {target} (waiting for Windows to release the jar)")
                 return
         for mod in ids:
-            write_receipt(receipts, mod, checksum, installed=target)
+            write_receipt(receipts, mod, checksum, installed=target, promotion=promotion)
             (receipts / (mod + ".pending.jar")).unlink(missing_ok=True)
             (receipts / (mod + ".pending.name")).unlink(missing_ok=True)
             (receipts / (mod + ".pending.json")).unlink(missing_ok=True)

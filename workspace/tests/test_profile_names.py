@@ -170,6 +170,16 @@ class ProfileNamesTest(unittest.TestCase):
                                 updater.replace_enrolled(loader, wrong, profile, {mod})
                             self.assertEqual(installed.read_bytes(), source.read_bytes())
                             self.assertEqual(list(cache.iterdir()), [])
+                    if mod == "brine":
+                        with self.assertRaisesRegex(ValueError, "promotion"):
+                            updater.replace_enrolled("neoforge", source, profile, {mod})
+                        with self.assertRaisesRegex(ValueError, "promotion"):
+                            updater.finish_pending(profile, mod, "neoforge", old.name)
+                        with self.assertRaisesRegex(ValueError, "promotion"):
+                            updater.cache_repair_build(profile, mod, old, updater.digest(old))
+                        self.assertTrue(old.exists())
+                        self.assertFalse((cache / "brine.jar").exists())
+                        continue
                     updater.replace_enrolled("neoforge", source, profile, {mod})
                     cached = cache / f"{mod}.jar"
                     self.assertFalse(old.exists())
@@ -178,7 +188,7 @@ class ProfileNamesTest(unittest.TestCase):
                     other = self.riverside_jar(self.root / "other.jar",mod,"3")
                     updater.replace_enrolled("neoforge",other,profile,{mod},minecraft="1.21.1")
                     self.assertEqual(cached.read_bytes(),other.read_bytes())
-            self.assertEqual(len(list(cache.iterdir())),5)
+            self.assertEqual(len(list(cache.iterdir())),4)
 
     @unittest.skipUnless(sys.platform == "win32", "Windows deferred installer")
     def test_repair_copy_advances_only_after_pending_install(self):

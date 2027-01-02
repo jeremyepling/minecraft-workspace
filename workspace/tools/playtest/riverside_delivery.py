@@ -17,7 +17,7 @@ else:
     import sync_jar as sync
 
 GAME = "1.21.1"
-IDS = ("hammer", "block_and_brush", "frenchies", "florafauna")
+IDS = ("hammer", "block_and_brush", "frenchies", "florafauna", "brine")
 NAME = "Riverside Industrial Company"
 
 
@@ -82,6 +82,17 @@ def checked_jar(db, mod, revision, source):
     for key, state, job in jobs(db, revision):
         spec = job["spec"]
         if spec["kind"] == "parity" and spec["modId"] == mod:
+            if mod == "brine":
+                root = db.parents[2] / "brine"
+                require(spec["branch"] == "main" and spec["mod"] == mod and Path(spec["checkout"]) == root
+                        and len(spec["targets"]) == 8 and set(spec["targets"]) == set(job["artifacts"]),
+                        "Brine requires all Full main artifacts")
+                snapshot = root / "local/pack-deploy" / revision
+                release = json.loads((snapshot / "release.json").read_bytes())
+                require(release["revision"] == revision and release["clients"].get(source.name) == sync.digest(source)
+                        and release["scripts"] and all((snapshot / "scripts" / name).resolve().is_relative_to(snapshot)
+                        and sync.digest(snapshot / "scripts" / name) == checksum
+                        for name, checksum in release["scripts"].items()), "Missing verified Brine companion")
             artifact = job.get("artifacts", {}).get(GAME + "-neoforge", {})
             require(state == "PASS" and artifact.get("name") == source.name and
                     artifact.get("sha512") == sync.digest(source), "Unverified published jar for " + mod)
@@ -173,7 +184,8 @@ def apply(profile, cache, changes, folder, idle):
             expected[cache / (mod + ".jar")] = entry["new"]["sha256"]
             expected[receipts / (mod + ".sha512")] = hashlib.sha256(sync.digest(source).encode("ascii")).hexdigest()
             sync.replace_enrolled("neoforge", source, profile, {mod}, required_id=mod,
-                                  minecraft=GAME, scheduled_retry=True)
+                                  minecraft=GAME, scheduled_retry=True,
+                                  **({"promotion": entry["new"]["sha256"]} if mod == "brine" else {}))
             target = profile / "mods" / source.name
             require(sync.digest(target) == sync.digest(source) == sync.digest(cache / (mod + ".jar")) ==
                     (receipts / (mod + ".sha512")).read_text("ascii").strip(), f"Failed verification for {mod}")

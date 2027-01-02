@@ -19,7 +19,7 @@ class PersonalProfiles(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        self.pack = self.root / "profiles/Riverside-0.1.1"
+        self.pack = self.root / "profiles/Example-0.1.1"
         (self.pack / "mods").mkdir(parents=True)
         self.config = self.root / "profiles.json"
         self.workspace = self.root / "workspace"
@@ -35,7 +35,7 @@ class PersonalProfiles(unittest.TestCase):
         db.executescript("""
           CREATE TABLE instances(path, install_stage, applied_content_set_id);
           CREATE TABLE instance_content_sets(id, game_version, loader);
-          INSERT INTO instances VALUES ('Riverside-0.1.1','installed',3);
+          INSERT INTO instances VALUES ('Example-0.1.1','installed',3);
           INSERT INTO instance_content_sets VALUES (3,'1.21.1','neoforge');
         """)
         db.close()
@@ -44,11 +44,43 @@ class PersonalProfiles(unittest.TestCase):
         with patch.object(registry, "CONFIG", self.config), patch.object(sys, "argv", ["cli", *args]):
             registry.main()
 
+    def test_riverside_is_listener_only_and_private_instances_are_excluded(self):
+        entry, = registry.enrolled(dict(riverside=str(self.pack)), [])
+        self.assertTrue(entry["hostOnly"])
+        with self.assertRaisesRegex(ValueError, "promotion"):
+            registry.install(entry, self.make_build())
+        (self.pack / ".workbench-instance").touch()
+        self.assertEqual(registry.enrolled(dict(personal=str(self.pack)), []), [])
+
+    def mock_full(self):
+        # Model an immutable queue archive, including recovery after cache damage.
+        (self.workspace / "tools/brine_release.py").write_text("""
+import json, hashlib, sys
+from pathlib import Path
+root = Path(__file__).parents[2]
+brine = root / 'brine'
+folder = brine / 'local/pack-deploy' / sys.argv[2]
+cache = folder / 'artifacts'
+cache.mkdir(parents=True, exist_ok=True)
+(folder / 'release.json').write_text('{}')
+clients = {}
+for source in [*root.glob('profiles/*/mods/brine-*.jar'), *brine.glob('pack-client/build/libs/brine-*.jar')]:
+    data = source.read_bytes()
+    dest = cache / source.name
+    if not dest.exists() or dest.read_bytes() != data:
+        dest.write_bytes(data)
+        with (brine / 'scripts/count').open('a') as log:
+            print(source.name[6:-10], file=log)
+    clients[source.name] = hashlib.sha512(data).hexdigest()
+print(json.dumps(clients))
+""")
+        (self.workspace / "tools/playtest/riverside_build_wake.py").touch()
+
     def test_register_update_and_remove(self):
-        self.cli("register", "riverside", str(self.pack))
-        self.cli("register", "riverside", str(self.pack))
+        self.cli("register", "example", str(self.pack))
+        self.cli("register", "example", str(self.pack))
         entry, = registry.profiles(json.loads(self.config.read_text()))
-        self.assertEqual(entry, dict(key="riverside", game="1.21.1", loader="neoforge", path=str(self.pack)))
+        self.assertEqual(entry, dict(key="example", game="1.21.1", loader="neoforge", path=str(self.pack)))
         src = self.root / "brine-1.21.1-neoforge-0.1.8.jar"
         with ZipFile(src, "w") as jar:
             jar.writestr("brine.properties", "minecraft=1.21.1\nloader=neoforge\nversion=0.1.8")
@@ -61,10 +93,10 @@ class PersonalProfiles(unittest.TestCase):
                 versionRange="[1.21.1]"
             """)
         if sys.platform == "win32":
-            self.cli("install", "riverside", str(src))
-            self.cli("install", "riverside", str(src))
+            self.cli("install", "example", str(src))
+            self.cli("install", "example", str(src))
             self.assertEqual((self.pack / "mods" / src.name).read_bytes(), src.read_bytes())
-        self.cli("remove", "riverside")
+        self.cli("remove", "example")
         self.assertEqual(json.loads(self.config.read_text()), {})
 
     def test_reject_reserved_duplicate_bad_keys_and_missing_loader(self):
@@ -109,7 +141,7 @@ class PersonalProfiles(unittest.TestCase):
     @unittest.skipUnless(sys.platform == "win32", "Windows profile lock")
     def test_recheck_running_target_after_taking_lock(self):
         source = self.make_build()
-        entry, = registry.profiles(dict(riverside=str(self.pack)))
+        entry, = registry.profiles(dict(example=str(self.pack)))
         with patch.object(registry, "busy", side_effect=[False, True]), self.assertRaises(registry.ProfilePending):
             registry.install(entry, source)
         self.assertFalse(list((self.pack / "mods").glob("*.jar")))
@@ -119,7 +151,7 @@ class PersonalProfiles(unittest.TestCase):
         source = Path(__file__).resolve().parents[1]
         tools = self.workspace / "tools/playtest"
         tools.mkdir(parents=True)
-        self.config.write_text(json.dumps({"riverside":str(self.pack)}))
+        self.config.write_text(json.dumps({"example":str(self.pack)}))
         for rel in ("Sync-Brine.ps1", "Build-PlaytestMod.ps1", "ecosystem.json",
                     "tools/ecosystem.py", "tools/playtest/sync_jar.py"):
             shutil.copyfile(source / rel, self.workspace / rel)
@@ -140,6 +172,7 @@ param($MinecraftVersion, $Kind, $Checkout, $Run)
 Push-Location $Checkout
 try { & $Run } finally { Pop-Location }
 """)
+        self.mock_full()
         probe = self.workspace / "probe.ps1"
         probe.write_text(r"""
 $ErrorActionPreference = 'Stop'
@@ -230,6 +263,7 @@ r.launcher_roots = lambda: [r.Path({str(self.pack.parent)!r})]
 r.main()
 """, encoding="utf8")
         shutil.copyfile(source / "Sync-Brine.ps1", self.workspace / "Sync-Brine.ps1")
+        self.mock_full()
         probe = self.workspace / "probe.ps1"
         probe.write_text(r"""
 $ErrorActionPreference = 'Stop'
@@ -342,7 +376,7 @@ function Start-ScheduledTask { 'listener-restart' }
 
     def test_curseforge_and_modrinth_distinct_and_opt_out_is_sticky(self):
         build = self.make_build()
-        folder = self.launcher / "Riverside-0.1.1"
+        folder = self.launcher / "Example-0.1.1"
         (folder / "mods").mkdir(parents=True)
         (folder / "minecraftinstance.json").write_text(json.dumps(dict(gameVersion="1.21.1", isValid=True,
             isEnabled=True, baseModLoader=dict(name="neoforge-21.1.268"))))
@@ -363,7 +397,7 @@ function Start-ScheduledTask { 'listener-restart' }
         db = self.workspace / ".workbench/history.sqlite3"
         db.parent.mkdir()
         shutil.copy2(build, self.pack / "mods" / build.name)
-        row = dict(mod="brine", spec=dict(kind="parity", dirty=None),
+        row = dict(mod="brine", spec=dict(kind="parity", branch="main", dirty=None),
                    artifacts={"1.21.1-neoforge": dict(name=build.name, sha512=registry.digest(build))})
         build.unlink()
         con = sqlite3.connect(db)

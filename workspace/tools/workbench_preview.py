@@ -38,8 +38,11 @@ def heads(path, local):
             if f"# branch.oid {revision}" not in status or f"# branch.head {branch}" not in status:
                 continue
             row.update(revision=revision, state="dirty" if any(not s.startswith("# ") for s in status) else "unbuilt")
-            properties = git(folder, "show", revision + ":gradle.properties")
-            versions = re.findall(r"(?m)^mod_version[ \t]*=[ \t]*([^\s]+)[ \t]*\r?$", properties)
+            if path.name == "brine":
+                versions = [git(folder, "show", revision + ":pack-client/version.txt").strip()]
+            else:
+                properties = git(folder, "show", revision + ":gradle.properties")
+                versions = re.findall(r"(?m)^mod_version[ \t]*=[ \t]*([^\s]+)[ \t]*\r?$", properties)
             if len(versions) == 1 and re.fullmatch(r"\d+(?:\.\d+){1,4}(?:[-+][a-zA-Z0-9.]+)?", versions[0]):
                 row["version"] = versions[0]
         except GIT_ERRORS:
