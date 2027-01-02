@@ -193,6 +193,17 @@ class ChangeTests(unittest.TestCase):
         write(self.feature, "src/main/java/Animation.java", "stack.shrink(1);")
         self.assertEqual(len(self.select()), 3 * len(self.targets))
 
+    def test_provider_inside_unchanged_version_guard_runs_on_affected_versions(self):
+        self.start("frenchies")
+        path = "src/main/java/Animation.java"
+        write(self.feature, path, "//? if >=26.3 {\npose();\n//?}")
+        self.before = commit(self.feature)
+        write(self.feature, path, "//? if >=26.3 {\nDogBackpack.visible();\n//?}")
+        selected = self.select()
+        for target in self.targets:
+            if target.startswith(("26.3-", "26.4.")):
+                self.assertIn(("frenchies-providers", target), selected)
+
     def test_loader_and_shared_adapters(self):
         self.start("hammer")
         write(self.feature, "versions/26.4.1-neoforge/gradle.properties",

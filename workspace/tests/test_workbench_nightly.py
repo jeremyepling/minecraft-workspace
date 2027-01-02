@@ -49,15 +49,28 @@ class NightlyTests(unittest.TestCase):
             self.assertEqual(night.riverside(True)["status"], "BLOCKED")
             run.assert_not_called()
 
+    def test_missing_station_archive_stops_reuse(self):
+        spec = dict(self.spec, mod="hammer", kind="parity", checkout=str(wb.DATA))
+        with wb.database() as con:
+            source = queue.insert(con, spec)
+            queue.save(con, queue.lookup(con, source), "PASS",
+                       artifacts={"26.3-fabric": dict(sha512="a"*128)})
+        last = dict(revision=spec["revision"], completed=night.watch.STEPS, nightlyPin="pin", verified=True,
+                    status="PASS", gaps=[], evidence={"full": dict(id=source)})
+        with patch.object(queue, "reusable_parity", return_value={"id": "full"}):
+            with self.assertRaisesRegex(ValueError, "station source archive"):
+                night.previous_attempt(spec, "pin", last, night.watch.STEPS)
+
     def test_only_complete_unchanged_watch_skips_and_later_failures_block(self):
         spec = dict(self.spec, mod="frenchies", kind="parity", checkout=str(wb.DATA))
         suite = night.watch.FRENCHIES
-        last = dict(revision=spec["revision"], completed=suite, nightlyPin="pin", verified=True,
+        last = dict(mod=spec["mod"], revision=spec["revision"], completed=suite, nightlyPin="pin", verified=True,
                     status="REVIEW", gaps=["missing station"], evidence={})
         with wb.database() as con:
             for step, kind, count in (("explore", "exploration", night.watch.RUNS), ("endurance", "restart", 1)):
                 ids = [wb.append(con, kind, wb.now(), dict(mod=spec["mod"], revision=spec["revision"],
-                                 outcome="PASS", index=i)) for i in range(count)]
+                                 outcome="PASS", branch="main", seed=night.watch.SEED+i, ticks=1600,
+                                 scenario="frenchies" if step == "explore" else "field-day-endurance")) for i in range(count)]
                 last["evidence"][step] = dict(ids=ids)
         self.assertIsNone(night.previous_attempt(spec, "changed", last, suite))
         self.assertIsNone(night.previous_attempt(spec, "pin", dict(last, completed=["full"]), suite))
@@ -65,6 +78,10 @@ class NightlyTests(unittest.TestCase):
             result = night.previous_attempt(spec, "pin", last, suite)
             self.assertTrue(result["reused"])
             self.assertEqual(result["gaps"], ["missing station"])
+            with wb.database() as con:
+                wb.append(con, "restart", wb.now(), dict(mod="frenchies", branch="main", revision=spec["revision"],
+                          outcome="FAIL", ticks=1600, scenario="field-day-endurance"))
+            self.assertEqual(night.previous_attempt(spec, "pin", last, suite)["status"], "BLOCKED")
             receipt.return_value = None
             self.assertEqual(night.previous_attempt(spec, "pin", last, suite)["status"], "BLOCKED")
         interrupted = dict(last, verified=False)

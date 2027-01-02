@@ -45,7 +45,8 @@ def watch_inputs(spec, corpus):
 
 
 def previous_attempt(spec, pin, last, suite):
-    if not policy.equivalent(spec)(last["revision"]):
+    equivalent = policy.equivalent(spec)
+    if not equivalent(last["revision"]):
         return None
     if not last.get("verified"):
         return dict(last, status="BLOCKED", gaps=[*last["gaps"], "Inspect incomplete watch before retry"])
@@ -53,19 +54,29 @@ def previous_attempt(spec, pin, last, suite):
         return None
     # A newer failure must never be hidden by an older successful watch.
     with wb.database(True) as con:
-        receipt = queue.reusable_parity(con, spec, equivalent=policy.equivalent(spec))
+        receipt = queue.reusable_parity(con, spec, equivalent=equivalent)
         if not receipt:
             return dict(last, verified=False, status="BLOCKED", gaps=[*last["gaps"], "Check latest parity attempt"])
+        if "station" in suite:
+            source = queue.lookup(con, last["evidence"]["full"]["id"])
+            original = dict(spec, revision=last["revision"])
+            if (source["spec"] != original or not pilot.intact(source, "26.3-fabric")
+                    or source.get("buildPin") != pilot.identity(pilot.pins(original))):
+                raise ValueError("Invalid station source archive")
         for step in suite[1:]:
             kind = {"explore": "exploration", "multiplayer": "multiplayer"}.get(step, "restart")
             ids = last["evidence"][step]["ids"]
-            if len(ids) != (watch.RUNS if step == "explore" else 1):
-                raise ValueError("Incomplete " + step + " evidence")
-            for key in ids:
-                record = pilot.lookup(con, kind, key)
-                if (record["mod"] != spec["mod"] or record["revision"] != last["revision"]
-                        or record["outcome"] != "PASS"):
-                    raise ValueError("Invalid " + step + " evidence")
+            records = [dict(pilot.lookup(con, kind, key), id=key) for key in ids]
+            watch.validate_records(last, step, records)
+            for row in wb.rows(con, kind):
+                if row["id"] == ids[-1]:
+                    break
+                if (row.get("mod") == spec["mod"] and row.get("branch") == "main"
+                        and not row.get("dirty") and not row.get("historical")
+                        and row.get("scenario") == records[0]["scenario"]
+                        and row.get("outcome") != "PASS" and equivalent(row["revision"])):
+                    return dict(last, verified=False, status="BLOCKED",
+                                gaps=[*last["gaps"], "Inspect newer " + step + " failure " + row["id"]])
     return dict(last, reused=True, requestedRevision=spec["revision"])
 
 

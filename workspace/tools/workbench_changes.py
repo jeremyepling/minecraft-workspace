@@ -209,6 +209,7 @@ def affected(spec, base, contracts, focused=None, comparison=None):
     lines = policy.changed_lines(policy.source_diff(path, base, head))
     sensitive = bool(policy.review_reasons(path, base, head, changed, lines))
     text = "\n".join(lines).lower()
+    version_targets = None
     selected = set()
     script = MULTIPLAYER_SCRIPTS.get(mod)
     compare = comparison is not None and script in changed
@@ -237,9 +238,13 @@ def affected(spec, base, contracts, focused=None, comparison=None):
             if immediate(suite, relevant_paths, text, sensitive):
                 loader = target.rsplit("-", 1)[1]
                 if not sensitive and all(p.startswith("src/main/") for p in relevant_paths):
-                    if loader in sampled:
-                        continue
                     if suite["kind"] == "providers" and not ecosystem.expected_providers(registry, suite, target):
+                        continue
+                    # Stonecutter guards, replacement rules and explicit target trailers
+                    # can put the changed behavior outside the iteration runtime.
+                    if version_targets is None:
+                        version_targets = set(policy.policy(spec, base)["versionTargets"])
+                    if loader in sampled and target not in version_targets:
                         continue
                     sampled.add(loader)
                 selected.add((name, target))

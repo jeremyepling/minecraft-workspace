@@ -244,6 +244,17 @@ class Playtest(unittest.TestCase):
             pt.open_review(uri, launch=False)
         self.launch.assert_not_called()
 
+    def test_newer_direct_failure_blocks_early_handoff(self):
+        self.prepare()
+        source, _, archive = self.next_delivery()
+        with pt.wb.database() as con:
+            spec = pt.queue.lookup(con, source)["spec"]
+            pt.wb.append(con, "parity", pt.wb.now(), spec, "direct")
+            pt.wb.append(con, "finish", pt.wb.now(), dict(outcome="FAIL"), "end-direct")
+        with self.assertRaises(pt.Refused):
+            pt.deliver(source, "Try the updated wall", archive=archive)
+        self.launch.assert_not_called()
+
     def test_delivery_isolates_same_version_and_verifies_the_final_review(self):
         self.prepare()
         (self.world / "progress").touch()

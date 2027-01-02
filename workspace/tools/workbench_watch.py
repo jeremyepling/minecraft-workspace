@@ -256,6 +256,10 @@ def receipts(item, step, start, log):
     with wb.database(readonly=True) as con:
         recent = con.execute("SELECT id,detail FROM events WHERE kind=? AND rowid>? ORDER BY rowid", (kind, start))
         records = [dict(json.loads(r["detail"]), id=r["id"]) for r in recent if r["id"] in log]
+    return validate_records(item, step, records)
+
+
+def validate_records(item, step, records):
     if len(records) != (RUNS if step == "explore" else 1):
         raise ValueError(f"Missing or ambiguous {step} receipts")
     for index, row in enumerate(records):
