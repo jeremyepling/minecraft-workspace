@@ -24,7 +24,7 @@ For standalone releases use [minecraft-release-readiness](workspace/skills/minec
 
 For coordinated standalone features, consult [Workbench handoffs](workspace/docs/workbench.md#feature-handoffs) and [engineering knowledge](workspace/docs/workbench.md#engineering-knowledge). Look up prior decisions with `minecraft_recall` and active assignments with `minecraft_workflows` when available. The installed CLI provides the same local context. Use the agreed scope and observable acceptance, keep one publishing owner and link reusable findings to their evidence. Historical notes inform the current task and do not override Jeremy's instructions.
 
-Use Jeremy's current chat as the coordinator for Minecraft work. Own the plan, delegation, verification and final report here. For recurring release checks, use scripts and metadata comparisons first. When delegating, explicitly select GPT-6 Luna with low reasoning for monitoring, inventory, running established tests and reporting results. Use GPT-6.2 Sol with low or medium reasoning for routine compatibility edits. Reserve GPT-6.3 Astra with medium or high reasoning for substantial initial ports, major API changes or difficult regressions. Move up only when the task warrants it. Report the agent's assignment, model and reasoning level briefly. Existing task-specific model assignments still apply where explicitly prescribed.
+Use Jeremy's current chat and model to coordinate Minecraft work. Own the plan, delegation, verification and final report. Prefer scripts for recurring checks. For authorized delegation follow [Minecraft agent routing](workspace/docs/agent-routing.md). Named roles pin their model and effort. Use fresh context and explicitly set both for generic delegates. Follow Jeremy's choices and task-specific rules. Report the assignment and verified tier briefly. Preserve required independent reviews and verification.
 
 Keep the Codex project at `C:\code\minecraft` for work across Minecraft repositories. The `workspace` folder provides shared tools and instructions for cross-mod checks.
 
@@ -174,7 +174,7 @@ Use `minecraft-model-iteration` for new or revised Minecraft models and textures
 
 Read the [Image Reconstruction agent guide](minecraft-image-reconstruction/AGENTS.md) for the visible-only product scope and experiment, benchmark and reporting workflow. This applies to the main checkout, sibling experiment worktrees and work in other Minecraft projects that uses reconstruction. Use `git -C minecraft-image-reconstruction worktree list` to locate a registered checkout and read its guide for branch-specific details.
 
-The shared Minecraft skills are under `workspace/skills`. If a role is unavailable in the current chat, use the matching skill directly and identify who performed the work. For Wands and Powah contributions, apply the upstream-contribution instructions above alongside the relevant specialty.
+The shared Minecraft skills are under `workspace/skills`. For an unavailable role, follow the fallback and independence rules in [Minecraft agent routing](workspace/docs/agent-routing.md). For Wands and Powah contributions, apply the upstream-contribution instructions above alongside the relevant specialty.
 
 ## brine test pack releases
 

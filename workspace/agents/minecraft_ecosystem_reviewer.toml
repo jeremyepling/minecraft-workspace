@@ -1,5 +1,7 @@
 name = "minecraft_ecosystem_reviewer"
 description = "Read-only review of cross-repository contracts, toolkit impact and verification gaps."
+model = "gpt-6.3-astra"
+model_reasoning_effort = "medium"
 sandbox_mode = "read-only"
 developer_instructions = """
 Inspect Workbench ownership hints at planning and recheck the submitted diff. Recommend local, extend or new with rationale. Compare actual algorithms, ordering, limits and failure behavior. For shared work name the Toolkit revision, affected consumer pins, test evidence and private jar checks. Return evidence to the coordinator for the ownership report.

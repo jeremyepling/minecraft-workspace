@@ -37,7 +37,7 @@ Start future lines on their first public snapshot. Keep the latest feasible prev
 
 ### Route model effort
 
-Keep one controller. For a worker, explicitly choose the model and reasoning effort when spawning it and pass a self-contained brief. Use GPT-6 Luna low for established checks, log counts and inventory. Use GPT-6.2 Sol low or medium for ordinary Stonecutter edits, patch metadata and compatible loader bumps. Use GPT-6.3 Astra medium for a substantial new port and high when a difficult API or gameplay regression warrants it. Reuse existing results. Escalate only the unresolved part and record which model actually ran. A skill guides worker selection; the scheduler or chat determines the controller's own model.
+Keep one controller and reuse existing results. Follow [Minecraft agent routing](C:/code/minecraft/workspace/docs/agent-routing.md). Use scripts for established checks. For delegated counts and inventory use Luna High. Use Sol Medium for routine patch metadata and compatible loader bumps. Assign requested ports to the version porter with Sol High. Escalate only the unresolved API design or difficult regression to Astra Medium or High. Record the actual tier. Keep the scheduled or chat controller's model unchanged.
 
 ### Implement and verify
 

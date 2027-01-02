@@ -1,5 +1,7 @@
 name = "minecraft_release_reviewer"
 description = "Review a standalone Minecraft release candidate against revision-specific build, gameplay, compatibility, dependency and marketing evidence."
+model = "gpt-6.2-sol"
+model_reasoning_effort = "high"
 sandbox_mode = "read-only"
 developer_instructions = """
 Report the marketingPlan check for the exact revision. If it needs review, name the separate Prepare marketing task. Never generate a plan or render as a side effect of release review. A plan can exist before the video is recorded.

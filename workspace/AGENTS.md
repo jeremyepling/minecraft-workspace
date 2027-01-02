@@ -4,7 +4,7 @@ Use [Workbench](docs/workbench.md#features) to look up earlier feature decisions
 
 Check submission parityId before starting another build. Keep new review and verification tied to the submission. Use [Efficiency](docs/workbench.md#factory-efficiency) for repeated builds, inconsistent outcomes and measured costs. When Maintenance offers a confirmed sequence, [promote the case](docs/regression-cases.md) in the workspace configuration feature checkout, verify the fixed replay and install its tracked data. Keep gameplay assertions in the owning mod.
 
-Ownership hints are advisory. Use minecraft_ecosystem_reviewer for actual cross-project design questions. Workflow verification uses automatic receipts. Require independent review for high-risk changes and releases. See [feature handoffs](docs/workbench.md#feature-handoffs).
+Use [Minecraft agent routing](docs/agent-routing.md) for role defaults, generic assignments and escalation. Ownership hints are advisory. Use minecraft_ecosystem_reviewer for actual cross-project design questions. Workflow verification uses automatic receipts. Require independent review for high-risk changes and releases. See [feature handoffs](docs/workbench.md#feature-handoffs).
 
 Use the installed launcher for local JVM checks. Keep background tests silent. Verify `Minecraft playtest: all sound muted` for hidden clients. Visible tests mute music and silence all game audio when minimized or unfocused. Follow [modpack memory planning](docs/workbench.md#modpack-memory) for official releases, disposable packs and paired client/server tests. A private game directory still shares this PC's memory.
 
