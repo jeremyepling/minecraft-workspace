@@ -36,6 +36,7 @@ class WorkbenchTest(unittest.TestCase):
         self.home = Path(temp.name) / "workspace"
         (self.home / "tools").mkdir(parents=True)
         for path in ["ecosystem.json", "dashboard/worker/view.html", "dashboard/worker/map.js", "dashboard/worker/map.css", "tools/workbench_dashboard.py", "tools/workbench_network.py", "tools/workbench_delivery.py", "tools/workbench_site.py", "tools/workbench_preview.py", "tools/workbench.py", "tools/workbench_coordinator.py", "tools/workbench_integrations.py",
+                     "tools/workbench_general.py", "tools/workbench_notify.py", "tools/workbench_wake.py",
                      "tools/workbench_private_checkouts.py", "tools/workbench_changes.py", "tools/workbench_storage.py", "tools/workbench_disk.py", "tools/workbench_archive.py",
                      "tools/workbench_java.py", "tools/workbench_survival.py",
                      "tools/playtest/riverside_delivery.py", "tools/playtest/sync_jar.py",
@@ -410,6 +411,7 @@ class WorkbenchTest(unittest.TestCase):
         # Keep the disposable repo independent of injected Git settings and worktree paths.
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
         env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+        env["USERPROFILE"] = str(self.home.parent)  # Keep the local General register outside this fixture.
         # branch_inventory and track also spawn Git from the Python process.
         self.enterContext(patch.dict(os.environ, env, clear=True))
         for path in ("Feature.ps1", "checkout-guide.txt"):
