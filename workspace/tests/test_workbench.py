@@ -37,6 +37,7 @@ class WorkbenchTest(unittest.TestCase):
         (self.home / "tools").mkdir(parents=True)
         for path in ["ecosystem.json", "dashboard/worker/view.html", "dashboard/worker/map.js", "dashboard/worker/map.css", "tools/workbench_dashboard.py", "tools/workbench_network.py", "tools/workbench_delivery.py", "tools/workbench_site.py", "tools/workbench_preview.py", "tools/workbench.py", "tools/workbench_coordinator.py", "tools/workbench_integrations.py",
                      "tools/workbench_general.py", "tools/workbench_notify.py", "tools/workbench_wake.py",
+                     "tools/workbench_continue.py",
                      "tools/workbench_private_checkouts.py", "tools/workbench_changes.py", "tools/workbench_storage.py", "tools/workbench_disk.py", "tools/workbench_archive.py",
                      "tools/workbench_java.py", "tools/workbench_survival.py",
                      "tools/playtest/riverside_delivery.py", "tools/playtest/sync_jar.py",

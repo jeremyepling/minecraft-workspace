@@ -53,6 +53,15 @@ def emit(kind, **data):
         thread = enabled.read_text(encoding="ascii")
         if registered() != thread:
             return
+        if kind == "job":
+            import workbench_continue
+            workbench_continue.changed(job=data["job"])
+            if data.pop("outcome") != "FAIL":
+                return
+            kind = "failure"
+        if kind == "feature" and data["feature"]["stage"] == "done":
+            import workbench_continue
+            workbench_continue.changed(feature=data["feature"])
         if kind == "feature" and os.getenv("CODEX_THREAD_ID") == thread:
             return  # The coordinator is already reporting its own work.
         if kind == "feature":
@@ -71,11 +80,19 @@ def emit(kind, **data):
             r = data["review"]
             data = dict(mod=r["mod"], branch=r["branch"], revision=r["revision"], review=r["id"],
                         required=r.get("intent") == "required")
-        event = json.dumps(dict(kind=kind, **data), sort_keys=True)
-        key = hashlib.sha256((thread + event).encode()).hexdigest()
+        payload = dict(kind=kind, **data)
+        event = json.dumps(payload, sort_keys=True)
+        # A second request from the owner is still the same approved step.
+        payload.pop("fromOwner", None)
+        identity = json.dumps(payload, sort_keys=True)
+        key = hashlib.sha256((thread + identity).encode()).hexdigest()
         with inbox() as db:
             added = db.execute("INSERT OR IGNORE INTO notices VALUES(?,?,?,?,NULL,'pending')",
                                (key, thread, event, wb.now())).rowcount
+            if kind == "continue" and not added:
+                # A later handoff can retry a known hold. Never replay a queued or uncertain send.
+                added = db.execute("UPDATE notices SET state='pending',batch=NULL,event=? "
+                                   "WHERE key=? AND state LIKE 'held: %'", (event, key)).rowcount
         if added:
             signal()
     except Exception as exc:
@@ -98,6 +115,9 @@ def promotions(prior, rows, state):
 def current(event):
     """Only actionable, current events survive a delayed delivery."""
     kind = event["kind"]
+    if kind == "continue":
+        import workbench_continue
+        return bool(workbench_continue.validate(event))
     if kind == "riverside":
         path = Path(os.environ["LOCALAPPDATA"]) / "Riverside/gameplay-updates"
         if event["state"] == "installed":
@@ -161,10 +181,14 @@ def dispatch(thread, deliver):
         db.execute("UPDATE notices SET state='checking',batch=? WHERE thread=? AND state='pending'",
                    (batch, thread))
     valid = []
+    work = []
     for row in rows:
         try:
             event = json.loads(row["event"])
             if current(event):
+                if event["kind"] == "continue":
+                    work.append(row["key"])
+                    continue
                 label = "required" if event["kind"] == "playtest" and event.get("required") else event["kind"]
                 valid.append(label)
                 continue
@@ -173,6 +197,15 @@ def dispatch(thread, deliver):
             state = "check failed: " + type(exc).__name__
         with inbox() as db:
             db.execute("UPDATE notices SET batch=NULL,state=? WHERE key=?", (state, row["key"]))
+    # A continuation gets a separate single-use ticket even in a mixed burst.
+    for key in work:
+        token = uuid.uuid4().hex
+        with inbox() as db:
+            db.execute("UPDATE notices SET batch=?,state='sending' WHERE key=?", (token, key))
+        try:
+            deliver(thread, token, ["continue"])
+        except Exception as exc:
+            update(token, "delivery uncertain: " + type(exc).__name__)
     if valid:
         # Crash recovery may recheck unsent events. An ambiguous send must never auto-retry.
         update(batch, "sending")
@@ -187,7 +220,7 @@ def describe(event):
     """Recheck stale queues at consumption time. Report only the relevant local details."""
     if not current(event):
         return dict(kind=event["kind"], superseded=True)
-    if event["kind"] == "riverside":
+    if event["kind"] in ("riverside", "continue"):
         return event
     with wb.database(True) as con:
         if event["kind"] == "failure":

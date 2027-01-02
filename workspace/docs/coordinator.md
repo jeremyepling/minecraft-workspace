@@ -44,21 +44,45 @@ no recurring checks. Run the same script with `-Disable` to stop it. Re-enable
 after a coordinator transfer or a listener update. Existing history is never
 replayed on first enable.
 
-Feature chats should record completion with the delivered revision and use
-`track --ask` for real decisions. The coordinator reports its own tracked
-changes directly. A playtest signal follows successful handoff and a visible
-button. A local failed queue job is relevant only for an open tracked feature.
-Riverside reports one installation for a verified pack and flags blocked
-updates. Its existing batch verification and retries stay with the pack watcher.
-Routine progress, successful checks and CI observations stay quiet.
+Only decisions and required feedback produce a Windows notification and a
+read-only coordinator wake. Completed features, optional playtests, local
+check results and Riverside updates stay in local history. Riverside keeps
+its own verification and retries. There is no public endpoint.
 
-The listener combines nearby events, checks their current state, and sends a
-silent Windows notification linking to the registered conversation. The native
-Codex queue receives a fixed message with a batch ID. Only a previously completed,
-unchanged turn is eligible for a local read-only App Server resume. A busy or
-uncertain chat keeps the message queued for Codex. Desktop visibility may require
-reopening the chat. A queued message alone does not prove a reply was generated.
-There is no public endpoint. Keep the private inbox out of dashboard payloads.
+## Continuing approved work
+
+The coordinator handles registration for Jeremy. Use the installed workspace.
+Check the original request and any later changes. Track the agreed acceptance,
+scope, exact owner thread and ordered remaining tasks. Run
+`python -B tools/workbench_continue.py authorize <mod>:<branch>` from the
+registered coordinator. Give the owning chat the same approved scope.
+Continue active work inline. Repeating registration cannot expand the user's
+permission. Never infer approval from an idea, status change or old milestone.
+
+- For an approved later start, use planned work in the ready lane. Set
+  `--after <mod>:<branch>` before authorizing a dependent feature. An approved
+  ready assignment can start immediately or when that dependency finishes.
+- For a check that will outlast the current turn, track the clean revision
+  with `--tip` and run `python -B tools/workbench_continue.py await-job <mod>:<branch> <job-id>`.
+  A pass or failure for that exact job can resume the approved steps.
+- For a direct handoff use `python -B tools/workbench_continue.py handoff <mod>:<branch>`.
+  Keep tasks in order and remove finished steps from the front. Send one
+  handoff per step. Notes alone never restart work.
+- Use `python -B tools/workbench_continue.py pause <mod>:<branch>` to revoke
+  future claims. Stop active work in its chat separately. An ask, required
+  review, pause, new owner, changed goal or expanded scope invalidates
+  outstanding claims. Record a specific question with `track --ask`.
+  After an answer use `track --resolved`, register the reconciled assignment
+  when still authorized and hand it back to the owner.
+
+Only the linked Minecraft chat can claim its single-use ticket. Check the
+original request, live worktree, checks and user instructions before acting.
+An invalid claim stops the handoff. The listener can resume an unchanged idle
+chat with workspace writes and on-request approvals. It never grants tool
+approvals. An explicit handoff from the current owner may queue behind its
+live turn. Other busy or stopped owners are held. Inspect held and unclaimed
+receipts at the next coordinator interaction. A completed turn alone proves
+neither a claim nor feature delivery. Verify evidence before reporting success.
 
 Use `python -B tools/workbench_notify.py status` for recent receipts and
 `python -B tools/workbench_notify.py show <batch-id>` for the local events.

@@ -681,8 +681,8 @@ def run(recover_only=False, *, build=None, selected=None, pinned=False):
         with wb.database(readonly=True) as con:
             results = {k: lookup(con, k)["state"] for k in (only or sorted(watched))}
         for key, state in results.items():
-            if state == "FAIL":
-                wb.notify("failure", job=key)
+            if state in ("PASS", "FAIL"):
+                wb.notify("job", job=key, outcome=state)
         return results
 
 
