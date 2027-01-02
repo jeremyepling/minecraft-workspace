@@ -164,6 +164,13 @@ if ($project.kind -eq 'client') {
             }
         }
     }
+    $manual = !$Deployment
+    if ($manual -and !$DryRun) {
+        $head = git -C $Checkout rev-parse HEAD
+        $proof = & python -B "$PSScriptRoot/tools/brine_release.py" active $head
+        if ($LASTEXITCODE -or !$proof) { throw 'Run Sync-Brine on verified published main before packaging.' }
+        $Deployment = @{Revision=$head; Verified=(($proof | Select-Object -Last 1) | ConvertFrom-Json -AsHashtable); Pending=[Collections.Generic.List[string]]::new()}
+    }
     $failures = @()
     foreach ($entry in $targets) {
         $game = $entry.Game
@@ -171,16 +178,7 @@ if ($project.kind -eq 'client') {
         $destination = if ($entry.Registered) { $entry.Registered } elseif ($entry.Export) { $entry.Export } else { $entry.Profile }
         if ($DryRun) { Write-Host "Building brine $modVersion for $game $platform -> $destination"; continue }
         $name = "brine-$game-$platform-$modVersion.jar"
-        $built = Join-Path $Checkout "pack-client/build/libs/$name"
         try {
-            if (!$Deployment) {
-                Write-Host "Building brine $modVersion for $game $platform -> $destination"
-                & "$PSScriptRoot/Invoke-MinecraftCheck.ps1" -MinecraftVersion $game -Kind Build -Checkout $Checkout -Run {
-                    & .\scripts\Build-PackClient.ps1 -Target $game -Loader $platform -Version $modVersion
-                    Install-BrineTarget $built
-                }
-                continue
-            }
             # Sync-Brine stages immutable Full job bytes before resolving any profile.
             Assert-BrineSource
             $artifact = Join-Path $Checkout "local/pack-deploy/$($Deployment.Revision)/artifacts/$name"
@@ -193,6 +191,7 @@ if ($project.kind -eq 'client') {
             $failures += "brine $destination failed. $($_.Exception.Message)"
         }
     }
+    if ($manual -and $Deployment.Pending.Count) { throw "Brine profiles busy. Scheduled sync will retry." }
     if ($failures) { throw ($failures -join [Environment]::NewLine) }
     return
 }

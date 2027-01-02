@@ -233,6 +233,8 @@ def write_receipt(receipts, mod, checksum, *, installed=None, promotion=None):
 
 def finish_pending(profile, mod, loader, dest):
     guard_brine(profile, {mod})
+    if mod in BRINE_IDENTITIES:
+        raise ValueError("Use verified Brine scheduled retry")
     guard_destination(profile)
     receipts = profile / ".playtest-builds"
     pending = receipts / (mod + ".pending.jar")
@@ -476,7 +478,16 @@ def sync_brine(loader, source, profile):
     if profile.name not in allowed:
         raise ValueError(f"No brine update target for {profile.name} with {loader}")
     validate_brine_jar(source, allowed[profile.name], loader)
-    sync(loader, source, profile, required_id=BRINE_MOD_ID, allow_first_install=True)
+    guard_destination(profile)
+    if __package__:
+        from .profile_activity import busy
+    else:
+        from profile_activity import busy
+    with profile_lock(profile):
+        if busy(profile):
+            raise ProfilePending(f"Waiting for {profile.name} to close")
+        replace_enrolled(loader, source, profile, {BRINE_MOD_ID}, required_id=BRINE_MOD_ID,
+                         minecraft=allowed[profile.name], allow_first_install=True, scheduled_retry=True)
     dest = profile / "mods" / source.name
     if not dest.is_file() or digest(dest) != digest(source):
         raise ProfilePending("Waiting for the profile to close before activating the new host")

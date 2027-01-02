@@ -53,7 +53,7 @@ class BrineReleaseTest(unittest.TestCase):
                     checkout="brine", targets=["one", "two"], dirty=None)
         passed = dict(spec=spec, state="PASS", artifacts=dict(one={}, two={}))
         for change in (dict(state="FAIL"), dict(artifacts=dict(one={})), dict(state="RUNNING")):
-            with patch.object(release.wb, "database"), patch.object(
-                    release.wb, "queue_rows", return_value=[dict(passed, **change), passed]):
+            with patch.object(release.wb, "database"), patch.object(release.wb, "parity_data"), patch.object(
+                    release.queue, "parity_attempts", return_value=[dict(passed, **change), passed]):
                 with self.assertRaises(ValueError):
                     release.full(spec)

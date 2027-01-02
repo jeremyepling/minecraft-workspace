@@ -39,8 +39,9 @@ export async function routes(base, current, profiles) {
       const digest = await hash(join(folder, jars[0]));
       for (const [id, release] of releases) {
         if (!Object.values(release.clients).includes(digest)) continue;
-        if (!groups.has(id)) groups.set(id, {release, paths: {}});
+        if (!groups.has(id)) groups.set(id, {release, paths: {}, clients: {}});
         groups.get(id).paths[key] = root;
+        groups.get(id).clients[key] = Object.keys(release.clients).find(name => release.clients[name] === digest);
         break;
       }
     } catch { /* Missing or inaccessible profiles must not interrupt another pack. */ }
@@ -61,7 +62,7 @@ async function listen(config) {
            (await readFile(join(base, "installed.txt"), "utf8")).trim() === current) {
       const next = await routes(base, current, profiles);
       for (const [key, session] of active) {
-        if (!next.get(session.id)?.paths[key] || session.done) {
+        if (next.get(session.id)?.clients[key] !== session.client || session.done) {
           session.stop.abort();
           await session.work;
           active.delete(key);
@@ -72,8 +73,12 @@ async function listen(config) {
           if (active.has(key)) continue;
           try {
             const host = await checkedHost(base, id, group.release);
-            const session = {id, stop: new AbortController()};
-            session.work = host.watch({[key]: root}, session.stop.signal)
+            const session = {id, client: group.clients[key], stop: new AbortController()};
+            const accept = (_, pulse) => {
+              const c = pulse.context;
+              return c && group.clients[key] === 'brine-' + c.minecraft + '-' + c.loader + '-' + c.version + '.jar';
+            };
+            session.work = host.watch({[key]: root}, session.stop.signal, undefined, {accept})
               .catch(() => console.error("Brine watch failed", id)).finally(() => { session.done = true; });
             active.set(key, session);
           } catch { console.error("Invalid Brine host snapshot", id); }

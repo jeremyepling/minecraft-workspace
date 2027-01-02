@@ -14,7 +14,7 @@ from zipfile import ZipFile
 workspace = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(workspace / "skills/minecraft-playtest-profile/scripts"))
 sys.path.insert(0, str(workspace))
-from tools.playtest import sync_jar as updater
+from tools.playtest import sync_jar as updater, profile_activity
 from export_mrpack import installed_changes
 
 
@@ -26,6 +26,9 @@ def fixture_root(name):
 
 class ProfileNamesTest(unittest.TestCase):
     def setUp(self):
+        busy = patch.object(profile_activity, "busy", return_value=False)
+        self.busy = busy.start()
+        self.addCleanup(busy.stop)
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = fixture_root(temp.name)
@@ -221,7 +224,8 @@ class ProfileNamesTest(unittest.TestCase):
 
     def test_deferred_brine_install_blocks_host_activation(self):
         source = self.jar(self.root / "brine-26.1.2-fabric-0.1.8.jar", "brine", "0.1.8")
-        with patch.object(updater, "sync"), self.assertRaisesRegex(ValueError, "Waiting"):
+        self.busy.return_value = True
+        with self.assertRaisesRegex(updater.ProfilePending, "Waiting"):
             updater.sync_brine("fabric", source, self.profile)
 
     def test_brine_first_install_replaces_only_its_enabled_identity(self):

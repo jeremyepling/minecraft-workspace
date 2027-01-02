@@ -155,6 +155,7 @@ print(json.dumps(clients))
         for rel in ("Sync-Brine.ps1", "Build-PlaytestMod.ps1", "ecosystem.json",
                     "tools/ecosystem.py", "tools/playtest/sync_jar.py"):
             shutil.copyfile(source / rel, self.workspace / rel)
+        (tools / "profile_activity.py").write_text("def busy(profile): return False")
         (tools / "brine_profiles.py").write_text(f"""import sys
 sys.path.insert(0, {str(source)!r})
 from tools.playtest import brine_profiles as r

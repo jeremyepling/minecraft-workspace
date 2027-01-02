@@ -23,9 +23,9 @@ def full(spec, *, build=False):
     require(spec["mod"] == "brine" and spec["scope"] == "Full" and not spec["dirty"],
             "Expected a clean Full Brine job")
     with wb.database(True) as con:
-        rows = [j for j in wb.queue_rows(con) if j["mod"] == "brine" and
-                all(j["spec"].get(k) == spec[k] for k in ("branch", "revision", "checkout", "scope"))
-                and j["state"] != "CANCELLED" and not j["spec"]["dirty"]]
+        data = wb.parity_data(con)
+        rows = [j for j in queue.parity_attempts(data, "brine", spec["revision"])
+                if not j.get("direct") and all(j["spec"].get(k) == spec[k] for k in ("branch", "checkout", "scope"))]
     if not rows and build:
         queue.run(build=spec)
         return full(spec)
@@ -34,6 +34,9 @@ def full(spec, *, build=False):
     require(job["state"] == "PASS" and job["spec"]["kind"] == "parity" and
             job["spec"]["targets"] == spec["targets"] and set(job["artifacts"]) == set(spec["targets"]),
             "Latest Full Brine build is incomplete or failed")
+    run = next(r for r in data["jobs"] if r["id"] == job["attempt"])
+    require(all(run[k] == spec[k] for k in ("branch", "revision", "checkout", "targets"))
+            and set(run["counts"]) == set(spec["targets"]), "Invalid Brine parity receipt")
     for item in job["artifacts"].values():
         source = queue.artifact_path(item["sha512"])
         require(source.resolve() == source and digest(source) == item["sha512"], "Changed Full archive")
@@ -73,6 +76,24 @@ def prepare(root, revision, job):
     return clients
 
 
+def approved(db, revision, key, source):
+    """Recheck the historical published snapshot without requiring main to stand still."""
+    root = wb.HOME.parent / "brine"
+    require(db.resolve() == wb.DB.resolve() and re.fullmatch("[0-9a-f]{40}", revision), "Unexpected Brine history")
+    spec = dict(queue.request("brine", "main", "Full", True), revision=revision, dirty=None)
+    job = full(spec)
+    folder = root / "local/pack-deploy" / revision
+    release = json.loads((folder / "release.json").read_bytes())
+    require(job["id"] == key and folder.resolve() == folder and release["revision"] == revision
+            and release["clients"].get(source.name) == digest(source)
+            and set(release["scripts"]) == set(HOST_FILES), "Missing verified Brine companion")
+    for name in HOST_FILES:
+        path = folder / "scripts" / name
+        body = subprocess.check_output(["git", "show", revision + ":scripts/" + name], cwd=root)
+        require(path.resolve() == path and digest(path) == release["scripts"][name] == hashlib.sha512(body).hexdigest(),
+                "Changed Brine companion")
+
+
 def feature(key):
     """Stage one verified client and its host outside launcher roots for a private scripted trial."""
     with wb.database(True) as con:
@@ -109,7 +130,11 @@ def main(action, revision):
     if action == "check":
         print("Verified Full Brine main", revision, job["id"])
         return
-    require(action == "prepare" and subprocess.check_output(
+    if action == "active":
+        base = root / "local/pack-deploy"
+        require((base / "installed.txt").read_text().strip() == revision and
+                (base / revision / "release.json").is_file(), "Run Sync-Brine before manual packaging")
+    require(action in ("active", "prepare") and subprocess.check_output(
         ["git", "rev-parse", "refs/remotes/origin/main"], cwd=root).decode().strip() == revision,
         "Expected published Brine main")
     clients = prepare(root, revision, job)

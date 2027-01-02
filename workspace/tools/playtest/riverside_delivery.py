@@ -83,16 +83,11 @@ def checked_jar(db, mod, revision, source):
         spec = job["spec"]
         if spec["kind"] == "parity" and spec["modId"] == mod:
             if mod == "brine":
-                root = db.parents[2] / "brine"
-                require(spec["branch"] == "main" and spec["mod"] == mod and Path(spec["checkout"]) == root
-                        and len(spec["targets"]) == 8 and set(spec["targets"]) == set(job["artifacts"]),
-                        "Brine requires all Full main artifacts")
-                snapshot = root / "local/pack-deploy" / revision
-                release = json.loads((snapshot / "release.json").read_bytes())
-                require(release["revision"] == revision and release["clients"].get(source.name) == sync.digest(source)
-                        and release["scripts"] and all((snapshot / "scripts" / name).resolve().is_relative_to(snapshot)
-                        and sync.digest(snapshot / "scripts" / name) == checksum
-                        for name, checksum in release["scripts"].items()), "Missing verified Brine companion")
+                if spec["branch"] != "main":
+                    continue
+                sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+                import brine_release
+                brine_release.approved(db, revision, key, source)
             artifact = job.get("artifacts", {}).get(GAME + "-neoforge", {})
             require(state == "PASS" and artifact.get("name") == source.name and
                     artifact.get("sha512") == sync.digest(source), "Unverified published jar for " + mod)

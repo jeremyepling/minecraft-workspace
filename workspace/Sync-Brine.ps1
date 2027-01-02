@@ -36,7 +36,7 @@ if ($Listen) {
     if (!(Test-Path -LiteralPath "$hostDir/scripts/brine-voice.mjs" -PathType Leaf)) { return }
     if (!(Test-Path -LiteralPath "$hostDir/release.json")) {
         # Preserve the previous single-host installation until its one-time migration.
-        if (!(Test-Path -LiteralPath "$base/registered.json")) { return }
+        if ((Test-Path -LiteralPath "$base/routing-v1") -or !(Test-Path -LiteralPath "$base/registered.json")) { return }
         & node "$hostDir/scripts/pack-voice.mjs" "$hostDir/profiles.json"
         exit $LASTEXITCODE
     }
@@ -178,6 +178,7 @@ try {
     if ((Get-BrinePublishedRevision) -ne $head) { throw 'Brine revision changed. Will retry.' }
     $confirmed = & python -B "$PSScriptRoot/tools/playtest/brine_profiles.py" list
     if ($LASTEXITCODE -or $confirmed -cne $extras) { throw 'Profile enrollment changed during deployment. Will retry.' }
+    [IO.File]::WriteAllText("$base/routing-v1", "digest")
     $map | Set-Content -LiteralPath "$hostDir/profiles.tmp" -Encoding utf8
     [IO.File]::Move("$hostDir/profiles.tmp", "$hostDir/profiles.json", $true)
     # The running Node process reads the map at startup. Signal the existing stop hook
