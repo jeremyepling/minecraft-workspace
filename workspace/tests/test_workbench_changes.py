@@ -110,6 +110,46 @@ class ChangeTests(unittest.TestCase):
         with patch.object(wb, "track"):
             return flow.start(self.mod, self.branch, "Full", "Docs", "Update guide", "author")["id"]
 
+    def test_local_preview_retains_the_source_and_stops_at_new_attempts(self):
+        import practice_plan as planner
+        import workbench_practice as worlds
+        self.start("hammer")
+        target = planner.TARGET
+        spec = changes.queue.build_spec("hammer", "main", "Full", True)
+        old = dict(id="source", mod="hammer", kind="parity", spec=spec,
+                   artifacts={target: dict(sha512="abc")}, state="PASS")
+        data = dict(queue=[old], jobs=[dict(spec, id="receipt", queueId="source", local=False,
+                                          outcome="PASS", stamp="1", counts={t: 1 for t in spec["targets"]})])
+        self.enterContext(patch.object(wb, "parity_data", return_value=data))
+        self.enterContext(patch.object(wb, "queue_rows", side_effect=lambda con: iter(data["queue"])))
+        with wb.database():
+            pass
+        write(self.main, "README.md", "guide")
+        middle = commit(self.main)
+        write(self.main, ".github/workflows/build.yml", "name: Build")
+        head = commit(self.main)
+        git(self.main, "update-ref", "refs/remotes/origin/main", head)
+        self.assertEqual(planner.main_source(data, self.mod, head), self.before)
+        self.assertEqual(worlds.checked(old)["spec"]["revision"], self.before)
+        for outcome in ("OPEN", "FAIL"):
+            data["jobs"].insert(0, dict(spec, id="later", stamp="2", local=False, outcome=outcome))
+            with self.assertRaises(worlds.pt.Refused):
+                worlds.checked(old)
+            self.assertEqual(planner.main_attempt(data, self.mod, head)["id"], "later")
+            data["jobs"].pop(0)
+        for state in ("RUNNING", "FAIL", "PASS"):
+            data["queue"].insert(0, dict(old, id="new", state=state, spec=dict(spec, revision=middle)))
+            self.assertEqual(planner.main_source(data, self.mod, head), middle)
+            with self.assertRaises(worlds.pt.Refused):
+                worlds.checked(old)
+            data["queue"].pop(0)
+        write(self.main, "docs/testing.md")
+        different = commit(self.main)
+        self.assertEqual(planner.main_source(data, self.mod, different), different)
+        git(self.main, "update-ref", "refs/remotes/origin/main", different)
+        with self.assertRaises(worlds.pt.Refused):
+            worlds.checked(old)
+
     def test_prose_dispatch_and_verified_merge(self):
         import workbench_pilot as pilot
         self.start("hammer")

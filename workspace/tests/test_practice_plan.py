@@ -87,6 +87,15 @@ class PracticePlan(unittest.TestCase):
         build.assert_not_called()
         archive.assert_called_once()
 
+    def test_inherited_practice_notes_stay_on_the_source_world(self):
+        source = "b" * 40
+        manual = dict(mod=self.mod, revision=source, world="live", station="studio", result="pass")
+        result = planner.plan(self.data, self.mod, dict(self.world, revision=source), [manual])
+        studio = next(s for s in result["exercises"] if s["station"] == "studio")
+        self.assertEqual(studio["manual"], manual)
+        self.assertEqual(result["revision"], self.revision)
+        self.assertEqual(studio["checks"], [])
+
     def test_draft_is_inert_and_uses_next_lane(self):
         before = planner.practice.LAYOUT.read_bytes()
         draft = planner.draft(self.data, self.mod, "feature/travel")

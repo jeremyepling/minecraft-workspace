@@ -18,7 +18,7 @@ const data={...Object.fromEntries(keys.split(' ').map(k=>[k,[]])),version:1,asOf
     {branch:'feature/ordinary',revision:review.revision,state:'match'},
     {branch:'feature/unsafe',revision:review.revision,state:'match'}]}}}]},
   practice:[{mod:'hammer',name:'Hammer Proving Grounds',revision:review.revision,gaps:[],
-    ready:{key,revision:review.revision,loader:'21.1.268',state:'Ready',targets:{}},
+    ready:{key,revision:'e'.repeat(40),identity:'garden',loader:'21.1.268',state:'Ready',targets:{}},
     exercises:[{title:'Quarry',station:'quarry',origin:[0,64,-8],kit:['hammer:hammer'],priority:9,asks:[],
       variants:[{action:'Mine the ore.',expect:'A tunnel opens.'}],retry:'Reset Station',changes:[],failures:[],
       checks:[],reasons:{irreversible:5}}]},
@@ -120,6 +120,7 @@ for(const [name,html] of [['local',local],['hosted',hosted]]) for(const touch of
     assert.equal(d.querySelector('.practice a').href,'minecraft-workbench://practice/'+key);
     assert.equal(d.querySelectorAll('.practice button:disabled').length,1);
     assert.match(d.querySelector('.practice').textContent,/Reset Station/);
+    assert.ok(d.querySelector('.practice').textContent.includes('--revision '+'e'.repeat(40)+' --world garden'));
     function check(selector){
       const section=d.querySelector(selector);
       const links=section.querySelectorAll('.playtest a');

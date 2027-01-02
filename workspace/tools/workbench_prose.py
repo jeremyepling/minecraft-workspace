@@ -20,7 +20,7 @@ def git(root, *args):
     return subprocess.check_output(["git", "-C", root, *args], stderr=subprocess.DEVNULL)
 
 
-def classify(root, base, head):
+def classify(root, base, head, *, preview=False):
     """Require a complete, nonempty, fast-forward diff of normal text additions/edits."""
     try:
         if not all(isinstance(s, str) and SHA.fullmatch(s) for s in (base, head)) or base == head:
@@ -32,7 +32,9 @@ def classify(root, base, head):
         for i in range(0, len(raw)-1, 2):
             old, new, _, _, change = raw[i].split()
             path = raw[i+1]
-            if (path not in PROSE or new != "100644"
+            # CI definitions never enter a local playtest jar. Still run CI on edits to them.
+            workflow = preview and re.fullmatch(r"\.github/workflows/[\w.-]+\.ya?ml", path)
+            if ((path not in PROSE and not workflow) or new != "100644"
                     or (old, change) not in {(":000000", "A"), (":100644", "M")}):
                 return None
             paths.append(path)
@@ -45,6 +47,32 @@ def classify(root, base, head):
     except (OSError, ValueError, subprocess.SubprocessError):
         pass
     return None
+
+
+def preview_source(root, head, mod, target, data):
+    """Choose the nearest main attempt before checking its outcome. Never re-label a receipt."""
+    if mod not in {"florafauna", "builders-workshop", "hammer", "frenchies"} or not SHA.fullmatch(head or ""):
+        return head
+
+    def relevant(spec):
+        return (spec.get("mod") == mod and spec.get("branch") == "main" and not spec.get("dirty")
+                and target in spec.get("targets", []))
+
+    candidates = {j["spec"]["revision"] for j in data.get("queue", [])
+                  if j.get("kind") == "parity" and j["state"] != "CANCELLED" and relevant(j["spec"])}
+    candidates.update(r["revision"] for r in data.get("jobs", []) if relevant(r) and not r.get("queueId"))
+    if head in candidates or not candidates:
+        return head
+    try:
+        chain = git(root, "rev-list", "--first-parent", "-32", head).decode().split()
+        for parent, tip in zip(chain[1:], chain):
+            if not classify(root, parent, tip, preview=True):
+                break
+            if parent in candidates:
+                return parent
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    return head
 
 
 def hosted(root, event, payload, ref, head):

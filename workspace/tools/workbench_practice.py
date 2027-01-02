@@ -28,6 +28,8 @@ latest = plans.latest
 
 def jobs(mod, branch, revision, target=TARGET):
     with wb.database(True) as con:
+        if branch == "main":
+            return plans.main_attempt(wb.parity_data(con), mod, revision, target)
         return next((j for j in wb.queue_rows(con) if j["kind"] == "parity" and j["mod"] == mod
                      and j["spec"]["branch"] == branch and j["spec"]["revision"] == revision
                      and not j["spec"]["dirty"] and target in j["spec"]["targets"]
@@ -39,10 +41,13 @@ def checked(job, target=TARGET):
     spec = job["spec"]
     require(spec["mod"] in plans.MODS and plans.MODS[spec["mod"]] == spec["modId"]
             and not spec["dirty"] and job["kind"] == "parity", WAIT)
-    queue.assert_pinned(spec)
+    revision = spec["revision"]
     if spec["branch"] == "main":
         root = Path(spec["checkout"])
-        require(ecosystem.git(root, "rev-parse", "origin/main") == spec["revision"], WAIT)
+        revision = ecosystem.git(root, "rev-parse", "origin/main")
+    # Recheck the clean published checkout and all original build inputs. The source
+    # job below must be the nearest attempt for this target, even after prose edits.
+    queue.assert_pinned(dict(spec, revision=revision))
     if target == TARGET and spec["branch"].startswith("feature/"):
         if job.get("buildPin"):
             import workbench_pilot as pilot
@@ -51,7 +56,8 @@ def checked(job, target=TARGET):
             row = dict(spec, source=job["id"], digest=job["artifacts"][target]["sha512"])
             require(plans.current_build(list(wb.queue_rows(con)), wb.history(con), row), WAIT)
     else:
-        require((jobs(spec["mod"], spec["branch"], spec["revision"], target) or {}).get("id") == job["id"], WAIT)
+        current = jobs(spec["mod"], spec["branch"], revision, target)
+        require(current and current["id"] == job["id"] and current["state"] == "PASS", WAIT)
     return job
 
 
@@ -256,11 +262,13 @@ def upkeep(mod, targets, allow_build=False):
     job = jobs(mod, "main", spec["revision"])
     # A clean Iterate build can cover the launcher but leave other configured servers without
     # artifacts. Fill missing targets once. Never mask a failed or still-running attempt.
-    if allow_build and (not job or (job["state"] == "PASS" and any(
-            info["configured"] and target in spec["targets"] and target not in job["spec"]["targets"]
-            and not jobs(mod, "main", spec["revision"], target) for target, info in targets.items()))):
-        queue.run(build=spec)
-        job = jobs(mod, "main", spec["revision"])
+    if allow_build and (not job or job["state"] == "PASS"):
+        extras = [jobs(mod, "main", spec["revision"], target) for target, info in targets.items()
+                  if info["configured"] and target in spec["targets"] and target != TARGET
+                  and (not job or target not in job["spec"]["targets"])]
+        if (not job or None in extras) and all(not j or j["state"] == "PASS" for j in extras):
+            queue.run(build=spec)
+            job = jobs(mod, "main", spec["revision"])
     checked(job)
     builds.trusted_adapter(job["spec"])
     row = prepare(job)

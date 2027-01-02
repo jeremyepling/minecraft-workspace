@@ -557,6 +557,8 @@ Workbench compares a clean feature against the current local integration tip, in
 
 A prose submission reports `SKIPPED` for the build and has no queue, parity or gameplay receipt. Explicit builds, fresh submissions, release checks and missing comparisons retain their usual checks. Use `--fresh` for an explicit run. Keep agent prompts, test plans, generated resources, changelogs and toolchain pins outside the list. When a tool begins consuming a guide, remove its path here and update the pinned workflow callers in the same change.
 
+For local Practice Worlds and Integration Preview, the four standalone mods can keep using the nearest verified main archive through prose and CI workflow edits. Each target keeps its actual source revision. A newer attempt takes precedence even when pending or failed. Feature playtests, Riverside and release evidence keep their own revision checks.
+
 GitHub compares the complete push or the PR merge tree against its base. Keep normal event triggers and existing job names. A small scope job runs first. Only a positive classification skips downstream work. Never put a CI skip marker in a commit.
 
 ### Feature handoffs

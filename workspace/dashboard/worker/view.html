@@ -1268,7 +1268,7 @@ function practiceRows(q){
     if(s.manual)exercise.append(text('p',s.manual.note));
     exercise.append(text('span',s.checks.length?'Related checks on '+r.revision.slice(0,8)+' · Gameplay still needs hands-on verification.':'No related automated result on this revision.','sub'));
     for(const check of s.checks)exercise.append(text('span',[check.result,check.kind,check.target,check.label,check.id.slice(0,8)].join(' · '),'sub'));
-    if(state.key)exercise.append(text('code','python -B tools/workbench_practice.py record '+r.mod+' '+s.station+' <pass|fail> --revision '+r.revision+' --world '+state.identity+' --note "What you observed"'));
+    if(state.key)exercise.append(text('code','python -B tools/workbench_practice.py record '+r.mod+' '+s.station+' <pass|fail> --revision '+state.revision+' --world '+state.identity+' --note "What you observed"'));
     sheet.append(exercise);
   }
   if(top){

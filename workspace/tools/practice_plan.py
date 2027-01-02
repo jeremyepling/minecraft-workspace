@@ -107,7 +107,7 @@ def plan(data, mod, ready, reports=()):
                                                       ("scenario", "title", "classification", "next", "case")))]
         known = regression_cases(mod, stations, s)
         verified = revision_checks(data, mod, head, stations, s)
-        manual = next((r for r in reports if r["mod"] == mod and r["revision"] == head
+        manual = next((r for r in reports if r["mod"] == mod and r["revision"] == ready.get("revision", head)
                        and r["station"] == s["id"] and r["world"] == ready.get("identity")), None)
         weights = {risk: RISKS[risk] for risk in s["risks"]}
         if asks:
@@ -199,6 +199,26 @@ def current_build(queue, history, row):
     return not job.get("buildPin")
 
 
+def main_source(data, mod, head, target=TARGET):
+    from workbench_prose import preview_source
+    project = wb.ecosystem.registry(wb.HOME / "ecosystem.json")[0][mod]
+    return preview_source(wb.HOME.parent / project["checkout"], head, mod, target, data)
+
+
+def main_attempt(data, mod, head, target=TARGET):
+    import workbench_queue as queue
+    revision = main_source(data, mod, head, target)
+    attempts = queue.parity_attempts(data, mod, revision)
+    for job in sorted(attempts, key=lambda j: j["state"] in queue.PENDING, reverse=True):
+        spec = job["spec"]
+        if spec["branch"] != "main" or target not in spec["targets"]:
+            continue
+        # A direct success alone cannot be enrolled as a Practice World.
+        if job.get("direct") and job["state"] == "PASS":
+            continue
+        return job
+
+
 def snapshot(data, con):
     # Read receipts only. No filesystem probes of profiles, URI registration or preparation.
     ready, states = latest(con, "practice"), latest(con, "practice-status")
@@ -208,7 +228,10 @@ def snapshot(data, con):
         row, state = ready.get(mod), states.get(mod, {})
         revision = data["revisions"].get(mod)
         current = row and row["revision"] == revision
-        if current and mod in MODS and row.get("source") != newest(data.get("queue", []), row):
+        attempt = main_attempt(data, mod, revision) if row and mod in MODS else None
+        if attempt and attempt["state"] == "PASS" and attempt["id"] == row.get("source"):
+            current = row["revision"] == attempt["spec"]["revision"]
+        elif current and mod in MODS:
             current = False
             state = dict(state="Updating", reason="A newer build needs verification. Run practice refresh.")
         view = dict(state=state.get("state", "Not prepared"), reason=state.get("reason", WAIT),

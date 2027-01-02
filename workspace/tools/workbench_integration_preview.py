@@ -64,7 +64,9 @@ def latest(project, revision):
                         and job["spec"]["revision"] == revision and job["state"] != "CANCELLED")
         else:
             data = wb.parity_data(con)
-            attempts = queue.parity_attempts(data, key, revision)
+            from workbench_prose import preview_source
+            source = preview_source(wb.HOME.parent / project["checkout"], revision, key, TARGET, data)
+            attempts = queue.parity_attempts(data, key, source)
             for job in attempts:
                 if job["state"] == "PASS" and not job.get("direct"):
                     run = next(r for r in data["jobs"] if r["id"] == job["attempt"])
@@ -125,7 +127,7 @@ def candidate(key, *, verify=False, deploying=None):
                 Path(str(archive) + ".sha512").read_text().strip().lower() == checksum and
                 archive.resolve() == archive and jars.digest(archive) == checksum, "Waiting for Brine deployment")
     require(source.resolve() == source and jars.digest(source) == checksum, "Changed build archive")
-    return Build(mod, revision, job["id"], source, name, checksum)
+    return Build(mod, spec["revision"], job["id"], source, name, checksum)
 
 
 def validate(build, source):
