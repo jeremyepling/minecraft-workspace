@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 import time
 
 WORKSPACE = Path(__file__).resolve().parents[2]
@@ -62,13 +63,15 @@ def start_task():
     ).returncode
 
 
-def wait_for_publication(checkout, remote, revision, home):
+def wait_for_publication(checkout, remote, revision, home, signal=None):
     deadline = time.monotonic() + WAIT_SECONDS
     expected = f'{revision}\t{MAIN}'
     while time.monotonic() < deadline and not (home / 'Pause.txt').exists():
         try:
             # Check the actual remote every time, including after the scheduler was busy.
             if git(checkout, 'ls-remote', '--exit-code', '--refs', remote, MAIN) == expected:
+                if signal and not (signal / 'published').exists():
+                    (signal / 'published').touch()
                 # The task ignores overlapping starts. A Ready task may start in the
                 # meantime, but any such run begins after this revision was visible.
                 if start_task() in (0, 2):
@@ -85,7 +88,12 @@ def main():
     try:
         remote = built_main(Path(checkout), key, revision)
         if remote:
-            wait_for_publication(Path(checkout), remote, revision, Path(os.environ['LOCALAPPDATA']) / 'Riverside')
+            home = Path(os.environ['LOCALAPPDATA']) / 'Riverside'
+            signals = home / 'gameplay-updates' / 'publishing'
+            signals.mkdir(parents=True, exist_ok=True)
+            # A short-lived hint, never evidence of publication or a passing build.
+            with tempfile.TemporaryDirectory(dir=signals, prefix=f'{key}.{revision}.{os.getpid()}.') as folder:
+                wait_for_publication(Path(checkout), remote, revision, home, Path(folder))
     except (OSError, ValueError, subprocess.SubprocessError):
         pass  # The scheduled watcher will still check the published versions.
 

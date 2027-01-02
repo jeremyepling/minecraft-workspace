@@ -5,6 +5,7 @@ import shutil
 import sqlite3
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 from zipfile import ZipFile, ZipInfo
@@ -51,6 +52,9 @@ class UpdateTest(unittest.TestCase):
             for source in self.files.iterdir():
                 archive.write(source, "overrides/mods/" + source.name)
         self.request["archiveSha256"] = d.checksum(self.archive)
+        self.enterContext(patch.object(u, "release", return_value="0.7.11"))
+        self.enterContext(patch.object(u, "manifest", return_value=json.dumps(self.before).encode()))
+        self.enterContext(patch.object(u, "inspect_builds", side_effect=lambda items: (items, {}, {})))
 
     def jar(self, directory, mod, version):
         path = directory / f"{mod}-1.21.1-neoforge-{version}.jar"
@@ -149,16 +153,26 @@ class UpdateTest(unittest.TestCase):
         db = self.root / "history.db"
         con = sqlite3.connect(db)
         source = self.files / self.changes["hammer"]["new"]["name"]
-        spec = dict(scope="Full", dirty=None, revision="a"*40)
+        spec = dict(scope="Full", dirty=None, revision="a"*40, branch="main",
+                    checkout=str(u.receipts.wb.HOME.parent / "hammer/main"), targets=[u.receipts.TARGET])
+        checksum = d.sync.digest(source)
+        self.enterContext(patch.object(u.receipts.queue, "artifact_path", return_value=source))
         with con:
             con.execute("create table queue (id,state,detail)")
+            con.execute("create table events (id,kind,stamp,detail)")
+            con.execute("insert into events values ('run','parity','1',?)", (json.dumps(
+                dict(spec, mod="hammer", dirty=False, queueId="build")),))
+            con.execute("insert into events values ('end-run','finish','2',?)", (json.dumps(
+                dict(outcome="PASS", counts={u.receipts.TARGET: 1})),))
             con.execute("insert into queue values ('pack','PASS',?)", (json.dumps(dict(
+                kind="project", mod="riverside",
                 spec=dict(spec, mod="riverside", kind="project", pack=dict(manifestSha256="ok")))),))
             con.execute("insert into queue values ('build','PASS',?)", (json.dumps(dict(
+                kind="parity", mod="hammer",
                 spec=dict(spec, mod="hammer", modId="hammer", kind="parity"),
-                artifacts={"1.21.1-neoforge": dict(name=source.name, sha512=d.sync.digest(source))})),))
+                artifacts={"1.21.1-neoforge": dict(name=source.name, sha512=checksum)})),))
             con.execute("insert into queue values ('child','PASS',?)", (json.dumps(dict(
-                spec=dict(kind="prepare", revision="a"*40))),))
+                kind="prepare", spec=dict(kind="prepare", revision="a"*40))),))
         con.close()
         self.assertEqual(d.checked_job(db, "a"*40, "ok"), "pack")
         self.assertEqual(d.checked_jar(db, "hammer", "a"*40, source), "build")
@@ -180,9 +194,9 @@ class UpdateTest(unittest.TestCase):
             pause.unlink()
             self.assertEqual(u.watch(self.home, self.state)["state"], "blocked")
             self.assertEqual([set(c.args[1]["updates"]) for c in agent.call_args_list],
-                             [{"hammer"}, {"block_and_brush"}])
+                             [set(self.changes), {"hammer"}, {"block_and_brush"}])
             self.assertEqual(u.watch(self.home, self.state)["state"], "retry scheduled")
-            self.assertEqual(agent.call_count, 2)
+            self.assertEqual(agent.call_count, 3)
             # Simulate a previous process dying between push and queue.
             u.write(self.state / "attempt.json", {"request": u.plan("a"*40, self.versions)})
             manifest.side_effect = lambda base: json.dumps(self.before if base == "a"*40 else self.after).encode()
@@ -196,14 +210,14 @@ class UpdateTest(unittest.TestCase):
             u.write(self.state / "pending.json", dict(base="a"*40, revision="b"*40, changes=self.changes, sources=self.versions))
             with patch.object(u, "install", return_value=dict(state="waiting")):
                 self.assertEqual(u.watch(self.home, self.state)["state"], "waiting")
-            self.assertEqual(agent.call_count, 3)
+            self.assertEqual(agent.call_count, 4)
 
     def test_failed_mod_cannot_starve_another_or_reset_its_retry(self):
         current = "a"*40
         promoted = json.loads(json.dumps(self.before))
         def attempt(state, request):
             nonlocal current
-            if request["selected"] == ["hammer"]:
+            if "hammer" in request["selected"]:
                 raise ValueError("Hammer broke")
             self.assertEqual(set(request["updates"]), {"block_and_brush"})
             current = "b"*40
@@ -227,10 +241,10 @@ class UpdateTest(unittest.TestCase):
             self.assertEqual(rows["hammer"]["state"], "blocked")
             self.assertEqual(rows["block_and_brush"]["state"], "current")
             self.assertEqual(u.watch(self.home, self.state)["state"], "retry scheduled")
-            self.assertEqual(agent.call_count, 2)
+            self.assertEqual(agent.call_count, 3)
             self.versions["hammer"]["revision"] = "d"*40
             self.assertEqual(u.watch(self.home, self.state)["state"], "blocked")
-            self.assertEqual(agent.call_count, 3)
+            self.assertEqual(agent.call_count, 4)
 
     def test_busy_pack_can_be_extended_and_failed_extension_keeps_approval(self):
         approved = dict(base="a"*40, revision="b"*40, changes=self.changes, sources={m: dict(self.versions[m]) for m in self.changes})
@@ -309,6 +323,105 @@ class UpdateTest(unittest.TestCase):
         self.assertEqual(head, "a"*40)
         self.assertEqual(set(versions), set(d.IDS) - {"hammer"})
 
+    def test_one_combined_handoff_and_late_arrival_uses_following_version(self):
+        current = "a"*40
+        approvals = []
+        snapshots = {current: self.before}
+        def verify(state, request):
+            nonlocal current
+            index = len(approvals)
+            self.assertEqual(request["privateVersion"], f"0.7.{13 + index}")
+            self.assertEqual(set(request["selected"]), set(self.changes) if not index else {"frenchies"})
+            self.assertEqual(set(request["selected"]), set(request["updates"]))
+            self.assertEqual(request["base"], current)
+            self.versions["frenchies"].update(version="0.0.10", revision="c"*40)
+            next_pack = json.loads(json.dumps(self.after))
+            if index:
+                next_pack["mods"][2] = self.jar(self.files, "frenchies", "0.0.10")
+            new = ("c" if index else "b")*40
+            record = dict(base=current, revision=new, version=request["privateVersion"],
+                          changes=d.upgrades(snapshots[current], next_pack), sources=request["updates"])
+            snapshots[new] = next_pack
+            current = new
+            u.write(state / "pending.json", record)
+            approvals.append(record)
+            (self.home / f"Riverside-{record['version']}.mrpack").touch(exist_ok=False)
+        def install(home, state, revision):
+            self.assertEqual(u.read(state / "pending.json"), approvals[-1])
+            (state / "pending.json").unlink()
+            (state / "attempt.json").unlink()
+            return dict(state="installed")
+        old_bytes = self.archive.read_bytes()
+        with patch.object(u, "heads", side_effect=lambda: (current, self.versions)), patch.object(u, "local_main"), \
+                patch.object(u, "manifest", side_effect=lambda rev: json.dumps(snapshots[rev]).encode()), \
+                patch.object(u, "agent", side_effect=verify) as agent, patch.object(u, "install", side_effect=install) as idle:
+            self.assertEqual(u.watch(self.home, self.state)["state"], "installed")
+        self.assertEqual((agent.call_count, idle.call_count), (2, 2))
+        self.assertEqual(self.archive.read_bytes(), old_bytes)
+
+    def test_push_without_receipt_recovers_frozen_revisions_even_after_new_release(self):
+        request = u.plan("a"*40, self.versions)
+        u.write(self.state / "attempt.json", dict(started=1, request=request, currentRiverside="a"*40))
+        u.write(self.state / "promotions.json", {m: dict(v, state="verifying") for m, v in request["updates"].items()})
+        self.versions["hammer"].update(revision="e"*40, version="0.0.12")
+        with patch.object(u, "heads", return_value=("b"*40, self.versions)), patch.object(u, "local_main"), \
+                patch.object(u, "manifest", side_effect=lambda rev: json.dumps(
+                    self.before if rev == "a"*40 else self.after).encode()), \
+                patch.object(u, "agent", side_effect=ValueError("still missing")) as agent:
+            self.assertEqual(u.watch(self.home, self.state)["state"], "blocked")
+            self.assertEqual(u.watch(self.home, self.state)["state"], "retry scheduled")
+        agent.assert_called_once()
+        recovered = agent.call_args.args[1]
+        self.assertEqual(recovered["privateVersion"], "0.7.11")
+        self.assertEqual(recovered["updates"]["hammer"]["version"], "0.0.11")
+        self.assertEqual(recovered["updates"]["hammer"]["revision"], "a"*40)
+
+    def test_handoff_checks_whole_snapshot_and_concurrent_replacement(self):
+        attempt = self.state / "attempt.json"
+        active = dict(started=1, request=dict(u.plan("a"*40, self.versions), privateVersion="0.7.12"),
+                      currentRiverside="a"*40)
+        u.write(attempt, active)
+        record = dict(self.request, base="a"*40, revision="b"*40)
+        self.versions["hammer"].update(revision="d"*40, version="0.0.12")
+        def publish():
+            return u.enqueue(self.home, self.state, "a"*40, "b"*40, self.root)
+        def concurrent(*args):
+            u.write(attempt, dict(active, started=2))
+            return "log"
+        with patch.object(u, "heads", side_effect=lambda: ("b"*40, dict(self.versions))), \
+                patch.object(u, "source_version", return_value=active["request"]["updates"]["hammer"]), \
+                patch.object(u, "git", return_value=b"") as git, patch.object(u, "local_main"), \
+                patch.object(u, "vetted", side_effect=lambda *args: dict(record)), \
+                patch.dict(sys.modules, pack=SimpleNamespace(live_profile=lambda: self.profile)), \
+                patch.object(d, "checked_jar", return_value="job") as builds, \
+                patch.object(u, "trial_check", side_effect=concurrent) as trial:
+            with self.assertRaisesRegex(ValueError, "attempt or pending"):
+                publish()
+            self.assertFalse((self.state / "pending.json").exists())
+            trial.side_effect = None
+            trial.return_value = "log"
+            builds.reset_mock()
+            result = publish()
+            self.assertEqual(set(result["sources"]), set(self.changes))
+            self.assertEqual(builds.call_count, 2)
+            self.assertEqual(result["sources"]["hammer"]["revision"], "a"*40)
+            self.assertEqual(git.call_args.args[1:], ("merge-base", "--is-ancestor", "a"*40, "d"*40))
+            with self.assertRaisesRegex(ValueError, "earlier pack"):
+                publish()
+        self.assertEqual(trial.call_count, 2)
+
+    def test_matching_baseline_stops_isolation_and_keeps_one_backoff(self):
+        def common(state, request):
+            u.write(state / "comparison.json", dict(attempt=u.read(state / "attempt.json"), diagnosis="baseline-match"))
+        with patch.object(u, "heads", return_value=("a"*40, self.versions)), patch.object(u, "local_main"), \
+                patch.object(u, "manifest", return_value=json.dumps(self.before).encode()), \
+                patch.object(u, "agent", side_effect=common) as agent:
+            self.assertEqual(u.watch(self.home, self.state)["state"], "blocked")
+        agent.assert_called_once()
+        rows = u.read(self.state / "promotions.json")
+        self.assertEqual([rows[m]["count"] for m in self.changes], [1, 1])
+        self.assertTrue(all(rows[m]["diagnosis"] == "baseline-match" for m in self.changes))
+
     def test_rollback_preserves_unrelated_collision(self):
         target = self.mods / self.changes["hammer"]["new"]["name"]
         def collision(*args, **kwargs):
@@ -318,6 +431,23 @@ class UpdateTest(unittest.TestCase):
             d.apply(self.profile, self.cache, self.changes, self.files, lambda: True)
         self.assertEqual(target.read_bytes(), b"another process")
         self.assertTrue((self.mods / self.changes["hammer"]["old"]["name"]).is_file())
+
+    def test_profile_or_late_jar_lock_defers_entire_approval(self):
+        request = dict(self.request, profile=str(self.profile), sources=self.versions)
+        original = d.sync.replace_enrolled
+        def locked(loader, source, *args, **kwargs):
+            if source.name.startswith("block_and_brush-"):
+                raise d.sync.ProfilePending("locked")
+            return original(loader, source, *args, **kwargs)
+        with patch.dict(sys.modules, pack=SimpleNamespace(live_profile=lambda: self.profile),
+                        profile_access=SimpleNamespace(idle=lambda p: True)), patch.object(d, "checked_jar"):
+            with patch.object(d.sync, "profile_lock", side_effect=PermissionError):
+                self.assertEqual(d.deliver(self.root, self.home, request, None), "waiting")
+            with patch.object(d.sync, "replace_enrolled", side_effect=locked):
+                self.assertEqual(d.deliver(self.root, self.home, request, None), "waiting")
+            for entry in self.before["mods"]:
+                self.assertEqual(d.checksum(self.mods / entry["name"]), entry["sha256"])
+            self.assertEqual(d.deliver(self.root, self.home, request, None), "installed")
 
     def test_new_release_during_deferral_keeps_earlier_upgrades(self):
         self.versions["frenchies"]["version"] = "0.0.10"

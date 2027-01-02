@@ -1,5 +1,5 @@
 """Install only reviewed, published gameplay pins from the private Riverside archive."""
-from contextlib import closing
+from contextlib import closing, ExitStack
 import hashlib
 import json
 import os
@@ -78,21 +78,15 @@ def jobs(db, revision):
                 yield key, state, job
 
 
-def checked_jar(db, mod, revision, source):
-    for key, state, job in jobs(db, revision):
-        spec = job["spec"]
-        if spec["kind"] == "parity" and spec["modId"] == mod:
-            if mod == "brine":
-                if spec["branch"] != "main":
-                    continue
-                sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-                import brine_release
-                brine_release.approved(db, revision, key, source)
-            artifact = job.get("artifacts", {}).get(GAME + "-neoforge", {})
-            require(state == "PASS" and artifact.get("name") == source.name and
-                    artifact.get("sha512") == sync.digest(source), "Unverified published jar for " + mod)
-            return key
-    raise ValueError("Missing Full build for " + mod)
+def checked_jar(db, mod, revision, source, expected=None):
+    if __package__:
+        from . import riverside_receipts as receipts
+    else:
+        import riverside_receipts as receipts
+    job = receipts.latest(receipts.history(db), mod, revision)
+    proof = receipts.artifact(job, mod, revision, source.name, source)
+    require(not expected or proof["sha512"] == expected, "Batch artifact changed for " + mod)
+    return proof["job"]
 
 
 def checked_job(db, revision, manifest):
@@ -216,11 +210,20 @@ def deliver(repo, home, request, db):
         folder = Path(tmp)
         extract(home / f"Riverside-{request['version']}.mrpack", request, folder)
         for mod, entry in request["changes"].items():
-            checked_jar(db, mod, request["sources"][mod]["revision"], folder / entry["new"]["name"])
-        with sync.profile_lock(profile):
+            source = request["sources"][mod]
+            checked_jar(db, mod, source["revision"], folder / entry["new"]["name"], source.get("sha512"))
+        with ExitStack() as stack:
+            try:
+                stack.enter_context(sync.profile_lock(profile))
+            except PermissionError:
+                return "waiting"
             require(pack.live_profile() == profile, "Riverside profile changed")
             cache = sync.repair_directory(profile)
             require(cache, "Riverside repair is not enrolled")
             if not ready():
                 return "waiting"
-            return apply(profile, cache, request["changes"], folder, ready)
+            try:
+                return apply(profile, cache, request["changes"], folder, ready)
+            except sync.ProfilePending:
+                # apply has rolled back all earlier members. Keep the same approval.
+                return "waiting"

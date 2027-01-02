@@ -2,6 +2,7 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from datetime import datetime, timezone
 import hashlib
 import json
 import os
@@ -11,12 +12,12 @@ import subprocess
 import sys
 import tempfile
 import time
-from zipfile import ZipFile
+from zipfile import BadZipFile, ZipFile
 
 if __package__:
-    from . import riverside_delivery as delivery, riverside_comparison as comparison
+    from . import riverside_delivery as delivery, riverside_comparison as comparison, riverside_receipts as receipts
 else:
-    import riverside_delivery as delivery, riverside_comparison as comparison
+    import riverside_delivery as delivery, riverside_comparison as comparison, riverside_receipts as receipts
 
 require = delivery.require
 WORKSPACE = Path(__file__).resolve().parents[2]
@@ -25,10 +26,13 @@ REPO = ROOT / "riverside"
 PROJECTS = json.loads((WORKSPACE / "ecosystem.json").read_bytes())["projects"]
 FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 SHA = re.compile("[a-f0-9]{40}")
+DB = WORKSPACE / ".workbench/history.sqlite3"
+WINDOW = 90
+INPUT_ERRORS = (OSError, ValueError, KeyError, TypeError, BadZipFile, subprocess.SubprocessError)
 
 
-def git(repo, *args):
-    return subprocess.check_output(["git", "-C", str(repo), *args], timeout=60, creationflags=FLAGS,
+def git(repo, *args, timeout=60):
+    return subprocess.check_output(["git", "-C", str(repo), *args], timeout=timeout, creationflags=FLAGS,
                                    env=dict(os.environ, GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never"),
                                    stderr=subprocess.DEVNULL)
 
@@ -48,6 +52,11 @@ def published(project):
         git(repo, "fetch", "--no-write-fetch-head", "--no-tags", "--no-auto-maintenance", url, tip)
     if project["key"] == "riverside":
         return tip
+    return source_version(project, tip)
+
+
+def source_version(project, tip):
+    repo = ROOT / project["checkout"]
     if project["key"] == "brine":
         value = git(repo, "show", tip + ":pack-client/version.txt").decode().strip()
     else:
@@ -60,7 +69,7 @@ def published(project):
 def heads():
     selected = [p for p in PROJECTS if p["key"] == "riverside" or
                 (p.get("modId") in delivery.IDS and (p["kind"] == "mod" or p.get("riversidePromotion")))]
-    with ThreadPoolExecutor(max_workers=5) as pool:
+    with ThreadPoolExecutor(max_workers=6) as pool:
         jobs = {p.get("modId", p["key"]): pool.submit(published, p) for p in selected}
         base = jobs.pop("riverside").result()
         require(set(jobs) == set(delivery.IDS), "Unexpected gameplay projects")
@@ -168,6 +177,7 @@ def enqueue(home, state, base, revision, trial):
     pending = state / "pending.json"
     prior = read(pending)
     active = read(state / "attempt.json")
+    require("started" in active, "No active verification attempt")
     if prior:
         require(prior["base"] == base and active.get("currentRiverside") == prior["revision"],
                 "An earlier pack is pending")
@@ -182,12 +192,22 @@ def enqueue(home, state, base, revision, trial):
         for mod, change in prior["changes"].items():
             require(record["changes"][mod] == change, "Pending pin changed during extension")
             versions[mod] = dict(version=change["new"]["version"], revision=prior["sources"][mod]["revision"])
-    if active and "started" in active:
-        expected = active["request"]
-        require(expected["base"] == base and set(record["changes"]) == set(expected["updates"]),
-                "Unexpected gameplay changes outside this attempt")
-        require(all(versions.get(mod, {}).get("revision") == item["revision"] for mod, item in expected["updates"].items()),
-                "Published source moved during verification")
+    expected = active["request"]
+    require(expected["base"] == base and set(record["changes"]) == set(expected["updates"]),
+            "Unexpected gameplay changes outside this attempt")
+    require(expected.get("privateVersion", record["version"]) == record["version"], "Wrong private version")
+    for mod, item in expected["updates"].items():
+        if mod in prior.get("changes", {}):
+            require(versions[mod]["revision"] == item["revision"], "Approved source changed")
+            continue
+        tip = versions.get(mod, {}).get("revision")
+        require(tip and SHA.fullmatch(item["revision"]), "Published source unavailable")
+        if tip != item["revision"]:
+            # A descendant does not invalidate a published snapshot. Reject rewritten history.
+            project = receipts.PROJECTS[mod]
+            git(ROOT / project["checkout"], "merge-base", "--is-ancestor", item["revision"], tip)
+            versions[mod] = source_version(project, item["revision"])
+        require(item["version"] == versions[mod]["version"], "Unexpected pinned version")
     for mod, change in record["changes"].items():
         require(change["new"]["version"] == versions[mod]["version"], "Published version moved for " + mod)
     sys.path.insert(0, str(REPO / "riverside"))
@@ -204,17 +224,20 @@ def enqueue(home, state, base, revision, trial):
         for mod, change in record["changes"].items():
             source = Path(folder) / change["new"]["name"]
             tip = versions[mod]["revision"]
-            job = delivery.checked_jar(WORKSPACE / ".workbench/history.sqlite3", mod, tip, source)
-            record["sources"][mod] = dict(revision=tip, job=job)
+            job = delivery.checked_jar(DB, mod, tip, source, expected["updates"][mod].get("sha512"))
+            record["sources"][mod] = dict(revision=tip, job=job, sha512=delivery.sync.digest(source))
     with tempfile.NamedTemporaryFile(dir=state, mode="w", delete=False) as f:
         json.dump(record, f, indent=2)
     # Extend an idle-deferred release only after verifying the complete new archive.
     try:
-        if prior:
-            require(read(pending) == prior, "Pending release changed")
-            os.replace(f.name, pending)
-        else:
-            os.link(f.name, pending)
+        with state_lock(state / "handoff.lock"):
+            require(read(state / "attempt.json") == active and read(pending) == prior,
+                    "Verification attempt or pending release changed")
+            local_main(revision)
+            if prior:
+                os.replace(f.name, pending)
+            else:
+                os.link(f.name, pending)
     finally:
         Path(f.name).unlink(missing_ok=True)
     return dict(state="queued", **record)
@@ -222,6 +245,15 @@ def enqueue(home, state, base, revision, trial):
 
 def read(path):
     return json.loads(path.read_bytes()) if path.is_file() else {}
+
+
+@contextmanager
+def state_lock(path):
+    import msvcrt
+    with path.open("a+b") as lock:
+        lock.seek(0)
+        msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        yield
 
 
 def install(home, state, current):
@@ -277,7 +309,7 @@ def compare(state, candidate, baseline):
         import pack
         for mod, item in request["updates"].items():
             source = candidate / "mods" / f"{mod}-{delivery.GAME}-neoforge-{item['version']}.jar"
-            delivery.checked_jar(WORKSPACE / ".workbench/history.sqlite3", mod, item["revision"], source)
+            delivery.checked_jar(DB, mod, item["revision"], source, item.get("sha512"))
         evidence = comparison.compare(candidate, baseline, json.loads(manifest(request["base"])),
                                       request["updates"], pack.live_profile(), survival_check)
     require(read(state / "attempt.json") == active, "Verification attempt changed")
@@ -285,32 +317,154 @@ def compare(state, candidate, baseline):
     return evidence
 
 
-def pending_updates(base, current, versions, queued):
+def private_version(home, current):
+    versions = [delivery.version(release(current))]
+    for path in home.glob("Riverside-*.mrpack"):
+        match = re.fullmatch(r"Riverside-(\d+\.\d+\.\d+)\.mrpack", path.name, re.I)
+        if match:
+            versions.append(delivery.version(match[1]))
+    major, minor, patch = max(versions)
+    return f"{major}.{minor}.{patch + 1}"
+
+
+def pending_updates(base, current, versions, queued, previous):
     changes = plan(base, versions)["updates"]
-    if queued and current == queued["revision"]:
-        for mod, change in queued["changes"].items():
-            pin = change["new"]["version"]
-            # Keep an already approved prefix immutable, even when the mod's
-            # upstream head temporarily cannot be read or a newer one appears.
-            source = queued["sources"][mod]
-            changes[mod] = dict(project=next(p["key"] for p in PROJECTS if p.get("modId") == mod),
-                                version=pin, revision=source["revision"], previous=change["old"]["version"])
     outstanding = set()
     if base != current:
-        published_pins = delivery.pins(json.loads(manifest(current)))
         before = delivery.pins(json.loads(manifest(base)))
-        outstanding = {m for m, pin in published_pins.items() if pin != before[m]}
-        require(all(m in changes for m in outstanding), "Check interrupted release or rollback")
+        published_pins = delivery.pins(json.loads(manifest(current)))
+        saved = previous.get("request", {}).get("updates", {})
+        # Recovery binds to bytes actually pushed, never to a newer upstream version.
+        for mod, pin in published_pins.items():
+            if pin == before[mod]:
+                continue
+            outstanding.add(mod)
+            if queued.get("changes", {}).get(mod, {}).get("new") == pin:
+                source = queued["sources"][mod]
+            else:
+                source = saved.get(mod, {})
+                if source.get("version") != pin["version"]:
+                    source = versions.get(mod, {})
+                require(source.get("version") == pin["version"], "Check interrupted release or rollback")
+            changes[mod] = dict(project=receipts.PROJECTS[mod]["key"], version=pin["version"],
+                                revision=source["revision"], previous=before[mod]["version"])
+            if source.get("sha512"):
+                changes[mod]["sha512"] = source["sha512"]
         require(outstanding or not queued, "Review outstanding release after a version rollback")
     return changes, outstanding
 
 
+def live_signal(signal, project, revision):
+    key, tip, pid, _ = signal.name.split(".", 3)
+    stamp = signal.stat().st_ctime
+    return (project["key"] == key and tip == revision and 0 <= time.time() - stamp <= 900
+            and not receipts.wb.launcher_exited(int(pid), datetime.fromtimestamp(stamp, timezone.utc).isoformat())
+            and git(ROOT / project["checkout"], "rev-parse", "refs/heads/main",
+                    timeout=2).decode().strip() == revision)
+
+
+def publishing(state, exclude, versions, before, rows):
+    """Only live clean-main wake helpers for another upgrade can request collection."""
+    for signal in (state / "publishing").glob("*"):
+        try:
+            key, revision, _, _ = signal.name.split(".", 3)
+            mod, = [m for m, project in receipts.PROJECTS.items() if project["key"] == key]
+            if mod in exclude or not SHA.fullmatch(revision) or mod not in versions:
+                continue
+            project = receipts.PROJECTS[mod]
+            if (rows.get(mod, {}).get("revision") == revision and rows[mod].get("retryAfter", 0) > time.time()):
+                continue
+            if not live_signal(signal, project, revision):
+                continue
+            item = source_version(project, revision)
+            old = before[mod]["version"]
+            if delivery.version(item["version"]) > max(delivery.version(old), delivery.version(versions[mod]["version"])):
+                yield mod, dict(item, previous=old), signal
+        except INPUT_ERRORS:
+            continue
+
+
+def inspect_builds(items):
+    ready, running, missing = {}, {}, {}
+    if items:
+        data = receipts.history(DB)
+        for mod, item in items.items():
+            try:
+                tip = item["revision"]
+                job = receipts.latest(data, mod, tip)
+                if job is None:
+                    missing[mod] = item
+                elif job["state"] == "RUNNING" and not job.get("direct"):
+                    running[mod] = item
+                elif job["state"] == "PASS":
+                    name = f"{mod}-{receipts.TARGET}-{item['version']}.jar"
+                    proof = receipts.artifact(job, mod, tip, name)
+                    require(item.get("sha512", proof["sha512"]) == proof["sha512"], "Pinned artifact changed")
+                    ready[mod] = dict(item, **proof)
+            except INPUT_ERRORS:
+                continue  # A bad receipt, archive or host excludes only its own pin.
+    return ready, running, missing
+
+
+def collect(state, rows, items, hints):
+    """Freeze the first deadline. Never wait for speculative work or add a final polling interval."""
+    ready, running, missing = inspect_builds(items)
+    if not ready:
+        return ready, missing
+    now = time.time()
+    first = min(rows[m].setdefault("readySince", now) for m in ready)
+    deadline = time.monotonic() + max(0, WINDOW - max(0, now - first))
+    waiting = {}
+    for mod, item, signal in hints:
+        if mod in items:
+            continue
+        usable, active, _ = inspect_builds({mod: item})
+        if usable or active:
+            waiting[mod] = item, signal
+    if waiting or running:
+        report(state, rows)
+    while (waiting or running) and not (state.parent / "Pause.txt").exists():
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        for mod, (item, signal) in list(waiting.items()):
+            project = receipts.PROJECTS[mod]
+            try:
+                active_signal = live_signal(signal, project, item["revision"])
+            except INPUT_ERRORS:
+                active_signal = False
+            if not active_signal:
+                del waiting[mod]
+            elif (signal / "published").exists():
+                del waiting[mod]
+                url = "https://github.com/" + project["repository"] + ".git"
+                try:
+                    left = deadline - time.monotonic()
+                    if left > 0 and git(ROOT / project["checkout"], "ls-remote", "--exit-code", url,
+                                        "refs/heads/main", timeout=min(5, left)).decode().split() == [
+                                            item["revision"], "refs/heads/main"]:
+                        running[mod] = item
+                except INPUT_ERRORS:
+                    pass
+        observed = dict(running, **{m: pair[0] for m, pair in waiting.items()})
+        passed, active, _ = inspect_builds(observed)
+        if time.monotonic() > deadline:
+            break
+        ready.update({m: passed[m] for m in running if m in passed})
+        running = {m: active[m] for m in running if m in active}
+        waiting = {m: pair for m, pair in waiting.items() if m in active or m in passed}
+        left = deadline - time.monotonic()
+        if (waiting or running) and left > 0:
+            time.sleep(min(1, left))
+    return ready, missing
+
+
 def observe(state, rows, versions, changes):
     for mod in delivery.IDS:
-        info = versions.get(mod)
+        info = changes.get(mod) or versions.get(mod)
         old = rows.get(mod, {})
         if not info:
-            rows[mod] = dict(state="blocked", diagnosis="source-unavailable")
+            rows[mod] = dict(old, state="blocked", diagnosis="source-unavailable")
         elif mod not in changes:
             rows[mod] = dict(info, state="current")
         elif old.get("revision") != info["revision"] or old.get("version") != info["version"]:
@@ -339,15 +493,8 @@ def watch(home, state):
     rows = read(state / "promotions.json")
     attempt, pending = state / "attempt.json", state / "pending.json"
     previous = read(attempt)
-    # The watch lock proves that a saved in-flight attempt has lost its owner.
-    # Recover an outstanding push separately, but never starve another mod by
-    # picking the same interrupted request first on every scheduled run.
-    if "started" in previous:
-        for mod, row in rows.items():
-            if row["state"] == "verifying" and mod in previous["request"]["updates"]:
-                row.update(state="blocked", diagnosis="needs-review", retryAfter=time.time() + 3600)
-        report(state, rows)
-    tried = set()
+    interrupted = "started" in previous
+    tried, prepared, splits = set(), set(), []
     outcome = None
     while True:
         if (home / "Pause.txt").exists():
@@ -358,10 +505,15 @@ def watch(home, state):
             return dict(state="paused")
         current, versions = heads()
         queued = read(pending)
-        # A push without its receipt (including old batch attempts) must recover
-        # the exact outstanding pins before extending the published pack.
         base = queued.get("base") or previous.get("request", {}).get("base") or current
-        changes, outstanding = pending_updates(base, current, versions, queued)
+        changes, outstanding = pending_updates(base, current, versions, queued, previous)
+        if interrupted:
+            # Recover a completed push immediately. Only orphaned, unpublished work backs off.
+            for mod, row in rows.items():
+                if (row["state"] == "verifying" and mod in previous["request"]["updates"]
+                        and mod not in outstanding):
+                    row.update(state="blocked", diagnosis="needs-review", retryAfter=time.time() + 3600)
+            interrupted = False
         observe(state, rows, versions, changes)
         if not changes and not queued:
             if previous:
@@ -373,14 +525,16 @@ def watch(home, state):
         if queued:
             if current == queued["revision"]:
                 try:
-                    outcome = install(home, state, current)
+                    with state_lock(state / "handoff.lock"):
+                        require(read(pending) == queued, "Pending release changed")
+                        outcome = install(home, state, current)
                 except Exception:
                     for mod in queued["changes"]:
                         rows[mod].update(state="blocked", diagnosis="delivery-failed")
                     report(state, rows)
                     raise
                 for mod in queued["changes"]:
-                    rows[mod] = dict(versions.get(mod, changes[mod]), state=outcome["state"])
+                    rows[mod] = dict(changes[mod], state=outcome["state"])
                     if outcome["state"] == "waiting":
                         rows[mod]["diagnosis"] = "profile-busy"
                 report(state, rows)
@@ -391,31 +545,72 @@ def watch(home, state):
                         return outcome
                     continue
             else:
-                # Recheck a superseded release without losing its installation base.
-                previous = dict(request=dict(base=base, updates=changes), count=0, retryAfter=0)
-                write(attempt, previous)
-                os.replace(pending, state / "superseded.json")
+                # Retain the old approval and exact historical sources for a cumulative recovery.
+                previous = dict(request=dict(base=base, updates={m: changes[m] for m in outstanding}))
+                with state_lock(state / "handoff.lock"):
+                    require(read(pending) == queued, "Pending release changed")
+                    write(attempt, previous)
+                    os.replace(pending, state / "superseded.json")
                 queued = {}
-        # An approved prefix can be extended while the profile is busy. Verify
-        # only one new pin per attempt. Each failure owns its own backoff.
+
         prefix = set(queued.get("changes", {}))
         recovery = outstanding - prefix
         candidates = recovery or (set(changes) - prefix)
-        available = [m for m in delivery.IDS if m in candidates and m not in tried
-                     and rows[m].get("retryAfter", 0) <= time.time()]
-        if not available or (recovery and len(available) != len(recovery)):
+        available = {m: changes[m] for m in delivery.IDS if m in candidates
+                     and rows[m].get("retryAfter", 0) <= time.time()}
+        if recovery:
+            # A pushed pack is indivisible. Never retry it in the same pass or re-version it.
+            if set(available) != recovery or recovery & tried:
+                return outcome or dict(state="retry scheduled", retryAfter=max(
+                    rows[m].get("retryAfter", 0) for m in recovery))
+            selected, _, missing = inspect_builds(available)
+            if set(selected) != recovery:
+                selected = {}
+        elif splits:
+            group = splits.pop(0)
+            # Revalidate each smaller group after a sibling succeeds. Do not substitute newer work.
+            subset = {m: item for m, item in group.items() if m in available
+                      and available[m]["revision"] == item["revision"]}
+            selected, _, missing = inspect_builds(subset)
+            if not selected:
+                continue
+        else:
+            available = {m: item for m, item in available.items() if m not in tried}
+            hints = publishing(state, prefix | tried, versions, delivery.pins(json.loads(manifest(base))), rows)
+            selected, missing = collect(state, rows, available, hints)
+        if (home / "Pause.txt").exists():
+            continue
+        if not selected:
+            # Never delay ready pins to start a missing build. Only one scoped preparation per pass.
+            todo = {m: item for m, item in missing.items() if m not in prepared}
+            if todo:
+                prepared.update(todo)
+                try:
+                    receipts.prepare(todo)
+                except INPUT_ERRORS:
+                    pass
+                continue
+            for mod in available:
+                rows[mod].update(state="blocked", diagnosis="needs-review")
+            report(state, rows)
             if outcome:
                 return outcome
             retry = [rows[m]["retryAfter"] for m in candidates if rows[m].get("retryAfter")]
-            return dict(state="retry scheduled", retryAfter=(max if recovery else min)(retry))
-        selected = recovery or {available[0]}
+            return dict(state="retry scheduled", retryAfter=min(retry)) if retry else dict(state="blocked")
+
         tried.update(selected)
-        request = dict(base=base, updates={m: changes[m] for m in changes if m in prefix | selected})
-        started = time.time()
-        active = dict(request=request, currentRiverside=current, started=started)
-        write(attempt, active)
-        for mod in selected:
-            rows[mod] = dict(versions[mod], state="verifying", count=rows[mod].get("count", 0) + 1)
+        updates = {m: changes[m] for m in prefix}
+        updates.update(selected)
+        version = release(current) if recovery else private_version(home, current)
+        request = dict(base=base, updates=updates, privateVersion=version)
+        active = dict(request=request, currentRiverside=current, started=time.time(), selected=sorted(selected))
+        with state_lock(state / "handoff.lock"):
+            require(read(pending) == queued, "Pending release changed")
+            write(attempt, active)
+        for mod, item in selected.items():
+            old = rows.get(mod, {})
+            count = old.get("count", 0) if old.get("revision") == item["revision"] else 0
+            rows[mod] = dict(item, state="verifying", count=count + 1)
         report(state, rows)
         write(state / "status.json", dict(state="verifying", **active))
         previous = active
@@ -424,13 +619,29 @@ def watch(home, state):
             approved = read(pending)
             require(approved and approved != queued, "No verified candidate. See agent-result.txt")
         except Exception as exc:
-            failed_attempt(state, rows, selected, active, exc)
-            # Never start another promotion on top of a push with no approval.
-            # Re-read GitHub even on failure. A failed, unpublished change does
-            # not reserve the base or stop another eligible mod in this pass.
-            if not recovery and heads()[0] == current:
-                attempt.unlink(missing_ok=True)
-                previous = {}
+            if read(pending) != queued:
+                continue  # The handoff committed before the agent exited.
+            if recovery:
+                failed_attempt(state, rows, selected, active, exc)
+                return dict(state="blocked", mods=sorted(selected), error=str(exc))
+            if heads()[0] != current:
+                # The next run must recover this push, even if an upstream tip advances first.
+                return dict(state="blocked", mods=sorted(selected), error=str(exc))
+            # Only unpublished candidates can be divided. A matching baseline failure
+            # applies to the whole group. Charge backoff once, at the failing leaf.
+            evidence = read(state / "comparison.json")
+            baseline = evidence.get("attempt") == active and evidence.get("diagnosis") == "baseline-match"
+            if len(selected) > 1 and not baseline:
+                members = list(selected.items())
+                middle = len(members) // 2
+                splits[:0] = [dict(members[:middle]), dict(members[middle:])]
+                for mod in selected:
+                    rows[mod].update(state="queued", count=rows[mod]["count"] - 1)
+                report(state, rows)
+            else:
+                failed_attempt(state, rows, selected, active, exc)
+            attempt.unlink(missing_ok=True)
+            previous = {}
             outcome = dict(state="blocked", mods=sorted(selected), error=str(exc))
 
 
@@ -456,10 +667,7 @@ def main():
         with pinned_tools(revision):
             print(json.dumps(enqueue(home, state, base, revision, Path(trial)), indent=2))
         return
-    import msvcrt
-    with (state / "watch.lock").open("a+b") as lock:
-        lock.seek(0)
-        msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+    with state_lock(state / "watch.lock"):
         try:
             result = watch(home, state)
         except Exception as exc:

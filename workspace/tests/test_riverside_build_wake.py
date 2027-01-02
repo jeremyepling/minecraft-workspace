@@ -64,6 +64,21 @@ class RiversideBuildWakeTests(unittest.TestCase):
         wake.wait_for_publication(self.checkout, self.remote, self.revision, self.home)
         self.start_task.assert_not_called()
 
+    def test_publication_hint_precedes_wake_and_expires_with_helper(self):
+        self.git.return_value = self.revision + '\t' + wake.MAIN
+        def on_wake():
+            signals = list((self.home / "gameplay-updates/publishing").glob("*/published"))
+            self.assertEqual(len(signals), 1)
+            self.assertTrue(signals[0].parent.name.startswith("builders-workshop." + self.revision + "."))
+            return 0
+        self.start_task.side_effect = on_wake
+        with patch.object(wake, "built_main", return_value=self.remote), \
+                patch.dict(wake.os.environ, LOCALAPPDATA=str(self.root)), \
+                patch.object(wake.sys, "argv", ["wake", str(self.checkout), "builders-workshop", self.revision]):
+            wake.main()
+        self.start_task.assert_called_once()
+        self.assertFalse(list((self.home / "gameplay-updates/publishing").iterdir()))
+
     def test_paused_watcher_avoids_even_querying_publication(self):
         (self.home / 'Pause.txt').touch()
         wake.wait_for_publication(self.checkout, self.remote, self.revision, self.home)
