@@ -201,10 +201,22 @@ def feature_history(con):
         yield event
 
 
-def track(mod, branch, *, clear_tasks=False, resolved=False, thread=None, expected_event=None, **fields):
+def notify(kind, **data):
+    if (DATA / "coordinator/enabled").is_file():
+        try:
+            import workbench_notify
+            workbench_notify.emit(kind, **data)
+        except Exception as exc:
+            print("Could not record notification:", type(exc).__name__, file=sys.stderr)
+
+
+def track(mod, branch, *, clear_tasks=False, resolved=False, thread=None, expected_event=None,
+          defer_notice=False, **fields):
     entry = _track(mod, branch, clear_tasks=clear_tasks, resolved=resolved, thread=thread,
                    expected_event=expected_event, **fields)
     # The feature transaction is authoritative. Never roll it back or retry it for a sidecar.
+    if not defer_notice and (entry.get("stage") == "done" or planning.needs_input(entry)):
+        notify("feature", feature=entry)
     if (DATA / "context" / "enabled.json").is_file():
         import workbench_context
         workbench_context.checkpoint(mod, branch)

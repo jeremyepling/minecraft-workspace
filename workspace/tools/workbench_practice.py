@@ -181,7 +181,8 @@ def prepare(job, *, ask=None, exercise=None, archive=None, runtime=None, require
         # Invitations belong to the enrollment. Never manufacture a request while preparing a world.
         if required:
             if (previous["stage"], previous.get("ask"), previous.get("tip")) != ("review", ask, revision):
-                previous = wb.track(mod, branch, stage="review", ask=ask, tip=revision, expected_event=previous["id"])
+                previous = wb.track(mod, branch, stage="review", ask=ask, tip=revision, expected_event=previous["id"],
+                                    defer_notice=True)
         row.update(feature=previous["id"], goal=ask, intent="required" if required else "optional")
     visit(row, archive=archive)
     return enroll(row, replacing=replacing and replacing["id"])
@@ -203,6 +204,7 @@ def handoff(source, ask, archive=None, runtime=None, exercise=None, *, required=
         if not busy(error):
             block_review(row, error)
         raise
+    wb.notify("playtest", review=row)
     return uri, world
 
 

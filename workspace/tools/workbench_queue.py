@@ -679,7 +679,11 @@ def run(recover_only=False, *, build=None, selected=None, pinned=False):
                 break
             time.sleep(0.3)
         with wb.database(readonly=True) as con:
-            return {k: lookup(con, k)["state"] for k in (only or sorted(watched))}
+            results = {k: lookup(con, k)["state"] for k in (only or sorted(watched))}
+        for key, state in results.items():
+            if state == "FAIL":
+                wb.notify("failure", job=key)
+        return results
 
 
 def main(argv):

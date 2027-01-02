@@ -298,10 +298,20 @@ def agent(state, request):
 
 def report(state, rows):
     path = state / "promotions.json"
-    if read(path) == rows:
+    prior = read(path)
+    if prior == rows:
         return
     write(path, rows)
     if __name__ == "__main__":
+        if (WORKSPACE / ".workbench/coordinator/enabled").exists():
+            try:
+                sys.path.insert(0, str(WORKSPACE / "tools"))
+                import workbench_notify
+                workbench_notify.promotions(prior, rows, state)
+            except Exception as exc:
+                print("Riverside notification unavailable:", type(exc).__name__, file=sys.stderr)
+            finally:
+                sys.path.pop(0)
         # Dashboard refresh is advisory and must never hold up the installer.
         try:
             subprocess.Popen([sys.executable, "-B", "tools/workbench.py", "refresh"], cwd=WORKSPACE,

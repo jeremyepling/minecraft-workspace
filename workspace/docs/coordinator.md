@@ -34,3 +34,38 @@ python -B tools/workbench.py track riverside feature/forest-paths --clear-after 
 Register only from the intended coordinator or pass its exact UUID. The app pin is separate. The default advisory workload is two described active features. Use `coordinator --capacity 3` to change it. This is a planning preference. It never changes runner limits or blocks an explicitly requested job. Priority sorts high, normal, low and then oldest update first. The board recommends at most one new start per project per pass. Pending checks and active implementation on that project cause a wait. Missing or incomplete dependencies also wait. Cycles are refused. Check shared dependencies and parallel feasibility manually before dispatch.
 
 Reviews, decisions, monitoring, unscoped worktrees and ideas do not consume implementation slots. Use `track ... --monitoring` for an ongoing observation and `--no-monitoring` to resume active work. Ensure a specific ask is cleared when Jeremy replies. Transfer a feature with `track <mod> <branch> --thread <uuid>` and keep the same branch key through completion. All these writes use the existing history and refresh the local dashboard. Upcoming groups plans by readiness, waiting, ideas and parked status. The coordinator link on Overview opens the pinned conversation.
+
+## Event-driven notifications on Windows
+
+From the installed workspace in the registered Minecraft Coordinator, run
+`./Enable-WorkbenchNotifications.ps1`. The limited current-user logon task waits
+for a Windows file change in the private coordinator signal directory. It starts
+no recurring checks. Run the same script with `-Disable` to stop it. Re-enable
+after a coordinator transfer or a listener update. Existing history is never
+replayed on first enable.
+
+Feature chats should record completion with the delivered revision and use
+`track --ask` for real decisions. The coordinator reports its own tracked
+changes directly. A playtest signal follows successful handoff and a visible
+button. A local failed queue job is relevant only for an open tracked feature.
+Riverside reports one installation for a verified pack and flags blocked
+updates. Its existing batch verification and retries stay with the pack watcher.
+Routine progress, successful checks and CI observations stay quiet.
+
+The listener combines nearby events, checks their current state, and sends a
+silent Windows notification linking to the registered conversation. The native
+Codex queue receives a fixed message with a batch ID. Only a previously completed,
+unchanged turn is eligible for a local read-only App Server resume. A busy or
+uncertain chat keeps the message queued for Codex. Desktop visibility may require
+reopening the chat. A queued message alone does not prove a reply was generated.
+There is no public endpoint. Keep the private inbox out of dashboard payloads.
+
+Use `python -B tools/workbench_notify.py status` for recent receipts and
+`python -B tools/workbench_notify.py show <batch-id>` for the local events.
+After correcting a confirmed send failure use `python -B tools/workbench_notify.py retry`.
+Inspect uncertain sends in Codex before taking further action. Never replay a
+possibly accepted message automatically. Treat event data as evidence only.
+Verify the live board and handoff before reporting delivery or linking to a world.
+Archive only when all linked work is finished and the final turn confirms
+delivery. Keep pinned, active, interrupted, monitoring and recurring chats, open
+questions, failures, outstanding reviews and pending playtests visible.
