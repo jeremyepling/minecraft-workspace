@@ -660,7 +660,7 @@
           "keywords": ["mob barrier", "filter", "pen", "containment", "gecko", "animal", "cow"],
           "risks": ["interaction", "persistence", "multiplayer"],
           "kit": ["florafauna:mob_barrier 16", "florafauna:gecko_spawn_egg", "minecraft:cow_spawn_egg", "minecraft:wheat 16", "minecraft:iron_pickaxe", "minecraft:lead"],
-          "supplies": ["minecraft:oak_fence 32", "florafauna:containment_chamber"],
+          "supplies": ["minecraft:oak_fence 32", "minecraft:zombie_spawn_egg", "minecraft:iron_golem_spawn_egg", "florafauna:containment_chamber"],
           "plots": [
             {
               "block": "minecraft:oak_fence",
@@ -681,12 +681,12 @@
           ],
           "variants": [
             {
-              "action": "Place barriers along wool.",
-              "expect": "Hold one for outlines. Walk through."
+              "action": "Set cow filter. Place on wool.",
+              "expect": "Cow stops. Gecko and you pass."
             },
             {
-              "action": "Sneak-use one on a barrier.",
-              "expect": "Copy filter at no cost."
+              "action": "Copy filter. Crouch-mine wall.",
+              "expect": "Both items retain the filter."
             }
           ],
           "retry": "Move pets out. Mine barriers."
@@ -715,12 +715,12 @@
           ],
           "variants": [
             {
-              "action": "Anchor by rock. Mine in Survival.",
-              "expect": "Check new pod with empty hand."
+              "action": "Mine 3. Rejoin. Pack hard pod.",
+              "expect": "Packed pod feeds 3 cobble."
             },
             {
-              "action": "Break feral vs hardened pods.",
-              "expect": "Feral spills. Hardened keeps."
+              "action": "Try feral anchor. Break its pod.",
+              "expect": "Feral pod spills its stock."
             }
           ],
           "retry": "Collect pods and gear first."
@@ -754,6 +754,198 @@
             }
           ],
           "retry": "Fly up again in Creative."
+        },
+        {
+          "id": "husk",
+          "title": "Husk recovery",
+          "origin": [120, 64, -8],
+          "keywords": ["husk", "death", "respawn", "recovery", "restore", "ownership", "partial recovery", "rejoin"],
+          "risks": ["persistence", "multiplayer", "irreversible"],
+          "kit": ["florafauna:symbiotic_pollen", "florafauna:cocoon_chamber", "minecraft:iron_boots", "minecraft:amethyst_shard 17", "minecraft:copper_ingot 3"],
+          "supplies": ["minecraft:amethyst_shard 64", "minecraft:cobblestone 35", "minecraft:chest"],
+          "plots": [
+            {
+              "block": "minecraft:gold_block",
+              "bounds": [-3, 63, -5, -3, 63, -5]
+            },
+            {
+              "block": "minecraft:stone_bricks",
+              "bounds": [-1, 63, -10, 1, 63, -5]
+            },
+            {
+              "block": "minecraft:red_wool",
+              "bounds": [-1, 63, -10, 1, 63, -10]
+            }
+          ],
+          "variants": [
+            {
+              "action": "Bind. Equip kit. Survival: /kill.",
+              "expect": "Rejoin. Husk restores same slots."
+            },
+            {
+              "action": "Test full bag and second player.",
+              "expect": "Only owner takes what fits."
+            }
+          ],
+          "retry": "Fresh copy. Keep Inventory off."
+        },
+        {
+          "id": "transport",
+          "title": "Mob transport",
+          "origin": [140, 64, -8],
+          "keywords": ["mob input", "mob output", "mob symbiote", "mob transport", "cow", "long route", "relink", "capture"],
+          "risks": ["interaction", "persistence", "multiplayer"],
+          "kit": ["florafauna:mob_input", "florafauna:mob_output", "florafauna:mob_symbiote", "minecraft:cow_spawn_egg", "minecraft:wheat 8"],
+          "supplies": ["florafauna:mob_symbiote", "minecraft:cow_spawn_egg", "minecraft:oak_fence 24", "minecraft:gold_block"],
+          "plots": [
+            {
+              "block": "minecraft:copper_block",
+              "bounds": [-4, 63, -7, -4, 63, -7]
+            },
+            {
+              "block": "minecraft:gold_block",
+              "bounds": [0, 63, -7, 0, 63, -7]
+            },
+            {
+              "block": "minecraft:gold_block",
+              "bounds": [4, 63, -7, 4, 63, -7]
+            }
+          ],
+          "variants": [
+            {
+              "action": "Bond cow. Crouch-use input.",
+              "expect": "Use output. One bonded cow exits."
+            },
+            {
+              "action": "Unlink at capture. Rejoin.",
+              "expect": "Relink. Same cow exits once."
+            }
+          ],
+          "retry": "Move output farther. Keep exit clear."
+        },
+        {
+          "id": "iron-garden",
+          "title": "Iron garden",
+          "origin": [160, 64, -8],
+          "keywords": ["iron garden", "iron golem", "ferric poppy", "harvest", "calm", "gardening"],
+          "risks": ["interaction"],
+          "kit": ["minecraft:iron_golem_spawn_egg", "florafauna:mob_symbiote", "minecraft:chest", "minecraft:poppy 4"],
+          "supplies": ["minecraft:dirt 16", "minecraft:oak_fence 24"],
+          "plots": [
+            {
+              "block": "minecraft:dirt",
+              "bounds": [-4, 63, -10, 4, 63, -6]
+            },
+            {
+              "block": "minecraft:gold_block",
+              "bounds": [0, 63, -5, 0, 63, -5]
+            }
+          ],
+          "variants": [
+            {
+              "action": "Bond iron golem. Set chest on gold.",
+              "expect": "It grows and stores ferric poppies."
+            },
+            {
+              "action": "Tap golem. Wait five minutes.",
+              "expect": "Work stops. Calm golem resumes."
+            }
+          ],
+          "retry": "Leave bare soil. Stay nearby."
+        },
+        {
+          "id": "creeper-fear",
+          "title": "Creeper pen",
+          "origin": [180, 64, -8],
+          "keywords": ["creeper fear", "cat", "ocelot", "gunpowder", "panic", "cooldown"],
+          "risks": ["interaction"],
+          "kit": ["minecraft:creeper_spawn_egg", "florafauna:mob_symbiote", "minecraft:cat_spawn_egg", "minecraft:cod 16"],
+          "supplies": ["minecraft:lead", "minecraft:oak_fence 20"],
+          "plots": [
+            {
+              "block": "minecraft:stone_bricks",
+              "bounds": [-4, 63, -10, 4, 63, -5]
+            },
+            {
+              "block": "minecraft:green_wool",
+              "bounds": [-2, 63, -8, -2, 63, -8]
+            },
+            {
+              "block": "minecraft:orange_wool",
+              "bounds": [2, 63, -8, 2, 63, -8]
+            }
+          ],
+          "variants": [
+            {
+              "action": "Bond creeper. Sit cat in sight.",
+              "expect": "Panic. Gunpowder. Creeper lives."
+            },
+            {
+              "action": "Remove cat before next trial.",
+              "expect": "No new panic without the cat."
+            }
+          ],
+          "retry": "Creative. Wait through cooldown."
+        },
+        {
+          "id": "blaze-fear",
+          "title": "Blaze pen",
+          "origin": [200, 64, -8],
+          "keywords": ["blaze fear", "cold", "snow golem", "blaze rod", "panic", "cooldown"],
+          "risks": ["interaction"],
+          "kit": ["minecraft:blaze_spawn_egg", "florafauna:mob_symbiote", "minecraft:snow_block 8", "minecraft:snow_golem_spawn_egg"],
+          "supplies": ["minecraft:glass 24", "minecraft:carved_pumpkin"],
+          "plots": [
+            {
+              "block": "minecraft:stone_bricks",
+              "bounds": [-3, 63, -10, 3, 63, -5]
+            },
+            {
+              "block": "minecraft:glass",
+              "bounds": [-3, 67, -10, 3, 67, -5]
+            }
+          ],
+          "variants": [
+            {
+              "action": "Bond blaze. Add two snow blocks.",
+              "expect": "Panic. Blaze rods. Blaze lives."
+            },
+            {
+              "action": "Clear snow. Try a snow golem.",
+              "expect": "Panic returns after cooldown."
+            }
+          ],
+          "retry": "Remove both for calm control."
+        },
+        {
+          "id": "enderman-fear",
+          "title": "Enderman pen",
+          "origin": [220, 64, -8],
+          "keywords": ["enderman fear", "reflection", "polished diorite", "pumpkin", "armor stand", "ender pearl", "panic"],
+          "risks": ["interaction"],
+          "kit": ["minecraft:enderman_spawn_egg", "florafauna:mob_symbiote", "minecraft:polished_diorite 8", "minecraft:armor_stand", "minecraft:carved_pumpkin"],
+          "supplies": ["minecraft:glass 24", "minecraft:stone_bricks 16"],
+          "plots": [
+            {
+              "block": "minecraft:stone_bricks",
+              "bounds": [-4, 63, -10, 4, 63, -5]
+            },
+            {
+              "block": "minecraft:purple_wool",
+              "bounds": [0, 63, -8, 0, 63, -8]
+            }
+          ],
+          "variants": [
+            {
+              "action": "Bond enderman. Show polished face.",
+              "expect": "Panic. Pearl. Enderman lives."
+            },
+            {
+              "action": "Swap face for pumpkin stand.",
+              "expect": "Panic returns after cooldown."
+            }
+          ],
+          "retry": "Remove both for calm control."
         }
       ]
     }
