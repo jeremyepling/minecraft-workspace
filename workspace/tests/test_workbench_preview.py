@@ -66,8 +66,52 @@ class PreviewTest(unittest.TestCase):
                                              outcome="PASS", counts={preview.TARGET: 1}))
 
     def comparison(self, local=True):
-        jar = graph.installed(self.profile, preview=True)[0]["hammer"]
-        return preview.compare(self.home, self.project, jar, self.evidence, local=local)
+        jar = graph.installed(self.profile)[0]["hammer"]
+        return preview.compare_profiles(self.home, self.project, {"preview": jar}, self.evidence, local=local)["preview"]
+
+    def test_riverside_and_preview_share_live_tips_but_have_independent_identity(self):
+        other = self.root / "profiles/registered-pack"
+        (other / "mods").mkdir(parents=True)
+        jar = other / "mods/misleading-name.jar"
+        earlier = self.build(jar, "B")
+        self.receipt("main", self.rev, self.digest)
+        self.receipt("feature/previous", "e"*40, earlier, queued=True)
+        data = dict(self.evidence, revisions={"hammer": self.rev})
+        env = dict(os.environ, PLAYTEST_PROFILES_DIR=str(self.profile.parent), LOCALAPPDATA=str(self.root))
+        self.enterContext(patch.object(os, "environ", env))
+        self.enterContext(patch.object(graph, "riverside_profile", return_value=other))
+        self.enterContext(patch.object(graph, "development", return_value={}))
+
+        def snapshot(local=True):
+            with patch.object(preview, "heads", wraps=preview.heads) as heads:
+                result = graph.network(data, self.home, local=local)["nodes"][0]["promotion"]
+                self.assertEqual(heads.call_count, 1)
+            return result
+
+        p = snapshot()
+        self.assertEqual(p["preview"], p["riverside"])
+        self.assertEqual(p["comparison"]["state"], "match")
+        pack = p["riversideComparison"]
+        self.assertEqual((pack["state"], pack["sha512"]), ("different", earlier))
+        self.assertEqual(pack["matches"][0]["branch"], "feature/previous")
+        hosted = snapshot(False)
+        self.assertEqual(hosted["riversideComparison"], dict(
+            state="different", main=dict(version="1.2.3", revision=self.rev)))
+        for private in (self.digest, earlier, "feature/previous", "registered-pack"):
+            self.assertNotIn(private, str(hosted))
+
+        stat = jar.stat()
+        jar.write_bytes(self.jar.read_bytes())
+        os.utime(jar, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+        self.assertEqual(snapshot()["riversideComparison"]["state"], "match")
+        (other / "mods/duplicate.jar").write_bytes(self.jar.read_bytes())
+        self.assertEqual(snapshot()["riversideComparison"]["state"], "duplicate")
+        jar.unlink()
+        self.assertEqual(snapshot()["riversideComparison"]["state"], "match")
+        self.commit(self.main)
+        self.assertEqual(snapshot()["riversideComparison"]["state"], "unbuilt")
+        (other / "install-journal.json").touch()
+        self.assertEqual(snapshot()["riversideComparison"]["state"], "unavailable")
 
     def test_renamed_same_version_changed_bytes_disabled_duplicate_and_journal(self):
         self.receipt("main", self.rev, self.digest)
@@ -80,7 +124,7 @@ class PreviewTest(unittest.TestCase):
         self.build(self.jar.with_name("copy.jar"), "A")
         self.assertEqual(self.comparison()["state"], "duplicate")
         (self.profile / "install-journal.json").touch()
-        self.assertEqual(graph.installed(self.profile, preview=True), ({}, 0))
+        self.assertEqual(graph.installed(self.profile), ({}, 0))
 
     def test_earlier_feature_match_survives_tip_change_without_claiming_current(self):
         branch, folder = "feature/private", self.root / "hammer/work"
@@ -118,7 +162,8 @@ class PreviewTest(unittest.TestCase):
         tip = self.commit(self.main)
         data = dict(self.evidence, revisions={"hammer": self.rev},
                     isolatedReviews={"secret": {"branch": "feature/private"}})
-        with patch.dict(os.environ, PLAYTEST_PROFILES_DIR=str(self.profile.parent)), \
+        env = dict(os.environ, PLAYTEST_PROFILES_DIR=str(self.profile.parent))
+        with patch.object(os, "environ", env), \
                 patch.object(graph, "development", return_value={}):
             node = graph.network(data, self.home)["nodes"][0]
         self.assertEqual(node["revision"], tip)

@@ -1,4 +1,4 @@
-"""Compare installed preview bytes with clean, revision-bound builds on this PC."""
+"""Compare installed profile bytes with clean, revision-bound builds on this PC."""
 import json
 from pathlib import Path
 import re
@@ -85,20 +85,25 @@ def receipts(home, project, evidence):
             continue
 
 
-def compare(home, project, installed, evidence, *, local):
-    branches = heads(home.parent.parent / project["checkout"], local)
-    main = branches.pop("main", dict(state="unknown"))
-    checksum = installed.get("sha512")
-    builds, matches = {}, {}
+def compare_profiles(home, project, profiles, evidence, *, local):
+    """Resolve both installations against one observation of Git and the same build receipts."""
+    tips = heads(home.parent.parent / project["checkout"], local)
+    builds, sources = {}, {}
     for item, digest, source in receipts(home, project, evidence):
         rev, name = item.get("revision"), item.get("branch")
         if not (isinstance(rev, str) and REV.fullmatch(rev) and isinstance(digest, str)
                 and DIGEST.fullmatch(digest) and isinstance(name, str)):
             continue
         builds.setdefault(rev, set()).add(digest)
-        if checksum == digest:
-            matches.setdefault((name, rev), source)
+        if local:
+            sources.setdefault(digest, {}).setdefault((name, rev), source)
+    return {key: comparison(jar, tips, builds, sources, local=local) for key, jar in profiles.items()}
 
+
+def comparison(installed, tips, builds, sources, *, local):
+    branches = {name: dict(tip) for name, tip in tips.items()}
+    main = branches.pop("main", dict(state="unknown"))
+    checksum = installed.get("sha512")
     for row in [main, *branches.values()]:
         hashes = builds.get(row.get("revision"), set())
         if row["state"] == "unbuilt" and hashes:
@@ -116,6 +121,7 @@ def compare(home, project, installed, evidence, *, local):
     if main.get("state") == "dirty":
         result["main"]["dirty"] = True
     if local:
+        matches = sources.get(checksum, {})
         result.update(main=main, sha512=checksum, branches=list(branches.values()),
                       matches=[dict(branch=name, revision=rev, source=source) for (name, rev), source in matches.items()])
     return result

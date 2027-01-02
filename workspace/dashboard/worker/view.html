@@ -151,10 +151,11 @@ select:hover{background:var(--hover)}
 /* Promotion comparison */
 .promotion{display:grid;grid-template-columns:145px minmax(0,1fr);gap:5px 16px;align-items:start;padding:11px var(--inset);font-size:13px}
 .promotion-title{display:flex;align-items:center;gap:10px}
-.promotion dl{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr) minmax(0,1fr);gap:12px;margin:0}
+.promotion dl{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,1.6fr) minmax(0,.7fr);gap:12px;margin:0}
 .promotion dt{font-size:12px;color:var(--muted);margin-bottom:6px}
 .promotion dd{display:flex;align-items:baseline;gap:2px 10px;flex-wrap:wrap;margin:0;overflow-wrap:anywhere}
 .promotion dd span{min-width:0}
+.promotion dd:has(.preview-answer){flex-direction:column}
 .promotion .preview-answer{padding:0;text-align:inherit;font-weight:600;font-size:13px;overflow-wrap:anywhere}
 .preview-answer.past::before{content:"At last update";font-weight:400;color:var(--muted)}
 .preview-answer.past{flex-wrap:wrap;gap:4px}
@@ -265,6 +266,7 @@ main>footer{flex-wrap:wrap;padding:20px var(--inset);gap:4px;color:var(--muted);
  .promotion dl{grid-template-columns:1fr;gap:3px;margin-left:var(--indent)}
  .promotion dt{flex:none;margin:0}
  .promotion dd{text-align:right;justify-content:flex-end}
+ .promotion dd:has(.preview-answer){align-items:flex-end}
  #board>.line{gap:4px 8px}
  #board>.line .sub{order:1;flex-basis:100%}
 }

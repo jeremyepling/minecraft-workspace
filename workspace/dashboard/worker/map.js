@@ -27,21 +27,24 @@ function markComparisonAge(){
  }
 }
 setInterval(markComparisonAge,60000);
-const previewLabels={
+const comparisonLabels={
  match:'Matches main',different:'Differs from main',multiple:'Multiple main builds',
  dirty:'Main has local edits',unbuilt:'No verified main build',unknown:'Main unverified',
  unavailable:'Profile unavailable',missing:'No enabled JAR',duplicate:'Duplicate JARs'
 };
 const buildLabel=b=>[b?.version,b?.revision?.slice(0,8)].filter(Boolean).join(' · ')||'Unavailable';
-const branchStates={match:'Matches Integration Preview',different:'Differs from Integration Preview',multiple:'Multiple builds',
+const branchStates={match:'Matches',different:'Differs',multiple:'Multiple builds',
  dirty:'Local edits',unbuilt:'No verified build',unknown:'Unverified'};
-function previewFacts(p){
- const c=p.comparison||{}, main=c.main, branches=c.branches||[], matches=c.matches||[];
- const answer=previewLabels[c.state]||'Comparison unavailable';
+function profileFacts(label,version,c={}){
+ const {main,branches=[],matches=[]}=c;
+ const answer=comparisonLabels[c.state]||'Comparison unavailable';
  const revisions=[...new Set(matches.map(m=>m.revision))];
- const preview=[p.preview,revisions.length===1?revisions[0].slice(0,8):
+ const installed=[version,revisions.length===1?revisions[0].slice(0,8):
    revisions.length?revisions.length+' matching revisions':null].filter(Boolean).join(' · ');
- const notes=[], reviews=[];
+ const notes=[], evidence=[];
+ if(c.sha512) evidence.push([label+' SHA-512',c.sha512]);
+ else if(c.state==='match'||c.state==='different')
+   evidence.push([label+' SHA-512',c.state==='match'?'Identical to main':'Different from main']);
  for(const b of branches){
    if(b.state==='match') notes.push('Matches '+b.branch+' · '+buildLabel(b));
    for(const m of matches.filter(m=>m.branch===b.branch && m.revision!==b.revision)){
@@ -54,24 +57,30 @@ function previewFacts(p){
    if(m.branch!=='main' && !branches.some(b=>b.branch===m.branch) && m.revision!==main?.revision)
      notes.push('Recorded match · '+m.branch+' · '+m.revision.slice(0,8));
  }
- for(const r of c.reviews||[]){
+ for(const b of branches) evidence.push([label+' · '+b.branch,[buildLabel(b),branchStates[b.state],...(b.hashes||[]).map(h=>h.slice(0,12))].join(' · ')]);
+ for(const m of matches) evidence.push([label+' match',m.branch+' · '+m.revision.slice(0,12)+' · '+m.source]);
+ return {label,answer,installed,notes,evidence,state:c.state};
+}
+function promotionFacts(p){
+ const preview=profileFacts('Integration Preview',p.preview,p.comparison);
+ const pack=profileFacts('Riverside',p.riverside,p.riversideComparison);
+ const main=p.comparison?.main||p.riversideComparison?.main;
+ const mainRow=main?['Local main',buildLabel(main)]:['Published main',buildLabel(p.development)];
+ const notes=[], evidence=[mainRow];
+ if(main?.revision && p.development?.revision && main.revision!==p.development.revision)
+   evidence.push(['Published main',buildLabel(p.development)]);
+ if(main?.hashes) evidence.push(['Main SHA-512',main.hashes.join(' · ')]);
+ for(const profile of [preview,pack]){
+   for(const note of profile.notes) notes.push(profile.label+' · '+note);
+   evidence.push(...profile.evidence);
+ }
+ for(const r of p.comparison?.reviews||[]){
    const state=r.state==='match'?'Matches '+r.branch:r.state==='stale'?'Outdated':r.state==='different'?'Different build':'Unverified';
    const detail=state+' · '+buildLabel(r);
    notes.push('Feature Playtest · '+detail);
-   reviews.push(['Feature Playtest',detail+(r.sha512?' · SHA-512 '+r.sha512.slice(0,12):'')]);
+   evidence.push(['Feature Playtest',detail+(r.sha512?' · SHA-512 '+r.sha512.slice(0,12):'')]);
  }
- const mainRow=main?['Local main',buildLabel(main)]:['Published main',buildLabel(p.development)];
- const evidence=[['Installed build',preview||'Unavailable'],mainRow];
- if(!c.sha512 && c.state==='match') evidence.push(['Comparison','Identical SHA-512 for this main build']);
- if(!c.sha512 && c.state==='different') evidence.push(['Comparison','SHA-512 differs from this main build']);
- if(main?.revision && p.development?.revision && main.revision!==p.development.revision)
-   evidence.push(['Published main',buildLabel(p.development)]);
- if(c.sha512) evidence.push(['Integration Preview SHA-512',c.sha512]);
- if(main?.hashes) evidence.push(['Main SHA-512',main.hashes.join(' · ')]);
- for(const b of branches) evidence.push([b.branch,[buildLabel(b),branchStates[b.state],...(b.hashes||[]).map(h=>h.slice(0,12))].join(' · ')]);
- for(const m of matches) evidence.push(['Matching build',m.branch+' · '+m.revision.slice(0,12)+' · '+m.source]);
- evidence.push(...reviews);
- return {answer,preview,mainRow,notes,evidence};
+ return {preview,pack,mainRow,notes,evidence};
 }
 function promotionRows(q){
  const rows=[];
@@ -79,21 +88,29 @@ function promotionRows(q){
    const {mod,promotion:p}=node;
    if(!p || (project.value && ![mod,'riverside'].includes(project.value))) continue;
    const [status,tone,diagnosis]=promotionStatus(p);
-   const {answer,preview,mainRow,notes,evidence}=previewFacts(p);
-   if(q && ![labelFor(mod),status,diagnosis,answer,p.riverside,...notes,...evidence.flat()].join(' ').toLowerCase().includes(q)) continue;
+   const {preview,pack,mainRow,notes,evidence}=promotionFacts(p);
+   const terms=[preview,pack].flatMap(f=>[f.label,f.answer,f.installed]);
+   if(q && ![labelFor(mod),status,diagnosis,...terms,...notes,...evidence.flat()].join(' ').toLowerCase().includes(q)) continue;
    const card=text('article','','promotion'), title=text('div','','promotion-title');
    title.append(modIcon(mod),text('b',labelFor(mod)));
    const list=text('dl');
-   const button=text('button',answer,'preview-answer '+(p.comparison?.state==='match'?'PASS':'CHANGED'));
-   button.setAttribute('aria-label',labelFor(mod)+' Integration Preview · '+answer+' · View build evidence');
-   button.onclick=()=>showNode(node);
-   for(const [label,value,signal] of [['Integration Preview',preview,button],mainRow,['Riverside',p.riverside,badge(status,tone)]]){
+   function column(label,value,signal){
      const item=text('div'), dd=text('dd');
      if(signal) dd.append(signal);
-     if(value || !signal || label==='Riverside') dd.append(text('span',value||'Unavailable'));
+     if(value) dd.append(text('span',value));
      item.append(text('dt',label),dd);
      list.append(item);
    }
+   function comparison({label,answer,state,installed}){
+     const button=text('button',answer,'preview-answer '+(state==='match'?'PASS':'CHANGED'));
+     button.setAttribute('aria-label',labelFor(mod)+' '+label+' · '+answer+' · View build evidence');
+     button.onclick=()=>showNode(node);
+     column(label,installed,button);
+   }
+   comparison(preview);
+   column(...mainRow);
+   comparison(pack);
+   column('Promotion',null,badge(status,tone));
    card.append(title,list);
    for(const note of notes) card.append(text('p',note,'sub'));
    if(diagnosis) card.append(text('p',diagnosis,'sub'));
@@ -186,10 +203,10 @@ function showNode(n){
  if(n.promotion){
    const p=n.promotion;
    const [status,,diagnosis]=promotionStatus(p);
-   const {answer,evidence}=previewFacts(p);
-   rows.unshift(['Integration Preview · 1.21.1 NeoForge',answer],['Compared at',date(data.asOf)],...evidence);
-   rows.push(['Riverside',p.riverside||'Unavailable'],['Riverside promotion',status],
-     [p.state==='blocked'?'Blocking failure':'Promotion detail',diagnosis],['Retry after',p.retryAfter&&date(p.retryAfter*1000)]);
+   const {preview,pack,evidence}=promotionFacts(p);
+   rows.unshift(...[preview,pack].map(f=>[f.label+' · 1.21.1 NeoForge',[f.answer,f.installed].filter(Boolean).join(' · ')]),
+     ['Riverside promotion',status],[p.state==='blocked'?'Blocking failure':'Promotion detail',diagnosis],
+     ['Retry after',p.retryAfter&&date(p.retryAfter*1000)],['Compared at',date(data.asOf)],...evidence);
  }
  if(key==='minecraft-workspace'){
    rows.push(['Dashboard',deliverySignal(n)[0]],['Hosted UI',isHosted?siteBuild:n.hosted||'Unknown'],
@@ -267,7 +284,7 @@ function renderMap(list,q){
    ['Integration Preview','The shared 1.21.1 NeoForge profile should match main. Workbench compares the enabled JAR by mod ID and SHA-512 against clean builds of local main. Equal versions can have different bytes. Select a comparison in Overview to inspect the evidence.'],
    ['Feature Playtest','An isolated build for one feature. Its result is independent of Integration Preview.'],
    ['Practice Worlds','Exercises for verified main builds run in separate worlds.'],
-   ['Riverside','The watcher tracks promotion against published main. Current describes promotion status only.'],
+   ['Riverside','Riverside compares each installed JAR with the same local main build using SHA-512. Promotion tracks published versions separately. A current version can still have different bytes.'],
    ['Full build passed','The local build and unit tests passed across the recorded target matrix. A focused build covers only its selected targets.'],
    ['Project checks passed','The registered Workbench checks for that project passed locally. The checks vary by project.'],
    ['CI passed','The GitHub Actions runs Workbench observed for this commit passed. CI and local checks can report different results.'],

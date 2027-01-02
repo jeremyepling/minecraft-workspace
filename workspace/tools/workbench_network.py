@@ -74,7 +74,7 @@ def riverside_profile(launcher):
     return None
 
 
-def installed(profile, *, preview=False):
+def installed(profile):
     """Read identity and bytes together. Never reuse a checksum by name, size or timestamp."""
     if profile is None:
         return {}, 0
@@ -105,9 +105,8 @@ def installed(profile, *, preview=False):
                     key = mod.get("modId")
                     if key in matches:
                         row = dict(version=version_field(mod.get("version")))
-                        if preview:
-                            stream.seek(0)
-                            row["sha512"] = hashlib.file_digest(stream, "sha512").hexdigest()
+                        stream.seek(0)
+                        row["sha512"] = hashlib.file_digest(stream, "sha512").hexdigest()
                         matches[key].append(row)
                         latest = max(latest, before.st_mtime_ns)
                 after = path.stat()
@@ -126,7 +125,7 @@ def promotion_inputs():
     roaming = Path(os.environ.get("APPDATA", Path.home() / "AppData/Roaming")) / "ModrinthApp"
     launcher = Path(os.environ.get("MODRINTH_HOME") or roaming)
     profiles = Path(os.environ.get("PLAYTEST_PROFILES_DIR") or roaming / "profiles")
-    preview, preview_stamp = installed(profiles / f"{GAME} NeoForge", preview=True)
+    preview, preview_stamp = installed(profiles / f"{GAME} NeoForge")
     riverside, riverside_stamp = installed(riverside_profile(launcher))
     records, recorded = {}, 0
     if home := os.environ.get("LOCALAPPDATA"):
@@ -375,7 +374,7 @@ def review_comparison(comparison, data, mod, mod_id):
         try:
             with profiles.db() as con:
                 profile, _ = profiles.instance(con, row)
-            jars, _ = installed(profile, preview=True)
+            jars, _ = installed(profile)
             jar = jars.get(mod_id, {})
             if jar.get("sha512") == row["digest"]:
                 review.update(state="match", version=jar.get("version"), sha512=row["digest"])
@@ -407,10 +406,13 @@ def network(data, home, *, local=False):
         mod_id = project.get("modId")
         if project["kind"] == "mod" and mod_id in GAMEPLAY_IDS:
             jar = preview.get(mod_id, dict(issue="unavailable"))
+            pack_jar = riverside.get(mod_id, dict(issue="unavailable"))
             node["promotion"] = promotion(records.get(mod_id), jar.get("version"),
-                                          riverside.get(mod_id, {}).get("version"), path, project["branch"])
-            comparison = preview_builds.compare(home, project, jar, evidence, local=local)
-            node["promotion"]["comparison"] = comparison
+                                          pack_jar.get("version"), path, project["branch"])
+            comparisons = preview_builds.compare_profiles(
+                home, project, dict(comparison=jar, riversideComparison=pack_jar), evidence, local=local)
+            node["promotion"].update(comparisons)
+            comparison = comparisons["comparison"]
             # Hosted polls may read an older dashboard. Bind the remaining checks to the same live main.
             if current := comparison["main"].get("revision"):
                 revision = node["revision"] = current
