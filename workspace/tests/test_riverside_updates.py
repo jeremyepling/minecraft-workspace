@@ -422,6 +422,33 @@ class UpdateTest(unittest.TestCase):
         self.assertEqual([rows[m]["count"] for m in self.changes], [1, 1])
         self.assertTrue(all(rows[m]["diagnosis"] == "baseline-match" for m in self.changes))
 
+    def test_unavailable_agent_does_not_split(self):
+        with patch.object(u, "heads", return_value=("a"*40, self.versions)), patch.object(u, "local_main"), \
+                patch.object(u, "agent", side_effect=u.AgentUnavailable("missing CLI")) as agent:
+            self.assertEqual(u.watch(self.home, self.state)["state"], "blocked")
+        agent.assert_called_once()
+
+    def test_one_checkout_conflict_cannot_prevent_another_missing_build(self):
+        built = set()
+        def submit(*, build):
+            if build["modId"] == "hammer":
+                raise ValueError("earlier writer")
+            built.add(build["modId"])
+        def inspect(items):
+            return ({m: v for m, v in items.items() if m in built}, {},
+                    {m: v for m, v in items.items() if m not in built})
+        def request(key, *args):
+            return dict(revision="a"*40, dirty=None, targets=[u.receipts.TARGET],
+                        modId="hammer" if key == "hammer" else "block_and_brush")
+        with patch.object(u, "heads", return_value=("a"*40, self.versions)), patch.object(u, "local_main"), \
+                patch.object(u, "inspect_builds", side_effect=inspect), patch.object(u, "agent") as agent, \
+                patch.object(u.receipts.queue, "request", side_effect=request), \
+                patch.object(u.receipts.queue, "run", side_effect=submit) as run:
+            self.assertEqual(u.watch(self.home, self.state)["state"], "blocked")
+        self.assertEqual(run.call_count, 2)
+        agent.assert_called_once()
+        self.assertEqual(agent.call_args.args[1]["selected"], ["block_and_brush"])
+
     def test_rollback_preserves_unrelated_collision(self):
         target = self.mods / self.changes["hammer"]["new"]["name"]
         def collision(*args, **kwargs):
@@ -433,7 +460,8 @@ class UpdateTest(unittest.TestCase):
         self.assertTrue((self.mods / self.changes["hammer"]["old"]["name"]).is_file())
 
     def test_profile_or_late_jar_lock_defers_entire_approval(self):
-        request = dict(self.request, profile=str(self.profile), sources=self.versions)
+        request = dict(self.request, profile=str(self.profile),
+                       sources={m: dict(item, job="approved") for m, item in self.versions.items()})
         original = d.sync.replace_enrolled
         def locked(loader, source, *args, **kwargs):
             if source.name.startswith("block_and_brush-"):

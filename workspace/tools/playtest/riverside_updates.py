@@ -1,6 +1,6 @@
 """Watch published gameplay versions. Only the verification agent can submit a pack for delivery."""
 import argparse
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from contextlib import contextmanager
 from datetime import datetime, timezone
 import hashlib
@@ -224,7 +224,8 @@ def enqueue(home, state, base, revision, trial):
         for mod, change in record["changes"].items():
             source = Path(folder) / change["new"]["name"]
             tip = versions[mod]["revision"]
-            job = delivery.checked_jar(DB, mod, tip, source, expected["updates"][mod].get("sha512"))
+            item = expected["updates"][mod]
+            job = delivery.checked_jar(DB, mod, tip, source, item.get("sha512"), item.get("job"))
             record["sources"][mod] = dict(revision=tip, job=job, sha512=delivery.sync.digest(source))
     with tempfile.NamedTemporaryFile(dir=state, mode="w", delete=False) as f:
         json.dump(record, f, indent=2)
@@ -274,6 +275,10 @@ def install(home, state, current):
     return dict(state=result, version=request["version"], mods=list(request["changes"]))
 
 
+class AgentUnavailable(RuntimeError):
+    """A failed launcher cannot be diagnosed by trying different mod subsets."""
+
+
 def agent(state, request):
     (state / "agent-result.txt").unlink(missing_ok=True)
     prompt = (WORKSPACE / "docs/riverside-agent.md").read_text("utf8") + "\n" + json.dumps(request)
@@ -281,8 +286,13 @@ def agent(state, request):
     pwsh = Path(os.environ["LOCALAPPDATA"]) / "Microsoft/WindowsApps/pwsh.exe"
     cmd = [str(pwsh) if pwsh.exists() else "pwsh.exe", "-NoProfile", "-NonInteractive", "-File", str(WORKSPACE / "Start-RiversideAgent.ps1"),
            "-Result", str(state / "agent-result.txt")]
-    result = subprocess.run(cmd, input=prompt.encode("utf8"), stdout=subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL, cwd=ROOT, creationflags=FLAGS)
+    try:
+        result = subprocess.run(cmd, input=prompt.encode("utf8"), stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, cwd=ROOT, creationflags=FLAGS)
+    except OSError as exc:
+        raise AgentUnavailable("Cannot start verification agent") from exc
+    if result.returncode and not (state / "agent-result.txt").is_file():
+        raise AgentUnavailable(f"Verification agent exited {result.returncode}. Check Codex login")
     require(result.returncode == 0, f"Verification agent exited {result.returncode}. Check Codex login and agent-result.txt")
 
 
@@ -309,7 +319,7 @@ def compare(state, candidate, baseline):
         import pack
         for mod, item in request["updates"].items():
             source = candidate / "mods" / f"{mod}-{delivery.GAME}-neoforge-{item['version']}.jar"
-            delivery.checked_jar(DB, mod, item["revision"], source, item.get("sha512"))
+            delivery.checked_jar(DB, mod, item["revision"], source, item.get("sha512"), item.get("job"))
         evidence = comparison.compare(candidate, baseline, json.loads(manifest(request["base"])),
                                       request["updates"], pack.live_profile(), survival_check)
     require(read(state / "attempt.json") == active, "Verification attempt changed")
@@ -350,6 +360,8 @@ def pending_updates(base, current, versions, queued, previous):
                                 revision=source["revision"], previous=before[mod]["version"])
             if source.get("sha512"):
                 changes[mod]["sha512"] = source["sha512"]
+            if source.get("job"):
+                changes[mod]["job"] = source["job"]
         require(outstanding or not queued, "Review outstanding release after a version rollback")
     return changes, outstanding
 
@@ -391,10 +403,10 @@ def inspect_builds(items):
         for mod, item in items.items():
             try:
                 tip = item["revision"]
-                job = receipts.latest(data, mod, tip)
+                job = receipts.latest(data, mod, tip, item.get("job"))
                 if job is None:
                     missing[mod] = item
-                elif job["state"] == "RUNNING" and not job.get("direct"):
+                elif receipts.finishing(job):
                     running[mod] = item
                 elif job["state"] == "PASS":
                     name = f"{mod}-{receipts.TARGET}-{item['version']}.jar"
@@ -406,56 +418,72 @@ def inspect_builds(items):
     return ready, running, missing
 
 
-def collect(state, rows, items, hints):
-    """Freeze the first deadline. Never wait for speculative work or add a final polling interval."""
-    ready, running, missing = inspect_builds(items)
-    if not ready:
-        return ready, missing
-    now = time.time()
-    first = min(rows[m].setdefault("readySince", now) for m in ready)
-    deadline = time.monotonic() + max(0, WINDOW - max(0, now - first))
-    waiting = {}
-    for mod, item, signal in hints:
-        if mod in items:
-            continue
-        usable, active, _ = inspect_builds({mod: item})
-        if usable or active:
-            waiting[mod] = item, signal
-    if waiting or running:
-        report(state, rows)
-    while (waiting or running) and not (state.parent / "Pause.txt").exists():
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            break
-        for mod, (item, signal) in list(waiting.items()):
-            project = receipts.PROJECTS[mod]
-            try:
-                active_signal = live_signal(signal, project, item["revision"])
-            except INPUT_ERRORS:
-                active_signal = False
-            if not active_signal:
+def observe_candidates(running, waiting, deadline):
+    """Read-only observations. Only the watcher can advance the candidate set."""
+    running, waiting = dict(running), dict(waiting)
+    for mod, (item, signal) in list(waiting.items()):
+        project = receipts.PROJECTS[mod]
+        try:
+            if not live_signal(signal, project, item["revision"]):
                 del waiting[mod]
             elif (signal / "published").exists():
                 del waiting[mod]
                 url = "https://github.com/" + project["repository"] + ".git"
-                try:
-                    left = deadline - time.monotonic()
-                    if left > 0 and git(ROOT / project["checkout"], "ls-remote", "--exit-code", url,
-                                        "refs/heads/main", timeout=min(5, left)).decode().split() == [
-                                            item["revision"], "refs/heads/main"]:
-                        running[mod] = item
-                except INPUT_ERRORS:
-                    pass
-        observed = dict(running, **{m: pair[0] for m, pair in waiting.items()})
-        passed, active, _ = inspect_builds(observed)
+                left = deadline - time.monotonic()
+                if left > 0 and git(ROOT / project["checkout"], "ls-remote", "--exit-code", url,
+                                    "refs/heads/main", timeout=min(5, left)).decode().split() == [
+                                        item["revision"], "refs/heads/main"]:
+                    running[mod] = item
+        except INPUT_ERRORS:
+            waiting.pop(mod, None)
+    observed = dict(running, **{m: pair[0] for m, pair in waiting.items()})
+    passed, active, _ = inspect_builds(observed)
+    return ({m: passed[m] for m in running if m in passed},
+            {m: active[m] for m in running if m in active},
+            {m: pair for m, pair in waiting.items() if m in active or m in passed})
+
+
+def collect(state, rows, items, hints):
+    """Freeze the first deadline. Do not join a slow observation after timeout."""
+    start = time.time()
+    ready, running, missing = inspect_builds(items)
+    if not ready:
+        return ready, missing
+    first = min(rows[m].setdefault("readySince", start) for m in ready)
+    deadline = time.monotonic() + max(0, WINDOW - max(0, time.time() - first))
+
+    def discover():
+        waiting = {}
+        for mod, item, signal in hints:
+            if mod not in items:
+                usable, active, _ = inspect_builds({mod: item})
+                if usable or active:
+                    waiting[mod] = item, signal
+        return waiting
+
+    pool = ThreadPoolExecutor(max_workers=1)
+    def bounded(fn, *args):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError
+        result = pool.submit(fn, *args).result(timeout=remaining)
         if time.monotonic() > deadline:
-            break
-        ready.update({m: passed[m] for m in running if m in passed})
-        running = {m: active[m] for m in running if m in active}
-        waiting = {m: pair for m, pair in waiting.items() if m in active or m in passed}
-        left = deadline - time.monotonic()
-        if (waiting or running) and left > 0:
-            time.sleep(min(1, left))
+            raise TimeoutError
+        return result
+    try:
+        waiting = bounded(discover)
+        if waiting or running:
+            report(state, rows)
+        while (waiting or running) and not (state.parent / "Pause.txt").exists():
+            passed, running, waiting = bounded(observe_candidates, running, waiting, deadline)
+            ready.update(passed)
+            left = deadline - time.monotonic()
+            if (waiting or running) and left > 0:
+                time.sleep(min(1, left))
+    except TimeoutError:
+        pass
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
     return ready, missing
 
 
@@ -490,11 +518,16 @@ def failed_attempt(state, rows, selected, active, exc):
 
 
 def watch(home, state):
+    with ThreadPoolExecutor(max_workers=len(delivery.IDS)) as builders:
+        return promote(home, state, builders)
+
+
+def promote(home, state, builders):
     rows = read(state / "promotions.json")
     attempt, pending = state / "attempt.json", state / "pending.json"
     previous = read(attempt)
     interrupted = "started" in previous
-    tried, prepared, splits = set(), set(), []
+    tried, prepared, preparing, splits = set(), set(), set(), []
     outcome = None
     while True:
         if (home / "Pause.txt").exists():
@@ -576,19 +609,22 @@ def watch(home, state):
                 continue
         else:
             available = {m: item for m, item in available.items() if m not in tried}
-            hints = publishing(state, prefix | tried, versions, delivery.pins(json.loads(manifest(base))), rows)
+            hints = publishing(state, prefix | tried | set(available), versions,
+                               delivery.pins(json.loads(manifest(base))), rows)
             selected, missing = collect(state, rows, available, hints)
         if (home / "Pause.txt").exists():
             continue
         if not selected:
             # Never delay ready pins to start a missing build. Only one scoped preparation per pass.
             todo = {m: item for m, item in missing.items() if m not in prepared}
-            if todo:
-                prepared.update(todo)
-                try:
-                    receipts.prepare(todo)
-                except INPUT_ERRORS:
-                    pass
+            for mod, item in todo.items():
+                prepared.add(mod)
+                preparing.add(builders.submit(receipts.prepare, mod, item))
+            if preparing:
+                # Observe the first result immediately. Slow siblings can join only within the window.
+                finished, preparing = wait(preparing, return_when=FIRST_COMPLETED)
+                for task in finished:
+                    task.result()
                 continue
             for mod in available:
                 rows[mod].update(state="blocked", diagnosis="needs-review")
@@ -631,7 +667,7 @@ def watch(home, state):
             # applies to the whole group. Charge backoff once, at the failing leaf.
             evidence = read(state / "comparison.json")
             baseline = evidence.get("attempt") == active and evidence.get("diagnosis") == "baseline-match"
-            if len(selected) > 1 and not baseline:
+            if len(selected) > 1 and not baseline and not isinstance(exc, AgentUnavailable):
                 members = list(selected.items())
                 middle = len(members) // 2
                 splits[:0] = [dict(members[:middle]), dict(members[middle:])]

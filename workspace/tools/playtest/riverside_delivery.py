@@ -78,12 +78,12 @@ def jobs(db, revision):
                 yield key, state, job
 
 
-def checked_jar(db, mod, revision, source, expected=None):
+def checked_jar(db, mod, revision, source, expected=None, job_id=None):
     if __package__:
         from . import riverside_receipts as receipts
     else:
         import riverside_receipts as receipts
-    job = receipts.latest(receipts.history(db), mod, revision)
+    job = receipts.latest(receipts.history(db), mod, revision, job_id)
     proof = receipts.artifact(job, mod, revision, source.name, source)
     require(not expected or proof["sha512"] == expected, "Batch artifact changed for " + mod)
     return proof["job"]
@@ -211,7 +211,8 @@ def deliver(repo, home, request, db):
         extract(home / f"Riverside-{request['version']}.mrpack", request, folder)
         for mod, entry in request["changes"].items():
             source = request["sources"][mod]
-            checked_jar(db, mod, source["revision"], folder / entry["new"]["name"], source.get("sha512"))
+            checked_jar(db, mod, source["revision"], folder / entry["new"]["name"],
+                        source.get("sha512"), source["job"])
         with ExitStack() as stack:
             try:
                 stack.enter_context(sync.profile_lock(profile))

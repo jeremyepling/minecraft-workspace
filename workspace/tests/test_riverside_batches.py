@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -20,6 +21,7 @@ class CollectionTest(unittest.TestCase):
         self.states = {"hammer": "PASS"}
         self.enterContext(patch.object(r, "history", return_value={}))
         self.enterContext(patch.object(r, "latest", side_effect=self.latest))
+        self.enterContext(patch.object(r, "finishing", side_effect=lambda j: j["state"] == "RUNNING"))
         self.enterContext(patch.object(r, "artifact", return_value=dict(job="verified", sha512="a"*128)))
 
     def advance(self, seconds):
@@ -27,7 +29,7 @@ class CollectionTest(unittest.TestCase):
         self.now += seconds
         self.assertLessEqual(self.now, 90)
 
-    def latest(self, data, mod, tip):
+    def latest(self, data, mod, tip, approved=None):
         state = self.states.get(mod)
         return dict(state=state() if callable(state) else state) if state else None
 
@@ -88,6 +90,22 @@ class CollectionTest(unittest.TestCase):
             self.assertEqual(list(self.collect("hammer", "brine")), ["hammer"])
         self.sleep.assert_not_called()
 
+    def test_slow_verification_cannot_extend_deadline(self):
+        self.states["brine"] = "RUNNING"
+        self.rows["hammer"]["readySince"] = 10.05
+        entered, release = threading.Event(), threading.Event()
+        def stuck(*args):
+            entered.set()
+            release.wait(timeout=2)
+            return {"brine": {}}, {}, {}
+        try:
+            with patch.object(u, "observe_candidates", side_effect=stuck):
+                self.assertEqual(list(self.collect("hammer", "brine")), ["hammer"])
+                self.assertTrue(entered.is_set())
+        finally:
+            release.set()
+        self.sleep.assert_not_called()
+
 
 class ReceiptTest(unittest.TestCase):
     def setUp(self):
@@ -136,13 +154,38 @@ class ReceiptTest(unittest.TestCase):
         self.run["counts"][r.TARGET] = 0
         self.assertEqual(self.latest()["state"], "INVALID")
 
+    def test_approved_job_survives_supersession_but_not_actual_failure_or_missing_proof(self):
+        recent = dict(self.job, state="SUPERSEDED", id="retry", queued="2")
+        self.data["queue"] = [recent, self.job]
+        def approved():
+            return r.latest(self.data, "block_and_brush", self.tip, "target")
+        self.assertEqual(approved()["id"], "target")
+        self.data["jobs"].insert(0, dict(self.run, queueId=None, id="direct", stamp="3"))
+        self.assertEqual(approved()["id"], "target")
+        self.data["queue"] = [recent]
+        with self.assertRaisesRegex(ValueError, "Missing approved"):
+            approved()
+        recent["state"] = "FAIL"
+        self.assertEqual(approved()["state"], "FAIL")
+
+    def test_running_requires_a_live_workbench_lease(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        lease = root / "worker.lock"
+        job = dict(id="running", state="RUNNING")
+        with patch.object(r.queue, "job_dir", return_value=root):
+            self.assertFalse(r.finishing(job))
+            with r.queue.exclusive(lease) as owned:
+                self.assertTrue(owned)
+                self.assertTrue(r.finishing(job))
+            self.assertFalse(r.finishing(job))
+
     def test_scoped_missing_build_requires_exact_clean_main(self):
         with patch.object(r.queue, "request", return_value=self.spec) as request, patch.object(r.queue, "run") as run:
-            r.prepare({"block_and_brush": dict(revision="b"*40)})
+            r.prepare("block_and_brush", dict(revision="b"*40))
             run.assert_not_called()
-            r.prepare({"block_and_brush": dict(revision=self.tip)})
+            r.prepare("block_and_brush", dict(revision=self.tip))
             request.assert_called_with("builders-workshop", "main", "Iterate", True)
-            run.assert_called_once_with(build=[self.spec])
+            run.assert_called_once_with(build=self.spec)
 
     def test_matching_client_still_requires_published_host(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()

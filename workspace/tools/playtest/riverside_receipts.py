@@ -37,7 +37,7 @@ def history(db):
         return wb.parity_data(con)
 
 
-def latest(data, mod, revision):
+def latest(data, mod, revision, approved=None):
     """Pending work and newer failures outrank an older pass on the same target."""
     project = PROJECTS[mod]
     attempts = queue.parity_attempts(data, project["key"], revision)
@@ -45,21 +45,37 @@ def latest(data, mod, revision):
         spec = job["spec"]
         if spec["branch"] != "main" or TARGET not in spec["targets"]:
             continue
+        # A queued approval pins its original passing proof. Superseded attempts
+        # and later builds cannot change its bytes. Actual failures still stop delivery.
+        if approved and job["id"] != approved and job["state"] not in ("FAIL", "INVALID"):
+            continue
+        require(spec["scope"] in ("Iterate", "Full") and
+                Path(spec["checkout"]) == wb.HOME.parent / project["checkout"], "Wrong build inputs")
+        if not job.get("direct"):
+            require(spec["kind"] == "parity" and spec["mod"] == project["key"]
+                    and spec["modId"] == mod and spec["dirty"] is None, "Wrong project receipt")
         if job["state"] != "PASS":
             return job
         run = next(r for r in data["jobs"] if r["id"] == job["attempt"])
-        require(not run["dirty"] and not run["local"] and spec["scope"] in ("Iterate", "Full")
+        require(not run["dirty"] and not run["local"]
                 and all(run[k] == spec[k] for k in ("branch", "checkout", "revision", "scope", "targets"))
-                and Path(spec["checkout"]) == wb.HOME.parent / project["checkout"]
                 and set(run["counts"]) == set(spec["targets"]), "Wrong parity receipt")
-        if job.get("direct"):
-            if not job["artifacts"]:
-                return None  # A direct check without sealed bytes needs a queued target build.
-        else:
-            require(spec["kind"] == "parity" and spec["mod"] == project["key"]
-                    and spec["modId"] == mod and spec["dirty"] is None, "Wrong project receipt")
+        if job.get("direct") and not job["artifacts"]:
+            return None  # A direct check without sealed bytes needs a queued target build.
         require(set(job["artifacts"]) == set(spec["targets"]), "Incomplete archived targets")
         return job
+    require(not approved, "Missing approved receipt for " + mod)
+
+
+def finishing(job):
+    if job.get("direct") or job["state"] != "RUNNING":
+        return False
+    # A stale queue row cannot justify holding a ready batch. Only probe existing leases.
+    lease = queue.job_dir(job["id"]) / "worker.lock"
+    if lease.is_file():
+        with queue.exclusive(lease) as free:
+            return not free
+    return False
 
 
 def companion(revision, name, digest):
@@ -100,15 +116,11 @@ def artifact(job, mod, revision, name, source=None):
     return dict(job=job["id"], sha512=checksum)
 
 
-def prepare(missing):
-    """Only reconcile published main checkouts. Scoped dispatch never drains another writer."""
-    builds = []
-    for mod, item in missing.items():
-        try:
-            spec = queue.request(PROJECTS[mod]["key"], "main", "Iterate", True)
-            if spec["revision"] == item["revision"] and spec["dirty"] is None and spec["targets"] == [TARGET]:
-                builds.append(spec)
-        except (OSError, ValueError, subprocess.SubprocessError):
-            continue
-    if builds:
-        queue.run(build=builds)
+def prepare(mod, item):
+    """Keep admission independent. A conflicting writer must not cancel another build."""
+    try:
+        spec = queue.request(PROJECTS[mod]["key"], "main", "Iterate", True)
+        if spec["revision"] == item["revision"] and spec["dirty"] is None and spec["targets"] == [TARGET]:
+            queue.run(build=spec)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return  # Re-read actual receipts in the watcher. Never infer success from dispatch.
