@@ -23,7 +23,10 @@ for(const area of ['all','minecraft','general']){
  try {
    const w=dom.window,d=w.document,b=d.querySelector('#board');
    assert.deepEqual(errors,[]);
-   assert.equal(d.querySelector('.areas [aria-pressed=true]').dataset.area,area);
+   assert.equal(d.querySelector('aside [data-area]'),null);
+   assert.deepEqual([...d.querySelectorAll('main .controls [data-area]')].map(el=>el.dataset.area),
+     ['all','general','minecraft']);
+   assert.equal(d.querySelector('main .areas [aria-pressed=true]').dataset.area,area);
    assert.equal(b.textContent.includes('Sample fit test'),area!=='minecraft');
    assert.equal(b.textContent.includes('Sample mining'),area!=='general');
    assert.equal(b.textContent.includes('General Coordinator'),area!=='minecraft');
