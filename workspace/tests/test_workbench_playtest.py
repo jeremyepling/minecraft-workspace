@@ -228,18 +228,106 @@ class Playtest(unittest.TestCase):
                 new.writestr(name, old.read(name).replace(self.row["digest"].encode(), checksum.encode()))
         return source, checksum, archive
 
+    def inbox(self, revision=None):
+        f = dict(pt.tracked(self.row["mod"], self.row["branch"]), revision=revision or self.rev)
+        with pt.wb.database(True) as con:
+            pt.wb.annotate_playtests([f], con)
+        board = pt.wb.planning.board([f], {})
+        return f, board["needsYou"], board["readyToPlaytest"]
+
+    def test_optional_mallet_preview_never_requests_input_and_failed_refresh_revokes_it(self):
+        source, _, archive = self.next_delivery()
+        key = self.row["mod"], self.row["branch"]
+        active = pt.wb.track(*key, resolved=True, title="Mallet", tasks=["Verify Full"])
+        goal = "Approve this build?"
+        with patch.object(pw, "visit", side_effect=pt.Refused("no world")):
+            with self.assertRaises(pt.Refused):
+                pt.deliver(source, goal, exercise="studio", archive=archive)
+        self.assertEqual(self.inbox()[1:], ([], []))
+        with patch.object(pt.wb, "dashboard", side_effect=RuntimeError("failed refresh")):
+            with self.assertRaises(RuntimeError):
+                pt.deliver(source, goal, exercise="studio", archive=archive)
+        self.assertEqual(self.inbox()[1:], ([], []))
+        uri, _ = pt.deliver(source, goal, exercise="studio", archive=archive)
+        f, needs, invites = self.inbox()
+        self.assertEqual((f["id"], f["stage"], f["ask"]), (active["id"], "active", ""))
+        self.assertEqual((needs, invites[0]["goal"], invites[0]["tasks"]), ([], goal, ["Verify Full"]))
+        self.assertEqual(pt.wb.planning.board([f], {})["slots"], 1)
+        self.assertEqual(self.inbox("d"*40)[1:], ([], []))
+        projected = pt.wb.dashboard_feature(f)
+        data = site.project(dict(version=1, asOf="now", features=[projected], decisions=[], branches=[], releases=[]))
+        self.assertEqual((data["features"][0]["stage"], data["features"][0]["ask"]), ("playtest", goal))
+        self.assertNotIn(uri.split("/")[-1], json.dumps(data))
+        self.assertNotIn("playtestGoal", json.dumps(data))
+        self.assertEqual(pt.wb.dashboard_feature(dict(f, playtestGoal=uri))["ask"], "[Local details omitted]")
+        pt.wb.track(*key, resolved=True)
+        self.assertEqual(self.inbox()[1:], ([], []))
+        with self.assertRaises(pt.Refused):
+            pt.open_review(uri, launch=False)
+        pt.deliver(source, goal, exercise="studio", archive=archive, required=True)
+        for revision in [self.rev, "c"*40]:
+            f, needs, invites = self.inbox(revision)
+            self.assertEqual((needs[0]["ask"], invites, f["tasks"]), (goal, [], ["Verify Full"]))
+        pt.wb.track(*key, stage="done")
+        self.assertEqual(self.inbox()[1:], ([], []))
+
+    def test_legacy_early_handoff_and_superseded_preview_keep_history(self):
+        source, _, archive = self.next_delivery()
+        key = self.row["mod"], self.row["branch"]
+        pt.wb.track(*key, resolved=True, tip=self.rev, tasks=["Verify Full"])
+        with pt.wb.database() as con:
+            prev = next(pt.wb.feature_history(con))
+            spec = pt.queue.lookup(con, source)["spec"]
+            pt.queue.insert(con, dict(spec, scope="Full"), after=source, build_pin="pinned")
+            manual = dict(prev, stage="review", ask="Try the wall", inputIntent="required")
+            for field in ("id", "stamp"):
+                manual.pop(field)
+            old = dict(manual)
+            old.pop("inputIntent")
+            pt.wb.append(con, "feature", pt.wb.now(), old, key="legacy")
+            pt.wb.append(con, "playtest", pt.wb.now(), dict(self.row, feature="legacy", isolated=True,
+                         revision=self.rev, source=source, digest=pt.queue.lookup(con, source)["artifacts"][pt.TARGET]["sha512"],
+                         loader="21.1.268", barrel=None), key="a"*32)
+        self.assertEqual(self.inbox()[2][0]["goal"], manual["ask"])
+        self.assertEqual(self.inbox("c"*40)[1:], ([], []))
+        with pt.wb.database(True) as con:
+            self.assertEqual(next(pt.wb.rows(con, "feature"))["stage"], "review")
+        pt.wb.track(*key, stage="done", note="Superseded Rectangle/Cube preview")
+        self.assertEqual(self.inbox()[1:], ([], []))
+        pt.wb.track(*key, stage="active", tasks=["Verify Full"], tip=self.rev)
+        pt.wb.track(*key, stage="review", ask=manual["ask"])
+        pt.deliver(source, manual["ask"], archive=archive)
+        f, needs, invites = self.inbox()
+        self.assertEqual((needs[0]["ask"], invites), (manual["ask"], []))
+
+    def test_decision_survives_optional_handoff_and_withdrawal(self):
+        source, _, archive = self.next_delivery()
+        key = self.row["mod"], self.row["branch"]
+        pt.wb.track(*key, stage="decision", ask="Which shape?", tasks=["Check costs"])
+        pt.deliver(source, "Try the wall", archive=archive)
+        f, needs, invites = self.inbox()
+        self.assertTrue(f["playtest"]["key"])
+        self.assertEqual((needs[0]["ask"], invites), ("Which shape?", []))
+        pt.wb.track(*key, note="Withdraw link")
+        f, needs, invites = self.inbox()
+        self.assertNotIn("playtest", f)
+        self.assertEqual((needs[0]["ask"], invites), ("Which shape?", []))
+
     def test_early_handoff_while_full_queued_and_failure_revokes_it(self):
         self.prepare()
         source, checksum, archive = self.next_delivery()
         with pt.wb.database() as con:
             quick = pt.queue.lookup(con, source)
             full = pt.queue.insert(con, dict(quick["spec"], scope="Full"), after=source)
+        pt.wb.track(self.row["mod"], self.row["branch"], resolved=True, tasks=["Verify Full"])
         uri, world = pt.deliver(source, "Test the updated wall", archive=archive)
+        self.assertEqual(len(self.inbox()[2]), 1)
         self.assertEqual(pt.open_review(uri, launch=False), world)
         self.assertEqual(pt.sync_jar.digest(world.parent.parent / "mods" / self.jar.name), checksum)
         self.assertEqual(pt.sync_jar.digest(self.jar), self.row["digest"])
         with pt.wb.database() as con:
             pt.queue.complete(con, pt.queue.lookup(con, full), "FAIL")
+        self.assertEqual(self.inbox()[1:], ([], []))
         with self.assertRaises(pt.Refused):
             pt.open_review(uri, launch=False)
         self.launch.assert_not_called()
@@ -259,7 +347,7 @@ class Playtest(unittest.TestCase):
         self.prepare()
         (self.world / "progress").touch()
         source, checksum, archive = self.next_delivery()
-        uri, world = pt.deliver(source, "Test the updated wall", archive=archive)
+        uri, world = pt.deliver(source, "Test the updated wall", archive=archive, required=True)
         self.assertEqual(pt.sync_jar.digest(self.jar), self.row["digest"])
         self.assertEqual(pt.sync_jar.digest(world.parent.parent / "mods" / self.jar.name), checksum)
         self.assertEqual(pt.open_review(uri, launch=False), world)

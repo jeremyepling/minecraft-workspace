@@ -14,7 +14,7 @@ python -B tools/workbench_playtest.py handoff $submission.id --exercise hut --as
 python -B tools/workbench.py queue parallel $submission.id --run
 ```
 
-Use the matching exercise and ask. If Full was already reused, use its exact clean queue ID when available. Keep the review on its feature branch. A queued or running dependent Full build leaves the preview usable. A failure or different JAR expires it. Handoff alone grants no merge or release approval. Recheck the final link when the feature changes.
+Give a short exercise and expected result. The default handoff is optional. Use `--required` only when work depends on Jeremy’s manual approval. Do not create a separate review request for an automatic preview. If Full was already reused, use its exact clean queue ID when available. Keep the review on its feature branch. A queued or running dependent Full build leaves the preview usable. A failure or different JAR expires it. Handoff alone grants no merge or release approval. Recheck the final link when the feature changes.
 
 ## Choose checks by risk
 

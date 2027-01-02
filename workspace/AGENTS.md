@@ -10,7 +10,7 @@ Use the installed launcher for local JVM checks. Keep background tests silent. V
 
 ## Fast delivery
 
-For standalone mod features use the [fast delivery workflow](C:/code/minecraft/workspace/docs/verified-delivery.md). Offer an isolated Feature Playtest from the clean 1.21.1 NeoForge build before Full completes. Reuse verified inputs. Keep all-target compilation and JUnit, affected gameplay, named regressions, relevant provider controls and high-risk review blocking at merge. Leave broad regression to the separate incremental local night run. Never include a third-party pack without Jeremy’s explicit request, even for release work. Preserve official release requirements.
+For standalone mod features use the [fast delivery workflow](C:/code/minecraft/workspace/docs/verified-delivery.md). Offer an optional isolated Feature Playtest from the clean 1.21.1 NeoForge build before Full completes. Use the default handoff with a short exercise. Reserve handoff `--required` or track `--ask` for feedback Jeremy must provide. Reuse verified inputs. Keep all-target compilation and JUnit, affected gameplay, named regressions, relevant provider controls and high-risk review blocking at merge. Leave broad regression to the separate incremental local night run. Never include a third-party pack without Jeremy’s explicit request, even for release work. Preserve official release requirements.
 
 ## Cross-repository context
 

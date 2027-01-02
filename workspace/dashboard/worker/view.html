@@ -134,7 +134,7 @@ select:hover{background:var(--hover)}
 .Not,.accent{color:var(--accent)}
 
 /* A review and its launch instructions form one row. */
-.playable>.issue,.playable>.linked{border-bottom:0}
+.playable:has(.playtest)>.issue,.playable:has(.playtest)>.linked{border-bottom:0}
 .playable .issue .sub{white-space:normal;overflow-wrap:anywhere}
 .playtest{display:flex;align-items:center;gap:14px;padding:0 var(--inset) 14px calc(var(--inset) + var(--indent));font-size:13px}
 .playtest>div{flex:1;min-width:0;border-left:2px solid var(--line);padding-left:12px}
@@ -331,7 +331,16 @@ const feature = f => [titleOf(f),f.stage,names[f.mod]||f.mod,f];
 const openWork=data.features.filter(f=>f.stage!=='done');
 const current=openWork.filter(f=>f.stage!=='planned');
 const upcoming=openWork.filter(f=>f.stage==='planned');
-const needsYou=f=>f.ask || ['decision','review'].includes(f.stage);
+// Only the dashboard projection carries the playtest stage. A missing link
+// never turns an invitation into a decision.
+const needsYou=f=>!['done','playtest'].includes(f.stage) && (f.ask || ['decision','review'].includes(f.stage));
+/*@local*/
+const validLink=f=>!f.playtest?.stale && /^[a-f0-9]{32}$/.test(f.playtest?.key) &&
+ /^21\.1\.\d+$/.test(f.playtest?.loader) && /^[a-f0-9]{40}$/.test(f.revision);
+const playable=f=>f.stage==='playtest' && f.ask && validLink(f);
+/*@hosted*/
+const playable=f=>f.stage==='playtest' && f.ask;
+/*@end*/
 // Newest first. Keep one completion per cycle even when the branch name is reused.
 const completed=[], closed=new Set();
 for(const f of data.decisions){
@@ -504,7 +513,7 @@ const views=[
 ];
 // Append new views to preserve bookmarked report numbers.
 views.push(
- ['Needs you','Needs you','',openWork.filter(needsYou).map(feature)],
+ ['Needs your input','Needs your input','',openWork.filter(needsYou).map(feature)],
  ['Branches','Branches','Committed tips against the local base. Origin reflects the last fetch. Select a row for revisions and working tree changes.',
   data.branches.map(b=>[b.branch,b.status,names[b.mod],b])],
  ['Upcoming','Upcoming work','Planned goals from conversations. Work can be recorded before a branch exists.',upcoming.map(feature)],
@@ -519,7 +528,7 @@ const views=[
  ['Releases','Release readiness','Check each revision before preparing a release. Expand to see outstanding checks. Publishing is separate.',
    data.releases.map(r=>[names[r.mod]+' / '+(r.version||'No version'),r.status,
      [r.revision?.slice(0,8),r.blocked.length?'Blocked by '+r.blocked.join(', '):null,r.pending.length?'Review '+r.pending.join(', '):null].filter(Boolean).join(' · '),r])],
- ['Needs you','Needs you','',openWork.filter(needsYou).map(feature)],
+ ['Needs your input','Needs your input','',openWork.filter(needsYou).map(feature)],
  ['Branches','Branches','Committed tips against the local base. Origin reflects the last fetch. Select a row for revisions and working tree changes.',
   data.branches.map(b=>[b.branch,b.status,names[b.mod]||b.mod,b])],
  ['Upcoming','Upcoming work','Planned goals from conversations. Work can be recorded before a branch exists.',upcoming.map(feature)],
@@ -530,6 +539,7 @@ views.push(['Map','Repository map','',[]]);
 const mapIndex=views.length-1;
 views.push(['Delivery','Delivery','',[]]);
 const deliveryIndex=views.length-1;
+views.push(['Ready to playtest','Ready to playtest','Optional builds on the Workbench PC. No response needed.',openWork.filter(playable).map(feature)]);
 const pageIndex=()=>location.hash==='#delivery'?deliveryIndex:Number(location.hash.slice(1));
 let view=pageIndex(), graphMode=false;
 if(!Number.isInteger(view)||!views[view]) view=0;
@@ -540,7 +550,8 @@ const paths={
  Map:'M4 4h6v6H4z M15 14h6v6h-6z M10 7h8v7 M7 10v7h8',
  chat:'M4 4h16v12H9l-5 4z M8 9h8 M8 12h5',
  Overview:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
- 'Needs you':'M3 13l4-9h10l4 9v6H3z M3 13h5l2 3h4l2-3h5',
+ 'Ready to playtest':'M6 4l13 8-13 8z',
+ 'Needs your input':'M3 13l4-9h10l4 9v6H3z M3 13h5l2 3h4l2-3h5',
  Current:'M21 12a9 9 0 1 1-9-9 M15 3l3 3 4-4 M7 12h10 M7 16h6',
  Upcoming:'M5 5h14v16H5z M5 10h14 M9 3v4 M15 3v4 M9 14h2 M14 14h1',
  History:'M3 11a9 9 0 1 1 2 7 M3 5v6h6 M12 7v6l4 2',
@@ -587,7 +598,7 @@ function branchFor(f){
  return b;
 }
 const featureFor=b=>data.features.find(f=>b.mod===f.mod && b.branch===f.branch);
-const statusOf=f=>({active:'In progress',planned:'Planned',decision:'Decision',review:'Review',done:'Done'}[f.stage]);
+const statusOf=f=>({active:'In progress',planned:'Planned',decision:'Decision',review:'Review',playtest:'Ready to playtest',done:'Done'}[f.stage]);
 const scopeOf=f=>f.scope==='Iterate'?'1.21.1 NeoForge':f.scope==='Full'?'All targets':null;
 const requestFor=f=>f.ask || (f.stage==='decision'?f.note:'') ||
    (f.stage==='review'?'Try the feature and give feedback.':'Decision requested');
@@ -644,13 +655,13 @@ function conversation(f,label){
 /*@local*/
 function playtest(f){
  const p=f.playtest;
- if(f.stage!=='review'||!f.ask||!p) return null;
+ if(!p || (!needsYou(f) && f.stage!=='playtest' && !p.stale)) return null;
  const box=text('div','','playtest');
  if(p.stale){
    box.append(text('span','Feature Playtest changed. Request a fresh link in the feature chat.','sub'));
    return box;
  }
- if(!/^[a-f0-9]{32}$/.test(p.key)||!/^21\.1\.\d+$/.test(p.loader)||!/^[a-f0-9]{40}$/.test(f.revision)) return null;
+ if(!validLink(f)) return null;
  const link=text('a','Feature Playtest'), info=text('div','');
  link.href='minecraft-workbench://playtest/'+p.key;
  link.setAttribute('aria-label','Feature Playtest '+titleOf(f));
@@ -675,7 +686,8 @@ function showFeature(f){
  const chat=conversation(f,'Open in the Codex app');
  if(chat){chat.prepend(icon('chat'));detail.append(chat)}
  else detail.append(text('p','No Codex conversation linked.'));
- if(needsYou(f)) detail.append(text('p',requestFor(f),'ask'));
+ if(needsYou(f)) detail.append(text('h3','Needs your input'),text('p',requestFor(f),'ask'));
+ if(playable(f)) detail.append(text('h3','Optional playtest · 1.21.1 NeoForge'),text('p',f.playtestGoal||f.ask));
  const test=playtest(f);
  if(test) detail.append(test);
  if(f.acceptance) detail.append(text('h3','Goal'),text('p',f.acceptance));
@@ -722,8 +734,8 @@ function issue(record,title,info,symbol,style,open){
 }
 function workRow(f,asking=false){
  const b=branchFor(f);
- const summary=asking?requestFor(f):f.stage==='done'?f.note||f.acceptance:f.acceptance||f.tasks?.[0];
- const row=issue(f,titleOf(f),summary,f.stage==='decision'?'review':f.stage,f.stage,()=>showFeature(f));
+ const summary=playable(f)?(f.playtestGoal||f.ask):asking?requestFor(f):f.stage==='done'?f.note||f.acceptance:f.acceptance||f.tasks?.[0];
+ const row=issue(f,titleOf(f),summary,playable(f)?'Ready to playtest':f.stage==='decision'?'review':f.stage,playable(f)?'active':f.stage,()=>showFeature(f));
  if(f.id) row.dataset.feature=f.id;
 /*@local*/
  if(f.stage==='planned'){
@@ -731,7 +743,7 @@ function workRow(f,asking=false){
    row.querySelector('div').append(text('span',[f.priority||'normal', f.lane||'idea',reason].filter(Boolean).join(' / '),'sub'));
  }
 /*@end*/
- if(f.tasks?.length && f.tasks[0]!==summary) row.querySelector('div').append(text('span','Next · '+f.tasks[0],'sub'));
+ if(!playable(f) && f.tasks?.length && f.tasks[0]!==summary) row.querySelector('div').append(text('span','Next · '+f.tasks[0],'sub'));
  const branch=text('span',f.branch,'branch');branch.prepend(icon('Branches'),' ');
  branch.title=f.branch;
  row.querySelector('.identity').append(branch);
@@ -740,11 +752,12 @@ function workRow(f,asking=false){
  else if(scopeOf(f)) row.append(badge(scopeOf(f)));
  if(f.stamp) row.append(text('time',new Date(f.stamp).toLocaleDateString(undefined,{month:'short',day:'numeric'})));
  const chat=matchMedia('(pointer:coarse)').matches?null:conversation(f,'');
- const test=asking && playtest(f);
+ const test=(asking || playable(f)) && playtest(f);
  function withTest(content){
-   if(!test) return content;
+   if(!test && !playable(f)) return content;
    const block=text('div','','playable');
-   block.append(content,test);
+   block.append(content);
+   if(test) block.append(test);
    return block;
  }
  if(!chat) return withTest(row);
@@ -854,7 +867,7 @@ function planningHeader(plan){
  const strip=text('div','','line');
  const chat=conversation({...plan,title:'Minecraft Coordinator'},'Minecraft Coordinator');
  if(chat){chat.prepend(icon('chat'));strip.append(chat)}
- strip.append(badge(plan.ready.length+' ready'));
+ strip.append(badge(plan.ready.length+' ready to start'));
  get('#board').append(strip);
 }
 function planningGroups(plan,rows){
@@ -870,7 +883,7 @@ function showBoard(rows,q,label){
  if(plan && ['Overview','Upcoming'].includes(label) && !q && !project.value)planningHeader(plan);
  if(plan && label==='Upcoming'){
    planningGroups(plan,rows);
-   group('Needs you',rows.filter(needsYou).map(f=>workRow(f,true)),'Needs you','accent');
+   group('Needs your input',rows.filter(needsYou).map(f=>workRow(f,true)),'Needs your input','accent');
    if(!rows.length)get('#board').append(text('div',q?'No matching plans.':'Tell Minecraft Coordinator an idea to save it here.','empty'));
    return;
  }
@@ -893,7 +906,9 @@ function showBoard(rows,q,label){
  }else if(label==='History' || label==='Upcoming'){
    group(label,rows.map(f=>workRow(f)),label);
  }else{
-   group('Needs you',requests.map(f=>workRow(f,true)),'Needs you','accent',true,label==='Overview'?'No pending requests.':'');
+   group('Needs your input',requests.map(f=>workRow(f,true)),'Needs your input','accent',true,label==='Needs your input'?'No pending requests.':'');
+   group('Ready to playtest',rows.filter(playable).map(f=>workRow(f)),'Ready to playtest','active',true,
+     label==='Ready to playtest'?'No current invitations.':'');
 /*@local*/
    if(label==='Overview')group('Practice Worlds',practiceRows(q),'cube','sub');
 /*@end*/
@@ -925,11 +940,14 @@ function render(){
  const [label,title,hint,records]=views[view];
  get('h1').textContent=title;
  get('#hint').textContent=hint;
+ const q=search.value.toLowerCase().trim();
+ const matchesFilter=row=>(!project.value || row[3].mod===project.value || row[3].mods?.includes(project.value)) &&
+   (!q || JSON.stringify(row).toLowerCase().includes(q));
  for(const b of document.querySelectorAll('[data-view]')){
    const i=Number(b.dataset.view);
    b.setAttribute('aria-pressed',i===view);
    const counter=b.querySelector('small');
-   if(counter) counter.textContent=views[i][3].filter(r=>!project.value || r[3].mod===project.value).length;
+   if(counter) counter.textContent=views[i][3].filter(matchesFilter).length;
  }
  for(const b of document.querySelectorAll('[data-mod]')) b.setAttribute('aria-pressed',b.dataset.mod===project.value);
  if(!primary.includes(label)) get('#engineering').open=true;
@@ -937,7 +955,6 @@ function render(){
  const mergeFilter=get('#mergeFilter');
  mergeFilter.hidden=label!=='Branches';
  get('#board').replaceChildren();
- const q=search.value.toLowerCase().trim();
  const overview=get('#overview');
  overview.replaceChildren();
 /*@local*/
@@ -962,9 +979,7 @@ function render(){
  if(label==='Delivery'){renderDelivery(list,q);return}
  if(label==='Map'){renderMap(list,q);return}
  const matches=[];
- for(const [name,status,info,record] of records){
-   if(project.value && record.mod!==project.value && !record.mods?.includes(project.value)) continue;
-   if(q && !JSON.stringify([name,status,info,record]).toLowerCase().includes(q)) continue;
+ for(const [name,status,info,record] of records.filter(matchesFilter)){
    if(grouped){
      if(label!=='Branches' || !mergeFilter.value || mergeFilter.value===status) matches.push(record);
      continue;
@@ -1125,13 +1140,13 @@ function navigate(i){
  if(view===i) render();
  else location.hash=i===deliveryIndex?'delivery':String(i);
 }
-const primary=['Overview','Delivery','Map','Needs you','Current','Upcoming','Branches','History','Releases'];
+const primary=['Overview','Delivery','Map','Needs your input','Ready to playtest','Current','Upcoming','Branches','History','Releases'];
 function addView(label,container){
  const i=views.findIndex(v=>v[0]===label);
  const b=text('button',label);
  b.dataset.view=i;
  b.prepend(icon(primary.includes(label)?label:'report'));
- if(['Needs you','Upcoming','Current'].includes(label)) b.append(text('small',''));
+ if(['Needs your input','Ready to playtest','Upcoming','Current'].includes(label)) b.append(text('small',''));
  b.onclick=()=>navigate(i);
  get(container).append(b);
 }

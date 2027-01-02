@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import sqlite3
 import subprocess
 import sys
@@ -175,7 +176,26 @@ def feature_history(con):
     links = {}
     for link in rows(con, "feature-thread"):
         links.setdefault(link["feature"], link["thread"])
-    for event in rows(con, "feature"):
+    # Old early handoffs wrote review events. Recover only the exact active -> review
+    # transition paired with a pinned Iterate dependency. Leave ambiguous requests alone.
+    events = list(rows(con, "feature"))
+    seen = set()
+    early = None
+    for i, event in enumerate(events):
+        key = event["mod"], event["branch"]
+        if (key not in seen and event.get("stage") == "review" and event.get("ask")
+                and "inputIntent" not in event):
+            before = next((e for e in events[i+1:] if (e["mod"], e["branch"]) == key), {})
+            if (before.get("stage") == "active" and not before.get("ask") and before.get("tip") == event.get("tip")
+                    and all(event.get(k) == before.get(k) for k in ("tasks", "note", "title", "acceptance", "owner"))):
+                if early is None:
+                    sources = {j["after"] for j in queue_rows(con) if j.get("after") and j.get("buildPin")
+                               and j["spec"].get("scope") == "Full"}
+                    early = {r["feature"]: r for r in rows(con, "playtest")
+                             if r.get("isolated") and not r.get("intent") and r.get("source") in sources}
+                if event["id"] in early and early[event["id"]]["revision"] == event.get("tip"):
+                    event.update(stage="active", legacyGoal=event["ask"], ask="")
+        seen.add(key)
         if event["id"] in links:
             event["thread"] = links[event["id"]]
         yield event
@@ -231,6 +251,7 @@ def _track(mod, branch, *, clear_tasks=False, resolved=False, thread=None, expec
             entry["monitoring"] = False
         if fields.get("lane") is not None and entry["stage"] != "planned":
             raise ValueError("Use --stage planned for an idea, ready work or parked work")
+        entry["inputIntent"] = "required" if planning.needs_input(entry) else "none"
         planning.validate(entry, projects, feature_history(con))
         key = append(con, "feature", now(), entry)
     return dict(entry, id=key)
@@ -465,7 +486,7 @@ def snapshot():
             if item["kind"] == "benchmark":
                 a, b = (benchmarks[key] for key in (item["source"], item["candidate"]))
                 item.update(sameJar=a["jar"] == b["jar"], sameWorld=a["archiveSha512"] == b["archiveSha512"])
-        data = dict(asOf=started, revisions=states, features=list(latest.values()), decisions=features,
+        data = dict(asOf=started, revisions=states, features=[dict(f) for f in latest.values()], decisions=features,
                     benchmarks=list(benchmarks.values()), regressions=comparisons,
                     baselines=regression.active(con),
                     **parity, reports=reports, receipts=checks,
@@ -477,6 +498,7 @@ def snapshot():
                     matrix=list(matrix(projects, contracts, states, checks)))
         data["integrations"] = integrations.report(states, projects, contracts, rows(con, "integration"))
         data["maintenance"] = maintenance.rank(data, projects)
+        annotate_playtests(data["features"], con, parity)
         data["coordinator"] = planning.board(data["features"], next(rows(con, "coordinator"), {}), queue)
         return data
 
@@ -610,21 +632,53 @@ def playtest_reviews(con):
     return reviews
 
 
-def annotate_playtests(features, con):
-    # Dashboard generation never probes a launcher, opens a save or imports the PC handler.
+def annotate_playtests(features, con, parity=None):
+    # Read only the current feature event, Git and receipts. The local handler revalidates the world.
     reviews = playtest_reviews(con)
-    from practice_plan import newest
+    from practice_plan import current_build
     blocked = {r["review"] for r in rows(con, "practice-review-blocked")}
-    if any(r.get("isolated") for r in reviews.values()):
-        jobs = list(queue_rows(con))
-        blocked.update(r["id"] for r in reviews.values()
-                       if r.get("isolated") and newest(jobs, r) != r["source"])
     for f in features:
+        f.pop("playtest", None)
+        f.pop("playtestGoal", None)
         row = reviews.get(f.get("id"))
-        if row and f["stage"] == "review" and f.get("ask"):
-            f["playtest"] = (dict(key=row["id"], loader=row["loader"], barrel=row["barrel"],
-                                  station=row.get("station"), spawn=row.get("spawn"), name=row.get("name"))
-                             if f.get("revision") == row["revision"] and row["id"] not in blocked else dict(stale=True))
+        if not row or f["stage"] not in ("active", "review", "decision"):
+            continue
+        goal = row.get("goal") if row.get("intent") == "optional" else f.get("legacyGoal")
+        if not goal and not planning.needs_input(f):
+            continue
+        f["playtest"] = dict(stale=True)
+        if (f.get("revision") != row["revision"] or row["id"] in blocked or row["mod"] != f["mod"]
+                or row["branch"] != f["branch"] or not re.fullmatch("[a-f0-9]{32}", row["id"])
+                or not re.fullmatch("[a-f0-9]{40}", row["revision"] or "")
+                or not re.fullmatch(r"21\.1\.\d+", row.get("loader") or "")):
+            continue
+        if row.get("isolated"):
+            if parity is None:
+                parity = parity_data(con)
+            if not current_build(parity["queue"], parity["jobs"], row):
+                continue
+        if f.get("checkout"):
+            try:
+                if ecosystem.git(Path(f["checkout"]), "status", "--porcelain"):
+                    continue
+            except (OSError, subprocess.CalledProcessError):
+                continue
+        f["playtest"] = dict(key=row["id"], loader=row["loader"], barrel=row["barrel"],
+                             station=row.get("station"), spawn=row.get("spawn"), name=row.get("name"))
+        if goal and not planning.needs_input(f):
+            f["playtestGoal"] = goal
+
+
+def dashboard_feature(f):
+    # Presentation only. Use the existing site allowlist so a running sync process
+    # can carry the new view without sending an enrollment, protocol URI or job ID.
+    if f.get("playtestGoal"):
+        import workbench_site
+        goal = workbench_site.clean(f["playtestGoal"])
+        if re.search(r"\b[a-fA-F0-9]{32,}\b", goal):
+            goal = "[Local details omitted]"
+        return dict(f, stage="playtest", ask=goal)
+    return f
 
 
 def dashboard():
@@ -644,7 +698,6 @@ def dashboard():
     data["warnings"] = issues
     import workbench_dashboard
     with database(readonly=True) as con:
-        annotate_playtests(data["features"], con)
         import practice_plan
         data["practice"] = practice_plan.snapshot(data, con)
         data["practiceRuntimes"] = next(rows(con, "practice-runtimes"), {}).get("targets", {})
@@ -653,6 +706,7 @@ def dashboard():
     data["network"] = network(data, DATA, local=True)
     del data["isolatedReviews"]
     template = workbench_dashboard.local(HOME / "dashboard")
+    data["features"] = [dashboard_feature(f) for f in data["features"]]
     output = publish_dashboard(template, data)
     return dict(path=str(output), warnings=issues, **{k: len(data[k]) for k in
                 ("features", "jobs", "queue", "reports", "receipts", "matrix", "triage", "explorations",

@@ -23,7 +23,7 @@ def clean(value):
         return [clean(item) for item in value if isinstance(item, str)]
     if isinstance(value, str):
         # Exclude whole free-text fields with host paths, credential-like text or commands.
-        if re.search(r"(?i)(?:[a-z]:[\\/]|\\\\|file:|/users/|/home/|/mnt/|bearer\s|"
+        if re.search(r"(?i)(?:minecraft-workbench:|[a-z]:[\\/]|\\\\|file:|/users/|/home/|/mnt/|bearer\s|"
                      r"password\s*[:=]|secret\s*[:=]|token\s*[:=]|sk-[a-z0-9_-]{15}|"
                      r"gh[pousr]_|github_pat_|-----BEGIN |(?:powershell|pwsh|cmd)\.exe)", value):
             return "[Local details omitted]"

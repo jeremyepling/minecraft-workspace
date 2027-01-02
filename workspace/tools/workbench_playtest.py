@@ -228,12 +228,12 @@ def open_review(uri, launch=True):
     return handoff(row, launch=launch)
 
 
-def deliver(source, ask, archive=None, runtime=None, exercise=None):
+def deliver(source, ask, archive=None, runtime=None, exercise=None, *, required=False):
     from workbench_practice import handoff as isolated_handoff
     if source.startswith("submission-"):
         from workbench_pilot import early_build
         source = early_build(source)
-    return isolated_handoff(source, ask, archive, runtime, exercise)
+    return isolated_handoff(source, ask, archive, runtime, exercise, required=required)
 
 
 def register():
@@ -270,7 +270,8 @@ def main(args):
     commands.add_parser("register")
     delivery = commands.add_parser("handoff", help="Install, enroll and verify a gameplay review")
     delivery.add_argument("source", help="Passing parity queue ID or Full submission ID to run only its Iterate build")
-    delivery.add_argument("--ask", required=True, help="Gameplay action and expected result for the final review")
+    delivery.add_argument("--ask", required=True, help="What to try and expect. Optional invitation by default.")
+    delivery.add_argument("--required", action="store_true", help="Request manual review that must be answered")
     delivery.add_argument("--exercise", help="Start equipped at this station ID")
     world = delivery.add_mutually_exclusive_group()
     world.add_argument("--archive", type=Path, help="Closed practice archive matching the artifact and installed loader")
@@ -284,7 +285,7 @@ def main(args):
         print("Verified Quick Play target", open_review(opts.uri, launch=False).name)
     elif opts.action == "handoff":
         try:
-            uri, world = deliver(opts.source, opts.ask, opts.archive, opts.runtime, opts.exercise)
+            uri, world = deliver(opts.source, opts.ask, opts.archive, opts.runtime, opts.exercise, required=opts.required)
         except (OSError, ValueError, KeyError, RuntimeError, zipfile.BadZipFile, subprocess.CalledProcessError) as exc:
             cli.exit(1, f"Gameplay handoff blocked. {exc}\nResolve the issue above, then rerun handoff before reporting ready.\n")
         print("Playtest ready:", world.name, uri)

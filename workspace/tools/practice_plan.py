@@ -179,6 +179,26 @@ def newest(queue, row):
         return job["id"]
 
 
+def current_build(queue, history, row):
+    """Apply the same supersession and failure rules to snapshots and launches."""
+    if newest(queue, row) != row["source"]:
+        return False
+    job = next((j for j in queue if j["id"] == row["source"]), None)
+    if (not job or job["state"] != "PASS"
+            or job.get("artifacts", {}).get(TARGET, {}).get("sha512") != row["digest"]):
+        return False
+    for run in history:
+        if (run["mod"] != row["mod"] or run["revision"] != row["revision"]
+                or run["dirty"] or TARGET not in run["targets"]):
+            continue
+        passed = run["outcome"] == "PASS" and not run["local"] and run["counts"].get(TARGET, 0) > 0
+        if run.get("queueId") == job["id"]:
+            return passed
+        if not run.get("queueId") and not passed:
+            return False
+    return not job.get("buildPin")
+
+
 def snapshot(data, con):
     # Read receipts only. No filesystem probes of profiles, URI registration or preparation.
     ready, states = latest(con, "practice"), latest(con, "practice-status")

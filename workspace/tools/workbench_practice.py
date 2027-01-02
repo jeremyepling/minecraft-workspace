@@ -49,20 +49,7 @@ def checked(job, target=TARGET):
             require(pilot.identity(pilot.pins(spec)) == job["buildPin"], WAIT)
         with wb.database(True) as con:
             row = dict(spec, source=job["id"], digest=job["artifacts"][target]["sha512"])
-            require(plans.newest(wb.queue_rows(con), row) == job["id"], WAIT)
-            # Direct parity attempts do not have queue rows. Never let a later
-            # failed or unfinished direct check hide behind the fast build.
-            for run in wb.history(con):
-                if (run["mod"] != spec["mod"] or run["revision"] != spec["revision"]
-                        or run["dirty"] or target not in run["targets"]):
-                    continue
-                if run.get("queueId") == job["id"]:
-                    require(run["outcome"] == "PASS" and not run["local"] and run["counts"].get(target, 0) > 0, WAIT)
-                    break
-                if not run.get("queueId"):
-                    require(run["outcome"] == "PASS" and not run["local"] and run["counts"].get(target, 0) > 0, WAIT)
-            else:
-                require(not job.get("buildPin"), WAIT)
+            require(plans.current_build(list(wb.queue_rows(con)), wb.history(con), row), WAIT)
     else:
         require((jobs(spec["mod"], spec["branch"], spec["revision"], target) or {}).get("id") == job["id"], WAIT)
     return job
@@ -78,7 +65,9 @@ def context(row):
     require((spec["mod"], spec["branch"], spec["revision"], artifact["name"], artifact["sha512"]) ==
             (mod, row["branch"], row["revision"], row["jar"], row["digest"]), pt.STALE)
     if row["branch"] != "main":
-        require(pt.current(mod, row["branch"]) == row["feature"], pt.EXPIRED)
+        feature = pt.tracked(mod, row["branch"])
+        require(feature and feature["id"] == row["feature"] and feature["stage"] in ("active", "review", "decision"),
+                pt.EXPIRED)
     adapter = Path(spec["checkout"]) if mod == "frenchies" else None
     require(row["generator"] == builds.generator(spec["modId"], adapter) and pt.instance()[1] == row["loader"], REFRESH)
     return spec["modId"]
@@ -131,29 +120,35 @@ def lookup(token):
     return row
 
 
-def enroll(row):
+def enroll(row, *, replacing=None):
     kind = "practice" if row["branch"] == "main" else "playtest"
     row = dict(row, isolated=True)
     with wb.receipt_write() as con:
         previous = (latest(con, kind).get(row["mod"]) if kind == "practice" else
                     wb.playtest_reviews(con).get(row["feature"]))
+        if replacing:
+            require(previous and previous["id"] == replacing, pt.EXPIRED)
         blocked = previous and kind == "playtest" and any(
             r["review"] == previous["id"] for r in wb.rows(con, "practice-review-blocked"))
         if previous and not blocked and {k: v for k, v in previous.items() if k not in ("id", "stamp")} == row:
             return previous
-        wb.append(con, kind, wb.now(), row, key=secrets.token_hex(16))
-    with wb.database(True) as con:
-        return (latest(con, kind)[row["mod"]] if kind == "practice" else wb.playtest_reviews(con)[row["feature"]])
+        stamp = wb.now()
+        key = wb.append(con, kind, stamp, row, key=secrets.token_hex(16))
+        return dict(row, id=key, stamp=stamp)
 
 
-def prepare(job, *, ask=None, exercise=None, archive=None, runtime=None):
+def prepare(job, *, ask=None, exercise=None, archive=None, runtime=None, required=False, replacing=None):
     checked(job)
     spec, artifact = job["spec"], job["artifacts"][TARGET]
     mod, branch, revision = spec["mod"], spec["branch"], spec["revision"]
     feature = branch != "main"
     previous = pt.tracked(mod, branch) if feature else None
     if feature:
-        require(ask and ask.strip() and previous and previous["stage"] in ("active", "review"), pt.EXPIRED)
+        require(ask and ask.strip() and previous and previous["stage"] in ("active", "review", "decision"),
+                pt.EXPIRED)
+        require(not replacing or previous["id"] == replacing["feature"], pt.EXPIRED)
+        if required:
+            require(previous["stage"] != "decision", "Resolve the outstanding decision before requesting approval.")
     exercise = plans.choose(mod, ask or "", (previous or {}).get("title", ""), exercise)
     mod_id, checkout = spec["modId"], Path(spec["checkout"])
     gen = builds.generator(mod_id, checkout if mod == "frenchies" else None)
@@ -183,24 +178,37 @@ def prepare(job, *, ask=None, exercise=None, archive=None, runtime=None):
     row["instance"] = profiles.register(row, jar, title)
     if feature:
         require((pt.tracked(mod, branch) or {}).get("id") == previous["id"], pt.EXPIRED)
-        if (previous["stage"], previous.get("ask"), previous.get("tip")) != ("review", ask, revision):
-            previous = wb.track(mod, branch, stage="review", ask=ask, tip=revision, expected_event=previous["id"])
-        row["feature"] = previous["id"]
+        # Invitations belong to the enrollment. Never manufacture a request while preparing a world.
+        if required:
+            if (previous["stage"], previous.get("ask"), previous.get("tip")) != ("review", ask, revision):
+                previous = wb.track(mod, branch, stage="review", ask=ask, tip=revision, expected_event=previous["id"])
+        row.update(feature=previous["id"], goal=ask, intent="required" if required else "optional")
     visit(row, archive=archive)
-    return enroll(row)
+    return enroll(row, replacing=replacing and replacing["id"])
 
 
-def handoff(source, ask, archive=None, runtime=None, exercise=None):
+def handoff(source, ask, archive=None, runtime=None, exercise=None, *, required=False):
     with wb.database(True) as con:
         job = queue.lookup(con, source)
     require(job["spec"]["branch"].startswith("feature/") and ask.strip(), pt.EXPIRED)
     pt.register()
-    row = prepare(job, ask=ask, archive=archive, runtime=runtime, exercise=exercise)
-    result = wb.dashboard()
+    row = prepare(job, ask=ask, archive=archive, runtime=runtime, exercise=exercise, required=required)
     uri = pt.SCHEME + "://playtest/" + row["id"]
-    require(f'"key": "{row["id"]}"' in Path(result["path"]).read_text(encoding="utf-8"),
-            "The Playtest button is missing. Check the current review and refresh the handoff.")
-    return uri, pt.open_review(uri, launch=False)
+    try:
+        world = pt.open_review(uri, launch=False)
+        result = wb.dashboard()
+        require(f'"key": "{row["id"]}"' in Path(result["path"]).read_text(encoding="utf-8"),
+                "The Playtest button is missing. Check the current review and refresh the handoff.")
+    except Exception as error:
+        if not busy(error):
+            block_review(row, error)
+        raise
+    return uri, world
+
+
+def block_review(review, error):
+    with wb.receipt_write() as con:
+        wb.append(con, "practice-review-blocked", wb.now(), dict(review=review["id"], reason=describe(error)))
 
 
 def status(mod, state, reason="", **updates):
@@ -285,7 +293,8 @@ def refresh_review(review, feature):
             raise
     job = checked(jobs(review["mod"], review["branch"], review["revision"]))
     builds.trusted_adapter(job["spec"])
-    prepare(job, ask=feature["ask"], exercise=review["exercise"])
+    prepare(job, ask=review.get("goal") or feature.get("legacyGoal") or feature.get("ask"), exercise=review["exercise"],
+            replacing=review, required=review.get("intent") == "required")
 
 
 def catch_up(selection, *, scheduled=False):
@@ -324,7 +333,7 @@ def catch_up(selection, *, scheduled=False):
             if mod not in selection or not review.get("isolated"):
                 continue
             feature = pt.tracked(mod, review["branch"])
-            if not feature or feature["id"] != review["feature"] or feature["stage"] != "review":
+            if not feature or feature["id"] != review["feature"] or feature["stage"] not in ("active", "review", "decision"):
                 continue
             try:
                 refresh_review(review, feature)
@@ -332,9 +341,7 @@ def catch_up(selection, *, scheduled=False):
                 print("Review", mod, describe(error), flush=True)
                 if busy(error):
                     continue
-                with wb.receipt_write() as con:
-                    wb.append(con, "practice-review-blocked", wb.now(),
-                              dict(review=review["id"], reason=describe(error)))
+                block_review(review, error)
         wb.dashboard()
         if errors and not scheduled:
             raise SystemExit("Blocked practice environments: " + ", ".join(errors))

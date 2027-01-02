@@ -8,7 +8,7 @@ import workbench as wb
 VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 MOD = {"type": "string", "description": "Registered project key"}
 TOOLS = {
-    "minecraft_coordinator": ("Read the Minecraft coordinator thread, player decisions, work to verify, commitments, ranked ideas, deferred work and suggested starts. Advisory only.", {}, []),
+    "minecraft_coordinator": ("Read the Minecraft coordinator thread, requests for input, optional playable builds, work to verify, commitments, ranked ideas, deferred work and suggested starts. Advisory only.", {}, []),
     "minecraft_projects": ("List registered projects, checkouts and supported parallel checks.", {}, []),
     "minecraft_disk": ("Last Workbench cleanup totals for retired worktrees. No scans or deletions.", {}, []),
     "minecraft_integrations": ("Read provider and combined gameplay coverage across the supported targets. No launches.",
@@ -31,7 +31,7 @@ TOOLS = {
                          {"mod": MOD, "query": {"type":"string"}, "offset": {"type":"integer", "minimum":0}}, []),
     "minecraft_status": ("Primary revision coverage by mod and ecosystem evidence counts. Optional exact ecosystem target.",
                          {"target": {"type": "string"}}, []),
-    "minecraft_features": ("List open and planned features, remaining tasks and requests. Use view=all to include completed work.",
+    "minecraft_features": ("List open and planned features, remaining tasks, requests and current optional playtest goals. Use view=all to include completed work.",
                            {"mod": MOD, "view": {"type": "string", "enum": ["open", "all"]}}, []),
     "minecraft_triage": ("Inspect failure history and recorded comparisons. No retries or raw logs.",
                          {"mod": MOD, "offset": {"type": "integer", "minimum": 0}}, []),

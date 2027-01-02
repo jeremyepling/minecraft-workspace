@@ -49,6 +49,10 @@ python -B tools/workbench_practice.py refresh --mod hammer
 
 ### Hand off a gameplay review
 
+**Ready to playtest** offers current optional builds with a short exercise. Handoff uses this intent by default. Use `--ask` on the handoff to describe what to try and what should happen. Let verification continue. The local page offers **Feature Playtest**. The private site shows only the invitation and exercise. Use the Workbench PC to play.
+
+**Needs your input** holds decisions, required reviews and blocking manual checks. Add `--required` to handoff when Jeremy must respond, or use `workbench.py track` with `--ask` for a request without a world. An existing request takes priority and keeps its wording and tasks. Use `track ... --resolved` when answered or to withdraw a preview. Updating the feature expires the link. Repeat handoff after an update to offer a fresh one. A failed refresh, superseded build or expired link cannot promote an invitation to a request.
+
 Use a passing clean 1.21.1 NeoForge parity queue ID and the final action and expected result. The handoff selects the station from the ask and feature title. Specify `--exercise` to choose it directly. Either pass a matching closed `--archive`, pass a configured `--runtime`, or omit both for automatic preparation. Re-run with the new ID after each feature revision.
 
 ```powershell
