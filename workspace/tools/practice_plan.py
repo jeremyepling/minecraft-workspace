@@ -164,10 +164,19 @@ def latest(con, kind):
 
 
 def newest(queue, row):
-    return next((j["id"] for j in queue if j.get("kind") == "parity" and j.get("mod") == row["mod"]
-                 and j["spec"].get("branch") == row["branch"] and j["spec"].get("revision") == row["revision"]
-                 and not j["spec"].get("dirty") and TARGET in j["spec"]["targets"]
-                 and j["state"] != "CANCELLED"), None)
+    for job in queue:
+        spec = job.get("spec", {})
+        if (job.get("kind") != "parity" or job.get("mod") != row["mod"]
+                or spec.get("branch") != row["branch"] or spec.get("revision") != row["revision"]
+                or spec.get("dirty") or TARGET not in spec["targets"] or job["state"] == "CANCELLED"):
+            continue
+        # Only the dependent Full job may coexist with its own fast preview.
+        if (row["branch"].startswith("feature/") and row.get("source") and job.get("after") == row["source"]
+                and spec.get("scope") == "Full" and (job["state"] in ("QUEUED", "WAITING", "RUNNING")
+                or (job["state"] == "PASS" and row.get("digest")
+                    and job.get("artifacts", {}).get(TARGET, {}).get("sha512") == row["digest"]))):
+            continue
+        return job["id"]
 
 
 def snapshot(data, con):

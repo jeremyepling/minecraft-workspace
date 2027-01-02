@@ -15,8 +15,8 @@ def changed(root, base, head):
 
 
 def documentation(path):
-    return path in {"README.md", "CHANGELOG.md", "AGENTS.md", "CONTRIBUTING.md"} or (
-        path.startswith("docs/") and path.endswith((".md", ".txt")))
+    from workbench_watch import documentation as guide, workflow
+    return guide(path) or workflow(path) or (path.startswith("docs/") and path.endswith(".txt"))
 
 
 def equivalent(spec):
@@ -276,15 +276,12 @@ def policy(spec, base):
                 units.add(unit)
                 continue
             # Explicit adapters and sensitive changes need each affected runtime.
-            # Shared behavior uses one representative runtime per loader.
+            # Ordinary shared behavior starts on the iteration runtime.
             if review or source in ("fabric", "neoforge"):
                 targets.update(candidates)
             else:
-                for loader in ("fabric", "neoforge"):
-                    available = [t for t in candidates if t.endswith("-" + loader)]
-                    if available:
-                        preferred = wb.ecosystem.ITERATION_GAME + "-" + loader
-                        targets.add(preferred if preferred in available else available[0])
+                preferred = wb.ecosystem.ITERATION_TARGET
+                targets.add(preferred if preferred in candidates else candidates[0])
     versions = set()
     if production:
         shared_diff = []
@@ -303,7 +300,10 @@ def policy(spec, base):
                 source = "\n".join(line[1:] for line in shared_diff if line.startswith((" ", sign)))
                 versions.update(replacement_targets(root, rev, source, spec["targets"]))
     targets.update(versions)
-    methods, cases = requirements(spec["mod"], sources, spec["targets"], targets)
+    # Preserve both legacy loaders for registered regressions in shared code.
+    regression_targets = targets | {t for t in spec["targets"] if shared and
+                                    t.startswith(wb.ecosystem.ITERATION_GAME + "-")}
+    methods, cases = requirements(spec["mod"], sources, spec["targets"], regression_targets)
     targets.update(cases)
     return dict(level="substantial" if review or targets else "routine", review=review,
                 shipped=bool(production), gameplayTargets=sorted(targets), unitTests=sorted(units | methods),

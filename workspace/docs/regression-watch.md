@@ -15,6 +15,15 @@ The preview reads local main checkouts and Workbench history. It creates no queu
 
 The first run establishes a baseline for each standalone mod. Later runs compare all changes since the most recent completed suite, including any intervening patch commits. A failed attempt never advances this comparison point. The preview lists ignored paths. A change confined to documentation, guide media, GitHub workflow YAML or the mod version inherits the previous result and its gaps. The inherited field identifies the tested revision. A first baseline still requires the whole suite.
 
+## Incremental nightly coverage
+
+Preview with `python -B tools/workbench_nightly.py` from the installed workspace. Adding `--run` starts local offline checks and writes a private `nightly` receipt in Workbench history. Preview scheduling separately with `./Enable-WorkbenchNightly.ps1 -WhatIf`. When authorized, running that script without flags registers one limited user task at 00:30 local time. Use `-Disable` to remove it. Missed starts do not run the next day. An exclusive lock prevents overlap. Keep the existing 3 AM read-only retrospective separate.
+
+* Each clean standalone main runs the headless suite below when source, fixture, regression or runner inputs change. Reuse requires the latest clean parity and intact required artifacts. A failed or interrupted watch requires inspection and an explicit watch retry. Preserve REVIEW gaps.
+* The registered integration matrix supplies broader cross-version gameplay through provider controls, lighting and combined companion scenarios. Check supported cells on both loaders, verify logs and skip unchanged passes. An unavailable provider stays visible. Investigate failures before retrying. Additional unregistered gameplay, benchmarks and manual observations remain separate.
+* Riverside runs only the registered offline pack, knowledge and guide-navigation tests in disposable archives with both pinned tools. The nightly task never launches Riverside, promotes a build, exports a pack, installs a profile or triggers a repair. The separate promotion checks still apply.
+* No third-party modpack is scheduled. Release preparation alone never authorizes one. Leave Actions enabled and reserve hosted investigation and alerts for the 3 AM review. No nightly result waives exact release checks.
+
 ## Reusing checks
 
 The automatic watch looks for the latest clean passing parity run covering the requested targets. It compares Git trees with renames disabled, including deletions. Only root Markdown and reStructuredText, supported documentation and media under docs, and YAML directly in .github/workflows may differ between a parity receipt and the requested tree. Changed Gradle properties prevent cross-revision parity reuse. A newer failure, interrupted attempt, missing JUnit counts or conflicting pending job prevents reuse. The preview's `reuse` field names the source parity ID and commit. No new parity pass or release artifact is recorded.

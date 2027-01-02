@@ -152,15 +152,23 @@ def select_steps(mod, paths):
     return steps, f"{wb.ecosystem.ITERATION_TARGET} plus matching headless cases"
 
 
-def plan(spec, retry, full=False):
+def plan(spec, retry, full=False, nightly=False):
     from workbench_explore import corpus_hash
     mod, head = spec["mod"], spec["revision"]
     corpus = corpus_hash(SCENARIOS[mod])
     rows = list(history(mod))
     last = rows[0] if rows else None
     verified = next((r for r in rows if r.get("verified")), None)
-    if last and last["revision"] == head:
-        widen = last.get("verified") and ((full and "full" not in last.get("completed", []))
+    suite = FRENCHIES if mod == "frenchies" else STEPS
+    if nightly:
+        from workbench_nightly import watch_inputs, previous_attempt
+        pin = watch_inputs(spec, corpus)
+        if last and not retry:
+            prior = previous_attempt(spec, pin, last, suite)
+            if prior:
+                return prior
+    elif last and last["revision"] == head:
+        widen = last.get("verified") and ((full and not set(suite).issubset(last.get("completed", [])))
                  or (corpus and last.get("corpusHash") != corpus))
         if not widen and (last.get("verified") or not retry):
             return last
@@ -185,7 +193,9 @@ def plan(spec, retry, full=False):
     if base and "gradle.properties" in paths and version_only(spec, base):
         paths.remove("gradle.properties")
         item["ignoredPaths"].append("gradle.properties")
-    if base and not paths and not full:
+    if nightly:
+        item.update(nightlyPin=pin, planned=list(suite), reason="Nightly suite inputs changed")
+    elif base and not paths and not full:
         # Preserve the coverage limits of the inherited result.
         item.update(inherited=verified.get("inherited", base), gaps=list(verified["gaps"]),
                     reason="No local build inputs changed", targets=[])
@@ -194,8 +204,8 @@ def plan(spec, retry, full=False):
         if previous:
             item["gaps"].append(previous)
         return item
-    if full or not base:
-        item["planned"] = FRENCHIES if mod == "frenchies" else STEPS
+    elif full or not base:
+        item["planned"] = list(suite)
         item["reason"] = "Explicit full suite" if full else "Initial baseline"
     else:
         item["planned"], item["reason"] = select_steps(mod, paths)
@@ -203,7 +213,10 @@ def plan(spec, retry, full=False):
         item["planned"].insert(1, "explore")
     if item["planned"][0] == "iterate":
         item["targets"] = wb.ecosystem.scoped_targets(spec["targets"], "Iterate")
-    if not full and not retry and not previous:
+    if nightly:
+        from workbench_nightly import reuse_main
+        reuse_main(item, spec)
+    elif not full and not retry and not previous:
         reuse_build(item, spec)
     item["gaps"] = list(diff["gaps"])
     item["recommendations"] = [dict(runner=c["runner"], fixture=c["fixture"], assertion=c.get("assertion", ""))
@@ -243,6 +256,10 @@ def receipts(item, step, start, log):
     with wb.database(readonly=True) as con:
         recent = con.execute("SELECT id,detail FROM events WHERE kind=? AND rowid>? ORDER BY rowid", (kind, start))
         records = [dict(json.loads(r["detail"]), id=r["id"]) for r in recent if r["id"] in log]
+    return validate_records(item, step, records)
+
+
+def validate_records(item, step, records):
     if len(records) != (RUNS if step == "explore" else 1):
         raise ValueError(f"Missing or ambiguous {step} receipts")
     for index, row in enumerate(records):
@@ -265,7 +282,7 @@ def receipts(item, step, start, log):
 
 def execute(item, spec, step):
     if step in ("full", "iterate"):
-        ((key, state),) = queue.run(build=spec).items()
+        ((key, state),) = queue.run(build=spec, pinned=bool(item.get('nightlyPin'))).items()
         item["evidence"][step] = dict(id=key, log=str(queue.job_dir(key) / "run.log"))
         if state != "PASS":
             raise ValueError(f"{step} parity {state}")
@@ -288,11 +305,11 @@ def save(item):
         wb.append(con, "watch", wb.now(), item)
 
 
-def prepare(mod, run, retry, offline, full):
+def prepare(mod, run, retry, offline, full, nightly=False):
     spec = None
     try:
         spec = primary(mod, offline)
-        item = plan(spec, retry, full)
+        item = plan(spec, retry, full, nightly)
         if not run or item.get("attempt"):
             return item, None
         if item["planned"][:1] == ["iterate"]:
@@ -321,6 +338,11 @@ def execute_plan(pair):
             item["completed"].append(step)
             save(item)
         queue.assert_pinned(spec)
+        if item.get("nightlyPin"):
+            from workbench_nightly import watch_inputs
+            from workbench_explore import corpus_hash
+            if watch_inputs(spec, corpus_hash(SCENARIOS[item["mod"]])) != item["nightlyPin"]:
+                raise ValueError("Nightly runner or fixture changed during checks")
         item.update(status="REVIEW" if item["gaps"] else "PASS", verified=True)
     except ERRORS as exc:
         item.update(status="BLOCKED")
@@ -329,7 +351,7 @@ def execute_plan(pair):
     return item
 
 
-def watch(mod=None, run=False, retry=False, offline=False, full=False):
+def watch(mod=None, run=False, retry=False, offline=False, full=False, nightly=False):
     if mod is not None and mod not in SCENARIOS:
         raise ValueError("Expected a standalone mod")
     mods = [mod] if mod else sorted(SCENARIOS)
@@ -340,12 +362,12 @@ def watch(mod=None, run=False, retry=False, offline=False, full=False):
             for name in sorted(mods):
                 if not locks.enter_context(queue.exclusive(wb.DATA / f"watch-{name}.lock")):
                     return dict(items=[empty(m, None, "BLOCKED", f"Another watcher is active for {name}") for m in mods])
-        plans = [prepare(m, run, retry, offline, full) for m in mods]
+        plans = [prepare(m, run, retry, offline, full, nightly) for m in mods]
         builds = [(r, s) for r, s in plans if s and not r["completed"] and r["planned"]
                   and r["planned"][0] in ("iterate", "full")]
         if len(builds) > 1:
             try:
-                jobs = queue.run(build=[s for r, s in builds])
+                jobs = queue.run(build=[s for r, s in builds], pinned=nightly)
                 for (item, _), (key, state) in zip(builds, jobs.items(), strict=True):
                     step = item["planned"][0]
                     item["evidence"][step] = dict(id=key, log=str(queue.job_dir(key) / "run.log"))

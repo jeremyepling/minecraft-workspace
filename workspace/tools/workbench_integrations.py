@@ -223,10 +223,35 @@ def scoped_suite(suite, scenarios):
     return dict(suite, scenarios=scenarios)
 
 
-def report(states, projects, contracts, history, focused=None):
-    latest = {}
+def development_receipt(row, candidates, matches):
+    """Return the latest attempt with identical runner, scenario, runtime and source inputs."""
+    if not row.get("key"):
+        return None
+    for attempt in candidates:
+        if attempt["key"] == row["key"]:
+            return attempt
+        prior = attempt.get("revisions", {})
+        if prior.keys() != row["revisions"].keys():
+            continue
+        original = dict(row, revisions=prior)
+        original.pop("key")
+        if (hashlib.sha256(json.dumps(original, sort_keys=True).encode()).hexdigest() == attempt["key"]
+                and all(matches[m](rev) for m, rev in prior.items())):
+            # Keep attribution. Never write a derived pass into exact release history.
+            return dict(attempt, reusedRevisions=prior, revisions=row["revisions"], key=row["key"])
+
+
+def report(states, projects, contracts, history, focused=None, development=False):
+    latest, candidates, matches = {}, {}, {}
     for item in history:
-        latest.setdefault(item["key"], item)
+        if item["key"] not in latest:
+            latest[item["key"]] = item
+            if development:
+                candidates.setdefault((item["suite"], item["target"]), []).append(item)
+    if development:
+        from workbench_policy import equivalent
+        matches = {m: equivalent(dict(checkout=wb.HOME.parent / projects[m]["checkout"], revision=rev))
+                   for m, rev in states.items() if m in projects and rev}
     results = []
     for name, suite in suites().items():
         for game in ecosystem.supported_games():
@@ -234,7 +259,8 @@ def report(states, projects, contracts, history, focused=None):
                 target = f"{game}-{loader}"
                 scope = scoped_suite(suite, (focused or {}).get((name, target)))
                 row = plan_row(name, scope, target, projects, states, contracts)
-                previous = latest.get(row.get("key"))
+                previous = (development_receipt(row, candidates.get((name, target), ()), matches)
+                            if development else latest.get(row.get("key")))
                 if previous:
                     row = previous
                     if row["status"] == "RUNNING" and wb.launcher_exited(row.get("runnerPid"), row["stamp"]):
@@ -244,6 +270,7 @@ def report(states, projects, contracts, history, focused=None):
                             verify_evidence(row)
                         except ERRORS as exc:
                             row = dict(row, status="PENDING", reason=f"Evidence unavailable: {exc}")
+                            row.pop("reusedRevisions", None)
                 results.append(row)
     return results
 
@@ -550,7 +577,7 @@ def execute(row, specs, contracts, offline):
     retry = row.get("id") if row["status"] in ("FAIL", "INTERRUPTED") else None
     row = dict(row, status="RUNNING", log=str(log), evidence=str(evidence), runnerPid=os.getpid())
     for key in ("stamp", "id", "tests", "absentTests", "reason", "providers", "sha256", "buildSha256",
-                "staleMod", "failure", "generatedSource", "exitCode", "pinError", "diagnostic", "retryOf"):
+                "staleMod", "failure", "generatedSource", "exitCode", "pinError", "diagnostic", "retryOf", "reusedRevisions"):
         row.pop(key, None)
     if retry:
         row["retryOf"] = retry
@@ -655,7 +682,7 @@ def run_ready(items, specs, contracts, offline, states):
 
 
 def integrations(mod=None, suite=None, target=None, branch="main", run=False, offline=False,
-                 retry=False, fresh=False):
+                 retry=False, fresh=False, development=False):
     projects, contracts = wb.catalog()
     configs = {name: s for name, s in suites().items()
                if (not suite or name == suite) and (not mod or mod in participants(s, contracts))}
@@ -676,7 +703,7 @@ def integrations(mod=None, suite=None, target=None, branch="main", run=False, of
     if wb.DB.exists():
         with wb.database(readonly=True) as con:
             history = list(wb.rows(con, "integration"))
-    items = [r for r in report(states, projects, contracts, history)
+    items = [r for r in report(states, projects, contracts, history, development=development)
              if r["suite"] in configs and (not target or r["target"] == target)]
     if not items:
         raise ValueError("Unknown Minecraft target")

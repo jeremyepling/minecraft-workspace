@@ -100,9 +100,12 @@ def submit(key, parity=None, offline=False, fresh=False, pilot=None):
         if not native and mod != "brine":
             plan["mergeRequirements"] = policy.policy(spec, common)
     queue.assert_pinned(spec)
+    import workbench_pilot
+    iterate_pin = None
     if pilot:
-        import workbench_pilot
         graph = workbench_pilot.graph(spec, plan)
+    elif scope == "Iterate" and branch.startswith("feature/"):
+        iterate_pin = workbench_pilot.identity(workbench_pilot.pins(spec))
     with wb.database() as con:
         con.execute("BEGIN IMMEDIATE")
         history = steps(con,key)
@@ -116,6 +119,11 @@ def submit(key, parity=None, offline=False, fresh=False, pilot=None):
             job = workbench_pilot.merge_receipt(con, spec) if pilot else queue.reusable_parity(con, spec)
         if pilot and not workbench_pilot.reusable(con, graph, job):
             job = None
+        if iterate_pin and job:
+            previous = job.get("queueId") and queue.lookup(con, job["queueId"])
+            if (not previous or previous.get("buildPin") != iterate_pin
+                    or not workbench_pilot.intact(previous, workbench_pilot.FAST)):
+                job = None
         if parity and (not job or job["id"] != parity):
             raise ValueError("Reuse requires the latest passing clean parity run with identical revision, mod, scope and targets")
         parity = job["id"] if job else None
@@ -125,7 +133,7 @@ def submit(key, parity=None, offline=False, fresh=False, pilot=None):
             row["pilot"] = workbench_pilot.enqueue(con, spec, graph, parity, fresh)
             row["queueId"] = row["pilot"]["full"]
         elif not parity:
-            row["queueId"] = queue.insert(con, spec)
+            row["queueId"] = queue.insert(con, spec, build_pin=iterate_pin)
         attempt = "submission-" + uuid.uuid4().hex
         wb.append(con,"handoff",wb.now(),row,attempt)
     if not pilot and mod != "brine" and scope == "Full" and branch.startswith("feature/"):

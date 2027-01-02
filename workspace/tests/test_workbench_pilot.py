@@ -127,6 +127,31 @@ class PilotTest(unittest.TestCase):
             self.assertEqual(queue.lookup(con, full)["state"], "BLOCKED")
         self.assertFalse(pilot.execute(one["id"])["passed"])
 
+    def test_early_build_dispatches_only_first_and_reuses_intact_iteration(self):
+        quick = dict(self.spec, scope="Iterate", targets=[pilot.FAST])
+        checksum = hashlib.sha512(b"archive").hexdigest()
+        jar = queue.artifact_path(checksum)
+        jar.parent.mkdir(parents=True)
+        jar.write_bytes(b"archive")
+        with wb.database() as con:
+            first = queue.insert(con, quick, build_pin=pilot.identity(self.pins.return_value))
+            queue.save(con, queue.lookup(con, first), "PASS", artifacts={pilot.FAST: dict(sha512=checksum)})
+            wb.append(con, "parity", wb.now(), dict(quick, queueId=first), "iteration")
+            wb.append(con, "finish", wb.now(), dict(outcome="PASS", counts={pilot.FAST: 3}), "end-iteration")
+        one = self.submit()
+        self.assertEqual(one["pilot"]["first"], first)
+        with patch.object(queue, "run", return_value={first:"PASS"}) as dispatch:
+            self.assertEqual(pilot.early_build(one["id"]), first)
+            dispatch.assert_called_once_with(selected=[first])
+            jar.write_bytes(b"corrupt")
+            with self.assertRaisesRegex(ValueError, "archived jar"):
+                pilot.early_build(one["id"])
+        with wb.database() as con:
+            full = queue.lookup(con, one["queueId"])
+            self.assertEqual(full["state"], "QUEUED")
+            queue.complete(con, full, "CANCELLED")
+        self.assertNotEqual(self.submit("flow-2")["pilot"]["first"], first)
+
     def test_worker_crash_cannot_promote_full(self):
         one = self.submit()
         with wb.database() as con:

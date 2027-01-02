@@ -349,6 +349,27 @@ class IntegrationTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             checks.integrations(target="26.3-forge")
 
+    def test_development_reuse_keeps_original_identity_and_newer_failure(self):
+        old = checks.integrations(**self.scope)["items"][0]
+        evidence = self.home / "receipt"
+        evidence.write_text("pass")
+        prior = dict(old, status="PASS", sha256=checks.digest(evidence), evidence=str(evidence))
+        with wb.database() as con:
+            wb.append(con, "integration", wb.now(), prior)
+        self.specs["builders-workshop"].update(revision="b"*40)
+        with patch("workbench_policy.equivalent", return_value=lambda rev: True):
+            row = checks.integrations(**self.scope, development=True)["items"][0]
+            self.assertEqual(row["status"], "PASS")
+            self.assertEqual(row["reusedRevisions"], old["revisions"])
+            self.assertFalse(checks.integrations(**self.scope)["passed"])
+            evidence.write_text("changed")
+            self.assertFalse(checks.integrations(**self.scope, development=True)["passed"])
+            with wb.database() as con:
+                wb.append(con, "integration", wb.now(), dict(prior, status="FAIL"))
+            self.assertEqual(checks.integrations(**self.scope, development=True)["items"][0]["status"], "FAIL")
+            with patch.object(checks, "runner_inputs", return_value={"tool": "changed"}):
+                self.assertEqual(checks.integrations(**self.scope, development=True)["items"][0]["status"], "PENDING")
+
     def test_unofficial_or_unpinned_provider_is_blocked_before_launch(self):
         path = Path(self.specs["builders-workshop"]["checkout"]) / "gradle/providers.json"
         data = json.loads(path.read_bytes())

@@ -44,7 +44,7 @@ def plan(manifest, mode, config=CONFIG):
         raise ValueError("Invalid or undersized pack memory settings")
     if mode != "pair":
         heaps = {mode: heaps[mode]}
-    return dict(pack=profile["pack"], minecraft=mc["version"], java=java.major(mc["version"]), manifestSha256=digest, mode=mode, heapsGiB=heaps,
+    return dict(pack=profile["pack"], thirdParty=profile.get("personal") is not True, minecraft=mc["version"], java=java.major(mc["version"]), manifestSha256=digest, mode=mode, heapsGiB=heaps,
                 reserveGiB=sum(heaps.values()) + overhead * len(heaps))
 
 
