@@ -202,9 +202,9 @@
     {
       "id": "riverside-gameplay-updates",
       "type": "pack",
-      "projects": ["minecraft-workspace", "riverside", "hammer", "builders-workshop", "frenchies", "florafauna"],
+      "projects": ["minecraft-workspace", "riverside", "hammer", "builders-workshop", "frenchies", "florafauna", "brine"],
       "scenario": "riverside-gameplay-updates",
-      "expect": "Published gameplay versions trigger independent verification and retries after a build notification or scheduled check. Failed Survival trials are compared with the installed baseline. Only idle profiles receive the checked 1.21.1 NeoForge jars and matching repair history."
+      "expect": "Verify ready published 1.21.1 NeoForge builds together in one Riverside pack. Start immediately unless another build is near publication or finishing verification. Allow up to 90 seconds from first readiness. Keep Brine host compatibility, compare failed Survival trials with the installed baseline and isolate retries. Deliver approved jars and repair copies together while idle."
     },
     {
       "id": "riverside-guide",

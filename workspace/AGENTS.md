@@ -54,6 +54,6 @@ For standalone changes use Workbench `integration-change` to select affected sha
 
 ## Brine test packs
 
-The [Riverside update watcher](docs/decisions/015-riverside-updates.md) handles new published Hammer, Block & Brush, Frenchies and FloraFauna versions independently. For a scheduled Riverside handoff, follow the [verification procedure](docs/riverside-agent.md). Keep ordinary Gradle installs scoped to the requested playtest targets.
+The [Riverside update watcher](docs/decisions/015-riverside-updates.md) groups ready Hammer, Block & Brush, Frenchies, FloraFauna and Brine builds into one verified pack update. Keep separate retry records and preserve approved updates awaiting installation. For a scheduled Riverside handoff, follow the [verification procedure](docs/riverside-agent.md). Keep ordinary Gradle installs scoped to the requested playtest targets.
 
 Use the [Brine handoff](docs/brine.md) for the extra client-only project. Brine owns its pack version, voice host and client adapters. Workbench owns verified main deployment, the three standard Modrinth profiles and registered personal profiles. Riverside uses the shared five-mod promotion process and retains a listener for its approved Brine client. Preserve other mods, settings and saves.
