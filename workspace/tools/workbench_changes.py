@@ -430,6 +430,18 @@ def verified_merge(repository, branch, before, after):
             spec = queue.build_spec(mod, branch, "Full", True)
             if spec["dirty"] or spec["revision"] != after:
                 raise ValueError("Expected the clean Brine feature tip")
+            # Brine still requires a coordinated Full handoff for a prose-only merge.
+            from workbench_prose import classify
+            if classify(Path.cwd(), before, after):
+                result = dict(mod=mod, branch=branch, base=before, revision=after, passed=True, items=[])
+                ready = flow.capture_handoffs(result)
+                approval = dict(shipped=False, cases=[])
+                if ready and all(row.get("evidence") == approval for row in ready):
+                    flow.require_handoff(result, ready, approval)
+                    queue.assert_pinned(spec)
+                    yield
+                    flow.record_landing(ready, after)
+                    return
             job = full(spec)
             with wb.database(True) as con:
                 if not any(row["branch"] == branch and row["status"] == "HANDOFF"

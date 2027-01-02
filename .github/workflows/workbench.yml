@@ -8,11 +8,15 @@ permissions:
   contents: read
 
 concurrency:
-  group: workbench-${{ github.event.pull_request.number || github.ref }}
+  group: workbench-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
+  scope:
+    uses: ./.github/workflows/prose.yml
   portable:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.prose != 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -30,6 +34,8 @@ jobs:
       - run: python -B -m unittest discover -s publishing
       - run: python -B -m unittest discover -s workspace/tests -p test_workbench_release.py
   windows:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.prose != 'true' }}
     runs-on: windows-latest
     timeout-minutes: 35
     env:

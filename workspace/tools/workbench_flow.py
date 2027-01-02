@@ -71,6 +71,35 @@ def steps(con, key):
     return [r for r in wb.rows(con, "handoff") if r["workflow"] == key]
 
 
+def prose_plan(work, revision):
+    """Use the entire integration diff, even for a workflow opened mid-feature."""
+    import workbench_prose as prose
+    root = Path(work["checkout"])
+    if not (root / ".git").exists():
+        return None
+    try:
+        target = wb.ecosystem.registry(wb.HOME / "ecosystem.json")[0][work["mod"]]["branch"]
+    except (OSError, KeyError, ValueError):
+        return None
+    if work["branch"] == target:
+        base = work["initialRevision"]
+    else:
+        try:
+            base = prose.git(root, "rev-parse", "--verify", "refs/heads/" + target).decode().strip()
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return None
+    return prose.classify(root, base, revision)
+
+
+def prose_unavailable(con, work, revision):
+    # Do not mask a failed or outstanding attempt with a change classification.
+    match = (work["mod"], revision)
+    if any((j["mod"], j["spec"]["revision"]) == match and j["state"] != "PASS"
+           for j in wb.queue_rows(con)):
+        return True
+    return any((r["mod"], r["revision"]) == match and r["outcome"] != "PASS" for r in wb.history(con))
+
+
 def submit(key, parity=None, offline=False, fresh=False, pilot=None):
     if fresh and parity:
         raise ValueError("Choose either a fresh run or a parity receipt")
@@ -91,6 +120,25 @@ def submit(key, parity=None, offline=False, fresh=False, pilot=None):
                        for j in wb.queue_rows(con))
         if not busy and workbench_policy.sync_base(spec):
             spec = queue.request(mod, branch, scope, offline)
+    prose = None if fresh or parity else prose_plan(work, spec["revision"])
+    if prose:
+        queue.assert_pinned(spec)
+        with wb.database() as con:
+            con.execute("BEGIN IMMEDIATE")
+            history = steps(con, key)
+            if any(s["step"] in ("close", "landed") for s in history):
+                raise ValueError("This workflow is closed")
+            last = next((s for s in history if s["step"] == "submit"), None)
+            if last and last["queueId"] and queue.lookup(con, last["queueId"])["state"] in queue.PENDING:
+                raise ValueError("Wait for the active attempt before resubmitting")
+            if not prose_unavailable(con, work, spec["revision"]) and not any(
+                    s.get("revision") == spec["revision"] and s.get("result") == "blocked" for s in history):
+                plan = dict(scope=scope, targets=[], checks=[], prose=prose)
+                row = dict(workflow=key, step="submit", mod=mod, revision=spec["revision"], plan=plan,
+                           parityId=None, queueId=None, review=[])
+                attempt = "submission-" + uuid.uuid4().hex
+                wb.append(con, "handoff", wb.now(), row, attempt)
+                return dict(row, id=attempt)
     base = work["initialRevision"] if work["initialRevision"] != spec["revision"] else None
     # Preserve one-target Iterate submissions. Full workflows pin dependencies by default.
     if pilot is None:
@@ -320,10 +368,13 @@ def status(con, work, assessment=None):
         return row
     row["ownershipAdvice"] = last["plan"].get("ownership", work.get("ownership", {}))
     row.update(revision=last["revision"], submission=last["id"])
+    prose = last["plan"].get("prose")
+    if prose:
+        row.update(build="SKIPPED", verification="prose", prose=prose)
     landed = next((r for r in history if r["step"] == "landed" and r["submission"] == last["id"]), None)
     if landed and history[0]["step"] in ("landed", "close"):
         row.update(landing={k: landed[k] for k in ("id", "base", "revision", "localMain", "queueId", "parityId")},
-                   build="PASS", checks=landed["checks"], integrations=landed["integrations"])
+                   build="SKIPPED" if prose else "PASS", checks=landed["checks"], integrations=landed["integrations"])
         if history[0] == landed:
             return dict(row, status="HANDOFF", next=["coordinator"])
     if history[0]["step"] == "close":
@@ -334,7 +385,7 @@ def status(con, work, assessment=None):
                         attempts=closed["attempts"])
         return dict(row,status="CLOSED",next=[])
     build = queue.lookup(con,last["queueId"])["state"] if last["queueId"] else "PASS"
-    row["build"] = build
+    row["build"] = "SKIPPED" if prose else build
     checks = {}
     reviewer = None
     for step in history:
@@ -347,6 +398,14 @@ def status(con, work, assessment=None):
         return dict(row,status="STALE",next=["coordinator"])
     if build not in queue.PENDING | {"PASS"} or "blocked" in checks.values():
         return dict(row,status="BLOCKED",next=["coordinator","minecraft_failure_triage"])
+    if prose:
+        row.update(build="SKIPPED", integrations=[])
+        if prose_plan(work, last["revision"]) != prose:
+            return dict(row, status="STALE", next=["coordinator"])
+        if prose_unavailable(con, work, last["revision"]):
+            return dict(row, status="BLOCKED", next=["coordinator"])
+        return dict(row, status="HANDOFF" if work["scope"] == "Full" else "ITERATED",
+                    next=["coordinator"], evidence=dict(shipped=False, cases=[]))
     missing = []
     if build != "PASS":
         missing.append("parity" if work["mod"] in analysis.RULES else "project checks")

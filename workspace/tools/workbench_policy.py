@@ -16,7 +16,7 @@ def changed(root, base, head):
 
 def documentation(path):
     from workbench_watch import documentation as guide, workflow
-    return guide(path) or workflow(path) or (path.startswith("docs/") and path.endswith(".txt"))
+    return guide(path) or workflow(path)
 
 
 def equivalent(spec):

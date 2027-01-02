@@ -117,7 +117,7 @@ def verified_landing(candidate):
     return head
 
 
-def merge_local(repository, branch):
+def merge_local(repository, branch, prose_only=False):
     """Fast-forward a verified local feature, committing the patch before packaging."""
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from workbench_changes import verified_merge
@@ -127,8 +127,14 @@ def merge_local(repository, branch):
         raise ValueError("Expected a feature branch")
     before = git("rev-parse", "HEAD").decode().strip()
     after = git("rev-parse", "--verify", "refs/heads/" + branch).decode().strip()
+    if prose_only:
+        from workbench_prose import classify
+        if not classify(".", before, after):
+            return False
     git("merge-base", "--is-ancestor", before, after)
     bump = eligible(dict(before=before, after=after, ref="refs/heads/main"), repository)
+    if prose_only and bump:
+        raise ValueError("Prose cannot change shipped files")
     filename = version_file(repository)
     with verified_merge(repository, branch, before, after):
         if git("status", "--porcelain") or git("rev-parse", "HEAD").decode().strip() != before:
@@ -145,6 +151,7 @@ def merge_local(repository, branch):
             print("Skipped optional testing reminder:", error)
     print("Local main", git("rev-parse", "HEAD").decode().strip(),
           "version", ".".join(map(str, version(Path(filename).read_bytes(), filename))))
+    return True
 
 
 def publish(event, repository):
@@ -184,6 +191,10 @@ def publish(event, repository):
 if __name__ == "__main__":
     if sys.argv[1:] == ["--record-wide-check"]:
         wide_check(record=True)
+        sys.exit(0)
+    if len(sys.argv) == 4 and sys.argv[1] == "--try-merge-prose":
+        if merge_local(sys.argv[2], sys.argv[3], prose_only=True):
+            print("PROSE_MERGED")
         sys.exit(0)
     if len(sys.argv) == 4 and sys.argv[1] == "--merge-local":
         merge_local(sys.argv[2], sys.argv[3])

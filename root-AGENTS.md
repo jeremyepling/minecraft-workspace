@@ -6,6 +6,10 @@ While `workspace/.workbench/context/enabled.json` exists, the coordinator runs `
 
 At decisions, handoffs, long job starts and verified milestones, update the existing feature with `track`. Include the decision or receipt ID in `--note` and keep outstanding steps current. Return concise results, relevant failing lines and the full log path. Start with filtered searches, read required guides and follow up on truncated results. Flag observed recovery issues and useful recoveries using the [pilot guide](workspace/docs/context-pilot.md).
 
+## Prose-only edits
+
+For a change confined to reviewed human-readable files, inspect the whole diff and validate changed links or commands directly. Use [Workbench prose checks](workspace/docs/workbench.md#prose-only-edits). A current prose handoff needs no builds, gameplay, extra agents, packaging or patch. Keep normal GitHub triggers and never add a CI skip marker. For mixed edits, executable guides, test inputs, instructions, unknown paths or explicit verification, run the applicable checks. Preserve release requirements.
+
 ## Fast delivery
 
 For standalone mod features use the [fast delivery workflow](C:/code/minecraft/workspace/docs/verified-delivery.md). Offer an optional isolated Feature Playtest from the clean 1.21.1 NeoForge build before Full completes. Use the default handoff with a short exercise. Reserve handoff `--required` or track `--ask` for feedback Jeremy must provide. Reuse verified inputs. Keep all-target compilation and JUnit, affected gameplay, named regressions, relevant provider controls and high-risk review blocking at merge. Leave broad regression to the separate incremental local night run. Never include a third-party pack without Jeremy’s explicit request, even for release work. Preserve official release requirements.

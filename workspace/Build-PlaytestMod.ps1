@@ -49,6 +49,18 @@ if ($AllProfiles -and !$project) { throw 'Use the registered main or playtest ch
 if (!$project) {
     throw 'Feature Playtest requires a clean passing queue build. Use tools/workbench_playtest.py handoff with the queue ID and --ask. No shared profile was changed.'
 }
+if ($MergeFrom -and !$DryRun) {
+    Push-Location -LiteralPath $Checkout
+    try {
+        $result = & python -B "$PSScriptRoot/tools/versioning/bump_patch.py" --try-merge-prose $project.repository $MergeFrom
+        if ($LASTEXITCODE) { throw "Could not verify the merge scope for $MergeFrom" }
+        if ($result -contains 'PROSE_MERGED') {
+            $result | Where-Object { $_ -ne 'PROSE_MERGED' } | Write-Host
+            Write-Host 'Merged prose only. No build, patch or profile change.'
+            return
+        }
+    } finally { Pop-Location }
+}
 # Match Riverside's version in an independent Modrinth instance. Never resolve by game version alone.
 if (!$AllProfiles -and !$RegisteredOnly) {
     if (!$Target) { $Target = if ($Loader -eq 'fabric') { '26.3' } elseif ($Loader -eq 'both') { '26.1.2' } else { '1.21.1' } }

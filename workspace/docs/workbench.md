@@ -551,6 +551,14 @@ python -B tools/workbench.py refresh
 
 **Comparisons** shows the two stored images together. Omit the region to compare whole frames. Coordinates are left, top, width and height in original pixels. The headless JDK reader counts pixels where any RGBA channel differs by more than `--tolerance` (default 8). It refuses different dimensions, target, setup, scene or modified stored files. CHANGED calls for inspection. A deliberate texture update is a useful positive control. Preserve `.workbench/frames` with the database.
 
+### Prose-only edits
+
+Workbench compares a clean feature against the current local integration tip, including work committed before the workflow began. On the integration branch itself it needs a known earlier workflow start revision. A nonempty diff of normal text additions or edits on the [reviewed list](../tools/workbench_prose.py) gets a prose handoff. Verify links and any commands you changed. Close the workflow after delivery. For projects without a recorded landing, close the current handoff before advancing the base. Standalone mods keep the usual merge helper, which verifies the range again and leaves the installed jar alone.
+
+A prose submission reports `SKIPPED` for the build and has no queue, parity or gameplay receipt. Explicit builds, fresh submissions, release checks and missing comparisons retain their usual checks. Use `--fresh` for an explicit run. Keep agent prompts, test plans, generated resources, changelogs and toolchain pins outside the list. When a tool begins consuming a guide, remove its path here and update the pinned workflow callers in the same change.
+
+GitHub compares the complete push or the PR merge tree against its base. Keep normal event triggers and existing job names. A small scope job runs first. Only a positive classification skips downstream work. Never put a CI skip marker in a commit.
+
 ### Feature handoffs
 
 The [specialist handoffs](agent-routing.md#specialist-handoffs) in a workflow's role descriptions are conditional. Assign `minecraft_visual_qa` when visible results need inspection. Use `minecraft_riverside_integration` for the independent Riverside batch review and to investigate pack or installation discrepancies. The coordinator delegates. The role list alone starts no work.
@@ -576,7 +584,7 @@ python -B tools/workbench.py queue list
 python -B tools/workbench.py workflow show $work.id
 ```
 
-Submission pins the revision and stores the regression plan. It automatically reuses the latest clean pass on the exact revision, mod, scope and targets, or queues parity. Check `parityId` and `queueId` before dispatch. Use `--fresh` to request a new build or `--parity <job-id>` to require the matching receipt. The [merge policy](verified-delivery.md) allows documentation-only evidence reuse and automatically verifies current results. Use an independent review for high-risk changes. Inspect the shared queue before `queue run`, which dispatches all pending jobs.
+Submission pins the revision and stores the regression plan. Check for a [prose handoff](#prose-only-edits) first. For mod builds it automatically reuses the latest clean pass on the exact revision, mod, scope and targets, or queues parity. Check `parityId` and `queueId` before dispatch. Use `--fresh` to request a new build or `--parity <job-id>` to require the matching receipt. The [merge policy](verified-delivery.md) allows documentation-only evidence reuse and automatically verifies current results. Use an independent review for high-risk changes. Inspect the shared queue before `queue run`, which dispatches all pending jobs.
 
 ```powershell
 # Optional ownership decision, high-risk review or a manual observation when needed.

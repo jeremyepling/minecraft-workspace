@@ -215,12 +215,18 @@ def progress(con, row, review):
 def current(key):
     with wb.database(True) as con:
         row = lookup(con, "handoff", key)
-        if row["step"] != "submit" or "pilot" not in row:
+        if row["step"] != "submit" or ("pilot" not in row and "prose" not in row["plan"]):
             raise ValueError("Expected a pilot submission ID")
         latest = next(r for r in wb.rows(con, "handoff") if r["workflow"] == row["workflow"]
                       and r["step"] in ("submit", "close", "landed"))
         if latest["id"] != key:
             raise queue.Superseded("Submission is closed, merged or superseded")
+    if "prose" in row["plan"]:
+        import workbench_flow as flow
+        state = flow.show(row["workflow"])
+        if state.get("submission") != key or state["status"] not in ("HANDOFF", "ITERATED"):
+            raise queue.Superseded("Prose handoff is no longer current")
+        return row
     pilot = row["pilot"]
     spec = pilot["inputs"]["build"]
     if pilot["digest"] != graph(spec, row["plan"])["digest"]:
@@ -255,6 +261,8 @@ def execute(key, drained=False):
     result = dict(submission=key, passed=False)
     try:
         row = current(key)
+        if "prose" in row["plan"]:
+            return dict(result, passed=True, build="SKIPPED", prose=row["plan"]["prose"])
         pilot = row["pilot"]
         spec = pilot["inputs"]["build"]
         result.update(digest=pilot["digest"], revision=row["revision"], mod=row["mod"])
@@ -314,7 +322,7 @@ def history(count):
         jobs = {r["id"]:r for r in wb.queue_rows(con)}
         handoffs = list(wb.rows(con, "handoff"))
         submissions = [r for r in handoffs
-                       if r["step"] == "submit" and r["mod"] in MODS and r["plan"]["scope"] == "Full"][:count]
+                       if r["step"] == "submit" and "prose" not in r["plan"] and r["mod"] in MODS and r["plan"]["scope"] == "Full"][:count]
     comparisons = []
     for row in submissions:
         expected = set(row["plan"]["targets"])
@@ -358,6 +366,11 @@ def command(args):
             raise ValueError("Preview needs a mod and branch only")
         mod, branch = args.preview
         spec = queue.request(mod, branch, "Full", False)
+        if not spec["dirty"] and branch.startswith("feature/"):
+            import workbench_flow as flow
+            prose = flow.prose_plan(spec, spec["revision"])
+            if prose:
+                return dict(prose=prose, targets=[], checks=[])
         if spec["kind"] == "project":
             import workbench_projects as projects
             return graph(spec, projects.plan(spec))
@@ -370,7 +383,7 @@ def command(args):
     if not keys:
         raise ValueError("Supply one or more current pilot submission IDs")
     if not args.run:
-        return dict(items=[dict(submission=k, **current(k)["pilot"]) for k in keys])
+        return dict(items=[dict(submission=r["id"], **r.get("pilot", r["plan"])) for r in map(current, keys)])
     with ThreadPoolExecutor() as pool:
         items = list(pool.map(execute, keys))
     return dict(passed=all(r["passed"] for r in items), items=items)

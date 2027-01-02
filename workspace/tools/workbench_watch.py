@@ -76,9 +76,9 @@ def summary(mod, revision=None):
 
 
 def documentation(name):
-    return ((name.endswith((".md", ".rst")) and "/" not in name)
-            or (name.startswith("docs/") and name.lower().endswith(
-                (".md", ".rst", ".gif", ".png", ".jpg", ".jpeg", ".webp", ".mp4", ".webm"))))
+    from workbench_prose import PROSE
+    return name in PROSE or (name.startswith("docs/media/") and name.lower().endswith(
+        (".gif", ".png", ".jpg", ".jpeg", ".webp", ".mp4", ".webm")))
 
 
 def workflow(name):

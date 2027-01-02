@@ -106,6 +106,150 @@ class ChangeTests(unittest.TestCase):
             commit(self.feature)
             self.assertFalse(changes.change(self.mod, self.branch)["selectionComparison"]["proposedExclusions"])
 
+    def prose_flow(self):
+        with patch.object(wb, "track"):
+            return flow.start(self.mod, self.branch, "Full", "Docs", "Update guide", "author")["id"]
+
+    def test_prose_dispatch_and_verified_merge(self):
+        import workbench_pilot as pilot
+        self.start("hammer")
+        write(self.feature, "README.md")
+        head = commit(self.feature)
+        key = self.prose_flow()  # Start after the edit. The comparison must still include it.
+        with patch.object(flow.analysis, "regress", side_effect=AssertionError), \
+                patch.object(changes.queue, "insert", side_effect=AssertionError), \
+                patch.object(pilot, "graph", side_effect=AssertionError):
+            sub = flow.submit(key)
+            self.assertEqual(sub["plan"]["prose"]["base"], self.before)
+            self.assertIsNone(sub["queueId"])
+            self.assertIsNone(sub["parityId"])
+            self.assertEqual(pilot.execute(sub["id"])["build"], "SKIPPED")
+            self.assertEqual(flow.show(key)["status"], "HANDOFF")
+            self.addCleanup(os.chdir, Path.cwd())
+            os.chdir(self.main)
+            self.assertTrue(bump_patch.merge_local(self.projects["hammer"]["repository"], self.branch, True))
+        self.assertEqual(git(self.main, "rev-parse", "HEAD"), head)
+        self.assertEqual(flow.show(key)["build"], "SKIPPED")
+        flow.close(key, "Verified docs")
+
+    @unittest.skipUnless(shutil.which("pwsh"), "Requires PowerShell 7")
+    def test_prose_merge_stops_before_packaging(self):
+        self.start("hammer")
+        write(self.feature, "README.md")
+        head = commit(self.feature)
+        for source in [*ROOT.glob("tools/workbench*.py"), ROOT / "tools/ecosystem.py",
+                       ROOT / "tools/versioning/bump_patch.py", ROOT / "Build-PlaytestMod.ps1",
+                       ROOT / "tools/playtest/riverside_delivery.py", ROOT / "tools/playtest/sync_jar.py",
+                       ROOT / "worlds/field-day.json"]:
+            dest = wb.HOME / source.relative_to(ROOT)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, dest)
+        command = ["pwsh", "-NoProfile", "-NonInteractive", "-File", str(wb.HOME / "Build-PlaytestMod.ps1"),
+                   "hammer", "-MergeFrom", self.branch]
+        merged = subprocess.run(command, capture_output=True, text=True)
+        self.assertEqual(merged.returncode, 0, merged.stderr)
+        self.assertIn("Merged prose only", merged.stdout)
+        self.assertEqual(git(self.main, "rev-parse", "HEAD"), head)
+
+    def test_prose_requires_current_inputs_and_respects_blocks(self):
+        import workbench_pilot as pilot
+        self.start("hammer")
+        write(self.feature, "README.md")
+        commit(self.feature)
+        key = self.prose_flow()
+        sub = flow.submit(key)
+        flow.report(key, sub["id"], "review", "blocked", "reviewer", "Broken link")
+        self.assertFalse(pilot.execute(sub["id"])["passed"])
+        flow.report(key, sub["id"], "review", "pass", "reviewer", "Link verified")
+        write(self.main, "other")
+        commit(self.main)
+        self.assertEqual(flow.show(key)["status"], "STALE")
+        self.assertFalse(pilot.execute(sub["id"])["passed"])
+
+    def test_brine_prose_and_explicit_build_take_separate_paths(self):
+        import brine_release
+        self.start("brine")
+        write(self.feature, "README.md")
+        head = commit(self.feature)
+        repo = self.projects["brine"]["repository"]
+        spec = dict(mod="brine", revision=head, branch=self.branch, dirty=None)
+        result = dict(branch=self.branch, status="HANDOFF", revision=head, scope="Full",
+                      submission="retry", history=[dict(id="retry", queueId="fresh")])
+        self.addCleanup(os.chdir, Path.cwd())
+        os.chdir(self.main)
+        self.enterContext(patch.object(changes.queue, "build_spec", return_value=spec))
+        self.enterContext(patch.object(changes.queue, "assert_pinned"))
+        self.enterContext(patch.object(flow, "workflows", return_value=[result]))
+        with wb.database():
+            pass
+        full = self.enterContext(patch.object(brine_release, "full", return_value=dict(id="fresh")))
+        with patch.object(flow, "capture_handoffs", return_value=[dict(evidence=None)]):
+            with changes.verified_merge(repo, self.branch, self.before, head):
+                pass
+            full.assert_called_once_with(spec)
+            full.reset_mock()
+        ready = [dict(evidence=dict(shipped=False, cases=[]))]
+        with patch.object(flow, "capture_handoffs", return_value=ready), \
+                patch.object(flow, "record_landing") as landing:
+            with changes.verified_merge(repo, self.branch, self.before, head):
+                pass
+            full.assert_not_called()
+            landing.assert_called_once_with(ready, head)
+
+    def test_project_prose_and_force(self):
+        import workbench_pilot as pilot
+        self.mod = "minecraft-toolkit"
+        self.main = self.root / self.projects[self.mod]["checkout"]
+        self.main.mkdir(parents=True)
+        git(self.main, "init", "-qb", "main")
+        write(self.main, "README.md", "original")
+        commit(self.main)
+        git(self.main, "worktree", "add", "-qb", self.branch, str(self.feature))
+        write(self.feature, "README.md", "changed")
+        write(self.feature, "INTEGRATIONS.md", "companion")
+        commit(self.feature)
+        key = self.prose_flow()
+        self.assertIn("prose", flow.submit(key)["plan"])
+        with patch.object(pilot, "graph", side_effect=RuntimeError("normal build")):
+            with self.assertRaisesRegex(RuntimeError, "normal build"):
+                flow.submit(key, fresh=True)
+            write(self.feature, "docs/testing.md")
+            commit(self.feature)
+            with self.assertRaisesRegex(RuntimeError, "normal build"):
+                flow.submit(key)
+
+    def test_hosted_push_pr_and_non_prose(self):
+        import workbench_prose as prose
+        self.start("hammer")
+        write(self.feature, "README.md")
+        head = commit(self.feature)
+        event = dict(before=self.before, after=head)
+        ref = "refs/heads/main"
+        self.assertTrue(prose.hosted(self.main, "push", event, ref, head))
+        for ev, payload, branch in [("workflow_dispatch", event, ref), ("push", event, "refs/tags/v1"),
+                                    ("push", dict(event, forced=True), ref),
+                                    ("push", dict(event, before="0"*40), ref),
+                                    ("push", dict(event, after=self.before), ref)]:
+            self.assertIsNone(prose.hosted(self.main, ev, payload, branch, head))
+        git(self.main, "merge", "--no-ff", "-qm", "test", head)
+        merge = git(self.main, "rev-parse", "HEAD")
+        pr = dict(pull_request=dict(base=dict(sha=self.before), head=dict(sha=head)))
+        self.assertTrue(prose.hosted(self.main, "pull_request", pr, "refs/pull/1/merge", merge))
+        self.assertFalse(prose.hosted(self.main, "pull_request", pr, "refs/pull/1/merge", head))
+        for path in ("README.md", "AGENTS.md", "docs/testing.md", "docs/riverside-agent.md", "docs/optional-integrations.md",
+                     "riverside/README.md", "src/main/resources/guide.md", "docs/input.json",
+                     ".github/workflows/test.yml", "src/main/java/Test.java"):
+            before = git(self.feature, "rev-parse", "HEAD")
+            write(self.feature, path, "a\0b" if path == "README.md" else "test")
+            after = commit(self.feature)
+            self.assertIsNone(prose.classify(self.feature, before, after), path)
+        write(self.feature, "README.md", "final")
+        end = commit(self.feature)
+        self.assertFalse(prose.classify(self.feature, self.before, end))
+        self.assertFalse(prose.classify(self.feature, end, self.before))
+        (self.feature / "README.md").unlink()
+        self.assertFalse(prose.classify(self.feature, end, commit(self.feature)))
+
     def test_docs_version_and_unrelated_unit_tests_are_noops(self):
         self.start("hammer")
         write(self.feature, "README.md")
