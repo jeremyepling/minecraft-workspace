@@ -82,7 +82,9 @@ class DashboardTests(unittest.TestCase):
 
     def test_delivery_keeps_one_scroll_pane_and_a_stable_address(self):
         for page in (ui.local(), self.page):
-            self.assertIn("location.hash==='#delivery'", page)
+            self.assertIn("'Delivery':'delivery'", page)
+            self.assertIn("location.hash.slice(1).split('/')[0]", page)
+            self.assertNotIn("<dialog", page)
             self.assertNotIn("group('Riverside promotion'", page)
             self.assertRegex(page, r"(?m)^main\s*\{[^}]*position:\s*relative\b")
             self.assertNotRegex(page, r"\.delivery\w+\{[^}]*overflow(?:-y)?:\s*(?:auto|scroll)")

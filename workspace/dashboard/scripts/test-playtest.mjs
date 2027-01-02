@@ -44,8 +44,6 @@ const hosted=await (await worker.fetch(new Request('https://site.test/'),{DB:db}
 for(const [name,html] of [['local',local],['hosted',hosted]]) for(const touch of [false,true]){
   const dom=new JSDOM(html,{runScripts:'dangerously',url:'https://site.test/',beforeParse(w){
     w.matchMedia=()=>({matches:touch});
-    w.HTMLDialogElement.prototype.showModal=function(){this.open=true};
-    w.HTMLDialogElement.prototype.close=function(){this.open=false};
   }});
   try{
     const w=dom.window,d=w.document;
@@ -112,6 +110,8 @@ for(const [name,html] of [['local',local],['hosted',hosted]]) for(const touch of
       continue;
     }
     await go('Overview');
+    assert.equal(d.querySelector('.practice'),null);
+    await go('Practice Worlds');
     assert.equal(d.querySelectorAll('.practice a').length,1);
     assert.equal(d.querySelector('.practice a').href,'minecraft-workbench://practice/'+key);
     assert.equal(d.querySelectorAll('.practice button:disabled').length,1);
@@ -130,6 +130,7 @@ for(const [name,html] of [['local',local],['hosted',hosted]]) for(const touch of
       links[0].click();
       assert.match(section.textContent,/Allow the browser/);
     }
+    await go('Overview');
     check('[data-key="Needs your input"]');
     assert.match(d.querySelector('#board').textContent,/Feature Playtest changed/);
     const changed=new Promise(resolve=>w.addEventListener('hashchange',resolve,{once:true}));

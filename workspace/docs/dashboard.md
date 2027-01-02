@@ -16,7 +16,7 @@ Clean queued and direct parity receipts identify builds. Direct Gradle handoffs 
 
 ## Delivery evidence
 
-Use **Graph** to trace the paths within each mod. Both views use the same data, project filter, search and evidence drawer. The arrows describe dependencies. They do not certify that an open feature has landed. Isolated Feature Playtest can precede Full. Only a current local review with a matching isolated installation offers a launch on Delivery. The existing launch handler rechecks the world before opening it. The hosted view directs reviews to the PC.
+Use **Graph** to trace the paths within each mod. Both views use the same data, project filter, search and evidence pages. The arrows describe dependencies. They do not certify that an open feature has landed. Isolated Feature Playtest can precede Full. Only a current local review with a matching isolated installation offers a launch on Delivery. The existing launch handler rechecks the world before opening it. The hosted view directs reviews to the PC.
 
 **Verified main** requires a clean main revision, a matching Full parity receipt and a single recorded artifact digest. Each clock starts at the first recorded non-cancelled queue entry or direct parity start for the same branch, commit and 1.21.1 NeoForge target. **Playable** uses the first successful artifact receipt. **Full** uses the first complete Full receipt. A later failure changes the status while those historical durations remain measurements of the first passes. Feature build times use their own inputs. Workbench never adds times across an inferred merge or patch bump.
 
@@ -24,7 +24,7 @@ Use **Graph** to trace the paths within each mod. Both views use the same data, 
 
 **Nightly** uses the last completed night run, including recorded reuse and missing provider coverage. Superseded inputs need another run. Brine has separate pack-client checks outside the standalone suite. The Riverside nightly result opens the pack's Map evidence. The absence of a completed report leaves health unknown.
 
-**Official release** shows the latest stable published GitHub release as of the displayed observation. A tag, a readiness report, a merge or a private pack install cannot establish publication. From the installed workspace, run `python -B tools/workbench_delivery.py --observe-releases` and then `python -B tools/workbench.py refresh` to update this observation. The observer reads only GitHub release metadata through the authenticated CLI. Normal rendering stays offline. The release link in the drawer opens the repository's public releases.
+**Official release** shows the latest stable published GitHub release as of the displayed observation. A tag, a readiness report, a merge or a private pack install cannot establish publication. From the installed workspace, run `python -B tools/workbench_delivery.py --observe-releases` and then `python -B tools/workbench.py refresh` to update this observation. The observer reads only GitHub release metadata through the authenticated CLI. Normal rendering stays offline. Select a release cell or a **Release readiness** row to inspect publication separately from the candidate and its checks. The GitHub link on that page opens the repository's public releases.
 
 ## Edit and test
 
@@ -32,9 +32,13 @@ Edit the shared template and map in `workspace/dashboard/worker`. Keep PC-only c
 
 From the installed workspace, `python -B tools/workbench.py refresh` regenerates the local page. In a feature checkout run the dashboard and site tests in workspace/tests, then [the JavaScript checks](../dashboard/README.md). Commit UI changes on a named branch. Merge after the checks pass. Install Workbench as usual for local tools, watcher or compiler changes. Only the shared template, map script and map CSS are UI release inputs.
 
+## Navigation
+
+Use the breadcrumbs or browser Back to return from feature, branch, repository and release pages. **Delivery** summarizes verified main builds, matches in Integration Preview and Riverside, and candidate readiness for the current filters. Profile matches count completed comparisons. Unconfirmed results appear separately. Readiness counts only assessed candidates. Use **Current** for passive monitoring. Decisions appear in **Needs your input**. Find deferred plans under **Parked**. Collapse **Minecraft** and **General** independently in the sidebar. The browser remembers each setting.
+
 ## Practice Worlds
 
-On the local Overview, choose **Launch** next to a world to play its verified main build. Open the world name for exercises, equipment, instructions, retry steps and missing stations. The separate **Feature Playtest** button on a review starts that feature's exercise. Save and Quit to resume. A changed build or exercise gets a fresh save. The old save and personal profiles stay intact. The hosted dashboard has neither control.
+Open **Practice Worlds** in the local sidebar. Choose **Launch** next to a world to play its verified main build. Open the world name for exercises, equipment, instructions, retry steps and missing stations. The separate **Feature Playtest** button on a review starts that feature's exercise. Save and Quit to resume. A changed build or exercise gets a fresh save. The old save and personal profiles stay intact. The hosted dashboard has neither control.
 
 The [practice guide](test-worlds.md) shows the physical controls. Open a station to see the priority calculation. A player request carries 12 points, a manual failure 12, a failure in the history 8, irreversible edits 5, persistence and multiplayer 4 each, a known regression 4, linked changes and outstanding manual checks 3 each, interaction or missing automated checks 2 each. Matching names suggest related work. A passing JUnit class cannot prove the full exercise. Only a separate personal observation counts as a manual result.
 

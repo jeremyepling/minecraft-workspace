@@ -37,7 +37,9 @@ nodes[3].promotion.riversideComparison={state:'different',main:nodes[3].promotio
 nodes[2].pipeline={approved:'0.7.22',pin:'0.1.4',pending:true,pinState:'different',
  times:{playable:10,full:135,installed:5614},publication:{tag:'v0.1.3',revision:'f'.repeat(40)}};
 nodes[2].night={state:'superseded'};
-const data={asOf:new Date().toISOString(),version:42,features:[],branches:[],decisions:[],releases:[],network:{nodes,links}};
+const data={asOf:new Date().toISOString(),version:42,features:[],branches:[],decisions:[],releases:[
+ {mod:'hammer',version:'0.1.4',blocked:['gameplay'],pending:[],status:'BLOCKED',
+  gates:{inputs:{status:'PASS'},gameplay:{status:'FAIL',reason:'Check the drill'}}}],network:{nodes,links}};
 const history=['live','rollback','live'].map((state,i)=>({state,revision:String(i).repeat(40),created:Date.now(),digest:'a'.repeat(16)}));
 const db={prepare(sql){return {bind(){return this},run:async()=>{},all:async()=>({results:history}),first:async()=>sql.includes('dashboard_releases')?null:({body:JSON.stringify(data),version:42})}}};
 const render=path=>worker.fetch(new Request('https://site.test'+path),{DB:db},{waitUntil(){}});
@@ -59,8 +61,6 @@ const page=localPath?readFileSync(localPath,'utf8').replace('/*DATA*/',JSON.stri
  network:{...data.network,history:history.map(({state,created,revision})=>({state,at:created,revision}))}
 })):await (await render('/')).text();
 const dom=new JSDOM(page,{runScripts:'dangerously',url:'https://site.test/',pretendToBeVisual:true,beforeParse(w){
- w.HTMLDialogElement.prototype.showModal=function(){this.open=true};
- w.HTMLDialogElement.prototype.close=function(){this.open=false};
  Object.defineProperty(w.SVGElement.prototype,'clientWidth',{get:()=>960});
 }});
 const w=dom.window,d=w.document;
@@ -74,7 +74,7 @@ const label=key=>d.querySelector(`[data-key="${key}"] .netState`).textContent;
 const show=key=>{
  d.querySelector(`[data-key="${key}"]`).click();
  const words=d.querySelector('#detail').textContent;
- d.querySelector('dialog').close();
+ d.querySelector('#crumbs .parent').click();
  return words;
 };
 assert.equal(d.querySelector('.mapEvidence summary').textContent,'What do these statuses mean?');
@@ -96,26 +96,29 @@ assert.match(show('minecraft-toolkit'),/No receipt for this commit.*GitHub CIPas
 assert.match(show('builders-workshop'),/GitHub CIPassed.*Review the local check output/);
 assert.match(show('frenchies'),/Local edits need their own check/);
 assert.match(show('wands'),/No receipt for this commit.*No cached result for this commit/);
-const brineDetails=show('brine');
+d.querySelector('[data-key="brine"]').click();
+const brineDetails=d.querySelector('#detail').textContent;
 assert.match(brineDetails,/Open failed GitHub run 123/);
 assert.match(brineDetails,/Riverside promotionCurrent/);
 assert.doesNotMatch(brineDetails,/No verified profile match/);
-assert.equal(d.querySelector('.releaseLink').href,'https://github.com/jeremyepling/brine/releases');
+assert.equal(d.querySelector('a.releaseLink').href,'https://github.com/jeremyepling/brine/releases');
 assert.equal(d.querySelector('.mapRunLink').href,'https://github.com/jeremyepling/brine/actions/runs/123');
+d.querySelector('#crumbs .parent').click();
 assert.equal(d.querySelector('[data-key="minecraft-workspace"] .netState').textContent,'UI deployed');
 assert.equal(d.querySelector('#deployment').textContent,'UI deployed');
 d.querySelector('#deployment').click();
 assert.match(d.querySelector('#detail').textContent,/Hosted UI/);
 assert.match(d.querySelector('#detail').textContent,/Current.*Rolled back.*Previous/);
 assert.equal(d.querySelector('[data-key="workbench-private-site"]'),null);
-d.querySelector('dialog').close();
+d.querySelector('#crumbs .parent').click();
 d.querySelector('[data-key="riverside"]').click();
 assert.equal(d.querySelectorAll('.netLink').length,7);
 d.querySelector('.netLink').click();
 assert.equal(d.querySelector('#detail h2').textContent,'Hammer');
+assert.match(d.querySelector('#crumbs').textContent,/Repository map.*Riverside.*Hammer/);
 assert.match(d.querySelector('#detail').textContent,/1\.21\.1 NeoForge/);
 assert.match(d.querySelector('#detail').textContent,/Blocking failure.*The candidate failed/);
-d.querySelector('dialog').close();
+d.querySelector('#crumbs .parent').click();
 d.querySelector('#search').value='missing project';
 d.querySelector('#search').oninput();
 assert.equal(d.querySelectorAll('.netCard').length,0);
@@ -129,7 +132,22 @@ const delivery=new Promise(resolve=>w.addEventListener('hashchange',resolve,{onc
 [...d.querySelectorAll('nav button')].find(b=>b.textContent==='Delivery').click();
 await delivery;
 assert.equal(w.location.hash,'#delivery');
+assert.doesNotMatch(d.querySelector('aside').textContent,/Branches|Releases|Worlds & modpacks/);
+assert.equal(d.querySelector('dialog'),null);
+assert.match(d.querySelector('.deliveryTotals').textContent,/Ready for release0 \/ 1/);
+assert.match(d.querySelector('.readiness').textContent,/Hammer.*BLOCKED/);
 const promotions=d.querySelector('.deliveryTable');
+promotions.querySelector('button[aria-label^="Hammer Official release"]').click();
+assert.equal(w.location.hash,'#delivery/release/hammer');
+assert.ok(d.querySelector('main.reading'));
+assert.match(d.querySelector('#crumbs').textContent,/Workbench.*Delivery.*Hammer releases/);
+assert.match(d.querySelector('#detail').textContent,/v0\.1\.3.*Release readiness.*Check the drill/);
+d.querySelector('#crumbs .parent').click();
+assert.equal(w.location.hash,'#delivery');
+assert.equal(d.querySelector('main.reading'),null);
+d.querySelector('.readiness .release').click();
+assert.equal(w.location.hash,'#delivery/release/hammer');
+d.querySelector('#crumbs .parent').click();
 assert.equal(promotions.querySelectorAll('.promotion').length,4);
 assert.match(promotions.textContent,/Hammer.*Differs from main0\.1\.3.*Pack 0\.7\.22.*Install pending.*Matches main0\.1\.4.*Differs from pin/);
 assert.match(promotions.textContent,/Published v0.1.3.*Superseded.*Blocked/);
@@ -143,7 +161,7 @@ if(localPath){
  assert.match(d.querySelector('#detail').textContent,/Riverside · Recorded match · feature\/pack-build · aaaaaaaa/);
  assert.match(d.querySelector('#detail').textContent,/Riverside SHA-512f{128}.*Riverside matchfeature\/pack-build/);
 }else assert.doesNotMatch(d.querySelector('#detail').textContent,/feature\/pack-build|f{128}/);
-d.querySelector('dialog').close();
+d.querySelector('#crumbs .parent').click();
 assert.match(promotions.textContent,/Comparison unavailable/);
 promotions.querySelector('.preview-answer').click();
 assert.match(d.querySelector('#detail').textContent,/Integration Preview · 1.21.1 NeoForgeDiffers from main/);
@@ -152,7 +170,7 @@ if(localPath){
  assert.match(d.querySelector("#detail").textContent,/Feature Playtest · Matches feature\/private/);
  assert.match(d.querySelector('#detail').textContent,/Preview SHA-512c{128}.*feature\/private.*Differs/);
 }else assert.doesNotMatch(promotions.textContent,/feature\/private/);
-d.querySelector('dialog').close();
+d.querySelector('#crumbs .parent').click();
 w.Date.now=()=>Date.parse(data.asOf)+60*60*1000;
 w.markComparisonAge();
 assert.equal(promotions.querySelectorAll('.preview-answer.past').length,8);
@@ -168,7 +186,20 @@ assert.match(d.querySelector('[data-stage=release]').getAttribute('aria-label'),
 assert.match(d.querySelector('.deliveryGraph').textContent,/Published v0.1.3.*Superseded.*Blocked.*Install time 1h 33m 34s/);
 d.querySelector('[data-stage=pack] button').click();
 assert.match(d.querySelector('#detail').textContent,/Riverside approvalPack 0.7.22/);
-d.querySelector('dialog').close();
+d.querySelector('#crumbs .parent').click();
+d.querySelector('[data-stage=release] button').click();
+assert.match(d.querySelector('#detail').textContent,/Release readiness/);
+const back=new Promise(resolve=>w.addEventListener('hashchange',resolve,{once:true}));
+w.history.back();
+await back;
+assert.equal(d.querySelector('#search').value,'candidate failed');
+assert.equal(d.querySelectorAll('.deliveryGraph').length,1);
+const forward=new Promise(resolve=>w.addEventListener('hashchange',resolve,{once:true}));
+w.history.forward();
+await forward;
+assert.match(d.querySelector('#detail').textContent,/Release readiness/);
+d.querySelector('#crumbs .parent').click();
+assert.equal(d.querySelectorAll('.deliveryGraph').length,1);
 d.querySelector('.deliveryToggle button').click();
 assert.equal(d.querySelectorAll('table.deliveryTable tbody').length,1);
 w.close();

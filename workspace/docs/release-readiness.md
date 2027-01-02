@@ -1,6 +1,6 @@
 # Standalone release readiness
 
-Workbench checks local main for Hammer, Block & Brush, FloraFauna and Frenchies. The **Releases** dashboard and `minecraft_release` tool use the same evidence. A report has no upload, push or publishing side effects.
+Workbench checks local main for Hammer, Block & Brush, FloraFauna and Frenchies. The **Release readiness** section of **Delivery** and `minecraft_release` tool use the same evidence. A report has no upload, push or publishing side effects.
 
 From the installed workspace, run the first command for all four or select a candidate. Export creates a new local directory per request under `.workbench/releases/<mod>/<revision>/`. It contains `readiness.json` and a [marketing draft](release-marketing.md) with the release range, player-facing copy, guides, shot list and evidence references. Supply the previous shipped commit or tag to avoid including unrelated history.
 
@@ -25,7 +25,7 @@ A READY export also writes a [production tag record](release-binding.md). Only t
 
 ## Packaged server restart
 
-For Frenchies, read the **packagedServers** entry in Releases. Use the [runner instructions](https://github.com/jeremyepling/frenchies/blob/main/docs/testing.md) or download the eight `server-<target>` artifacts from the Build workflow at the candidate SHA. After a clean Full build with verified archives, import the actual JSON files from an isolated results folder.
+For Frenchies, read the **packagedServers** entry on the Frenchies release page in **Delivery**. Use the [runner instructions](https://github.com/jeremyepling/frenchies/blob/main/docs/testing.md) or download the eight `server-<target>` artifacts from the Build workflow at the candidate SHA. After a clean Full build with verified archives, import the actual JSON files from an isolated results folder.
 
 ```powershell
 $receipts = (Get-ChildItem C:/test/frenchies-results -Recurse -File -Filter server.json).FullName

@@ -150,3 +150,18 @@ button.netCard:hover,button.netCard.selected,button.netCard:focus-visible{border
  .deliveryPage button,.deliveryPage a{min-height:44px}
  .deliveryPage a{display:inline-flex;align-items:center}
 }
+
+.deliveryTotals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-block:1px solid var(--line);margin:0 0 18px;padding:14px 0;gap:14px}
+.deliveryTotals div{padding-inline:10px;border-left:1px solid var(--line)}
+.deliveryTotals div:first-child{border:0}
+.deliveryTotals span{color:var(--sub);font-size:12px}
+.deliveryTotals span{display:block}
+.deliveryTotals small{margin-left:8px}
+.deliveryTotals strong{display:inline-block;font-size:19px;margin-top:4px;letter-spacing:-.4px}
+.readiness h3{padding:18px 8px 10px;margin:0}
+.readiness .issue{padding-inline:8px}
+#detail .releaseLink{padding:0}
+@container (max-width:760px){
+ .deliveryTotals{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .deliveryTotals div:nth-child(odd){border:0}
+}

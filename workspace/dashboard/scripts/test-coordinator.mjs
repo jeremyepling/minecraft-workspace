@@ -15,6 +15,7 @@ for(const lane of ['ready','waiting','ideas','parked']){
   data.features.push(row);
   data.coordinator[lane]=[{...row,reason:'Waiting for an earlier feature'}];
 }
+data.features.push({mod:'hammer',title:'Quiet pilot',branch:'feature/pilot',stage:'active',monitoring:true});
 const dom=new JSDOM(html.replace('/*DATA*/',JSON.stringify(data)),{runScripts:'dangerously',url:'https://local.test/',
   beforeParse(w){w.matchMedia=()=>({matches:false});}});
 try {
@@ -23,9 +24,19 @@ try {
  const header=d.querySelector('#board a.chat').parentElement;
  assert.match(header.textContent,/1 ready/);
  assert.doesNotMatch(header.textContent,/6 of 2|feature slots/i);
- for(const title of ['Suggested next','Waiting','Ideas','Parked'])
+ for(const title of ['Suggested next','Waiting','Ideas'])
    assert.ok(d.querySelector('#board [data-key="'+title+'"]'),title);
  assert.match(d.querySelector('#board').textContent,/Waiting for an earlier feature/);
- assert.equal(d.querySelectorAll('#board .issue').length,4);
+ assert.equal(d.querySelectorAll('#board .issue').length,3);
+ assert.doesNotMatch(d.querySelector('#board').textContent,/Plan parked|Quiet pilot/);
+ const changed=new Promise(resolve=>dom.window.addEventListener('hashchange',resolve,{once:true}));
+ [...d.querySelectorAll('nav button')].find(b=>b.textContent==='Parked').click();
+ await changed;
+ assert.equal(d.querySelectorAll('#board .issue').length,1);
+ assert.match(d.querySelector('#board').textContent,/Plan parked/);
+ const current=new Promise(resolve=>dom.window.addEventListener('hashchange',resolve,{once:true}));
+ [...d.querySelectorAll('nav button')].find(b=>b.textContent.startsWith('Current')).click();
+ await current;
+ assert.match(d.querySelector('#board [data-key="Monitoring"]').textContent,/Quiet pilot/);
  console.log('Local coordinator link, grouped plans and waiting reason passed');
 } finally {dom.window.close()}

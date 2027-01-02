@@ -30,8 +30,8 @@ button,select,summary{cursor:pointer}
 button{display:flex;align-items:center;gap:9px;text-align:left;padding:6px 9px;border-radius:6px}
 button:hover,summary:hover{background:var(--hover);color:var(--fg)}
 :focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-aside,main,dialog{overflow:auto;scrollbar-width:thin;scrollbar-color:var(--outline) transparent}
-.brand,header,.controls,.heading,.line,.dialogbar,footer{display:flex;align-items:center;gap:10px}
+aside,main{overflow:auto;scrollbar-width:thin;scrollbar-color:var(--outline) transparent}
+.brand,header,.controls,.heading,.line,footer{display:flex;align-items:center;gap:10px}
 b,strong,h1,h2,h3{font-weight:600}
 .sub,.meta,#hint,footer,#asof{color:var(--sub);font-size:13px;font-weight:400}
 small,time,#count,.badge,.promotion,.props{font-variant-numeric:tabular-nums}
@@ -59,7 +59,7 @@ main{position:relative;flex:1;min-width:0;container-type:inline-size;background:
 main>*{--inset:max(var(--gutter),(100cqw - 1280px)/2)}
 header,.controls{padding:0 var(--inset);border-bottom:1px solid var(--line);background:var(--panel)}
 header{position:sticky;top:0;z-index:2;min-height:56px;padding-block:6px;gap:8px}
-header button,.dialogbar button{color:var(--sub);padding:7px;flex:none}
+header button{color:var(--sub);padding:7px;flex:none}
 #menu{margin-left:-7px}
 #theme{margin-right:-7px}
 header .separator{color:var(--muted)}
@@ -180,12 +180,37 @@ table{border-collapse:collapse;min-width:540px;font-size:13px}
 th,td{padding:8px;border-bottom:1px solid var(--line)}
 th{background:var(--raised)}
 
-/* Detail drawer */
-dialog{margin:0 0 0 auto;height:100dvh;max-height:none;width:min(510px,100vw);max-width:100vw;padding:0;color:var(--fg);background:var(--panel);border:0;border-left:1px solid var(--line);box-shadow:-10px 0 48px #0003;overflow-wrap:anywhere;scroll-padding-top:56px}
-dialog::backdrop{background:#05061066}
-.dialogbar{padding:10px var(--gutter);min-height:56px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel);color:var(--sub);font-size:13px}
-.dialogbar button{margin-left:auto;margin-right:-7px}
-#detail{padding:24px var(--gutter)}
+/* Full-page details */
+#crumbs{display:flex;align-items:center;min-width:0;gap:7px;font-size:13px}
+#crumbs button,#crumbs h1{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#crumbs button{display:block;flex:0 1 auto;padding:4px 2px;max-width:24ch}
+#crumbs button:hover{color:var(--fg);background:none;text-decoration:underline}
+#crumbs h1{flex:1 1 auto}
+#crumbs .separator{flex:none}
+main.reading>:is(.controls,#board,#items,#overview,#hint){display:none}
+#detail{padding:26px var(--inset);overflow-wrap:anywhere}
+#detail>*{max-width:950px}
+#detail .eyebrow{display:block;color:var(--muted);font-weight:500;font-size:13px;margin-bottom:8px}
+#detail h2:focus{outline:none}
+#detail .props{grid-template-columns:minmax(115px,22%) minmax(0,1fr)}
+#detail .props div{font-variant-numeric:tabular-nums}
+#detail table{min-width:0;table-layout:fixed;overflow-wrap:anywhere}
+#detail :is(th,td){white-space:normal}
+@container (max-width:580px){#detail :is(th,td){padding:6px 3px;font-size:11px}}
+#detail .line{gap:14px}
+#detail .line b{flex:1}
+#detail .gate{padding:12px 0;border-bottom:1px solid var(--line)}
+#detail .gate .meta{padding:0;line-height:1.5}
+#detail .gate .line{padding:0}
+#detail .gate .line b{flex:1}
+#detail .gate .meta:not(:empty){margin-top:5px}
+#detail .raw{margin-top:18px;color:var(--sub)}
+#detail .raw summary{padding:8px 0}
+@container (max-width:680px){
+ #crumbs>*:not(:nth-last-child(-n+3)){display:none}
+ #crumbs button{max-width:32cqw}
+ main.reading #deployment{display:none}
+}
 h2{font-size:21px;letter-spacing:-.45px;line-height:1.3;margin:0 0 14px}
 h3{font-size:14px;margin:24px 0 8px}
 #detail p{line-height:1.6;margin:6px 0;color:var(--sub)}
@@ -229,8 +254,6 @@ main>footer{flex-wrap:wrap;padding:20px var(--inset);gap:4px;color:var(--muted);
  .playtest{flex-direction:column;align-items:flex-start;gap:10px}
  .playtest>div{padding:0;border:0}
  select{flex:0 1 136px}
- #project:has(+select:not([hidden])),#mergeFilter{flex:1}
- #find:has(~#mergeFilter:not([hidden])){flex-basis:100%}
 }
 @container (max-width:500px){
  #deployment.ok{display:none}
@@ -259,12 +282,6 @@ main>footer{flex-wrap:wrap;padding:20px var(--inset);gap:4px;color:var(--muted);
 .practice .exercise ol{padding-left:20px;margin:5px 0}
 .practice .exercise li+li{margin-top:5px}
 @media(max-width:600px){.practice .exercise{margin-left:0}.practice{padding-inline:12px}.practice .launch{min-width:66px}}
-.library{display:flex;align-items:center;gap:10px;margin-top:10px;padding:7px 10px;color:var(--sub);font-weight:500;text-decoration:none;border-radius:6px}
-.library:hover{background:var(--hover);color:var(--fg)}
-.library+small{padding:0 10px 0 36px}
-/*@end*/
-
-/*@local*/
 .areas{display:flex;padding:3px;gap:2px;background:var(--panel);border:1px solid var(--line);border-radius:8px;margin:0 0 13px}
 .areas button{font-size:12px;justify-content:center;min-height:28px;width:auto;flex:1;padding:4px 6px;margin:0}
 .areas button[aria-pressed=true]{background:var(--select);color:var(--accent)}
@@ -285,38 +302,35 @@ main>footer{flex-wrap:wrap;padding:20px var(--inset);gap:4px;color:var(--muted);
 <div class="brand"><span id="logo"></span><b>Minecraft</b></div>
 <nav aria-label="Workspace views"></nav>
 /*@local*/
-<a class="library" href="http://127.0.0.1:8764/" target="_blank" rel="noreferrer" title="Start Minecraft Workbench Library from Windows to connect">Worlds &amp; modpacks ↗</a>
-<small>Start Workbench Library from Windows to connect.</small>
-<div class="section">Projects</div><div id="teams"></div>
+<div id="teams"></div>
 <details id="engineering"><summary>Engineering reports</summary><div></div></details>
 <footer>Local workspace</footer>
 /*@hosted*/
-<div class="section">Projects</div><div id="teams"></div>
+<div id="teams"></div>
 <details id="engineering" hidden><summary>Engineering reports</summary><div></div></details>
 <footer>Private site</footer>
 /*@end*/
 </aside>
 <div id="shade"></div>
 <main>
-<header><button id="menu" aria-label="Toggle sidebar"></button><span class="sub">Workbench</span><span class="sub separator" aria-hidden="true">/</span><h1></h1>
+<header><button id="menu" aria-label="Toggle sidebar"></button><div id="crumbs" role="navigation" aria-label="Breadcrumb"><h1></h1></div>
 <span id="asof"></span><span id="live" role="status">Checking</span><button id="deployment" hidden></button><button id="theme" aria-label="Switch theme"></button></header>
 <div class="controls">
 <label id="find"><input id="search" type="search" aria-label="Search records" placeholder="Search this view"></label>
 <span id="count" aria-live="polite"></span>
 <select id="project" aria-label="Project"><option value="">All projects</option></select>
-<select id="mergeFilter" aria-label="Merge status" hidden><option value="">All statuses</option><option>Not merged</option><option>Merged</option><option>At base</option><option>Unknown</option><option>Planned</option></select>
 </div>
 <div id="hint"></div>
 <section id="overview" aria-label="Metrics"></section>
 <section id="board" aria-label="Work"></section>
 <section id="items" aria-label="Records"></section>
+<section id="detail" aria-labelledby="detailTitle" hidden></section>
 /*@local*/
 <footer>Local workspace · Updates automatically when Workbench saves a new snapshot</footer>
 /*@hosted*/
 <footer>Private sync · Checks every 30 seconds · Last PC snapshot <span id="stamp"></span></footer>
 /*@end*/
 </main>
-<dialog aria-labelledby="detailTitle"><div class="dialogbar"><span></span><button aria-label="Close details">Esc</button></div><div id="detail"></div></dialog>
 <script>
 const data = /*DATA*/;
 const get = s => document.querySelector(s);
@@ -345,7 +359,7 @@ const area=!register?'minecraft':areas.includes(chosen)?chosen:'all';
 const personal=area!=='minecraft' && register?.projects ? register : null;
 const generalOnly=area==='general';
 const personalMods=new Set();
-const sharedViews=['Overview','Needs your input','Current','Upcoming','Branches','History'];
+const sharedViews=['Overview','Needs your input','Current','Upcoming','Parked','History'];
 const planGroups=['ready','waiting','ideas','parked'];
 if(register){
  document.title='Workbench · '+(area==='all'?'All projects':generalOnly?'General':'Minecraft');
@@ -373,7 +387,7 @@ if(register){
    for(const key of ['features','decisions','branches','releases','practice'])data[key]=[];
    data.coordinator=null;
    data.network=null;
-   get('.library').hidden=get('.library + small').hidden=get('#engineering').hidden=true;
+   get('#engineering').hidden=true;
  }
  if(personal){
    for(const p of personal.projects){names[p.mod]=p.name;personalMods.add(p.mod)}
@@ -396,7 +410,13 @@ const titleOf = f => f.title && f.title!==f.branch ? f.title :
 const feature = f => [titleOf(f),f.stage,names[f.mod]||f.mod,f];
 const openWork=data.features.filter(f=>f.stage!=='done');
 const current=openWork.filter(f=>f.stage!=='planned');
-const upcoming=openWork.filter(f=>f.stage==='planned');
+/*@local*/
+const parked=openWork.filter(f=>f.stage==='planned' && (f.lane==='parked' ||
+ data.coordinator?.parked?.some(p=>p.mod===f.mod && p.branch===f.branch)));
+/*@hosted*/
+const parked=openWork.filter(f=>f.stage==='planned' && f.parked);
+/*@end*/
+const upcoming=openWork.filter(f=>f.stage==='planned' && !parked.includes(f));
 // Only the dashboard projection carries the playtest stage. A missing link
 // never turns an invitation into a decision.
 const needsYou=f=>!['done','playtest'].includes(f.stage) && (f.ask || ['decision','review'].includes(f.stage));
@@ -507,7 +527,7 @@ const comparisons = data.regressions.map(r=>{
   return [names[r.mod]+' / '+r.kind,r.status,[r.target,r.revision?.slice(0,8)||'Revision unknown',summary,context,date(r.stamp)].filter(Boolean).join(' · '),{...r,frames}];
 });
 const views=[
- ['Overview','Overview','',openWork.map(feature)],
+ ['Overview','Overview','',openWork.filter(f=>!parked.includes(f)).map(feature)],
  ['Current','Current work','Goals, remaining tasks and reviews for work in progress.',current.map(feature)],
  ['Parity','Build history','JUnit, assembly and scripted client compilation. OPEN means no completion was recorded. Gameplay needs separate evidence.',data.jobs.map(job)],
  ['Ecosystem','Integration evidence','Latest receipts compared with registered checkouts. STALE means the inputs changed. UNTESTED means no receipt, including cases that may be inapplicable.',data.matrix.map(check)],
@@ -546,9 +566,7 @@ const views=[
    data.benchmarks.map(r=>[names[r.mod]+' / '+r.revision.slice(0,8),'TIMING',[r.target,
      r.metrics.tickMs.toFixed(4)+' ms per tick',r.metrics.heapMiB.toFixed(1)+' MiB used',
      r.metrics.flushMs.toFixed(1)+' ms save',date(r.stamp)].join(' · '),r])],
- ['Releases','Release readiness','Check each revision before preparing a release. Expand for matching evidence, gaps and review notes. Publishing is separate.',
-   data.releases.map(r=>[names[r.mod]+' / '+(r.version||'No version'),r.status,
-     [r.revision?.slice(0,8),r.blocked.length?'Blocked by '+r.blocked.join(', '):null,r.pending.length?'Review '+r.pending.join(', '):null].filter(Boolean).join(' · '),r])],
+ ['Releases','', '',[]],
  ['Dependencies','Dependency support and testing','Badges compare the development pin with upstream. Last tested shows a successful runtime check. Expand for provenance and the full supported range.',
    data.dependencies.flatMap(r=>[[names[r.mod]||r.mod,r.status,[r.reason,r.checked_at].filter(Boolean).join(' · '),r],
      ...(r.items||[]).toSorted((a,b)=>Number(!!a.scope)-Number(!!b.scope)).map(i=>[
@@ -580,25 +598,21 @@ const views=[
 // Append new views to preserve bookmarked report numbers.
 views.push(
  ['Needs your input','Needs your input','',openWork.filter(needsYou).map(feature)],
- ['Branches','Branches','Committed tips against the local base. Origin reflects the last fetch. Select a row for revisions and working tree changes.',
-  data.branches.map(b=>[b.branch,b.status,names[b.mod],b])],
+ ['Branches','', '',[]],
  ['Upcoming','Upcoming work','Planned goals from conversations. Work can be recorded before a branch exists.',upcoming.map(feature)],
- ['History','Completed work','Latest completions first. Expand a feature for the decisions that led to it.',completed.map(feature)],
+ ['History','Completed work','Latest completions first. Open a feature for the decisions that led to it.',completed.map(feature)],
  ['Diagnostics','Engineering alerts','Check attempts, handoff issues and import warnings. Earlier failures can outlive a feature.',inbox],
  ['Disk','Workspace storage','Last cleanup by logical file size. Preview with python -B tools/workbench.py disk. Weekly cleanup runs after feature retirement. Saves, registered checkouts and test evidence stay in place.',storage]
 );
 /*@hosted*/
 const views=[
- ['Overview','Overview','',openWork.map(feature)],
+ ['Overview','Overview','',openWork.filter(f=>!parked.includes(f)).map(feature)],
  ['Current','Current work','Goals, remaining tasks and reviews for work in progress.',current.map(feature)],
- ['Releases','Release readiness','Check each revision before preparing a release. Expand to see outstanding checks. Publishing is separate.',
-   data.releases.map(r=>[names[r.mod]+' / '+(r.version||'No version'),r.status,
-     [r.revision?.slice(0,8),r.blocked.length?'Blocked by '+r.blocked.join(', '):null,r.pending.length?'Review '+r.pending.join(', '):null].filter(Boolean).join(' · '),r])],
+ ['Releases','', '',[]],
  ['Needs your input','Needs your input','',openWork.filter(needsYou).map(feature)],
- ['Branches','Branches','Committed tips against the local base. Origin reflects the last fetch. Select a row for revisions and working tree changes.',
-  data.branches.map(b=>[b.branch,b.status,names[b.mod]||b.mod,b])],
+ ['Branches','', '',[]],
  ['Upcoming','Upcoming work','Planned goals from conversations. Work can be recorded before a branch exists.',upcoming.map(feature)],
- ['History','Completed work','Latest completions first. Expand a feature for the decisions that led to it.',completed.map(feature)],
+ ['History','Completed work','Latest completions first. Open a feature for the decisions that led to it.',completed.map(feature)],
 ];
 /*@end*/
 views.push(['Map','Repository map','',[]]);
@@ -606,10 +620,23 @@ const mapIndex=views.length-1;
 views.push(['Delivery','Delivery','',[]]);
 const deliveryIndex=views.length-1;
 views.push(['Ready to playtest','Ready to playtest','Optional builds on the Workbench PC. No response needed.',openWork.filter(playable).map(feature)]);
-const pageIndex=()=>location.hash==='#delivery'?deliveryIndex:Number(location.hash.slice(1));
+/*@local*/
+views.push(['Practice Worlds','Practice Worlds','Dedicated test saves for verified builds. Your regular worlds are separate.',[]]);
+/*@end*/
+views.push(['Parked','Parked','Work set aside until you choose to resume it.',parked.map(feature)]);
+// Keep the former Releases and Branches slots so saved numeric links still resolve.
+const indexFor=label=>views.findIndex(v=>v[0]===label);
+const viewId=i=>({'Delivery':'delivery','Practice Worlds':'practice','Parked':'parked','Map':'map'})[views[i][0]]||String(i);
+function pageIndex(){
+ const base=location.hash.slice(1).split('/')[0];
+ const i=views.findIndex((v,i)=>base===viewId(i)||base===String(i));
+ if(i<0 || views[i][0]==='Branches')return 0;
+ return views[i][0]==='Releases'?deliveryIndex:i;
+}
 let view=pageIndex(), graphMode=false;
-if(!Number.isInteger(view)||!views[view]) view=0;
 const paths={
+ Parked:'M4 5h16v4H4z M6 9v10h12V9 M10 13h4',
+ 'Practice Worlds':'M12 3l9 5v9l-9 5-9-5V8z M3 8l9 5 9-5 M12 13v9',
  Delivery:'M4 5h10v13H4z M14 9h4l3 4v5h-7 M4 18H2 M6 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0 M16 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0',
  Table:'M3 4h18v16H3z M3 9h18 M3 14h18 M10 4v16',
  Graph:'M3 9h6v6H3z M15 3h6v6h-6z M15 15h6v6h-6z M9 12h3V6h3 M12 12v6h3',
@@ -622,7 +649,6 @@ const paths={
  Upcoming:'M5 5h14v16H5z M5 10h14 M9 3v4 M15 3v4 M9 14h2 M14 14h1',
  History:'M3 11a9 9 0 1 1 2 7 M3 5v6h6 M12 7v6l4 2',
  Branches:'M6 3v13 M6 16a3 3 0 1 0 .01 0 M18 3a3 3 0 1 0 .01 0 M18 9q0 5-6 5t-6 3',
- Releases:'M3 5v14h18V5z M3 10h18 M12 10v9 M8 5v5 M16 5v5',
  cube:'M3 7l9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5 M12 12v10 M7.5 4.5l9 5',
  arrow:'M9 6l6 6-6 6',find:'M17 17l5 5 M19 10.5a8.5 8.5 0 1 1-17 0 8.5 8.5 0 0 1 17 0',
  menu:'M3 4h18v16H3z M9 4v16',theme:'M21 13a9 9 0 1 1-10-10 8 8 0 0 0 10 10',
@@ -676,8 +702,8 @@ function personalProject(p){
  const line=text('div','','projectInfo');
  if(main){
    const button=text('button',main.branch+' · '+main.tip.slice(0,7));
-   button.title='Inspect '+p.name+' branches';
-   button.onclick=()=>{project.value=p.mod;navigate(views.findIndex(v=>v[0]==='Branches'))};
+   button.title='Inspect '+p.name+' branch '+main.branch;
+   button.onclick=()=>showBranch(main);
    line.append(button);
    const dirty=refs.filter(b=>b.dirty).length;
    if(dirty)line.append(badge(dirty===1?'Local edits':dirty+' edited trees','review'));
@@ -721,24 +747,85 @@ const scopeOf=f=>f.scope==='Iterate'?'1.21.1 NeoForge':f.scope==='Full'?'All tar
 const requestFor=f=>f.ask || (f.stage==='decision'?f.note:'') ||
    (f.stage==='review'?'Try the feature and give feedback.':'Decision requested');
 const badge=(value,style=value)=>text('span',value,'badge '+style);
-const dialog=get('dialog'), detail=get('#detail');
-let openRecord;
+const detail=get('#detail');
+let openRecord, trail=[], listScroll=0, restoring=false;
+function crumbs(){
+ const bar=get('#crumbs');
+ const labels=[views[view][1],...trail.map(t=>t.title)];
+ const title=labels.pop();
+ document.title=title+' · Workbench';
+ bar.replaceChildren();
+ for(const [i,label] of ['Workbench',...labels].entries()){
+   const link=text('button',label,i?'parent':'home');
+   link.onclick=()=>i?returnTo(i-1):navigate(0);
+   bar.append(link,text('span','/','separator sub'));
+ }
+ bar.append(text('h1',title));
+}
+function closePage(){
+ trail=[];
+ detail.hidden=true;
+ detail.replaceChildren();
+ get('main').classList.remove('reading');
+ crumbs();
+}
+function detailHash(item){
+ return '#'+[viewId(view),item.kind,item.mod,item.branch,item.completed].filter(Boolean).map(encodeURIComponent).join('/');
+}
+function returnTo(depth){
+ saveView();
+ const parent=trail[depth-1];
+ history.pushState(null,'',parent?detailHash(parent):'#'+viewId(view));
+ if(parent)restoreDetail(parent,trail.slice(0,depth-1));
+ else{
+   closePage();
+   get('main').scrollTop=listScroll;
+ }
+ saveView();
+}
+function restoreDetail(item,parents){
+ if(!item)return;
+ const node=data.network?.nodes?.find(n=>n.mod===item.mod);
+ let show;
+ if(item.kind==='map' && node) show=()=>showNode(node);
+ if(item.kind==='release' && (node?.promotion||releaseFor(item.mod))) show=()=>showRelease(item.mod);
+ if(['feature','branch'].includes(item.kind)){
+   const branch=item.kind==='branch';
+   const records=branch?data.branches:item.completed?completed:data.features;
+   const match=records.find(f=>f.mod===item.mod && f.branch===item.branch && (!item.completed || f.id===item.completed));
+   if(match)show=()=>(branch?showBranch:showFeature)(match);
+ }
+ if(!show){closePage();return}
+ restoring=true;
+ trail=parents;
+ try{show()}finally{restoring=false}
+}
 function properties(rows){
  const grid=text('div','','props');
  for(const [key,value] of rows) if(value) grid.append(text('span',key),text('div',value));
  detail.append(grid);
 }
 function openDetail(label,title){
- get('.dialogbar span').textContent=label;
+ if(!restoring){
+   if(!trail.length)listScroll=get('main').scrollTop;
+   saveView();
+   history.pushState(null,'',detailHash(openRecord));
+ }
+ trail.push({...openRecord,title});
+ crumbs();
+ document.body.classList.remove('mobileNav');
+ get('main').classList.add('reading');
  const heading=text('h2',title);
- heading.id='detailTitle';
- detail.replaceChildren(heading);
- if(!dialog.open) dialog.showModal();
- dialog.scrollTop=0;
+ heading.id='detailTitle';heading.tabIndex=-1;
+ detail.replaceChildren(text('span',label,'eyebrow'),heading);
+ detail.hidden=false;
+ get('main').scrollTop=0;
+ heading.focus({preventScroll:true});
+ if(!restoring)saveView();
 }
 function showBranch(b){
  openRecord={kind:'branch',mod:b.mod,branch:b.branch};
- openDetail(names[b.mod]+' / Branches',b.branch);
+ openDetail(names[b.mod]+' / Branch',b.branch);
  detail.append(badge(b.status));
  const note={'Not merged':'The committed tip is outside the target history. A squash or rebase may have changed the commit ID.',
   'Merged':'The target contains the tip or the verified landing commit.',
@@ -920,20 +1007,149 @@ function workRow(f,asking=false){
  wrap.append(chat,details);
  return withTest(wrap);
 }
-function branchRow(b){
- const f=featureFor(b);
- const source=b.local?(b.origin?(b.local===b.origin?'Local + origin':'Local and origin differ'):'Local'):
-   b.origin?'Cached origin':b.recovered?'Git fast-forward':b.tip?'Retired':'No ref';
- const info=[f && f.title!==f.branch && f.title,source,b.dirty && 'Local edits',(b.tip||b.recovered)?.slice(0,8)].filter(Boolean).join(' · ');
- const row=issue(b,b.branch+' → '+b.base,info,'Branches',b.status,()=>showBranch(b));
- row.append(badge(b.status));
- return row;
+function checkName(key){
+ const label=key.replace(/([a-z])([A-Z])/g,'$1 $2');
+ return label[0].toUpperCase()+label.slice(1);
+}
+function addEvidence(block,record){
+/*@local*/
+  for(const match of record.jarMatches||[]){
+    const suites=match.repeatedSuites.map(s=>s.suite).join(', ');
+    block.append(text('b',match.target+' · '+match.before.slice(0,8)+' → '+match.after.slice(0,8)));
+    block.append(text('div','Identical JAR · report only'+(suites?' · repeated suites include '+suites:''),'meta'));
+    block.append(text('div',match.jobs.join(' / '),'meta'));
+  }
+  for(const check of record.possibleFlakes||[]){
+    if(check.kind!=='integration') continue;
+    block.append(text('b',check.check+' · '+check.revision.slice(0,8)));
+    for(const attempt of check.attempts){
+      block.append(text('div',[attempt.status,attempt.stamp,attempt.id,attempt.failure].filter(Boolean).join(' · '),'meta'));
+    }
+  }
+  if(record.patchEvidence){
+    const p=record.patchEvidence, table=text('table','');
+    table.style.width='100%';
+    table.style.textAlign='left';
+    const heading=table.insertRow();
+    for(const title of ['Target','Source '+p.source.slice(0,8),'Delivery '+p.delivery.slice(0,8),'JAR comparison'])
+      heading.append(text('th',title));
+    for(const [target,t] of Object.entries(p.targets)){
+      const tr=table.insertRow();
+      for(const value of [target,t.source,t.delivery,t.archive.replaceAll('_',' ')]) tr.append(text('td',value));
+    }
+    const scroll=text('div','');
+    scroll.style.overflowX='auto';
+    scroll.append(table);
+    block.append(text('div','Build evidence · Only delivery checks count for release','meta'),scroll);
+    for(const c of p.integrations) block.append(text('div',c.suite+' / '+c.target+' · Source '+c.source+
+      (c.stale?' (stale '+c.stale.join(', ')+')':'')+' · Delivery '+c.delivery,'meta'));
+  }
+/*@end*/
+ for(const [key,g] of Object.entries(record.gates||{})){
+   const section=text('div','','gate'), row=text('div','','line');
+   row.append(text('b',checkName(key)),badge(g.status));
+   section.append(row);
+   if(g.reason)section.append(text('div',g.reason,'meta'));
+/*@local*/
+   if(key==='marketingPlan' && g.command)section.append(text('pre',g.command));
+/*@end*/
+   block.append(section);
+ }
+/*@local*/
+  if(record.id==='showcase' && record.evidence){
+    const p=record.evidence.production;
+    if(p){
+      const actions=text('div','','line');
+      const copy=text('button','Copy request for Codex');
+      copy.onclick=async()=>{
+        try {await navigator.clipboard.writeText(p.request);copy.textContent='Request copied'}
+        catch {copy.replaceWith(text('pre',p.request))}
+      };
+      const download=(filename,content)=>{
+        const link=document.createElement('a');
+        link.download=filename;
+        link.href=URL.createObjectURL(new Blob([content],{type:'text/plain;charset=utf-8'}));
+        link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+      };
+      actions.append(text('b',p.edition||'New trailer'),copy);
+      if(p.starter){
+        const save=text('button','Download shot list'),edit=text('button','Download edit plan');
+        save.onclick=()=>download(record.mod+'-shots.txt',p.starter.script);
+        edit.onclick=()=>download(record.mod+'-draft.json',JSON.stringify(p.starter.recipe,null,2));
+        actions.append(save,edit);
+      }
+      block.append(actions,text('div',p.error||p.direction,'meta'));
+      if(p.films){
+        block.append(text('div',[p.source.slice(0,8),p.assets+' inputs',...p.films.map(f=>f.seconds+' s'),
+          p.pinned?'Reference hashes saved':'Draft'].join(' · '),'meta'));
+      }
+      block.append(text('b','Prepare marketing'),text('pre','python -B tools/workbench.py marketing prepare '+record.mod));
+    }
+    const gallery=text('div','','frames');
+    for(const asset of record.evidence.assets){
+      if(asset.kind!=='draft' || !/^showcase\/drafts\/[0-9a-f]{32}\/preview\.(png|gif|mp4)$/.test(asset.path)) continue;
+      const movie=asset.path.endsWith('.mp4');
+      const img=document.createElement(movie?'video':'img'),figure=document.createElement('figure');
+      if(movie){img.controls=true;img.preload='metadata';img.style.width='100%';img.muted=true}
+      img.alt=asset.scene;img.src=asset.path;
+      figure.append(img,text('figcaption',asset.scene+' · '+(asset.base?.slice(0,8)||'Historical')+' · '+asset.reason));
+      gallery.append(figure);
+    }
+    if(gallery.childElementCount) block.append(gallery);
+    for(const take of record.evidence.takes||[]){
+      if(!/^[a-f0-9]{32}$/.test(take.take)) continue;
+      const seconds=take.lastMs/1000;
+      const label=[take.scene,take.phase,take.revision?.slice(0,8)||'Historical',seconds.toFixed(1)+' s'].filter(Boolean).join(' · ');
+      block.append(text('div',label,'meta'),text('pre','python -B tools/workbench.py marketing render '+take.take+
+        ' --start 0 '+(seconds>=1?'--duration '+Math.min(6,Math.floor(seconds)):'--still')));
+      if(seconds>=1) block.append(text('pre','python -B tools/workbench.py marketing render '+take.take+
+        ' --clip --duration '+Math.min(6,Math.floor(seconds))));
+    }
+    for(const s of record.evidence.scenes) block.append(text('b',s.description),text('pre',s.command));
+  }
+  if(Array.isArray(record.frames)){
+    const pair=text('div','','frames');
+    for(const frame of record.frames){
+      if(!/^[a-f0-9]{64}$/.test(frame.sha256)) continue;
+      const img=document.createElement('img'),figure=document.createElement('figure');
+      img.alt=frame.label;img.src='frames/'+frame.sha256+'.png';
+      figure.append(img,text('figcaption',frame.label));pair.append(figure);
+    }
+    block.append(pair);
+  }
+ const raw=text('pre',JSON.stringify(record,null,2));
+ if(block===detail){
+   const more=text('details','','raw');
+   more.append(text('summary','Full release record'),raw);
+   block.append(more);
+ }else block.append(raw);
+/*@end*/
+}
+function showRelease(mod){
+ const n=data.network?.nodes?.find(node=>node.mod===mod);
+ const r=releaseFor(mod), pub=n?.pipeline?.publication;
+ openRecord={kind:'release',mod};
+ openDetail('Official release',labelFor(mod)+' releases');
+ properties([['Latest published',pub?.tag||(pub?.observed?'None observed on GitHub':'No publication data')],
+   ['Published',pub?.published && date(pub.published)],['Release commit',pub?.revision],
+   ['Last checked',pub?.observed && date(pub.observed)]]);
+ if(n?.repository){
+   const link=text('a','View official GitHub releases','releaseLink');
+   link.href='https://github.com/'+n.repository+'/releases';
+   link.target='_blank';link.rel='noopener noreferrer';detail.append(link);
+ }
+ detail.append(text('h3','Release readiness'));
+ if(!r){detail.append(text('p','No release candidate has been assessed.'));return}
+ detail.append(badge(r.status));
+ properties([['Candidate',r.version],['Branch',r.branch],['Candidate commit',r.revision],
+   ['Blocked by',r.blocked.map(checkName).join(', ')],['Pending review',r.pending.map(checkName).join(', ')]]);
+ addEvidence(detail,r);
 }
 function releaseRow(r){
- const info=r.blocked.length?'Blocked by '+r.blocked.join(', '):r.pending.length?'Review '+r.pending.join(', '):'Release checks passed';
+ const info=r.blocked.length?'Blocked by '+r.blocked.map(checkName).join(', '):r.pending.length?'Review '+r.pending.map(checkName).join(', '):'Release checks passed';
  const next=upcoming.filter(f=>f.mod===r.mod).map(titleOf);
- const row=issue(r,names[r.mod]+'  '+(r.version||''),info+(next.length?' · Upcoming · '+next.join(', '):''),r.mod,'',()=>{
-   project.value=r.mod;navigate(views.findIndex(v=>v[0]==='Releases'));
+ const row=issue(r,labelFor(r.mod)+'  '+(r.version||''),info+(next.length?' · Upcoming · '+next.join(', '):''),r.mod,'',()=>{
+   showRelease(r.mod);
  });
  row.classList.add('release');
  row.querySelector('.identity').remove();
@@ -1022,9 +1238,9 @@ function planningHeader(plan){
  get('#board').append(strip);
 }
 function planningGroups(plan,rows){
- for(const [key,label] of [['ready','Suggested next'],['waiting','Waiting'],['ideas','Ideas'],['parked','Parked']]){
+ for(const [key,label] of [['ready','Suggested next'],['waiting','Waiting'],['ideas','Ideas']]){
    const matches=plan[key].map(i=>rows.find(f=>f.mod===i.mod && f.branch===i.branch)).filter(Boolean);
-   group(label,matches.map(f=>workRow(f)),'Upcoming',key==='ready'?'accent':'sub',key!=='parked');
+   group(label,matches.map(f=>workRow(f)),'Upcoming',key==='ready'?'accent':'sub');
  }
 }
 /*@end*/
@@ -1042,38 +1258,16 @@ function showBoard(rows,q,label){
 /*@end*/
  const requests=rows.filter(needsYou);
  const described=f=>f.title!==f.branch || f.acceptance || f.tasks?.length;
-/*@local*/
  const active=rows.filter(f=>f.stage==='active' && !needsYou(f) && !f.monitoring);
-/*@hosted*/
- const active=rows.filter(f=>f.stage==='active' && !needsYou(f));
-/*@end*/
  const planned=rows.filter(f=>f.stage==='planned' && !needsYou(f));
- if(label==='Branches'){
-/*@local*/
-   const working=b=>b.local && (personalMods.has(b.mod)
-     ? b.checkout || openWork.some(f=>f.mod===b.mod && f.ref===b.branch)
-     : openWork.some(f=>f.mod===b.mod && f.branch===b.branch));
-/*@hosted*/
-   const working=b=>b.local && openWork.some(f=>f.mod===b.mod && f.branch===b.branch);
-/*@end*/
-   for(const [name,predicate] of [
-     ['Current work',working],['Other local branches',b=>b.local && !working(b)],['Remote tracking',b=>!b.local && b.origin],
-     ['Earlier and planned branches',b=>!b.local && !b.origin]]){
-     group(name,rows.filter(predicate).map(branchRow),'Branches','',name==='Current work'||!!q||!!get('#mergeFilter').value);
-   }
- }else if(label==='History' || label==='Upcoming'){
-   group(label,rows.map(f=>workRow(f)),label);
+ if(['History','Upcoming','Parked'].includes(label)){
+   group(label,rows.map(f=>workRow(f)),label,'',true,label==='Parked'?'No parked work for this selection.':'');
  }else{
    group('Needs your input',requests.map(f=>workRow(f,true)),'Needs your input','accent',true,label==='Needs your input'?'No pending requests.':'');
    group('Ready to playtest',rows.filter(playable).map(f=>workRow(f)),'Ready to playtest','active',true,
      label==='Ready to playtest'?'No current invitations.':'');
-/*@local*/
-   if(label==='Overview' && !generalOnly)group('Practice Worlds',practiceRows(q),'cube','sub');
-/*@end*/
    group('In progress',active.filter(described).map(f=>workRow(f)),'active','active');
-/*@local*/
-   group('Monitoring',rows.filter(f=>f.stage==='active' && f.monitoring && !needsYou(f)).map(f=>workRow(f)),'Current','sub');
-/*@end*/
+   if(label==='Current')group('Monitoring',rows.filter(f=>f.stage==='active' && f.monitoring && !needsYou(f)).map(f=>workRow(f)),'Current','sub');
    group('Worktrees without goals',active.filter(f=>!described(f)).map(f=>workRow(f)),'Branches','sub',!!q||label==='Current');
    if(label==='Overview'){
 /*@local*/
@@ -1081,7 +1275,6 @@ function showBoard(rows,q,label){
      else
 /*@end*/
      group('Upcoming',planned.map(f=>workRow(f)),'Upcoming','sub',true,q?'No matching plans.':'No upcoming work recorded.');
-     if(!q) group('Release readiness',data.releases.filter(r=>!project.value || project.value===r.mod).map(releaseRow),'Releases','sub');
    }
  }
  if(!get('#board').childElementCount) get('#board').append(text('div',q?'No matches.':'No records in this view.','empty'));
@@ -1104,7 +1297,7 @@ function render(){
  }
 /*@end*/
  const [label,title,hint,records]=views[view];
- get('h1').textContent=title;
+ closePage();
  get('#hint').textContent=hint;
  const q=search.value.toLowerCase().trim();
  const matchesFilter=row=>(!project.value || row[3].mod===project.value || row[3].mods?.includes(project.value)) &&
@@ -1117,9 +1310,7 @@ function render(){
  }
  for(const b of document.querySelectorAll('[data-mod]')) b.setAttribute('aria-pressed',b.dataset.mod===project.value);
  if(!primary.includes(label)) get('#engineering').open=true;
- const grouped=primary.includes(label) && label!=='Releases';
- const mergeFilter=get('#mergeFilter');
- mergeFilter.hidden=label!=='Branches';
+ const grouped=primary.includes(label);
  get('#board').replaceChildren();
  const overview=get('#overview');
  overview.replaceChildren();
@@ -1143,12 +1334,21 @@ function render(){
  const list=get('#items');
  list.replaceChildren();
  deliveryObserver?.disconnect();
+/*@local*/
+ if(label==='Practice Worlds'){
+   const worlds=practiceRows(q);
+   get('#count').textContent=worlds.length+' of '+(data.practice||[]).length;
+   get('#board').append(...worlds);
+   if(!worlds.length)get('#board').append(text('p','No practice worlds for this selection.','empty'));
+   return;
+ }
+/*@end*/
  if(label==='Delivery'){renderDelivery(list,q);return}
  if(label==='Map'){renderMap(list,q);return}
  const matches=[];
  for(const [name,status,info,record] of records.filter(matchesFilter)){
    if(grouped){
-     if(label!=='Branches' || !mergeFilter.value || mergeFilter.value===status) matches.push(record);
+     matches.push(record);
      continue;
    }
    const block=document.createElement('details'), head=document.createElement('summary');
@@ -1174,121 +1374,9 @@ function render(){
      meter.title='Build minutes relative to the busiest mod';
      meter.append(fill);head.append(meter);
    }
-   block.append(head);
-   block.ontoggle=()=>{
-     if(!block.open || block.children.length!==1) return;
-     for(const match of record.jarMatches||[]){
-       const suites=match.repeatedSuites.map(s=>s.suite).join(', ');
-       block.append(text('b',match.target+' · '+match.before.slice(0,8)+' → '+match.after.slice(0,8)));
-       block.append(text('div','Identical JAR · report only'+(suites?' · repeated suites include '+suites:''),'meta'));
-       block.append(text('div',match.jobs.join(' / '),'meta'));
-     }
-     for(const check of record.possibleFlakes||[]){
-       if(check.kind!=='integration') continue;
-       block.append(text('b',check.check+' · '+check.revision.slice(0,8)));
-       for(const attempt of check.attempts){
-         block.append(text('div',[attempt.status,attempt.stamp,attempt.id,attempt.failure].filter(Boolean).join(' · '),'meta'));
-       }
-     }
-     if(record.patchEvidence){
-       const p=record.patchEvidence, table=text('table','');
-       table.style.width='100%';
-       table.style.textAlign='left';
-       const heading=table.insertRow();
-       for(const title of ['Target','Source '+p.source.slice(0,8),'Delivery '+p.delivery.slice(0,8),'JAR comparison'])
-         heading.append(text('th',title));
-       for(const [target,t] of Object.entries(p.targets)){
-         const tr=table.insertRow();
-         for(const value of [target,t.source,t.delivery,t.archive.replaceAll('_',' ')]) tr.append(text('td',value));
-       }
-       const scroll=text('div','');
-       scroll.style.overflowX='auto';
-       scroll.append(table);
-       block.append(text('div','Build evidence · Only delivery checks count for release','meta'),scroll);
-       for(const c of p.integrations) block.append(text('div',c.suite+' / '+c.target+' · Source '+c.source+
-         (c.stale?' (stale '+c.stale.join(', ')+')':'')+' · Delivery '+c.delivery,'meta'));
-     }
-     if(record.gates) for(const [key,g] of Object.entries(record.gates)){
-       const row=text('div','','line');
-       row.append(text('b',key),text('span',g.status,'badge '+g.status));
-       block.append(row);
-       if(g.reason) block.append(text('div',g.reason,'meta'));
-       if(key==='marketingPlan' && g.command) block.append(text('pre',g.command));
-     }
-     if(record.id==='showcase' && record.evidence){
-       const p=record.evidence.production;
-       if(p){
-         const actions=text('div','','line');
-         const copy=text('button','Copy request for Codex');
-         copy.onclick=async()=>{
-           try {await navigator.clipboard.writeText(p.request);copy.textContent='Request copied'}
-           catch {copy.replaceWith(text('pre',p.request))}
-         };
-         const download=(filename,content)=>{
-           const link=document.createElement('a');
-           link.download=filename;
-           link.href=URL.createObjectURL(new Blob([content],{type:'text/plain;charset=utf-8'}));
-           link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
-         };
-         actions.append(text('b',p.edition||'New trailer'),copy);
-         if(p.starter){
-           const save=text('button','Download shot list'),edit=text('button','Download edit plan');
-           save.onclick=()=>download(record.mod+'-shots.txt',p.starter.script);
-           edit.onclick=()=>download(record.mod+'-draft.json',JSON.stringify(p.starter.recipe,null,2));
-           actions.append(save,edit);
-         }
-         block.append(actions,text('div',p.error||p.direction,'meta'));
-         if(p.films){
-           block.append(text('div',[p.source.slice(0,8),p.assets+' inputs',...p.films.map(f=>f.seconds+' s'),
-             p.pinned?'Reference hashes saved':'Draft'].join(' · '),'meta'));
-         }
-         block.append(text('b','Prepare marketing'),text('pre','python -B tools/workbench.py marketing prepare '+record.mod));
-       }
-       const gallery=text('div','','frames');
-       for(const asset of record.evidence.assets){
-         if(asset.kind!=='draft' || !/^showcase\/drafts\/[0-9a-f]{32}\/preview\.(png|gif|mp4)$/.test(asset.path)) continue;
-         const movie=asset.path.endsWith('.mp4');
-         const img=document.createElement(movie?'video':'img'),figure=document.createElement('figure');
-         if(movie){img.controls=true;img.preload='metadata';img.style.width='100%';img.muted=true}
-         img.alt=asset.scene;img.src=asset.path;
-         figure.append(img,text('figcaption',asset.scene+' · '+(asset.base?.slice(0,8)||'Historical')+' · '+asset.reason));
-         gallery.append(figure);
-       }
-       if(gallery.childElementCount) block.append(gallery);
-       for(const take of record.evidence.takes||[]){
-         if(!/^[a-f0-9]{32}$/.test(take.take)) continue;
-         const seconds=take.lastMs/1000;
-         const label=[take.scene,take.phase,take.revision?.slice(0,8)||'Historical',seconds.toFixed(1)+' s'].filter(Boolean).join(' · ');
-         block.append(text('div',label,'meta'),text('pre','python -B tools/workbench.py marketing render '+take.take+
-           ' --start 0 '+(seconds>=1?'--duration '+Math.min(6,Math.floor(seconds)):'--still')));
-         if(seconds>=1) block.append(text('pre','python -B tools/workbench.py marketing render '+take.take+
-           ' --clip --duration '+Math.min(6,Math.floor(seconds))));
-       }
-       for(const s of record.evidence.scenes) block.append(text('b',s.description),text('pre',s.command));
-     }
-     if(Array.isArray(record.frames)){
-       const pair=text('div','','frames');
-       for(const frame of record.frames){
-         if(!/^[a-f0-9]{64}$/.test(frame.sha256)) continue;
-         const img=document.createElement('img'),figure=document.createElement('figure');
-         img.alt=frame.label;img.src='frames/'+frame.sha256+'.png';
-         figure.append(img,text('figcaption',frame.label));pair.append(figure);
-       }
-       block.append(pair);
-     }
-     block.append(text('pre',JSON.stringify(record,null,2)));
-/*@hosted*/
-   block.append(head);
-   block.ontoggle=()=>{
-     if(!block.open || block.children.length!==1) return;
-     if(record.gates) for(const [key,g] of Object.entries(record.gates)){
-       const row=text('div','','line');
-       row.append(text('b',key),text('span',g.status,'badge '+g.status));
-       block.append(row);
-       if(g.reason) block.append(text('div',g.reason,'meta'));
-     }
 /*@end*/
-   };
+   block.append(head);
+   block.ontoggle=()=>{if(block.open && block.children.length===1)addEvidence(block,record)};
    list.append(block);
  }
  if(grouped){
@@ -1300,25 +1388,26 @@ function render(){
  if(!list.children.length) list.append(text('div',records.length?'No matching records.':'No records yet.','empty'));
 }
 function navigate(i){
+ saveView();
  search.value='';
- dialog.close();
  document.body.classList.remove('mobileNav');
  get('main').scrollTop=0;
 /*@local*/
  if(generalOnly && !sharedViews.includes(views[i]?.[0]))return;
 /*@end*/
- if(view===i) render();
- else location.hash=i===deliveryIndex?'delivery':String(i);
+ if(view===i && !trail.length) render();
+ else location.hash=viewId(i);
 }
 /*@local*/
 if(generalOnly && !sharedViews.includes(views[view][0]))view=0;
 /*@end*/
-const primary=['Overview','Delivery','Map','Needs your input','Ready to playtest','Current','Upcoming','Branches','History','Releases'];
+const primary=['Overview','Delivery','Map','Needs your input','Ready to playtest','Practice Worlds','Current','Upcoming','Parked','History'];
 function addView(label,container){
 /*@local*/
  if(generalOnly && !sharedViews.includes(label))return;
 /*@end*/
- const i=views.findIndex(v=>v[0]===label);
+ const i=indexFor(label);
+ if(i<0)return;
  const b=text('button',label);
  b.dataset.view=i;
  b.prepend(icon(primary.includes(label)?label:'report'));
@@ -1327,11 +1416,27 @@ function addView(label,container){
  get(container).append(b);
 }
 for(const label of primary) addView(label,'nav');
-for(const [label] of views) if(!primary.includes(label)) addView(label,'#engineering div');
+for(const [label,title] of views) if(title && !primary.includes(label)) addView(label,'#engineering div');
+const teams=new Map();
+function projectGroup(name){
+ if(!teams.has(name)){
+   const group=text('details','','projectGroup'), head=text('summary',name), box=text('div','');
+   const key='workbench-collapse-'+name;
+   group.open=true;
+   try{group.open=localStorage.getItem(key)!=='true'}catch{}
+   head.prepend(icon('arrow','chevron'));
+   group.append(head,box);
+   group.ontoggle=()=>{try{localStorage.setItem(key,String(!group.open))}catch{}};
+   get('#teams').append(group);
+   teams.set(name,box);
+ }
+ return teams.get(name);
+}
 for(const [key,label] of Object.entries(names)){
  const button=text('button',label);
+ let area='Minecraft';
 /*@local*/
- if(personalMods.has(key) && key===personal.projects[0].mod && !generalOnly)get('#teams').append(text('div','General','section'));
+ if(personalMods.has(key))area='General';
 /*@end*/
  button.dataset.mod=key;
  button.prepend(modIcon(key));
@@ -1339,15 +1444,12 @@ for(const [key,label] of Object.entries(names)){
 /*@local*/
  if(personalMods.has(key))button.onclick=()=>{project.value=project.value===key?'':key;navigate(0)};
 /*@end*/
- get('#teams').append(button);
+ projectGroup(area).append(button);
 }
 for(const id of ['menu','theme']) get('#'+id).append(icon(id));
 get('#logo').append(icon('cube'));
 get('#find').prepend(icon('find'));
 get('#engineering summary').prepend(icon('arrow','chevron'));
-/*@local*/
-get('.library').prepend(icon('cube'));
-/*@end*/
 get('#menu').onclick=()=>document.body.classList.toggle(innerWidth<=800?'mobileNav':'hideNav');
 get('#shade').onclick=()=>document.body.classList.remove('mobileNav');
 get('#theme').onclick=()=>{
@@ -1355,67 +1457,69 @@ get('#theme').onclick=()=>{
  try{localStorage.setItem('workbench-light',String(light))}catch{}
 };
 try{document.documentElement.classList.toggle('light',localStorage.getItem('workbench-light')==='true')}catch{}
-get('.dialogbar button').append(icon('close'));
-get('.dialogbar button').onclick=()=>dialog.close();
-dialog.onclick=e=>{if(e.target===dialog && e.clientX<dialog.getBoundingClientRect().left) dialog.close()};
 window.onkeydown=e=>{
- if(dialog.open) return;
- if(e.key==='Escape') document.body.classList.remove('mobileNav');
- if(e.key==='/' && document.activeElement!==search){e.preventDefault();search.focus()}
+ if(e.key==='Escape'){
+   if(document.body.classList.contains('mobileNav'))document.body.classList.remove('mobileNav');
+   else if(trail.length)returnTo(trail.length-1);
+ }
+ if(!trail.length && e.key==='/' && document.activeElement!==search){e.preventDefault();search.focus()}
 };
 window.onhashchange=()=>{
- const id=pageIndex();
+ view=pageIndex();
 /*@local*/
- if(generalOnly && !sharedViews.includes(views[id]?.[0])){dialog.close();view=0;render();return}
+ if(generalOnly && !sharedViews.includes(views[view][0]))view=0;
 /*@end*/
- if(views[id]){dialog.close();view=id;render()}
+ restoreView();
 };
-project.onchange=search.oninput=get('#mergeFilter').onchange=render;
+project.onchange=search.oninput=render;
 
-// Keep the current tab's context only for the reload we initiate.
+// Save list context before drilling down, changing views or refreshing.
 function saveView(){
  const groups=Array.from(document.querySelectorAll('main details[data-key]'),el=>[el.dataset.key,el.open]);
- const state={view,graphMode,mod:project.value,query:search.value,merge:get('#mergeFilter').value,
+ const state={view,graphMode,mod:project.value,query:search.value,trail,listScroll,
    groups,scroll:get('main').scrollTop,sidebar:get('aside').scrollTop,classes:document.body.className,
-   engineering:get('#engineering').open,detail:dialog.open?openRecord:null,offset:dialog.scrollTop,
+   engineering:get('#engineering').open,
    focus:document.activeElement===search?[search.selectionStart,search.selectionEnd]:null,
    features:data.features.map(f=>f.id)};
  history.replaceState({workbench:state},'');
 }
 function restoreView(){
  const state=history.state?.workbench;
- if(!state || state.view!==view){render();return}
- history.replaceState(null,'');
- graphMode=!!state.graphMode;
- project.value=state.mod;
- search.value=state.query;
- get('#mergeFilter').value=state.merge;
- document.body.className=state.classes;
+ const saved=state?.view===view;
+ if(saved){
+   graphMode=!!state.graphMode;
+   project.value=state.mod;
+   search.value=state.query;
+   document.body.className=state.classes;
+   listScroll=state.listScroll||0;
+ }
  render();
- get('#engineering').open=state.engineering;
- const groups=new Map(state.groups);
- for(const el of document.querySelectorAll('main details[data-key]')){
-   if(groups.has(el.dataset.key)) el.open=groups.get(el.dataset.key);
+ if(saved){
+   get('#engineering').open=state.engineering;
+   const groups=new Map(state.groups);
+   for(const el of document.querySelectorAll('main details[data-key]')){
+     if(groups.has(el.dataset.key))el.open=groups.get(el.dataset.key);
+   }
+   const previous=new Set(state.features);
+   for(const row of document.querySelectorAll('[data-feature]')){
+     if(!previous.has(row.dataset.feature))row.classList.add('changed');
+   }
  }
- const previous=new Set(state.features);
- for(const row of document.querySelectorAll('[data-feature]')){
-   if(!previous.has(row.dataset.feature)) row.classList.add('changed');
+ if(saved && state.trail?.length)restoreDetail(state.trail.at(-1),state.trail.slice(0,-1));
+ else if(location.hash.includes('/') && pageIndex()===view){
+   let parts;
+   try{parts=location.hash.slice(1).split('/').map(decodeURIComponent)}catch{return}
+   const [,kind,mod,branch,completed]=parts;
+   restoreDetail({kind,mod,branch,completed},[]);
  }
- const item=state.detail;
- if(item?.kind==='map' && [mapIndex,deliveryIndex].includes(view) && data.network?.nodes?.some(n=>n.mod===item.mod)){
-   showNode(data.network.nodes.find(n=>n.mod===item.mod));
- }else if(item){
-   const branch=item.kind==='branch';
-   const records=branch?data.branches:item.completed?completed:data.features;
-   const match=records.find(f=>f.mod===item.mod && f.branch===item.branch && (!item.completed || f.id===item.completed));
-   if(match) (branch?showBranch:showFeature)(match);
-   dialog.scrollTop=state.offset;
- }else if(state.focus){
-   search.focus({preventScroll:true});
-   search.setSelectionRange(...state.focus);
+ if(saved){
+   if(!trail.length && state.focus){
+     search.focus({preventScroll:true});
+     search.setSelectionRange(...state.focus);
+   }
+   get('aside').scrollTop=state.sidebar;
+   get('main').scrollTop=state.scroll;
  }
- get('aside').scrollTop=state.sidebar;
- get('main').scrollTop=state.scroll;
 }
 const deployment=get('#deployment');
 const workbench=data.network?.nodes?.find(n=>n.mod==='minecraft-workspace');

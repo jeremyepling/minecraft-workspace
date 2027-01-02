@@ -38,6 +38,12 @@ def project(data):
     result = dict(version=data["version"], asOf=data["asOf"])
     for name, fields in (("features", FEATURE), ("decisions", FEATURE), ("branches", BRANCH)):
         result[name] = [pick(row, fields) for row in data[name]]
+    # Share only display flags. Planning metadata and the register stay on this PC.
+    for source, row in zip(data["features"], result["features"]):
+        if source.get("monitoring") is True:
+            row["monitoring"] = True
+        if source.get("lane") == "parked":
+            row["parked"] = True
     # All launch references and station plans stay local.
     result["releases"] = [
         dict(pick(row, RELEASE), gates={name: pick(gate, "status reason")

@@ -4,7 +4,7 @@ Workbench keeps feature decisions and test history on the development PC. Jeremy
 
 ## Source and delivery evidence
 
-For a single-parent patch that increments only `mod_version`, expand Releases or run
+For a single-parent patch that increments only `mod_version`, open **Delivery** and select a candidate under **Release readiness** or run
 `python -B tools/workbench.py maintenance --mod builders-workshop`. The
 `patchEvidence` comparison lists builds by revision and target, parent integration
 receipts and stale pins, runner inputs or missing evidence. Only archived Full
@@ -60,7 +60,7 @@ python -B tools/workbench.py metrics --mod hammer --days 7
 
 ## Maintenance
 
-Open **Dependencies** to compare current pins with cached upstream candidates. **Watch** records the headless checks run for each primary revision. **Releases** summarizes evidence and open decisions. **Marketing** audits README copy, guide links and showcase assets. See [release readiness](release-readiness.md) to export a candidate with a [player-facing draft](release-marketing.md). Only the explicit command or scheduled task runs checks.
+Open **Dependencies** to compare current pins with cached upstream candidates. **Watch** records the headless checks run for each primary revision. **Delivery** summarizes release evidence and open decisions. **Marketing** audits README copy, guide links and showcase assets. See [release readiness](release-readiness.md) to export a candidate with a [player-facing draft](release-marketing.md). Only the explicit command or scheduled task runs checks.
 
 Run `python -B tools/workbench.py maintenance` from the installed workspace, optionally with `--mod hammer`. The dashboard's **Maintenance** tab and Codex tool `minecraft_maintenance` derive the same ranked plan on every refresh or request. Each recommendation carries the primary revision, reason and, when available, an evidence ID and a command. Inspect the checkout and pending queue before running a recommendation.
 
@@ -152,7 +152,7 @@ Inspect `verifiedIntegrations` and `verifiedJobs` alongside `issues`. A matching
 
 ### Local world library
 
-Run `python -B tools/workbench.py library` from the installed Windows workspace. The command opens the library, reusing an existing listener on 127.0.0.1 port 8764. Keep the process running while using the Worlds & modpacks link on the local dashboard. Use `--scan` to print the local inventory without a server, and optionally `--index-dev` for development worlds. Keep this output private.
+Run `python -B tools/workbench.py library` from the installed Windows workspace. The command opens the library, reusing an existing listener on 127.0.0.1 port 8764. Keep the process running while using the library. Use `--scan` to print the local inventory without a server, and optionally `--index-dev` for development worlds. Keep this output private.
 
 - **Play** lists personal worlds and profiles. Search by name, folder, game version, or loader. The arrow shows the saved game version followed by the installed profile version. A matching version alone does not establish mod compatibility. Open the launcher to choose the profile, install packs and resolve dependencies.
 - **Test** separates in-game profiles and isolated copies. Run worlds scans local development output on demand, including evidence. Compatibility shows reviewed pack memory requirements and copies a request for the guarded check workflow. It never launches a JVM.
@@ -606,9 +606,9 @@ Click a linked feature row to open the coordinating chat in the local Codex app.
 
 Workbench saves the local `CODEX_THREAD_ID` on the first open update and keeps it through planning, implementation and retirement. A new use of a completed branch gets its own conversation. From a new coordinating chat, use `python -B tools/workbench.py track hammer feature/example --thread $env:CODEX_THREAD_ID` to hand off a feature. An explicit link alone preserves the date and status of an existing feature. A missing link stays empty until a chat records one. The snapshot uses local `codex://threads/<uuid>` links and never publishes a chat or copies its messages.
 
-Leave `.workbench/index.html` open while working. **Overview** separates current goals, requests for Jeremy, upcoming work and release readiness. Choose a mod to narrow the page, or click its release row for the evidence. **History** lists completed features and their decisions. **Engineering reports** contains diagnostics, workflows, check history and supporting evidence. A failed test by itself creates no request for Jeremy.
+Leave `.workbench/index.html` open while working. **Overview** separates current goals, requests for Jeremy, and upcoming work. Choose a mod to narrow the page. **Delivery** includes release readiness. Select an official release or a candidate to see its evidence. **History** lists completed features and their decisions. **Engineering reports** contains diagnostics, workflows, check history and supporting evidence. A failed test by itself creates no request for Jeremy.
 
-**Branches** shows local and cached origin branches for the four standalone mods, plus earlier and planned work. Open a row to inspect the local tip, cached origin, target and uncommitted changes. The filter compares committed tips against the recorded local base, defaulting to main. The dashboard never fetches. A matching tip shows **At base**. **Merged** requires a reachable commit, including a verified landing commit saved by `Feature.ps1 Retire` for a squash or rebase. **Not merged** means Git cannot reach the tip from that base. A squash outside the helper may need separate confirmation. Missing evidence on a retired branch shows **Unknown**. The done stage is independent of Git. Use `/` to search and Escape to close the detail panel.
+Open a branch from the feature page to inspect the local tip, cached origin, target and uncommitted changes. Workbench compares committed tips against the recorded local base, defaulting to main. The dashboard never fetches. A matching tip shows **At base**. **Merged** requires a reachable commit, including a verified landing commit saved by `Feature.ps1 Retire` for a squash or rebase. **Not merged** means Git cannot reach the tip from that base. A squash outside the helper may need separate confirmation. Missing evidence on a retired branch shows **Unknown**. The done stage is independent of Git. Use `/` to search and Escape to return to the parent page.
 
 For older retired work, Workbench can also confirm a fast-forward from the target's local Git reflog during the tracked feature. It matches the branch name or the exact latest clean parity revision and checks that the resulting commit is still reachable. Reflogs expire. If evidence is missing, the dashboard leaves the result unknown.
 

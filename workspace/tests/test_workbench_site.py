@@ -187,7 +187,7 @@ class SiteTests(unittest.TestCase):
         self.assertEqual(git.call_args_list[1].args[0][-1], revision + ":gradle.properties")
 
     def test_private_fields_stay_on_pc(self):
-        item = dict(mod="hammer", branch="feature/test", title="Test", thread="chat",
+        item = dict(mod="hammer", branch="feature/test", title="Test", thread="chat", monitoring=True, lane="parked",
                     checkout=r"C:\code\test", note=r"File C:\Users\me\log",
                     tasks=["Verify", "token=private"], logs=["private"], extra="private")
         release = dict(mod="hammer", actions=["private"], gates={
@@ -198,6 +198,9 @@ class SiteTests(unittest.TestCase):
         self.assertNotIn("Users", str(data))
         self.assertNotIn("checkout", str(data))
         self.assertEqual(data["features"][0]["thread"], "chat")
+        self.assertIs(data["features"][0]["monitoring"], True)
+        self.assertIs(data["features"][0]["parked"], True)
+        self.assertNotIn("lane", data["features"][0])
         self.assertEqual(data["releases"][0]["gates"]["builds"]["status"], "PASS")
 
     def test_no_external_or_redirected_upload(self):

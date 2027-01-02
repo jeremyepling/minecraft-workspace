@@ -178,6 +178,10 @@ function showNode(n){
  if(key==='riverside') rows.push(['Nightly',nightLabel(n)+(n.night?.at?' · '+date(n.night.at):'')],['Scope','Offline campaign and pack checks. Pins reflect the committed manifest.']);
  if(key==='wands') rows.push(['Targets','26.1.2 Fabric and NeoForge on playtest']);
  properties(rows);
+ if(release || n.promotion){
+   const action=text('button','View release readiness','releaseLink');
+   action.onclick=()=>showRelease(key);detail.append(action);
+ }
  if(n.repository && n.promotion){
    const link=text('a','View official GitHub releases','releaseLink');
    link.href='https://github.com/'+n.repository+'/releases';
@@ -405,7 +409,7 @@ function deliveryStages(d){
    button.append(text('b',title,tone));
    for(const value of [info,more]) if(value) button.append(text('small',value));
    button.setAttribute('aria-label',[labelFor(n.mod)+' '+deliveryColumns[id],title,info,more,'View evidence'].filter(Boolean).join(' · '));
-   button.onclick=()=>showNode(n);
+   button.onclick=id==='release'?()=>showRelease(n.mod):()=>showNode(n);
    stages[id]=button;
  }
  const work=stages.work=text('div','','featureList'), tests=stages.test=text('div','','featureList');
@@ -539,14 +543,39 @@ function deliveryGraph(d){
  deliveryObserver?.observe(graph);
  return group;
 }
+function deliveryTotals(rows,releases){
+ const strip=text('div','','deliveryTotals');
+ function metric(title,set,match){
+   const tile=text('div','');
+   tile.append(text('span',title),text('strong',set.length?set.filter(match).length+' / '+set.length:'—'));
+   strip.append(tile);
+ }
+ metric('Main verified',rows,d=>d.mainState==='Verified');
+ function matches(title,key){
+   const compared=rows.filter(d=>['match','different'].includes(d[key].state));
+   metric(title,compared,d=>d[key].state==='match');
+   if(rows.length>compared.length){
+     strip.lastChild.append(text('small',(rows.length-compared.length)+' unconfirmed','sub'));
+   }
+ }
+ matches('Preview matches main','preview');
+ matches('Riverside matches main','pack');
+ metric('Ready for release',releases,r=>r.status==='READY');
+ return strip;
+}
 function renderDelivery(list,q){
  const nodes=data.network?.nodes||[];
+ const candidates=data.releases.filter(r=>!project.value||[r.mod,'riverside'].includes(project.value));
+ const matchesRelease=r=>[labelFor(r.mod),r.version,r.status,...r.blocked,...r.pending,
+   ...Object.values(r.gates||{}).map(g=>g.reason)].join(' ').toLowerCase().includes(q);
  const rows=nodes.filter(n=>n.promotion && (!project.value||[n.mod,'riverside'].includes(project.value)))
-   .map(deliveryFacts).filter(d=>!q||[labelFor(d.node.mod),...Object.values(deliveryColumns),
+   .map(deliveryFacts).filter(d=>!q||candidates.some(r=>r.mod===d.node.mod && matchesRelease(r))||[labelFor(d.node.mod),...Object.values(deliveryColumns),
      ...d.tests.flatMap(t=>[titleOf(t.feature),t.feature.branch,t.label]),d.status,...d.issues,...d.notes,
      d.preview.answer,d.preview.installed,d.pack.answer,d.pack.installed,...d.evidence.flat(),
      ...deliveryEvidence(d.node).flat()].join(' ').toLowerCase().includes(q));
- get('#count').textContent=rows.length+' mod'+(rows.length===1?'':'s');
+ const releases=candidates.filter(r=>!q||rows.some(d=>d.node.mod===r.mod)||matchesRelease(r));
+ const count=new Set([...rows.map(d=>d.node.mod),...releases.map(r=>r.mod)]).size;
+ get('#count').textContent=count+' mod'+(count===1?'':'s');
  const page=text('section','','deliveryPage'), bar=text('div','','deliveryBar');
  const packNode=nodes.find(n=>n.mod==='riverside');
  const context=text('div','','deliveryContext');
@@ -569,13 +598,19 @@ function renderDelivery(list,q){
    toggle.append(b);
  }
  bar.append(context,toggle);page.append(bar);list.append(page);
- if(!rows.length){
+ if(!count){
    page.append(text('div',q?'No matching delivery records.':'No delivery evidence for this selection.','empty'));return;
  }
- if(graphMode){
+ page.append(deliveryTotals(rows,releases));
+ if(graphMode && rows.length){
    page.append(text('p','Arrows show the routes a change can take. Feature Playtest is optional. Preview, nightly checks and official publication proceed independently of Riverside.','graphKey'));
    for(const d of rows)page.append(deliveryGraph(d));
- }else page.append(deliveryTable(rows));
+ }else if(rows.length)page.append(deliveryTable(rows));
+ if(releases.length){
+   const section=text('section','','readiness');
+   section.append(text('h3','Release readiness'),...releases.map(releaseRow));
+   page.append(section);
+ }
  const help=text('details','','mapEvidence deliveryHelp');
  const summary=text('summary','How to read delivery evidence');
  summary.prepend(icon('arrow','chevron'));
