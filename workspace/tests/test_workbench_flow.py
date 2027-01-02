@@ -36,6 +36,19 @@ class FlowTest(unittest.TestCase):
         self.enterContext(patch.object(flow.analysis,"regress",return_value={"checks":["control"]}))
         self.key = flow.start("hammer","main","Full","Transfer","Stone survives","owner")["id"]
 
+    def test_specialist_roles_are_scoped_advice(self):
+        initial = flow.show(self.key)
+        self.assertIn("minecraft_visual_qa", initial["roles"])
+        self.assertNotIn("minecraft_riverside_integration", initial["roles"])
+        for mod in ("riverside", "minecraft-workspace", "quest-atlas", "minecraft-toolkit"):
+            with self.subTest(mod=mod), patch.object(queue, "request", return_value=dict(self.spec, mod=mod)):
+                row = flow.start(mod, "main", "Full", "Review", "Check assigned evidence", "owner")
+                self.assertEqual("minecraft_visual_qa" in row["roles"], mod != "minecraft-toolkit")
+                self.assertEqual("minecraft_riverside_integration" in row["roles"], mod == "riverside")
+                self.assertEqual(row["next"], initial["next"])
+                self.assertEqual(row["history"], [])
+        self.assertNotIn("minecraft_riverside_integration", flow.ROLES)
+
     def inline(self, *args, **kwargs):
         # These compatibility fixtures use a single parity job and no installed toolchain.
         return flow.submit(*args, pilot=False, **kwargs)

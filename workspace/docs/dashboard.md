@@ -2,6 +2,8 @@
 
 Workbench owns both the local engineering dashboard and the owner-only hosted dashboard. Record UI work against `minecraft-workspace`. In Map, choose Workbench or the UI badge to compare the hosted build to the expected build and inspect recent deployments. The Live indicator refers to snapshot freshness.
 
+For a visual change, give `minecraft_visual_qa` the affected screen captures and acceptance criteria. Include a narrow view for responsive changes and the relevant interaction states. Preserve local privacy. Verify navigation and behavior separately.
+
 For the optional **All**, **General** and **Minecraft** filters on the PC, see [Local projects](general-projects.md).
 
 ## Which build is installed?

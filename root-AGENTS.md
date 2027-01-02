@@ -28,6 +28,8 @@ Use Jeremy's current chat and model to coordinate Minecraft work. Own the plan, 
 
 Keep the Codex project at `C:\code\minecraft` for work across Minecraft repositories. The `workspace` folder provides shared tools and instructions for cross-mod checks.
 
+For visual acceptance of Minecraft models, textures, quest layouts or Workbench screens, delegate inspection of the relevant captures to `minecraft_visual_qa`. Use `minecraft_riverside_integration` for independent review of each Riverside update batch and for substantive pack compatibility or installation discrepancies. Follow [specialist handoffs](workspace/docs/agent-routing.md#specialist-handoffs). Reuse existing evidence and keep one combined gameplay run per batch.
+
 ## Updating shared agent configuration
 
 For changes to shared Minecraft instructions, agent definitions, skills, worktree templates or tools, edit the tracked source in `C:\code\minecraft\workspace-config`. The live `AGENTS.md`, runtime `workspace` files and installed Codex copies come from that repository. Stage new source files so Git lists them for installation. From `C:\code\minecraft`, run `./workspace-config/Install-MinecraftWorkspace.ps1 -InstallCodex`, then run it with `-Check -InstallCodex`. Commit and publish the source change in the workspace configuration repository. See [the setup and copy map](workspace-config/README.md).

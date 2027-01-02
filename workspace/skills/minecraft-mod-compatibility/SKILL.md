@@ -5,6 +5,8 @@ description: Reproduce and verify gameplay interactions between Minecraft mods o
 
 Never run a third-party modpack test unless Jeremy explicitly requests it, including during release preparation. Only then use -ThirdPartyPackRequested with the guarded launcher.
 
+For Riverside pack compatibility or a disputed installation, the coordinator assigns `minecraft_riverside_integration` the relevant pinned evidence. Reuse the batch review and combined run. Leave ordinary standalone compatibility checks with their existing owner.
+
 For the four standalone mods follow [Workbench integration checks](C:/code/minecraft/workspace/docs/workbench.md#integration-checks). Keep the standalone build installable on every target. Use only compatible official distributions. Skip unavailable integrations and hide their features. When an official provider is available, confirm its features are absent before installation and appear on the next launch with the same standalone build. Keep recovery available for player items.
 
 For third-party test packs, follow [test pack retention](C:/code/minecraft/workspace/docs/workbench.md#third-party-test-packs). Use a disposable copy of the exact cached version without downloads or updates. Report missing files and skip that check. Preserve every baseline. Only check for newer releases during release prep.

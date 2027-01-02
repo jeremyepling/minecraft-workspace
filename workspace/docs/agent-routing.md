@@ -17,6 +17,15 @@ Choose the required specialist first. The files in [agents](../agents/) pin both
 | minecraft_mod_reviewer | gpt-6.3-astra | medium | Independently evaluate gameplay, state and false passes. Read only. |
 | minecraft_ecosystem_reviewer | gpt-6.3-astra | medium | Evaluate contracts, shared ownership and consumer impact. Read only. |
 | minecraft_failure_triage | gpt-6.3-astra | medium | Separate competing causes and identify the smallest discriminating check. Read only. |
+| minecraft_visual_qa | gpt-6.1-terra | medium | Inspect model, texture, quest and Workbench captures. Read only. |
+| minecraft_riverside_integration | gpt-6.3-astra | medium | Independently review a Riverside batch, pack compatibility and installation evidence. Read only. |
+
+## Specialist handoffs
+
+- When the requested outcome depends on **visual quality**, delegate the relevant captures to `minecraft_visual_qa` before reporting visual acceptance. Supply the criteria, revision, capture paths, target or viewport, and a matched reference if available. Use one comparison for related screens or poses. The UI owner or assigned playtester provides captures under the existing rules. For missing evidence request the smallest relevant view from that owner. Skip this review for headless logic, metadata and routine capture collection.
+- For **Riverside integration**, give `minecraft_riverside_integration` the existing independent pack review for a frozen [Riverside batch](riverside-agent.md). Send the assigned revision, base, full pin set, both tool revisions and available receipts together. Use the same role for substantive pack compatibility questions or unexplained discrepancies between approval, pending delivery and installation. A routine status lookup or unchanged watcher tick needs no delegate. Preserve separately required gameplay, code and cross-project reviews. Only the parent records the verdict. Keep the playtester responsible for the single combined protected run.
+
+Workbench lists these responsibilities on new workflows as guidance. The coordinating chat chooses applicable specialists. A role listing creates no job, gate or approval.
 
 ## Generic delegates
 
@@ -25,7 +34,7 @@ Handle short lookups and deterministic commands directly. Use scripts for invent
 | Task | Model | Effort |
 | --- | --- | --- |
 | Extract known fields from receipts, count log events or compare a bounded inventory | gpt-6-luna | high |
-| Inspect supplied screenshots, layouts or capture sequences | gpt-6.1-terra | medium |
+| Inspect supplied visual evidence outside the visual QA scope | gpt-6.1-terra | medium |
 | Routine code, documentation, metadata or straightforward compatibility edits | gpt-6.2-sol | medium |
 | Substantial implementation, test engineering or debugging with a clear design | gpt-6.2-sol | high |
 | Analyze cross-system behavior or design a major API migration | gpt-6.3-astra | medium |

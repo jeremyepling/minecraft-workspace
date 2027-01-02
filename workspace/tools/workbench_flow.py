@@ -22,6 +22,18 @@ ROLES = {
 }
 
 
+def workflow_roles(mod):
+    """Describe conditional handoffs without adding checks to the workflow."""
+    roles = ROLES.copy()
+    if mod != "minecraft-toolkit":
+        roles["minecraft_visual_qa"] = (
+            "For visual acceptance only, inspect supplied model, texture, quest or Workbench captures.")
+    if mod == "riverside":
+        roles["minecraft_riverside_integration"] = (
+            "Independently review the combined pack batch or resolve a compatibility or installation discrepancy.")
+    return roles
+
+
 def required(*values):
     if not all(v.strip() for v in values):
         raise ValueError("Supply nonempty acceptance, owner and evidence text")
@@ -46,7 +58,8 @@ def start(mod, branch, scope, title, acceptance, owner, create=False):
                  workbench_ownership.review(mod, spec["checkout"], intent=title + " " + acceptance))
     key = "flow-" + uuid.uuid4().hex
     work = dict(mod=mod, branch=branch, title=title, acceptance=acceptance, owner=owner, scope=scope,
-                checkout=spec["checkout"], initialRevision=spec["revision"], targets=spec["targets"], roles=ROLES, ownership=ownership)
+                checkout=spec["checkout"], initialRevision=spec["revision"], targets=spec["targets"],
+                roles=workflow_roles(mod), ownership=ownership)
     with wb.database() as con:
         wb.append(con, "workflow", wb.now(), work, key)
     if branch.startswith("feature/"):

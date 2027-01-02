@@ -92,7 +92,7 @@ Codex home defaults to `CODEX_HOME` when set and otherwise to `~/.codex`. Pass `
 
 The installer manages tracked paths and leaves other local files alone. Global personal Codex preferences, credentials, generated builds, caches, saves, and evidence stay outside this repository.
 
-See [Minecraft agent routing](workspace/docs/agent-routing.md) for the nine specialist roles, generic worker settings and local discovery checks.
+See [Minecraft agent routing](workspace/docs/agent-routing.md) for the eleven specialist roles, generic worker settings and local discovery checks.
 
 ## Choose a shared Minecraft skill
 
